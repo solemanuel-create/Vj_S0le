@@ -96,7 +96,7 @@ Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 - [ ] Carregamento de PNG, JPG, MP4, WebM
 - [x] Integracao webcam (Windows MediaCapture FrameReader, BGRA)
 - [x] Fallback para midia ausente (placeholder)
-- [ ] Desconexao/reconexao de webcam tratada
+- [x] Desconexao/reconexao de webcam tratada (retry 5s com backoff simples)
 - [ ] Teste formal 5 formatos + webcam + desconexao
 
 **Criterio de Pronto:**
