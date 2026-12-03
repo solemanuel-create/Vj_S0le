@@ -1,7 +1,7 @@
 # PHASE 1 — MOTOR BÁSICO — PLAN
 
 **Data Início:** 2026-12-04 (planejado)  
-**Status:** Implementada; Gate 1 parcialmente validado. O smoke de 60 s passou 60±2 FPS em 1280×720, mas o caminho FBO acelerado em 1920×1080 ficou em 37,79 FPS; o teste de resolucao nativa falhou.
+**Status:** Implementada; Gate 1 parcialmente validado. O smoke de 60 s passou 60±2 FPS em 1280×720. Em 1920×1080, o FBO acelerado ficou em 37,79 FPS na Intel UHD e 57,36–59,66 FPS em tres execucoes na GTX 1650, mas a faixa de amostras nao atende 60±2.
 
 ---
 
@@ -11,13 +11,17 @@ Implementar **janela WPF com OpenGL viewport e Main Loop estável a 60 FPS**, es
 
 **Gate de Fase 1:**
 - [x] RenderControl abre sem erro (smoke local)
-- [ ] Loop roda a 60±2 FPS por 1 minuto em 1920×1080 (viewport exato medido; FBO acelerado ficou em 37,79 FPS)
+- [ ] Loop roda a 60±2 FPS por 1 minuto em 1920×1080 (Intel UHD: 37,79 FPS; GTX 1650: medias 57,36–59,66, mas amostras 47,25–64,17)
 - [x] FPS log válido (smokes de 60 s e 90 s)
 - [x] Falha simulada não derruba core
 - [x] Threads/handles observados por 90 s; contagens estaveis apos inicializacao
 - [x] AI_HANDOFF.md atualizado
 
 **Evidencia local (2026-12-03):** Build Release sem avisos/erros. A implementacao usa `DispatcherTimer` (prioridade Render, intervalo de 1 ms) e acumulador de fase para limitar `DoRender()` a 60 Hz. Em 1280×720, smoke de 60 s em Intel UHD / OpenGL 4.6.0: media 59,96 FPS, 59 amostras entre 58,12 e 61,75. No FBO acelerado, smoke de 60,7 s com viewport confirmado em 1920×1080: media 37,79 FPS, faixa 33,97–43,10 em 59 amostras; `DoRender()` levou em media 12,39 ms (maximo 53,92 ms). O processo encerrou com `shutdown clean`; o renderer foi Intel UHD / OpenGL 4.6.0. O alvo nao foi atingido.
+
+**Benchmark GTX 1650 (2026-12-03):** Preferencia de GPU do Windows configurada temporariamente para alto desempenho no executavel de teste e restaurada ao final. Tres smokes de ~60 s com viewport confirmado em 1920×1080 usaram OpenGL 4.6.0 / NVIDIA 621.14 / GTX 1650: medias de 59,66, 59,66 e 57,36 FPS; faixa combinada de amostras 47,25–64,17, portanto o gate continua falhando. No smoke instrumentado, o callback `OpenGLDraw` levou em media 0,04 ms (maximo 9,74 ms), contra `DoRender()` em 9,26 ms de media (maximo 56,64 ms), indicando que a maior parte do custo/variacao ocorre fora do callback da aplicacao, no provider/apresentacao. Todas as execucoes terminaram com `shutdown clean`. O uso da GTX variou entre 17–25% durante as leituras e havia atividade de desktop; nao foi uma medicao de GPU completamente ociosa.
+
+**Experimento de pacing (revertido):** Descartar a fase acumulada com `% 1.0` apos atrasos reduziu o smoke GTX de 60,9 s para 52,03 FPS (42,92–56,30), com `DoRender()` medio de 8,17 ms e maximo de 61,89 ms. O comportamento foi revertido; o codigo atual preserva o acumulador anterior.
 
 **Perfil do caminho de apresentacao:** O codigo SharpGL 3.1.1 do provider FBO chama `gl.ReadPixels` para copiar o framebuffer a um DIBSection; `OpenGLControl.DoRender()` converte/apresenta essa imagem no WPF. A alternativa `DIBSection` foi testada duas vezes em 1920×1057 (57,12 FPS e 59,97 FPS), mas reporta `GDI Generic` / OpenGL 1.1.0, ou seja, renderer por software; foi descartada como substituto para o caminho acelerado. Tambem foi tentado configurar `UseWriteableBitmapForRendering` no XAML, mas a DLL instalada nao expoe essa propriedade ao XAML (erro MC3072), e a tentativa foi revertida. O XAML final continua em `RenderContextType=FBO`. Referencias: [FBORenderContextProvider](https://github.com/dwmkerr/sharpgl/blob/v3.1.1/source/SharpGL/Core/SharpGL/RenderContextProviders/FBORenderContextProvider.cs) e [OpenGLControl](https://github.com/dwmkerr/sharpgl/blob/v3.1.1/source/SharpGL/Core/SharpGL.WPF/OpenGLControl.xaml.cs).
 
@@ -310,7 +314,7 @@ Vj_S0le_0/
 |------|--------|-------------|
 | **Janela abre** | [ ] | XAML inicia 1280x720; viewport/HUD verificados maximizados em 1920x1057; FPS em tamanho nativo falha |
 | **OpenGL inicia** | [x] | Log: OpenGL 4.6.0, Intel UHD |
-| **Loop roda** | [ ] | 1280x720 passou (59,96); FBO acelerado em 1920x1080 falhou (37,79 FPS; faixa 33,97–43,10) |
+| **Loop roda** | [ ] | 1280x720 passou (59,96); em 1920x1080, Intel UHD ficou em 37,79 FPS e GTX 1650 em 57,36–59,66 de media, com amostras fora de 58–62 |
 | **FPS log válido** | [x] | Smoke adicional de 90 s: media 59,99; faixa 57,98–62,40 |
 | **Falha simulada** | [x] | Erro do modulo registrado; render recupera e core continua |
 | **No vazamento** | [x] | Amostragem externa por 90 s: contagens estaveis apos inicializacao |

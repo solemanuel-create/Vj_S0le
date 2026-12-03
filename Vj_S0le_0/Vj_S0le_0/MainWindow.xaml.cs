@@ -38,6 +38,9 @@ public partial class MainWindow : Window
     private long _renderCallDurationTicks;
     private long _maxRenderCallDurationTicks;
     private long _renderCallCount;
+    private long _drawCallbackDurationTicks;
+    private long _maxDrawCallbackDurationTicks;
+    private long _drawCallbackCount;
     private int _smokeSeconds;
     private int _simulateFailureAt = -1;
     private bool _smokeExit;
@@ -445,7 +448,11 @@ public partial class MainWindow : Window
             ? _renderCallDurationTicks * 1000.0 / Stopwatch.Frequency / _renderCallCount
             : 0;
         var renderCallMaxMs = _maxRenderCallDurationTicks * 1000.0 / Stopwatch.Frequency;
-        _logger?.Info($"[SMOKE-SUMMARY] elapsed_s={elapsed:F1} render_timer_ticks={_renderTimerTickCount} frames={_frameCount} fps_avg={avg:F2} fps_min={min:F2} fps_max={max:F2} samples={_fpsSamples} render_call_avg_ms={renderCallAvgMs:F2} render_call_max_ms={renderCallMaxMs:F2} render_calls={_renderCallCount} render_health={_render?.Health} project_health={_project?.Health} project_roundtrip={_smokeProjectStatus ?? "na"} autosave={_smokeAutosaveStatus ?? "na"} media={_smokeMediaStatus ?? "na"} webcam={_smokeWebcamStatus ?? "na"} video={_smokeVideoStatus ?? "na"} gl={_render?.GlVersion}");
+        var drawCallbackAvgMs = _drawCallbackCount > 0
+            ? _drawCallbackDurationTicks * 1000.0 / Stopwatch.Frequency / _drawCallbackCount
+            : 0;
+        var drawCallbackMaxMs = _maxDrawCallbackDurationTicks * 1000.0 / Stopwatch.Frequency;
+        _logger?.Info($"[SMOKE-SUMMARY] elapsed_s={elapsed:F1} render_timer_ticks={_renderTimerTickCount} frames={_frameCount} fps_avg={avg:F2} fps_min={min:F2} fps_max={max:F2} samples={_fpsSamples} render_call_avg_ms={renderCallAvgMs:F2} render_call_max_ms={renderCallMaxMs:F2} render_calls={_renderCallCount} draw_callback_avg_ms={drawCallbackAvgMs:F2} draw_callback_max_ms={drawCallbackMaxMs:F2} draw_callback_calls={_drawCallbackCount} render_health={_render?.Health} project_health={_project?.Health} project_roundtrip={_smokeProjectStatus ?? "na"} autosave={_smokeAutosaveStatus ?? "na"} media={_smokeMediaStatus ?? "na"} webcam={_smokeWebcamStatus ?? "na"} video={_smokeVideoStatus ?? "na"} gl={_render?.GlVersion}");
     }
 
     private void TryLoadDefaultMedia()
@@ -501,6 +508,9 @@ public partial class MainWindow : Window
         _renderCallDurationTicks = 0;
         _maxRenderCallDurationTicks = 0;
         _renderCallCount = 0;
+        _drawCallbackDurationTicks = 0;
+        _maxDrawCallbackDurationTicks = 0;
+        _drawCallbackCount = 0;
         _renderTimer.Tick += OnRenderTimerTick;
         _renderTimer.Start();
         _renderLoopActive = true;
@@ -549,33 +559,44 @@ public partial class MainWindow : Window
 
     private void GlControl_OpenGLDraw(object sender, OpenGLRoutedEventArgs args)
     {
-        if (!_initialized || _modules == null) return;
-
-        var report = _timer.Tick();
-        var dt = _timer.DeltaTime;
-        _frameCount++;
-
-        _modules.UpdateAll(dt);
-        _modules.RenderAll();
-
-        if (report)
+        var callbackStartedAt = Stopwatch.GetTimestamp();
+        try
         {
-            _lastFpsLog = _timer.Fps;
-            _fpsSamples++;
-            _fpsSum += _lastFpsLog;
-            if (_lastFpsLog < _fpsMin) _fpsMin = _lastFpsLog;
-            if (_lastFpsLog > _fpsMax) _fpsMax = _lastFpsLog;
+            if (!_initialized || _modules == null) return;
 
-            Dispatcher.BeginInvoke(() =>
+            var report = _timer.Tick();
+            var dt = _timer.DeltaTime;
+            _frameCount++;
+
+            _modules.UpdateAll(dt);
+            _modules.RenderAll();
+
+            if (report)
             {
-                FpsText.Text = $"FPS: {_lastFpsLog:F1}";
-                FrameText.Text = $"dt: {dt * 1000.0:F2} ms | frames: {_frameCount}";
-                var elapsed = (int)(DateTimeOffset.Now - _startedAt).TotalSeconds;
-                var smoke = _smokeSeconds > 0 ? $" | smoke {elapsed}/{_smokeSeconds}s" : "";
-                var proj = _project != null ? $" | proj {(_project.IsDirty ? "dirty" : "saved")}" : "";
-                StatusText.Text = (_render?.Health == ModuleHealth.Healthy ? "Status: rodando" : $"Status: {_render?.Health} {_render?.LastError}") + smoke + proj;
-            });
-            _logger?.Debug($"FPS {_lastFpsLog:F1} dt_ms {(dt * 1000.0):F2} frames {_frameCount} health {_render?.Health} proj {_project?.Health}/{_project?.IsDirty}");
+                _lastFpsLog = _timer.Fps;
+                _fpsSamples++;
+                _fpsSum += _lastFpsLog;
+                if (_lastFpsLog < _fpsMin) _fpsMin = _lastFpsLog;
+                if (_lastFpsLog > _fpsMax) _fpsMax = _lastFpsLog;
+
+                Dispatcher.BeginInvoke(() =>
+                {
+                    FpsText.Text = $"FPS: {_lastFpsLog:F1}";
+                    FrameText.Text = $"dt: {dt * 1000.0:F2} ms | frames: {_frameCount}";
+                    var elapsed = (int)(DateTimeOffset.Now - _startedAt).TotalSeconds;
+                    var smoke = _smokeSeconds > 0 ? $" | smoke {elapsed}/{_smokeSeconds}s" : "";
+                    var proj = _project != null ? $" | proj {(_project.IsDirty ? "dirty" : "saved")}" : "";
+                    StatusText.Text = (_render?.Health == ModuleHealth.Healthy ? "Status: rodando" : $"Status: {_render?.Health} {_render?.LastError}") + smoke + proj;
+                });
+                _logger?.Debug($"FPS {_lastFpsLog:F1} dt_ms {(dt * 1000.0):F2} frames {_frameCount} health {_render?.Health} proj {_project?.Health}/{_project?.IsDirty}");
+            }
+        }
+        finally
+        {
+            var callbackDurationTicks = Stopwatch.GetTimestamp() - callbackStartedAt;
+            _drawCallbackDurationTicks += callbackDurationTicks;
+            _maxDrawCallbackDurationTicks = Math.Max(_maxDrawCallbackDurationTicks, callbackDurationTicks);
+            _drawCallbackCount++;
         }
     }
 

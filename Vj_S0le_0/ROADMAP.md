@@ -31,7 +31,7 @@ Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 
 ### Fase 1 - Motor Basico
 
-**Status:** Implementada; Gate 1 parcialmente validado (1280x720 passou; FBO acelerado em 1920x1080 ficou em 37,79 FPS)
+**Status:** Implementada; Gate 1 parcialmente validado (1280x720 passou; em 1920x1080 o FBO teve 37,79 FPS na Intel UHD e medias de 57,36–59,66 na GTX 1650, com amostras instaveis)
 
 **Tarefas:**
 - [x] Criar janela WPF com OpenGL viewport (SharpGL.WPF, FBO)
@@ -46,7 +46,7 @@ Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 - [x] 10 ciclos open/close com shutdown clean (smoke automatizado)
 - [x] Falha simulada de modulo nao derruba core
 - [x] Amostras de 1 s entre 58 e 62 FPS durante 60 s em 1280x720 (media 59,96; faixa 58,12–61,75)
-- [ ] Atingir 60 FPS em 1920x1080 (FBO acelerado: media 37,79; faixa 33,97–43,10; `DoRender` medio 12,39 ms)
+- [ ] Atingir 60±2 FPS em 1920x1080 (Intel UHD: 37,79; GTX 1650: medias 57,36–59,66, amostras 47,25–64,17; `DoRender` maximo 56,64 ms)
 - [x] Contagens de threads/handles estaveis apos inicializacao (amostragem externa por 90 s)
 - [x] Logs registrados em arquivo
 
