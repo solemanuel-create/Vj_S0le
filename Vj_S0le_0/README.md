@@ -2,7 +2,7 @@
 
 **Plataforma audiovisual modular profissional para VJ, videoarte, videodanca, performance, instalacoes interativas, iluminacao cenica, Video Mapping e cinema ao vivo.**
 
-**Status atual:** Fase 2 (Projetos) em andamento; Fase 1 validada por smoke tests locais.  
+**Status atual:** Fase 3 (Midia/Codecs) em andamento; Fases 1-2 validadas por smoke local.  
 **Stack:** C# / .NET 9.0 / WPF / SharpGL 3.1.1 / OpenGL 4.5+ / Windows 11 / GPL-3.0.
 
 ## Estado por fase (roteiro)
@@ -12,7 +12,8 @@
 | 0 | Fundacao | Concluida (base) | Build Release OK, docs base, `.gitignore`, `LICENSE`, SharpGL fixado em 3.1.1 |
 | 1 | Motor Basico | Concluida (smoke local) | WPF+OpenGL, loop manual, IModule/ModuleManager, logs, falha simulada isolada, 10x open/close OK |
 | 2 | Projetos | Em andamento | `ProjectDocument` JSON schema v1, `ProjectStore` save/load atomico, backup rotativo, autosave 30s, recovery de corrupcao, smoke roundtrip |
-| 3-7 | MVP restante | Pendente | Midia, saidas, cenas/presets, mapping, MIDI |
+| 3 | Midia/Codecs | Em andamento | MediaModule scaffold, fallback placeholder para midia ausente, smoke --smoke-media |
+| 4-7 | MVP restante | Pendente | Saidas, cenas/presets, mapping, MIDI |
 
 ## Fase 1 - base estavel
 
@@ -41,6 +42,13 @@ dotnet build Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release
 dotnet run --project Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release
 ```
 
+## Fase 3 - Midia/Codecs (iniciada)
+
+- Scaffold MediaModule/IMediaSource registrado no ModuleManager.
+- Midia ausente/nao suportada (por enquanto) resolve para placeholder MissingMediaSource (sem crash).
+- Smoke: --smoke-media valida fallback e registra media=placeholder-ok.
+- Proximo: decodificacao real PNG/JPG/MP4/WebM e webcam.
+
 ## Testes periodicos
 
 ```powershell
@@ -50,8 +58,9 @@ powershell -ExecutionPolicy Bypass -File tools/smoke-phase1.ps1 -Iterations 10 -
 # Fase 2: roundtrip + corrupcao/recovery
 powershell -ExecutionPolicy Bypass -File tools/phase2-project-tests.ps1 -Configuration Release
 
-# Smoke app com roundtrip de projeto
-dotnet run --project Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release -- --smoke-seconds 8 --smoke-project-roundtrip --smoke-exit --no-dialog
+# Smoke app com roundtrip/autosave/midia
+dotnet run --project Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release -- --smoke-seconds 50 --smoke-autosave --smoke-exit --no-dialog
+dotnet run --project Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release -- --smoke-seconds 8 --smoke-media --smoke-exit --no-dialog
 ```
 
 ## Referentes (comunidades/projetos similares)

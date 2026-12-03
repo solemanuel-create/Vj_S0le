@@ -2,7 +2,7 @@
 
 Repositorio do projeto **Vj_S0le_0** - plataforma audiovisual modular para VJ/performance/instalacao.
 
-- **Fase atual:** Fase 2 (Projetos) em andamento; Fase 1 validada por smoke local.
+- **Fase atual:** Fase 3 (Midia/Codecs) em andamento; Fases 1-2 validadas por smoke local.
 - **Codigo e docs:** [`Vj_S0le_0/`](./Vj_S0le_0/)
 - **Roteiro:** [`Vj_S0le_0/ROADMAP.md`](./Vj_S0le_0/ROADMAP.md)
 

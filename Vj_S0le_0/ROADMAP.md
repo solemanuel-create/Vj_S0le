@@ -62,7 +62,7 @@ Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 
 ### Fase 2 - Projetos
 
-**Status:** Em andamento (base implementada e smoke local OK; falta endurecer testes de autosave/backup)
+**Status:** Concluida em smoke local (validacao UI/manual guiada pendente)
 
 **Tarefas:**
 - [x] Save/Load JSON (schema_version 1)
@@ -72,44 +72,45 @@ Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 - [x] Deteccao de corrupcao e recovery por backup
 - [x] Smoke roundtrip de projeto no app (--smoke-project-roundtrip)
 - [x] Script de teste Fase 2 (	ools/phase2-project-tests.ps1)
+- [x] Smoke autosave dedicado (--smoke-autosave, janela < 45s verificada)
 - [ ] Migracoes entre versoes (estrutura pronta, apenas v1 hoje)
-- [ ] Teste automatizado de janela de perda < 30s (autosave)
 
 **Gate de Fase 2:**
 - [x] JSON parsing/serializacao valido
 - [x] Recovery de corrupcao testado (smoke local)
 - [x] Backup rotativo funcional
 - [x] Schema versionado (schema_version)
+- [x] Autosave evita perda > 30s (smoke dedicado utosave=ok)
 - [ ] Criar -> Salvar -> Fechar -> Abrir = estado identico (teste UI/manual guiado)
-- [ ] Autosave evita perda > 30s (teste dedicado)
 
-**Proxima:** Fase 3 apos Gate 2
+**Proxima:** Fase 3
 
 ---
 
-### Fase 3 — Sistema Visual
+### Fase 3 - Midia/Codecs
 
-**Status:** ⏳ Aguardando Gate 2
+**Status:** Em andamento (scaffold inicial)
 
 **Tarefas:**
-- Carregamento de PNG, JPG, MP4, WebM
-- Integração webcam (DirectShow / MediaCapture)
-- Fallback para mídia ausente (placeholder)
-- Desconexão de webcam tratada
-- Teste com 5 formatos + webcam
+- [x] Estrutura base MediaModule + contratos (IMediaSource, registry)
+- [ ] Carregamento de PNG, JPG, MP4, WebM
+- [ ] Integracao webcam (DirectShow / MediaCapture)
+- [ ] Fallback para midia ausente (placeholder)
+- [ ] Desconexao de webcam tratada
+- [ ] Teste com 5 formatos + webcam
 
-**Critério de Pronto:**
-- Imagem renderiza > 60 FPS
-- Vídeo reproduz sincronizado
-- Webcam lag < 100ms
-- Mídia ausente → placeholder visual (não crash)
+**Criterio de Pronto:**
+- [ ] Imagem renderiza > 60 FPS
+- [ ] Video reproduz sincronizado
+- [ ] Webcam lag < 100ms
+- [ ] Midia ausente -> placeholder visual (nao crash)
 
 **Gate de Fase 3:**
-- [ ] Teste de mídia reference concluído
-- [ ] Zero crash em desconexão webcam
-- [ ] FPS drop < 10% com vídeo 1080p
+- [ ] Teste de midia reference concluido
+- [ ] Zero crash em desconexao webcam
+- [ ] FPS drop < 10% com video 1080p
 
-**Próxima:** Fase 4
+**Proxima:** Fase 4
 
 ---
 

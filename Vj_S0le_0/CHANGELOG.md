@@ -2,7 +2,17 @@
 
 Historico de mudancas no formato Keep a Changelog.
 
-## [0.2.0-phase2-wip] - 2026-12-03
+## [0.3.0-phase3-wip] - 2026-12-03
+
+### Added
+- Fase 3 scaffold: MediaModule, IMediaSource, MissingMediaSource (placeholder/fallback base).
+- Smoke --smoke-media para validar fallback de midia ausente.
+
+### Changed
+- MainWindow integra MediaModule; status de smoke inclui media=....
+- ROADMAP/AI_HANDOFF atualizados: Fase 2 smoke local concluida, Fase 3 em andamento.
+
+## [0.2.0-phase2] - 2026-12-03
 
 ### Added
 - Fase 2 (Projetos) base: `ProjectDocument` (schema_version 1), `ProjectStore`, `ProjectModule`.

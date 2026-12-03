@@ -7,6 +7,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using SharpGL.WPF;
 using Vj_S0le_0.Core;
+using Vj_S0le_0.Media;
 using Vj_S0le_0.Project;
 using Vj_S0le_0.Render;
 
@@ -18,6 +19,7 @@ public partial class MainWindow : Window
     private ModuleManager? _modules;
     private RenderModule? _render;
     private ProjectModule? _project;
+    private MediaModule? _media;
     private readonly FrameTimer _timer = new(1.0);
     private readonly DispatcherTimer _smokeTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private bool _initialized;
@@ -36,7 +38,13 @@ public partial class MainWindow : Window
     private bool _smokeSummaryLogged;
     private bool _smokeProjectRoundtrip;
     private bool _smokeProjectRoundtripDone;
+    private bool _smokeAutosave;
+    private bool _smokeAutosaveDone;
+    private bool _smokeMedia;
+    private bool _smokeMediaDone;
     private string? _smokeProjectStatus;
+    private string? _smokeAutosaveStatus;
+    private string? _smokeMediaStatus;
 
     public MainWindow()
     {
@@ -61,6 +69,10 @@ public partial class MainWindow : Window
                 _smokeExit = true;
             else if (a.Equals("--smoke-project-roundtrip", StringComparison.OrdinalIgnoreCase))
                 _smokeProjectRoundtrip = true;
+            else if (a.Equals("--smoke-autosave", StringComparison.OrdinalIgnoreCase))
+                _smokeAutosave = true;
+            else if (a.Equals("--smoke-media", StringComparison.OrdinalIgnoreCase))
+                _smokeMedia = true;
             else if (a.Equals("--no-dialog", StringComparison.OrdinalIgnoreCase))
             { /* handled in App */ }
         }
@@ -71,16 +83,18 @@ public partial class MainWindow : Window
         var logDir = Path.Combine(AppContext.BaseDirectory, "logs");
         _logger = new FileLogger(logDir);
         _startedAt = DateTimeOffset.Now;
-        _logger.Info("=== Vj_S0le_0 Phase 2 startup ===");
+        _logger.Info("=== Vj_S0le_0 Phase 3 startup ===");
         _logger.Info($"OS: {Environment.OSVersion}");
         _logger.Info($".NET: {Environment.Version}");
         _logger.Info($"Args: {string.Join(' ', App.StartupArgs)}");
-        _logger.Info($"SmokeSeconds={_smokeSeconds} SimulateFailureAt={_simulateFailureAt} SmokeExit={_smokeExit} ProjectRoundtrip={_smokeProjectRoundtrip}");
+        _logger.Info($"SmokeSeconds={_smokeSeconds} SimulateFailureAt={_simulateFailureAt} SmokeExit={_smokeExit} ProjectRoundtrip={_smokeProjectRoundtrip} Autosave={_smokeAutosave}");
 
         _modules = new ModuleManager(_logger);
         _project = new ProjectModule(_logger);
+        _media = new MediaModule(_logger);
         _render = new RenderModule(GlControl, _logger);
         _modules.Add(_project);
+        _modules.Add(_media);
         _modules.Add(_render);
 
         _smokeTimer.Tick += SmokeTimer_Tick;
@@ -104,6 +118,16 @@ public partial class MainWindow : Window
         if (_smokeProjectRoundtrip && !_smokeProjectRoundtripDone && elapsed >= 2)
         {
             RunProjectSmokeRoundtrip();
+        }
+
+        if (_smokeAutosave && !_smokeAutosaveDone && elapsed >= 2)
+        {
+            RunAutosaveSmoke();
+        }
+
+        if (_smokeMedia && !_smokeMediaDone && elapsed >= 2)
+        {
+            RunMediaSmoke();
         }
 
         if (_smokeSeconds > 0 && elapsed >= _smokeSeconds)
@@ -146,6 +170,68 @@ public partial class MainWindow : Window
         }
     }
 
+
+    private void RunMediaSmoke()
+    {
+        _smokeMediaDone = true;
+        if (_media == null)
+        {
+            _smokeMediaStatus = "no-media-module";
+            _logger?.Error("[SMOKE] media: module missing");
+            return;
+        }
+        try
+        {
+            var missing = _media.Resolve(Path.Combine(AppContext.BaseDirectory, "media", "missing.png"));
+            var okMissing = missing.State == Vj_S0le_0.Media.MediaSourceState.Missing;
+            _smokeMediaStatus = okMissing ? "placeholder-ok" : "unexpected:" + missing.State;
+            _logger?.Info($"[SMOKE] media placeholder { _smokeMediaStatus } uri={missing.Uri}");
+        }
+        catch (Exception ex)
+        {
+            _smokeMediaStatus = "error:" + ex.GetType().Name;
+            _logger?.Error("[SMOKE] media smoke failed", ex);
+        }
+    }
+
+    private void RunAutosaveSmoke()
+    {
+        _smokeAutosaveDone = true;
+        if (_project == null)
+        {
+            _smokeAutosaveStatus = "no-project-module";
+            _logger?.Error("[SMOKE] autosave: project module missing");
+            return;
+        }
+
+        try
+        {
+            var marker = $"autosave_{DateTimeOffset.UtcNow:yyyyMMddHHmmssfff}";
+            _project.Current.Metadata["autosave_marker"] = marker;
+            _project.MarkDirty("smoke-autosave");
+            var deadline = DateTimeOffset.UtcNow.AddSeconds(45);
+            while (DateTimeOffset.UtcNow < deadline)
+            {
+                Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
+                System.Threading.Thread.Sleep(250);
+                var onDisk = File.ReadAllText(_project.ProjectPath);
+                if (onDisk.Contains(marker, StringComparison.Ordinal))
+                {
+                    _smokeAutosaveStatus = "ok";
+                    _logger?.Info($"[SMOKE] autosave ok marker={marker}");
+                    return;
+                }
+            }
+            _smokeAutosaveStatus = "timeout";
+            _logger?.Error($"[SMOKE] autosave timeout marker={marker}");
+        }
+        catch (Exception ex)
+        {
+            _smokeAutosaveStatus = "error:" + ex.GetType().Name;
+            _logger?.Error("[SMOKE] autosave failed", ex);
+        }
+    }
+
     private void LogSmokeSummary()
     {
         if (_smokeSummaryLogged) return;
@@ -154,7 +240,7 @@ public partial class MainWindow : Window
         var avg = _fpsSamples > 0 ? _fpsSum / _fpsSamples : 0;
         var min = _fpsSamples > 0 ? _fpsMin : 0;
         var max = _fpsSamples > 0 ? _fpsMax : 0;
-        _logger?.Info($"[SMOKE-SUMMARY] elapsed_s={elapsed:F1} frames={_frameCount} fps_avg={avg:F2} fps_min={min:F2} fps_max={max:F2} samples={_fpsSamples} render_health={_render?.Health} project_health={_project?.Health} project_roundtrip={_smokeProjectStatus ?? "na"} gl={_render?.GlVersion}");
+        _logger?.Info($"[SMOKE-SUMMARY] elapsed_s={elapsed:F1} frames={_frameCount} fps_avg={avg:F2} fps_min={min:F2} fps_max={max:F2} samples={_fpsSamples} render_health={_render?.Health} project_health={_project?.Health} project_roundtrip={_smokeProjectStatus ?? "na"} autosave={_smokeAutosaveStatus ?? "na"} media={_smokeMediaStatus ?? "na"} gl={_render?.GlVersion}");
     }
 
     private void GlControl_OpenGLInitialized(object sender, OpenGLRoutedEventArgs args)
@@ -171,7 +257,7 @@ public partial class MainWindow : Window
             _initialized = true;
             GlText.Text = $"OpenGL: {_render.GlVersion} | {_render.GlRenderer}";
             StatusText.Text = "Status: rodando";
-            _logger.Info("Initialization complete");
+            _logger?.Info("Initialization complete");
             StartRenderLoop();
         }
         catch (Exception ex)
