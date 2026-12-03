@@ -1,0 +1,201 @@
+﻿using System;
+using System.IO;
+using System.Linq;
+using System.Text;
+using Vj_S0le_0.Core;
+
+namespace Vj_S0le_0.Project;
+
+public sealed class ProjectStore
+{
+    private readonly ILogger _logger;
+    private readonly object _gate = new();
+    private readonly int _maxBackups;
+
+    public ProjectStore(ILogger logger, int maxBackups = 5)
+    {
+        _logger = logger;
+        _maxBackups = Math.Max(1, maxBackups);
+    }
+
+    public void Save(ProjectDocument doc, string path)
+    {
+        lock (_gate)
+        {
+            doc.ModifiedAt = DateTimeOffset.UtcNow;
+            var dir = Path.GetDirectoryName(path);
+            if (!string.IsNullOrWhiteSpace(dir)) Directory.CreateDirectory(dir);
+
+            var json = doc.ToJson();
+            ValidateJson(json, path);
+
+            if (File.Exists(path))
+            {
+                Backup(path);
+            }
+
+            AtomicWrite(path, json);
+            _logger.Info($"[Project] Saved {path} (schema={doc.SchemaVersion})");
+        }
+    }
+
+    public ProjectDocument Load(string path)
+    {
+        lock (_gate)
+        {
+            if (!File.Exists(path))
+                throw new FileNotFoundException("Project file not found", path);
+
+            try
+            {
+                var json = File.ReadAllText(path, Encoding.UTF8);
+                var doc = ParseAndMigrate(json, path);
+                _logger.Info($"[Project] Loaded {path} (schema={doc.SchemaVersion})");
+                return doc;
+            }
+            catch (Exception ex)
+            {
+                _logger.Error($"[Project] Load failed, attempting backup recovery: {path}", ex);
+                var recovered = TryRecoverFromBackups(path);
+                if (recovered != null)
+                {
+                    // Restore recovered backup as main file for safety.
+                    AtomicWrite(path, recovered.ToJson());
+                    _logger.Warn($"[Project] Recovered project from backup into {path}");
+                    return recovered;
+                }
+                throw;
+            }
+        }
+    }
+
+    public ProjectDocument LoadOrCreate(string path, Func<ProjectDocument> factory)
+    {
+        if (File.Exists(path)) return Load(path);
+        var doc = factory();
+        Save(doc, path);
+        return doc;
+    }
+
+    private void Backup(string path)
+    {
+        var backupDir = GetBackupDir(path);
+        Directory.CreateDirectory(backupDir);
+        var name = Path.GetFileNameWithoutExtension(path);
+        var ext = Path.GetExtension(path);
+        var stamp = DateTimeOffset.UtcNow.ToString("yyyyMMdd-HHmmss-fff");
+        var backupPath = Path.Combine(backupDir, $"{name}.{stamp}{ext}.bak");
+        File.Copy(path, backupPath, overwrite: false);
+        PruneBackups(backupDir, name, ext);
+        _logger.Debug($"[Project] Backup created {backupPath}");
+    }
+
+    private void PruneBackups(string backupDir, string name, string ext)
+    {
+        var pattern = $"{name}.*{ext}.bak";
+        var files = Directory.GetFiles(backupDir, pattern)
+            .Select(f => new FileInfo(f))
+            .OrderByDescending(f => f.LastWriteTimeUtc)
+            .ToList();
+        foreach (var old in files.Skip(_maxBackups))
+        {
+            try { old.Delete(); }
+            catch (Exception ex) { _logger.Warn($"[Project] Failed to prune backup {old.FullName}: {ex.Message}"); }
+        }
+    }
+
+    private ProjectDocument? TryRecoverFromBackups(string path)
+    {
+        var backupDir = GetBackupDir(path);
+        if (!Directory.Exists(backupDir)) return null;
+        var name = Path.GetFileNameWithoutExtension(path);
+        var ext = Path.GetExtension(path);
+        var pattern = $"{name}.*{ext}.bak";
+        var files = Directory.GetFiles(backupDir, pattern)
+            .OrderByDescending(File.GetLastWriteTimeUtc);
+
+        foreach (var bak in files)
+        {
+            try
+            {
+                var json = File.ReadAllText(bak, Encoding.UTF8);
+                var doc = ParseAndMigrate(json, bak);
+                _logger.Warn($"[Project] Backup recovered: {bak}");
+                return doc;
+            }
+            catch (Exception ex)
+            {
+                _logger.Warn($"[Project] Backup invalid {bak}: {ex.Message}");
+            }
+        }
+        return null;
+    }
+
+    private static string GetBackupDir(string path)
+    {
+        var dir = Path.GetDirectoryName(path) ?? ".";
+        return Path.Combine(dir, "backups");
+    }
+
+    private static void AtomicWrite(string path, string content)
+    {
+        var dir = Path.GetDirectoryName(path);
+        if (!string.IsNullOrWhiteSpace(dir)) Directory.CreateDirectory(dir);
+        var tmp = path + ".tmp";
+        File.WriteAllText(tmp, content, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+        if (File.Exists(path))
+        {
+            // File.Replace is atomic on same volume; fallback to move.
+            try
+            {
+                var bakReplace = path + ".replace.bak";
+                File.Replace(tmp, path, bakReplace, ignoreMetadataErrors: true);
+                if (File.Exists(bakReplace)) File.Delete(bakReplace);
+            }
+            catch
+            {
+                File.Copy(tmp, path, overwrite: true);
+                File.Delete(tmp);
+            }
+        }
+        else
+        {
+            File.Move(tmp, path);
+        }
+    }
+
+    private static void ValidateJson(string json, string source)
+    {
+        using var _ = System.Text.Json.JsonDocument.Parse(json);
+        if (string.IsNullOrWhiteSpace(json)) throw new InvalidDataException($"Empty JSON: {source}");
+    }
+
+    private ProjectDocument ParseAndMigrate(string json, string source)
+    {
+        ValidateJson(json, source);
+        var doc = ProjectDocument.FromJson(json) ?? throw new InvalidDataException($"Invalid project JSON: {source}");
+        if (doc.SchemaVersion <= 0) throw new InvalidDataException($"Invalid schema_version in {source}");
+        if (doc.SchemaVersion > ProjectDocument.CurrentSchemaVersion)
+            throw new InvalidDataException($"Project schema {doc.SchemaVersion} is newer than supported {ProjectDocument.CurrentSchemaVersion}: {source}");
+
+        // Migration path: vN -> current. Currently only v1 exists.
+        if (doc.SchemaVersion < ProjectDocument.CurrentSchemaVersion)
+        {
+            doc = Migrate(doc);
+            _logger.Warn($"[Project] Migrated {source} to schema {doc.SchemaVersion}");
+        }
+        return doc;
+    }
+
+    private static ProjectDocument Migrate(ProjectDocument doc)
+    {
+        // Placeholder for future migrations. Keep deterministic.
+        while (doc.SchemaVersion < ProjectDocument.CurrentSchemaVersion)
+        {
+            // no-op migrations for now
+            doc.SchemaVersion++;
+        }
+        doc.AppVersion = "0.2.0-phase2";
+        return doc;
+    }
+}

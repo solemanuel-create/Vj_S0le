@@ -60,30 +60,30 @@ Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 
 ---
 
-### Fase 2 — Projetos
+### Fase 2 - Projetos
 
-**Status:** ⏳ Aguardando Gate 1
+**Status:** Em andamento (base implementada e smoke local OK; falta endurecer testes de autosave/backup)
 
 **Tarefas:**
-- Save/Load JSON (schema_version 1)
-- Autosave a cada 30s
-- Backup rotativo (últimos 5)
-- Detecção de corrupção
-- Migrações entre versões
-
-**Critério de Pronto:**
-- Criar → Salvar → Fechar → Abrir = estado idêntico
-- Autosave evita perda > 30s
-- Corrupção detectada e recuperada via backup
-- Versão 1 é durável sem futura migração
+- [x] Save/Load JSON (schema_version 1)
+- [x] Escrita atomica + validacao de JSON
+- [x] Autosave a cada 30s (dirty + debounce)
+- [x] Backup rotativo (ultimos 5)
+- [x] Deteccao de corrupcao e recovery por backup
+- [x] Smoke roundtrip de projeto no app (--smoke-project-roundtrip)
+- [x] Script de teste Fase 2 (	ools/phase2-project-tests.ps1)
+- [ ] Migracoes entre versoes (estrutura pronta, apenas v1 hoje)
+- [ ] Teste automatizado de janela de perda < 30s (autosave)
 
 **Gate de Fase 2:**
-- [ ] JSON parsing válido
-- [ ] Autosave funcional
-- [ ] Recovery de backup testado
-- [ ] Schema versionado sem breaking change
+- [x] JSON parsing/serializacao valido
+- [x] Recovery de corrupcao testado (smoke local)
+- [x] Backup rotativo funcional
+- [x] Schema versionado (schema_version)
+- [ ] Criar -> Salvar -> Fechar -> Abrir = estado identico (teste UI/manual guiado)
+- [ ] Autosave evita perda > 30s (teste dedicado)
 
-**Próxima:** Fase 3
+**Proxima:** Fase 3 apos Gate 2
 
 ---
 

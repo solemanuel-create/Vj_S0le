@@ -2,7 +2,7 @@
 
 **Plataforma audiovisual modular profissional para VJ, videoarte, videodanca, performance, instalacoes interativas, iluminacao cenica, Video Mapping e cinema ao vivo.**
 
-**Status atual:** Fase 1 (Motor Basico) implementada e validada por smoke tests locais.  
+**Status atual:** Fase 2 (Projetos) em andamento; Fase 1 validada por smoke tests locais.  
 **Stack:** C# / .NET 9.0 / WPF / SharpGL 3.1.1 / OpenGL 4.5+ / Windows 11 / GPL-3.0.
 
 ## Estado por fase (roteiro)
@@ -11,16 +11,27 @@
 |---|---|---:|---|
 | 0 | Fundacao | Concluida (base) | Build Release OK, docs base, `.gitignore`, `LICENSE`, SharpGL fixado em 3.1.1 |
 | 1 | Motor Basico | Concluida (smoke local) | WPF+OpenGL, loop manual, IModule/ModuleManager, logs, falha simulada isolada, 10x open/close OK |
-| 2-7 | MVP restante | Pendente | Projetos, midia, saidas, cenas/presets, mapping, MIDI |
+| 2 | Projetos | Em andamento | `ProjectDocument` JSON schema v1, `ProjectStore` save/load atomico, backup rotativo, autosave 30s, recovery de corrupcao, smoke roundtrip |
+| 3-7 | MVP restante | Pendente | Midia, saidas, cenas/presets, mapping, MIDI |
 
-## Fase 1 - o que foi entregue
+## Fase 1 - base estavel
 
 - Janela WPF com viewport OpenGL via `SharpGL.WPF.OpenGLControl` (`RenderContextType=FBO`, `RenderTrigger=Manual`).
 - Loop de render em `CompositionTarget.Rendering` chamando `GlControl.DoRender()` (corrige gargalo do `DispatcherTimer` interno do SharpGL).
 - `IModule`, `ModuleManager`, `FileLogger`, `FrameTimer`.
-- Overlay de FPS/dt/OpenGL/status e botao de simulacao de falha de modulo.
+- Overlay de FPS/dt/OpenGL/status e simulacao de falha de modulo.
 - Smoke args: `--smoke-seconds`, `--simulate-failure-at`, `--smoke-exit`, `--no-dialog`.
-- Logs em `bin/.../logs/session-*.log` com `[SMOKE-SUMMARY]`.
+
+## Fase 2 - Projetos (em andamento)
+
+- **Formato:** JSON versionado (`schema_version=1`) com `System.Text.Json`.
+- **Persistencia:** escrita atomica (`.tmp` + replace/move), validacao de parse antes de aceitar.
+- **Autosave:** a cada 30s quando ha alteracao dirty (debounce de 1s).
+- **Backups:** copia rotativa em `projects/backups/` (max 5 por padrao).
+- **Recuperacao:** falha de load tenta backups mais recentes; backup valido restaura o arquivo principal.
+- **Smoke:** `--smoke-project-roundtrip` valida save/reload no runtime.
+
+Arquivo padrao: `bin/.../projects/default.vjs0le.json`.
 
 ## Build e execucao
 
@@ -30,22 +41,35 @@ dotnet build Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release
 dotnet run --project Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release
 ```
 
-## Testes periodicos (smoke)
+## Testes periodicos
 
 ```powershell
-# 10 ciclos open/close, 5s cada, valida shutdown clean
+# Fase 1: 10 ciclos open/close
 powershell -ExecutionPolicy Bypass -File tools/smoke-phase1.ps1 -Iterations 10 -SmokeSeconds 5 -Configuration Release
 
-# Smoke longo com falha simulada
-dotnet run --project Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release -- --smoke-seconds 70 --simulate-failure-at 10 --smoke-exit --no-dialog
+# Fase 2: roundtrip + corrupcao/recovery
+powershell -ExecutionPolicy Bypass -File tools/phase2-project-tests.ps1 -Configuration Release
+
+# Smoke app com roundtrip de projeto
+dotnet run --project Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release -- --smoke-seconds 8 --smoke-project-roundtrip --smoke-exit --no-dialog
 ```
 
-Ultima verificacao local (2026-12-03, Intel UHD, OpenGL 4.6.0): smoke 70s `fps_avg=98,85`, falha simulada isolada, shutdown limpo; 10x open/close ALL OK.
+## Referentes (comunidades/projetos similares)
+
+Usados como referencia de ecossistema e praticas (nao como dependencia direta):
+
+| Projeto | Stack/licenca | O que observar |
+|---|---|---|
+| [Vorce](https://github.com/Vorce-Studios/Vorce) | Rust, WGPU/Bevy, GPL-3.0 | Pipeline de VJ/mapping moderno, modularidade e docs de usuario/dev |
+| [OpenVJ](https://github.com/openvj-org/openvj) / [vjs](https://github.com/vjs-org/vjs) | Web/JS, open source | Ecossistema web de VJ, formatos e comunidade |
+| [awesome-vjing](https://github.com/LimeLimeW/awesome-vjing) | Curadoria | Lista de softwares, ferramentas e comunidades VJ/visuals |
+| [hydra](https://github.com/hydra-synth/hydra) | JS/WebGL, open source | Live coding visual, comunidade ativa |
+| [ossia score](https://github.com/ossia/score) | C++/Qt, open source | Sequenciamento/interop midia, modelo de projeto e automacao |
 
 ## Documentacao
 
 - [ROADMAP.md](./ROADMAP.md) - fases e gates
-- [PHASE1_PLAN.md](./PHASE1_PLAN.md) - plano detalhado da Fase 1
+- [PHASE1_PLAN.md](./PHASE1_PLAN.md) - plano Fase 1
 - [ARCHITECTURE.md](./ARCHITECTURE.md) - arquitetura/modulos
 - [DECISIONS.md](./DECISIONS.md) - ADRs
 - [AI_HANDOFF.md](./AI_HANDOFF.md) - continuidade entre sessoes

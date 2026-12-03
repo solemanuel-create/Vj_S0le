@@ -2,6 +2,20 @@
 
 Historico de mudancas no formato Keep a Changelog.
 
+## [0.2.0-phase2-wip] - 2026-12-03
+
+### Added
+- Fase 2 (Projetos) base: `ProjectDocument` (schema_version 1), `ProjectStore`, `ProjectModule`.
+- Persistencia JSON com escrita atomica, validacao, backup rotativo (5) e recovery por corrupcao.
+- Autosave por dirty + debounce (30s) e save no shutdown.
+- UI basica de projeto: botoes Marcar/Salvar projeto; status dirty/saved.
+- Smoke de projeto: `--smoke-project-roundtrip`; script `tools/phase2-project-tests.ps1`.
+- README: referentes de comunidades/projetos VJ similares.
+
+### Changed
+- MainWindow integra ProjectModule no ModuleManager.
+- ROADMAP/AI_HANDOFF/README atualizados para Fase 2 em andamento.
+
 ## [0.1.0-phase1] - 2026-12-03
 
 ### Added

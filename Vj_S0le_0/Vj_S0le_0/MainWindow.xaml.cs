@@ -7,6 +7,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using SharpGL.WPF;
 using Vj_S0le_0.Core;
+using Vj_S0le_0.Project;
 using Vj_S0le_0.Render;
 
 namespace Vj_S0le_0;
@@ -16,6 +17,7 @@ public partial class MainWindow : Window
     private FileLogger? _logger;
     private ModuleManager? _modules;
     private RenderModule? _render;
+    private ProjectModule? _project;
     private readonly FrameTimer _timer = new(1.0);
     private readonly DispatcherTimer _smokeTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private bool _initialized;
@@ -32,6 +34,9 @@ public partial class MainWindow : Window
     private double _fpsSum;
     private int _fpsSamples;
     private bool _smokeSummaryLogged;
+    private bool _smokeProjectRoundtrip;
+    private bool _smokeProjectRoundtripDone;
+    private string? _smokeProjectStatus;
 
     public MainWindow()
     {
@@ -54,6 +59,8 @@ public partial class MainWindow : Window
                 int.TryParse(a.Split('=', 2)[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out _simulateFailureAt);
             else if (a.Equals("--smoke-exit", StringComparison.OrdinalIgnoreCase))
                 _smokeExit = true;
+            else if (a.Equals("--smoke-project-roundtrip", StringComparison.OrdinalIgnoreCase))
+                _smokeProjectRoundtrip = true;
             else if (a.Equals("--no-dialog", StringComparison.OrdinalIgnoreCase))
             { /* handled in App */ }
         }
@@ -64,14 +71,16 @@ public partial class MainWindow : Window
         var logDir = Path.Combine(AppContext.BaseDirectory, "logs");
         _logger = new FileLogger(logDir);
         _startedAt = DateTimeOffset.Now;
-        _logger.Info("=== Vj_S0le_0 Phase 1 startup ===");
+        _logger.Info("=== Vj_S0le_0 Phase 2 startup ===");
         _logger.Info($"OS: {Environment.OSVersion}");
         _logger.Info($".NET: {Environment.Version}");
         _logger.Info($"Args: {string.Join(' ', App.StartupArgs)}");
-        _logger.Info($"SmokeSeconds={_smokeSeconds} SimulateFailureAt={_simulateFailureAt} SmokeExit={_smokeExit}");
+        _logger.Info($"SmokeSeconds={_smokeSeconds} SimulateFailureAt={_simulateFailureAt} SmokeExit={_smokeExit} ProjectRoundtrip={_smokeProjectRoundtrip}");
 
         _modules = new ModuleManager(_logger);
+        _project = new ProjectModule(_logger);
         _render = new RenderModule(GlControl, _logger);
+        _modules.Add(_project);
         _modules.Add(_render);
 
         _smokeTimer.Tick += SmokeTimer_Tick;
@@ -92,6 +101,11 @@ public partial class MainWindow : Window
             _logger?.Warn($"[SMOKE] simulated failure triggered at {elapsed}s");
         }
 
+        if (_smokeProjectRoundtrip && !_smokeProjectRoundtripDone && elapsed >= 2)
+        {
+            RunProjectSmokeRoundtrip();
+        }
+
         if (_smokeSeconds > 0 && elapsed >= _smokeSeconds)
         {
             _logger?.Info($"[SMOKE] reached {elapsed}s; finishing smoke run");
@@ -104,6 +118,34 @@ public partial class MainWindow : Window
         }
     }
 
+    private void RunProjectSmokeRoundtrip()
+    {
+        _smokeProjectRoundtripDone = true;
+        if (_project == null)
+        {
+            _smokeProjectStatus = "no-project-module";
+            _logger?.Error("[SMOKE] project roundtrip: project module missing");
+            return;
+        }
+
+        try
+        {
+            var name = $"Smoke_{DateTimeOffset.UtcNow:yyyyMMddHHmmss}";
+            _project.Current.Name = name;
+            _project.MarkDirty("smoke-roundtrip");
+            _project.SaveNow("smoke-roundtrip");
+            _project.Reload();
+            var ok = string.Equals(_project.Current.Name, name, StringComparison.Ordinal);
+            _smokeProjectStatus = ok ? "ok" : "mismatch";
+            _logger?.Info($"[SMOKE] project roundtrip {(_smokeProjectStatus)} path={_project.ProjectPath} name={_project.Current.Name}");
+        }
+        catch (Exception ex)
+        {
+            _smokeProjectStatus = "error:" + ex.GetType().Name;
+            _logger?.Error("[SMOKE] project roundtrip failed", ex);
+        }
+    }
+
     private void LogSmokeSummary()
     {
         if (_smokeSummaryLogged) return;
@@ -112,7 +154,7 @@ public partial class MainWindow : Window
         var avg = _fpsSamples > 0 ? _fpsSum / _fpsSamples : 0;
         var min = _fpsSamples > 0 ? _fpsMin : 0;
         var max = _fpsSamples > 0 ? _fpsMax : 0;
-        _logger?.Info($"[SMOKE-SUMMARY] elapsed_s={elapsed:F1} frames={_frameCount} fps_avg={avg:F2} fps_min={min:F2} fps_max={max:F2} samples={_fpsSamples} render_health={_render?.Health} gl={_render?.GlVersion}");
+        _logger?.Info($"[SMOKE-SUMMARY] elapsed_s={elapsed:F1} frames={_frameCount} fps_avg={avg:F2} fps_min={min:F2} fps_max={max:F2} samples={_fpsSamples} render_health={_render?.Health} project_health={_project?.Health} project_roundtrip={_smokeProjectStatus ?? "na"} gl={_render?.GlVersion}");
     }
 
     private void GlControl_OpenGLInitialized(object sender, OpenGLRoutedEventArgs args)
@@ -186,9 +228,10 @@ public partial class MainWindow : Window
                 FrameText.Text = $"dt: {dt * 1000.0:F2} ms | frames: {_frameCount}";
                 var elapsed = (int)(DateTimeOffset.Now - _startedAt).TotalSeconds;
                 var smoke = _smokeSeconds > 0 ? $" | smoke {elapsed}/{_smokeSeconds}s" : "";
-                StatusText.Text = (_render?.Health == ModuleHealth.Healthy ? "Status: rodando" : $"Status: {_render?.Health} {_render?.LastError}") + smoke;
+                var proj = _project != null ? $" | proj {(_project.IsDirty ? "dirty" : "saved")}" : "";
+                StatusText.Text = (_render?.Health == ModuleHealth.Healthy ? "Status: rodando" : $"Status: {_render?.Health} {_render?.LastError}") + smoke + proj;
             });
-            _logger?.Debug($"FPS {_lastFpsLog:F1} dt_ms {(dt * 1000.0):F2} frames {_frameCount} health {_render?.Health}");
+            _logger?.Debug($"FPS {_lastFpsLog:F1} dt_ms {(dt * 1000.0):F2} frames {_frameCount} health {_render?.Health} proj {_project?.Health}/{_project?.IsDirty}");
         }
     }
 
@@ -200,6 +243,28 @@ public partial class MainWindow : Window
         _render.SimulateFailure = true;
         _logger?.Warn("Simulated failure requested by user");
         StatusText.Text = "Status: falha simulada solicitada";
+    }
+
+    private void SaveProjectBtn_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            _project?.SaveNow("ui-button");
+            StatusText.Text = "Status: projeto salvo";
+        }
+        catch (Exception ex)
+        {
+            _logger?.Error("Manual save failed", ex);
+            StatusText.Text = "Status: erro ao salvar projeto";
+        }
+    }
+
+    private void TouchProjectBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_project == null) return;
+        _project.Current.Metadata["last_touch"] = DateTimeOffset.UtcNow.ToString("O");
+        _project.MarkDirty("ui-touch");
+        StatusText.Text = "Status: projeto modificado (autosave pendente)";
     }
 
     private void Window_Closed(object sender, EventArgs e)
