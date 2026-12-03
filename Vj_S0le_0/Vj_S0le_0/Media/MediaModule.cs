@@ -29,7 +29,7 @@ public sealed class MediaModule : IModule
         try
         {
             Health = ModuleHealth.Healthy;
-            _logger.Info("[Media] Ready. Images: png/jpg/jpeg/bmp. Video/webcam: placeholder (pending backend).");
+            _logger.Info("[Media] Ready. Images: png/jpg/jpeg/bmp. Video: WPF/MediaPlayer. Webcam: MediaCapture FrameReader.");
         }
         catch (Exception ex)
         {

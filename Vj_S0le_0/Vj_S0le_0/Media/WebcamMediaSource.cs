@@ -20,6 +20,8 @@ public sealed class WebcamMediaSource : IMediaSource
     private int _w, _h;
     private bool _newFrame;
     private bool _opening;
+    private DateTimeOffset _lastOpenAttempt = DateTimeOffset.MinValue;
+    private int _openAttempts;
 
     public WebcamMediaSource(string id, string uri, ILogger logger)
     {
@@ -40,9 +42,20 @@ public sealed class WebcamMediaSource : IMediaSource
 
     public void Open()
     {
-        if (_opening || State == MediaSourceState.Ready || State == MediaSourceState.Loading) return;
+        TryOpen(force: true);
+    }
+
+    private void TryOpen(bool force)
+    {
+        if (_opening) return;
+        if (!force && State != MediaSourceState.Faulted && State != MediaSourceState.Missing && State != MediaSourceState.Unloaded) return;
+        var now = DateTimeOffset.UtcNow;
+        if (!force && now - _lastOpenAttempt < TimeSpan.FromSeconds(5)) return;
+        _lastOpenAttempt = now;
         _opening = true;
         State = MediaSourceState.Loading;
+        _openAttempts++;
+        _logger.Info($"[Media] Webcam open attempt {_openAttempts}: {Uri}");
         _ = OpenAsync();
     }
 
@@ -50,6 +63,7 @@ public sealed class WebcamMediaSource : IMediaSource
     {
         try
         {
+            CleanupCapture();
             var capture = new MediaCapture();
             var settings = new MediaCaptureInitializationSettings
             {
@@ -63,9 +77,7 @@ public sealed class WebcamMediaSource : IMediaSource
             var frameSource = capture.FrameSources.Values.FirstOrDefault(s =>
                 s.Info.SourceKind == MediaFrameSourceKind.Color) ?? capture.FrameSources.Values.FirstOrDefault();
             if (frameSource == null)
-            {
                 throw new InvalidOperationException("No webcam frame source found");
-            }
 
             var preferred = frameSource.SupportedFormats
                 .OrderByDescending(f => f.VideoFormat.Width * f.VideoFormat.Height)
@@ -81,18 +93,17 @@ public sealed class WebcamMediaSource : IMediaSource
             _reader = reader;
             var status = await reader.StartAsync();
             if (status != MediaFrameReaderStartStatus.Success)
-            {
                 throw new InvalidOperationException($"FrameReader start failed: {status}");
-            }
 
             State = MediaSourceState.Ready;
+            LastError = null;
             _logger.Info($"[Media] Webcam ready: {frameSource.Info.DeviceInformation?.Name ?? "default"}");
         }
         catch (Exception ex)
         {
             State = MediaSourceState.Faulted;
             LastError = ex.Message;
-            _logger.Error("[Media] Webcam open failed", ex);
+            _logger.Warn($"[Media] Webcam unavailable: {ex.Message}");
             CleanupCapture();
         }
         finally
@@ -105,7 +116,8 @@ public sealed class WebcamMediaSource : IMediaSource
     {
         State = MediaSourceState.Faulted;
         LastError = errorEventArgs.Message;
-        _logger.Error($"[Media] Webcam failed: {errorEventArgs.Code} {errorEventArgs.Message}");
+        _logger.Warn($"[Media] Webcam failed: {errorEventArgs.Code} {errorEventArgs.Message}");
+        CleanupCapture();
     }
 
     private void Reader_FrameArrived(MediaFrameReader sender, MediaFrameArrivedEventArgs args)
@@ -151,7 +163,8 @@ public sealed class WebcamMediaSource : IMediaSource
 
     public void Update(double deltaTime)
     {
-        // reconnect attempt could go here in future
+        if (State == MediaSourceState.Faulted || State == MediaSourceState.Missing)
+            TryOpen(force: false);
     }
 
     public byte[]? ConsumeFrame()
@@ -193,6 +206,7 @@ public sealed class WebcamMediaSource : IMediaSource
             }
         }
         catch { }
+        lock (_frameGate) { _newFrame = false; }
     }
 
     public void Dispose() => Close();
