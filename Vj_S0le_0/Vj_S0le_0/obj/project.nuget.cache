@@ -1,0 +1,41 @@
+{
+  "version": 2,
+  "dgSpecHash": "BFPEVON1EMA=",
+  "success": true,
+  "projectFilePath": "C:\\Users\\sole8\\source\\repos\\Vj_S0le_0\\Vj_S0le_0\\Vj_S0le_0.csproj",
+  "expectedPackageFiles": [
+    "C:\\Users\\sole8\\.nuget\\packages\\sharpgl\\3.0.0\\sharpgl.3.0.0.nupkg.sha512",
+    "C:\\Users\\sole8\\.nuget\\packages\\sharpgl.wpf\\3.0.0\\sharpgl.wpf.3.0.0.nupkg.sha512",
+    "C:\\Users\\sole8\\.nuget\\packages\\microsoft.windows.sdk.net.ref\\10.0.22621.57\\microsoft.windows.sdk.net.ref.10.0.22621.57.nupkg.sha512",
+    "C:\\Users\\sole8\\.nuget\\packages\\microsoft.windowsdesktop.app.ref\\9.0.23\\microsoft.windowsdesktop.app.ref.9.0.23.nupkg.sha512",
+    "C:\\Users\\sole8\\.nuget\\packages\\microsoft.netcore.app.ref\\9.0.23\\microsoft.netcore.app.ref.9.0.23.nupkg.sha512",
+    "C:\\Users\\sole8\\.nuget\\packages\\microsoft.aspnetcore.app.ref\\9.0.23\\microsoft.aspnetcore.app.ref.9.0.23.nupkg.sha512",
+    "C:\\Users\\sole8\\.nuget\\packages\\microsoft.netcore.app.host.win-x64\\9.0.23\\microsoft.netcore.app.host.win-x64.9.0.23.nupkg.sha512"
+  ],
+  "logs": [
+    {
+      "code": "NU1603",
+      "level": "Warning",
+      "message": "Vj_S0le_0 depende de SharpGL (>= 2.6.1), mas SharpGL 2.6.1 não foi encontrado. SharpGL 3.0.0 foi resolvido em vez disso.",
+      "projectPath": "C:\\Users\\sole8\\source\\repos\\Vj_S0le_0\\Vj_S0le_0\\Vj_S0le_0.csproj",
+      "warningLevel": 1,
+      "filePath": "C:\\Users\\sole8\\source\\repos\\Vj_S0le_0\\Vj_S0le_0\\Vj_S0le_0.csproj",
+      "libraryId": "SharpGL",
+      "targetGraphs": [
+        "net9.0-windows10.0.22621"
+      ]
+    },
+    {
+      "code": "NU1603",
+      "level": "Warning",
+      "message": "Vj_S0le_0 depende de SharpGL.WPF (>= 2.6.1), mas SharpGL.WPF 2.6.1 não foi encontrado. SharpGL.WPF 3.0.0 foi resolvido em vez disso.",
+      "projectPath": "C:\\Users\\sole8\\source\\repos\\Vj_S0le_0\\Vj_S0le_0\\Vj_S0le_0.csproj",
+      "warningLevel": 1,
+      "filePath": "C:\\Users\\sole8\\source\\repos\\Vj_S0le_0\\Vj_S0le_0\\Vj_S0le_0.csproj",
+      "libraryId": "SharpGL.WPF",
+      "targetGraphs": [
+        "net9.0-windows10.0.22621"
+      ]
+    }
+  ]
+}

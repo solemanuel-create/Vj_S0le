@@ -1,0 +1,177 @@
+{
+  "version": 4,
+  "targets": {
+    "net9.0-windows10.0.22621": {
+      "SharpGL/3.0.0": {
+        "type": "package"
+      },
+      "SharpGL.WPF/3.0.0": {
+        "type": "package"
+      }
+    }
+  },
+  "libraries": {
+    "SharpGL/3.0.0": {
+      "sha512": "v6hQstc/pFFyJS7QrzS8UzxKM9Uc0Sc9yduW70Emg5m9uZa5gyRZHY9NMkKfyLpEV30ZWWCJV4jVQ1iuZg3Ofg==",
+      "type": "package",
+      "path": "sharpgl/3.0.0",
+      "files": [
+        ".nupkg.metadata",
+        ".signature.p7s",
+        "NewFile.txt",
+        "sharpgl.3.0.0.nupkg.sha512",
+        "sharpgl.nuspec"
+      ]
+    },
+    "SharpGL.WPF/3.0.0": {
+      "sha512": "ZMbbB9s5Wqa7Fy1aIGqQkQHf4eVybr/DFPCWrc+IUQqldm7j5qqKFDHBxw7R3tAcvqFQlEuz/5LVy6+AOiDbOw==",
+      "type": "package",
+      "path": "sharpgl.wpf/3.0.0",
+      "files": [
+        ".nupkg.metadata",
+        ".signature.p7s",
+        "NewFile.txt",
+        "sharpgl.wpf.3.0.0.nupkg.sha512",
+        "sharpgl.wpf.nuspec"
+      ]
+    }
+  },
+  "projectFileDependencyGroups": {
+    "net9.0-windows10.0.22621": [
+      "SharpGL >= 2.6.1",
+      "SharpGL.WPF >= 2.6.1"
+    ]
+  },
+  "packageFolders": {
+    "C:\\Users\\sole8\\.nuget\\packages\\": {},
+    "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages": {}
+  },
+  "project": {
+    "version": "1.0.0",
+    "restore": {
+      "projectUniqueName": "C:\\Users\\sole8\\source\\repos\\Vj_S0le_0\\Vj_S0le_0\\Vj_S0le_0.csproj",
+      "projectName": "Vj_S0le_0",
+      "projectPath": "C:\\Users\\sole8\\source\\repos\\Vj_S0le_0\\Vj_S0le_0\\Vj_S0le_0.csproj",
+      "packagesPath": "C:\\Users\\sole8\\.nuget\\packages\\",
+      "outputPath": "C:\\Users\\sole8\\source\\repos\\Vj_S0le_0\\Vj_S0le_0\\obj\\",
+      "projectStyle": "PackageReference",
+      "fallbackFolders": [
+        "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages"
+      ],
+      "configFilePaths": [
+        "C:\\Users\\sole8\\AppData\\Roaming\\NuGet\\NuGet.Config",
+        "C:\\Program Files (x86)\\NuGet\\Config\\Microsoft.VisualStudio.FallbackLocation.config",
+        "C:\\Program Files (x86)\\NuGet\\Config\\Microsoft.VisualStudio.Offline.config"
+      ],
+      "originalTargetFrameworks": [
+        "net9.0-windows10.0.22621"
+      ],
+      "sources": {
+        "C:\\Program Files (x86)\\Microsoft SDKs\\NuGetPackages\\": {},
+        "C:\\Program Files\\dotnet\\library-packs": {},
+        "https://api.nuget.org/v3/index.json": {}
+      },
+      "frameworks": {
+        "net9.0-windows10.0.22621": {
+          "framework": "net9.0-windows10.0.22621",
+          "targetAlias": "net9.0-windows10.0.22621",
+          "projectReferences": {}
+        }
+      },
+      "warningProperties": {
+        "warnAsError": [
+          "NU1605"
+        ]
+      },
+      "restoreAuditProperties": {
+        "enableAudit": "true",
+        "auditLevel": "low",
+        "auditMode": "direct"
+      },
+      "SdkAnalysisLevel": "11.0.100"
+    },
+    "frameworks": {
+      "net9.0-windows10.0.22621": {
+        "framework": "net9.0-windows10.0.22621",
+        "targetAlias": "net9.0-windows10.0.22621",
+        "dependencies": {
+          "SharpGL": {
+            "target": "Package",
+            "version": "[2.6.1, )"
+          },
+          "SharpGL.WPF": {
+            "target": "Package",
+            "version": "[2.6.1, )"
+          }
+        },
+        "imports": [
+          "net461",
+          "net462",
+          "net47",
+          "net471",
+          "net472",
+          "net48",
+          "net481"
+        ],
+        "assetTargetFallback": true,
+        "warn": true,
+        "downloadDependencies": [
+          {
+            "name": "Microsoft.AspNetCore.App.Ref",
+            "version": "[9.0.23, 9.0.23]"
+          },
+          {
+            "name": "Microsoft.NETCore.App.Host.win-x64",
+            "version": "[9.0.23, 9.0.23]"
+          },
+          {
+            "name": "Microsoft.NETCore.App.Ref",
+            "version": "[9.0.23, 9.0.23]"
+          },
+          {
+            "name": "Microsoft.Windows.SDK.NET.Ref",
+            "version": "[10.0.22621.57, 10.0.22621.57]"
+          },
+          {
+            "name": "Microsoft.WindowsDesktop.App.Ref",
+            "version": "[9.0.23, 9.0.23]"
+          }
+        ],
+        "frameworkReferences": {
+          "Microsoft.NETCore.App": {
+            "privateAssets": "all"
+          },
+          "Microsoft.Windows.SDK.NET.Ref.Windows": {
+            "privateAssets": "all"
+          },
+          "Microsoft.WindowsDesktop.App.WPF": {
+            "privateAssets": "none"
+          }
+        },
+        "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\11.0.100/PortableRuntimeIdentifierGraph.json"
+      }
+    }
+  },
+  "logs": [
+    {
+      "code": "NU1603",
+      "level": "Warning",
+      "warningLevel": 1,
+      "message": "Vj_S0le_0 depende de SharpGL (>= 2.6.1), mas SharpGL 2.6.1 não foi encontrado. SharpGL 3.0.0 foi resolvido em vez disso.",
+      "libraryId": "SharpGL",
+      "targetGraphs": [
+        "net9.0-windows10.0.22621"
+      ]
+    },
+    {
+      "code": "NU1603",
+      "level": "Warning",
+      "warningLevel": 1,
+      "message": "Vj_S0le_0 depende de SharpGL.WPF (>= 2.6.1), mas SharpGL.WPF 2.6.1 não foi encontrado. SharpGL.WPF 3.0.0 foi resolvido em vez disso.",
+      "libraryId": "SharpGL.WPF",
+      "targetGraphs": [
+        "net9.0-windows10.0.22621"
+      ]
+    }
+  ]
+}

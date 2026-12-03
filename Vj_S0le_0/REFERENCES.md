@@ -1,0 +1,259 @@
+# REFERENCES.md
+
+Referências de comunidades, software, workflows e recursos para VJ, videoarte, videodança, performance e cinema ao vivo.
+
+---
+
+## 🎬 Comunidades & Referências
+
+### VJ & Live Cinema
+
+| Comunidade | Descrição | Link |
+|-----------|-----------|------|
+| **Vjforum** | Fórum ativo de VJs ao redor do mundo | https://www.vjforum.net |
+| **WeLoveLivePerformance** | Comunidade de artistas de live visual | https://www.welpav.org |
+| **Derivative TouchDesigner Forum** | Fórum oficial de TouchDesigner (referência) | https://forum.derivative.ca |
+| **Resolume Community** | Comunidade Resolume (benchmark) | https://forum.resolume.com |
+| **OpenFrameworks** | Framework open-source para arte generativa | https://openframeworks.cc |
+| **Processing** | Linguagem para arte generativa | https://processing.org |
+| **p5.js** | Versão JavaScript de Processing | https://p5js.org |
+| **Vimeo Creative Coding** | Tutoriais e referências | https://vimeo.com/creativecoding |
+
+### Videoarte & Videodança
+
+| Comunidade | Descrição | Link |
+|-----------|-----------|------|
+| **Ars Electronica** | Festival internacional de arte e tecnologia | https://ars.electronica.art |
+| **ISEA International** | Simpósio internacional de arte eletrônica | https://isea-international.org |
+| **Rhizome** | Rede de preservação de arte digital | https://rhizome.org |
+| **Variable Media Initiative** | Documentação de arte baseada em software | https://www.variablemedia.net |
+| **LGRU (Live Generators Rewire Unlimited)** | Comunidade live visual generators | https://lgru.bandcamp.com |
+
+### Hardware & Dispositivos
+
+| Dispositivo | Uso | Referência |
+|------------|-----|-----------|
+| **Wacom Pen Displays** | Controle tátil em tempo real | https://www.wacom.com |
+| **Behringer MIDI Controllers** | MIDI acessível | https://www.behringer.com |
+| **RME Audio Interfaces** | Áudio profissional low-latency | https://www.rme-audio.de |
+| **ETC Eos Lighting Console** | Iluminação profissional (referência) | https://www.etcconnect.com |
+| **BeamNG VR Tracking** | Tracking corporal em tempo real | https://beamng.com |
+| **Intel RealSense** | Câmeras RGBD profissionais | https://www.intelrealsense.com |
+
+---
+
+## 🛠️ Software Referência
+
+### VJ & Live Visual
+
+| Software | Licença | Plataforma | Notas |
+|----------|---------|-----------|-------|
+| **Resolume Avenue** | Comercial | Windows/Mac | Benchmark profissional, quad warping, MIDI |
+| **TouchDesigner** | Freemium | Windows/Mac | Procedural, shader-first, complex workflows |
+| **MadMapper** | Comercial | Windows/Mac | Especializado em projection mapping |
+| **Notch** | Comercial | Windows | Real-time graphics, procedural, 3D |
+| **vvvv** | Freeware | Windows | Programação visual, node-based |
+| **ELo** | Freeware | Windows | Live visual mixing, open-source |
+| **VDMX** | Comercial | Mac | Controle audiovisual, interativo |
+| **Millumin** | Comercial | Mac | Projection mapping + timeline |
+
+### Shader & Generativa
+
+| Software | Linguagem | Uso |
+|----------|-----------|-----|
+| **Shader Toy** | GLSL | Referência shaders, prototipagem | https://www.shadertoy.com |
+| **ISF (Interactive Shader Format)** | GLSL | Padrão aberto de shader | https://isf.video |
+| **OpenFrameworks** | C++ | Arte generativa avançada | https://openframeworks.cc |
+| **Processing** | Java/Python | Prototipagem rápida | https://processing.org |
+| **Blender Shader Editor** | Python/GLSL | 3D + shaders | https://www.blender.org |
+
+### Timeline & Automation
+
+| Software | Propósito | Referência |
+|----------|-----------|-----------|
+| **Ableton Live** | Música + sincronização | https://www.ableton.com |
+| **Nuke** | Composição profissional | https://www.foundry.com/products/nuke |
+| **DaVinci Resolve** | Edição + grading | https://www.blackmagicdesign.com |
+| **Reaper** | DAW profissional | https://www.reaper.fm |
+
+---
+
+## 🔧 Workflow VJ Profissional
+
+### Preparação de Sessão
+
+1. **Captura de Mídia**
+   - Câmeras HD/4K de alta velocidade
+   - Webcams para interação ao vivo
+   - Loops pre-produzidos
+
+2. **Processamento**
+   - ColorCorrection (DaVinci)
+   - Compressionamento (H.264, ProRes)
+   - Sincronização BPM com Ableton
+
+3. **Organização**
+   - Banco de mídia (cenas, presets)
+   - Nomeação clara (BPM, duração, tema)
+   - Backups separados
+
+### Execução em Tempo Real
+
+1. **Hardware Setup**
+   - Testbed: 2 monitores + projetor
+   - MIDI controller à mão
+   - Áudio sincronizado com Ableton
+
+2. **Monitoragem**
+   - FPS constant (60±)
+   - Latência MIDI < 20ms
+   - Hot-swap de cenas em < 100ms
+
+3. **Performance**
+   - Transições suaves (crossfade, fade-to-black)
+   - Reação a áudio em tempo real
+   - Interação com performer/músico
+
+### Pós-Produção
+
+1. **Captura**
+   - NDI / Spout para gravação
+   - Multi-cam sync
+
+2. **Documentação**
+   - Setlist com timings
+   - Notes técnicas
+   - Video referência
+
+---
+
+## 📚 Referências Técnicas
+
+### OpenGL & Renderização
+
+| Recurso | Descrição |
+|---------|-----------|
+| **OpenGL 4.5 Spec** | https://www.khronos.org/opengl/specs/gl/glspec45.core.pdf |
+| **Learn OpenGL** | Tutorial completo com exemplos | https://learnopengl.com |
+| **Shadertoy** | Referência de shaders | https://www.shadertoy.com |
+| **ISF Spec** | Padrão aberto de shader | https://github.com/Vidvox/ISF-Spec |
+
+### .NET & WPF
+
+| Recurso | Descrição |
+|---------|-----------|
+| **.NET 9 Docs** | https://learn.microsoft.com/en-us/dotnet/core/whats-new/dotnet-9 |
+| **WPF Documentation** | https://learn.microsoft.com/en-us/dotnet/desktop/wpf/ |
+| **SharpGL** | https://github.com/dwmkerr/sharpgl |
+| **.NET Performance** | https://learn.microsoft.com/en-us/dotnet/fundamentals/networking/performance |
+
+### Áudio & FFT
+
+| Recurso | Descrição |
+|---------|-----------|
+| **NAudio .NET** | https://github.com/naudio/NAudio |
+| **ManagedBass** | https://github.com/ManagedBass/ManagedBass |
+| **WebAudio API Spec** | https://www.w3.org/TR/webaudio/ |
+
+### MIDI
+
+| Recurso | Descrição |
+|---------|-----------|
+| **MIDI Association** | https://www.midi.org |
+| **C# MIDI Libraries** | Managed.Midi, Sanford.Multimedia.Midi |
+| **MIDI Monitor** | Ferramenta de debug | https://github.com/gbevin/SendMIDI |
+
+---
+
+## 🎓 Tutoriais & Cursos
+
+| Plataforma | Curso | Link |
+|-----------|--------|------|
+| **Skillshare** | Live Visual Performance | https://www.skillshare.com |
+| **Udemy** | TouchDesigner Fundamentals | https://www.udemy.com |
+| **Coursera** | Creative Coding | https://www.coursera.org |
+| **YouTube** | VJ Tutorials (Resolume, TouchDesigner) | https://www.youtube.com |
+
+---
+
+## 🎨 Inspiração & Showcases
+
+| Artista/Coletivo | Descrição |
+|------------------|-----------|
+| **Daito Manabe** | Live cinema + interactive art | https://www.daito.ws |
+| **Ryoji Ikeda** | Data + light performances | https://www.ryojiikeda.com |
+| **Universal Everything** | Motion + generative design | https://universaleverything.com |
+| **Memo Akten** | AI + visual art | https://memo.tv |
+| **Algoriddim** | Real-time graphics + music | https://www.algoriddim.com |
+| **Arca** | Performance audiovisual experimental | https://www.arca.bio |
+
+---
+
+## 🏢 Estúdios & Eventos
+
+### Eventos Principais
+
+| Evento | Período | Descrição |
+|--------|---------|-----------|
+| **ISEA** | Anual | Simpósio internacional arte eletrônica |
+| **Ars Electronica** | Anual (setembro) | Festival interdisciplinar em Linz |
+| **Big Bang | Anual (junho) | Festival audiovisual em Montreal |
+| **CTM Festival** | Anual (janeiro) | Festival media arts em Berlim |
+| **offf Festival** | Anual (maio) | Festival de comunicação digital em Barcelona |
+
+### Estúdios de Referência
+
+- **Kling & Bang** (Islândia) — Estúdio de arte imersiva
+- **Fabrica** (Itália) — Centro de criatividade Benetton
+- **MIT Media Lab** (USA) — Pesquisa media interativa
+- **ZKM** (Alemanha) — Centro de arte e mídia
+- **LABoral** (Espanha) — Centro de arte contemporâneo
+
+---
+
+## 📋 Workflow Recomendado para Vj_S0le_0
+
+### Preparação
+
+1. **Mídia**
+   - Câmera: 1920x1080@60fps ou 4K@30fps
+   - Formato: H.264 MP4 ou ProRes (render GPU)
+   - Duração: loops de 30s–5m
+
+2. **Áudio**
+   - DAW: Ableton Live ou Reaper
+   - Formato: WAV 44.1kHz or 48kHz, estéreo
+   - Tempo: BPM fixo para sincronização
+
+3. **Projeto**
+   - Organizar em cenas (15–20 por sessão)
+   - Presets por BPM/mood
+   - Backup local + nuvem
+
+### Execução
+
+1. **Setup**
+   - Teste de FPS: 60±2 por 1 minuto
+   - Latência MIDI: < 20ms
+   - Sincronização áudio: verificada
+
+2. **Performance**
+   - Manter FPS constante
+   - Transições suaves (100ms max)
+   - Responder a áudio/MIDI em tempo real
+
+3. **Monitoramento**
+   - Log de erros
+   - FPS graph
+   - Temperatura GPU
+
+---
+
+## 🤝 Contribuindo Referências
+
+Encontrou novo recurso/comunidade? Abra PR em [REFERENCES.md](./REFERENCES.md).
+
+---
+
+**Última atualização:** 2026-12-03  
+**Responsável:** @sole87
