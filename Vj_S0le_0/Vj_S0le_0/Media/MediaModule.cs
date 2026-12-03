@@ -123,8 +123,7 @@ public sealed class MediaModule : IModule
 
         if (VideoExts.Contains(ext))
         {
-            _logger.Warn($"[Media] Video backend pending, placeholder: {uri}");
-            return new MissingMediaSource(key, uri, _logger);
+            return new VideoMediaSource(key, uri, _logger);
         }
 
         if (isFile)

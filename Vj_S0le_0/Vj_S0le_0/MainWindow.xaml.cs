@@ -44,10 +44,13 @@ public partial class MainWindow : Window
     private bool _smokeMediaDone;
     private bool _smokeWebcam;
     private bool _smokeWebcamDone;
+    private bool _smokeVideo;
+    private bool _smokeVideoDone;
     private string? _smokeProjectStatus;
     private string? _smokeAutosaveStatus;
     private string? _smokeMediaStatus;
     private string? _smokeWebcamStatus;
+    private string? _smokeVideoStatus;
 
     public MainWindow()
     {
@@ -78,6 +81,8 @@ public partial class MainWindow : Window
                 _smokeMedia = true;
             else if (a.Equals("--smoke-webcam", StringComparison.OrdinalIgnoreCase))
                 _smokeWebcam = true;
+            else if (a.Equals("--smoke-video", StringComparison.OrdinalIgnoreCase))
+                _smokeVideo = true;
             else if (a.Equals("--no-dialog", StringComparison.OrdinalIgnoreCase))
             { /* handled in App */ }
         }
@@ -141,6 +146,11 @@ public partial class MainWindow : Window
             RunWebcamSmoke();
         }
 
+        if (_smokeVideo && !_smokeVideoDone && elapsed >= 2)
+        {
+            RunVideoSmoke();
+        }
+
         if (_smokeSeconds > 0 && elapsed >= _smokeSeconds)
         {
             _logger?.Info($"[SMOKE] reached {elapsed}s; finishing smoke run");
@@ -181,6 +191,65 @@ public partial class MainWindow : Window
         }
     }
 
+
+    private void RunVideoSmoke()
+    {
+        _smokeVideoDone = true;
+        if (_media == null) { _smokeVideoStatus = "no-media-module"; return; }
+        try
+        {
+            var video = FindSmokeVideo();
+            if (video == null)
+            {
+                _smokeVideoStatus = "no-sample";
+                _logger?.Warn("[SMOKE] video: no local mp4/webm sample found");
+                return;
+            }
+            var src = _media.Resolve(video);
+            var deadline = DateTimeOffset.UtcNow.AddSeconds(12);
+            while (DateTimeOffset.UtcNow < deadline)
+            {
+                Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
+                System.Threading.Thread.Sleep(250);
+                if (src.State == Vj_S0le_0.Media.MediaSourceState.Ready && src.PixelsBgra != null)
+                {
+                    _smokeVideoStatus = $"ok:{src.Width}x{src.Height}";
+                    _logger?.Info($"[SMOKE] video ok {src.Width}x{src.Height} uri={src.Uri}");
+                    return;
+                }
+                if (src.State == Vj_S0le_0.Media.MediaSourceState.Faulted || src.State == Vj_S0le_0.Media.MediaSourceState.Missing)
+                {
+                    _smokeVideoStatus = $"unavailable:{src.State}:{src.LastError}";
+                    _logger?.Warn($"[SMOKE] video unavailable {src.State} {src.LastError}");
+                    return;
+                }
+            }
+            _smokeVideoStatus = $"timeout:{src.State}:{src.LastError}";
+            _logger?.Warn($"[SMOKE] video timeout state={src.State} err={src.LastError}");
+        }
+        catch (Exception ex)
+        {
+            _smokeVideoStatus = "error:" + ex.GetType().Name;
+            _logger?.Error("[SMOKE] video smoke failed", ex);
+        }
+    }
+
+    private static string? FindSmokeVideo()
+    {
+        var candidates = new[]
+        {
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads", "blobtrack-invert-20261120-234909.mp4"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads", "rotroscop-20261129-180714.mp4"),
+        };
+        foreach (var c in candidates) if (File.Exists(c)) return c;
+        var downloads = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+        if (Directory.Exists(downloads))
+        {
+            var f = Directory.EnumerateFiles(downloads, "*.mp4").FirstOrDefault();
+            if (f != null) return f;
+        }
+        return null;
+    }
 
     private void RunWebcamSmoke()
     {
@@ -317,7 +386,7 @@ public partial class MainWindow : Window
         var avg = _fpsSamples > 0 ? _fpsSum / _fpsSamples : 0;
         var min = _fpsSamples > 0 ? _fpsMin : 0;
         var max = _fpsSamples > 0 ? _fpsMax : 0;
-        _logger?.Info($"[SMOKE-SUMMARY] elapsed_s={elapsed:F1} frames={_frameCount} fps_avg={avg:F2} fps_min={min:F2} fps_max={max:F2} samples={_fpsSamples} render_health={_render?.Health} project_health={_project?.Health} project_roundtrip={_smokeProjectStatus ?? "na"} autosave={_smokeAutosaveStatus ?? "na"} media={_smokeMediaStatus ?? "na"} webcam={_smokeWebcamStatus ?? "na"} gl={_render?.GlVersion}");
+        _logger?.Info($"[SMOKE-SUMMARY] elapsed_s={elapsed:F1} frames={_frameCount} fps_avg={avg:F2} fps_min={min:F2} fps_max={max:F2} samples={_fpsSamples} render_health={_render?.Health} project_health={_project?.Health} project_roundtrip={_smokeProjectStatus ?? "na"} autosave={_smokeAutosaveStatus ?? "na"} media={_smokeMediaStatus ?? "na"} webcam={_smokeWebcamStatus ?? "na"} video={_smokeVideoStatus ?? "na"} gl={_render?.GlVersion}");
     }
 
     private void TryLoadDefaultMedia()
