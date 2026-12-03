@@ -1,6 +1,9 @@
 ﻿using System;
+using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Windows;
+using System.Windows.Threading;
 using SharpGL.WPF;
 using Vj_S0le_0.Core;
 using Vj_S0le_0.Render;
@@ -13,29 +16,101 @@ public partial class MainWindow : Window
     private ModuleManager? _modules;
     private RenderModule? _render;
     private readonly FrameTimer _timer = new(1.0);
+    private readonly DispatcherTimer _smokeTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private bool _initialized;
     private long _frameCount;
     private double _lastFpsLog;
+    private DateTimeOffset _startedAt;
+    private int _smokeSeconds;
+    private int _simulateFailureAt = -1;
+    private bool _smokeExit;
+    private bool _failureSimulated;
+    private double _fpsMin = double.MaxValue;
+    private double _fpsMax = double.MinValue;
+    private double _fpsSum;
+    private int _fpsSamples;
+    private bool _smokeSummaryLogged;
 
     public MainWindow()
     {
         InitializeComponent();
+        ParseArgs(App.StartupArgs);
+    }
+
+    private void ParseArgs(string[] args)
+    {
+        for (int i = 0; i < args.Length; i++)
+        {
+            var a = args[i];
+            if (a.Equals("--smoke-seconds", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+                int.TryParse(args[++i], NumberStyles.Integer, CultureInfo.InvariantCulture, out _smokeSeconds);
+            else if (a.StartsWith("--smoke-seconds=", StringComparison.OrdinalIgnoreCase))
+                int.TryParse(a.Split('=', 2)[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out _smokeSeconds);
+            else if (a.Equals("--simulate-failure-at", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+                int.TryParse(args[++i], NumberStyles.Integer, CultureInfo.InvariantCulture, out _simulateFailureAt);
+            else if (a.StartsWith("--simulate-failure-at=", StringComparison.OrdinalIgnoreCase))
+                int.TryParse(a.Split('=', 2)[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out _simulateFailureAt);
+            else if (a.Equals("--smoke-exit", StringComparison.OrdinalIgnoreCase))
+                _smokeExit = true;
+            else if (a.Equals("--no-dialog", StringComparison.OrdinalIgnoreCase))
+            { /* handled in App */ }
+        }
     }
 
     private void Window_Loaded(object sender, RoutedEventArgs e)
     {
         var logDir = Path.Combine(AppContext.BaseDirectory, "logs");
         _logger = new FileLogger(logDir);
+        _startedAt = DateTimeOffset.Now;
         _logger.Info("=== Vj_S0le_0 Phase 1 startup ===");
         _logger.Info($"OS: {Environment.OSVersion}");
         _logger.Info($".NET: {Environment.Version}");
+        _logger.Info($"Args: {string.Join(' ', App.StartupArgs)}");
+        _logger.Info($"SmokeSeconds={_smokeSeconds} SimulateFailureAt={_simulateFailureAt} SmokeExit={_smokeExit}");
 
         _modules = new ModuleManager(_logger);
         _render = new RenderModule(GlControl, _logger);
         _modules.Add(_render);
 
-        // Initialize render immediately if GL context is ready; otherwise wait for OpenGLInitialized.
+        _smokeTimer.Tick += SmokeTimer_Tick;
+        _smokeTimer.Start();
+
         TryInitialize();
+    }
+
+    private void SmokeTimer_Tick(object? sender, EventArgs e)
+    {
+        if (!_initialized) return;
+        var elapsed = (int)(DateTimeOffset.Now - _startedAt).TotalSeconds;
+
+        if (!_failureSimulated && _simulateFailureAt >= 0 && elapsed >= _simulateFailureAt)
+        {
+            _failureSimulated = true;
+            if (_render != null) _render.SimulateFailure = true;
+            _logger?.Warn($"[SMOKE] simulated failure triggered at {elapsed}s");
+        }
+
+        if (_smokeSeconds > 0 && elapsed >= _smokeSeconds)
+        {
+            _logger?.Info($"[SMOKE] reached {elapsed}s; finishing smoke run");
+            LogSmokeSummary();
+            _smokeTimer.Stop();
+            if (_smokeExit)
+            {
+                Close();
+            }
+        }
+    }
+
+    private void LogSmokeSummary()
+    {
+        if (_smokeSummaryLogged) return;
+        _smokeSummaryLogged = true;
+        var elapsed = (DateTimeOffset.Now - _startedAt).TotalSeconds;
+        var avg = _fpsSamples > 0 ? _fpsSum / _fpsSamples : 0;
+        var min = _fpsSamples > 0 ? _fpsMin : 0;
+        var max = _fpsSamples > 0 ? _fpsMax : 0;
+        _logger?.Info($"[SMOKE-SUMMARY] elapsed_s={elapsed:F1} frames={_frameCount} fps_avg={avg:F2} fps_min={min:F2} fps_max={max:F2} samples={_fpsSamples} render_health={_render?.Health} gl={_render?.GlVersion}");
     }
 
     private void GlControl_OpenGLInitialized(object sender, OpenGLRoutedEventArgs args)
@@ -50,7 +125,7 @@ public partial class MainWindow : Window
         {
             _modules.InitializeAll();
             _initialized = true;
-            GlText.Text = $"OpenGL: {_render!.GlVersion} | {_render.GlRenderer}";
+            GlText.Text = $"OpenGL: {_render.GlVersion} | {_render.GlRenderer}";
             StatusText.Text = "Status: rodando";
             _logger.Info("Initialization complete");
         }
@@ -75,20 +150,24 @@ public partial class MainWindow : Window
         if (report)
         {
             _lastFpsLog = _timer.Fps;
+            _fpsSamples++;
+            _fpsSum += _lastFpsLog;
+            if (_lastFpsLog < _fpsMin) _fpsMin = _lastFpsLog;
+            if (_lastFpsLog > _fpsMax) _fpsMax = _lastFpsLog;
+
             Dispatcher.BeginInvoke(() =>
             {
                 FpsText.Text = $"FPS: {_lastFpsLog:F1}";
                 FrameText.Text = $"dt: {dt * 1000.0:F2} ms | frames: {_frameCount}";
-                StatusText.Text = _render?.Health == ModuleHealth.Healthy ? "Status: rodando" : $"Status: {_render?.Health} {_render?.LastError}";
+                var elapsed = (int)(DateTimeOffset.Now - _startedAt).TotalSeconds;
+                var smoke = _smokeSeconds > 0 ? $" | smoke {elapsed}/{_smokeSeconds}s" : "";
+                StatusText.Text = (_render?.Health == ModuleHealth.Healthy ? "Status: rodando" : $"Status: {_render?.Health} {_render?.LastError}") + smoke;
             });
             _logger?.Debug($"FPS {_lastFpsLog:F1} dt_ms {(dt * 1000.0):F2} frames {_frameCount} health {_render?.Health}");
         }
     }
 
-    private void GlControl_Resized(object sender, OpenGLRoutedEventArgs args)
-    {
-        // Viewport handled in RenderModule.Render
-    }
+    private void GlControl_Resized(object sender, OpenGLRoutedEventArgs args) { }
 
     private void SimFailBtn_Click(object sender, RoutedEventArgs e)
     {
@@ -102,6 +181,8 @@ public partial class MainWindow : Window
     {
         try
         {
+            _smokeTimer.Stop();
+            if (_fpsSamples > 0) LogSmokeSummary();
             _modules?.ShutdownAll();
             _logger?.Info("=== shutdown clean ===");
         }

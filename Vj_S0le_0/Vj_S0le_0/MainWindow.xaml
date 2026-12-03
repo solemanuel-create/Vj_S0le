@@ -13,6 +13,7 @@
                           OpenGLDraw="GlControl_OpenGLDraw"
                           Resized="GlControl_Resized"
                           RenderContextType="FBO"
+                          FrameRate="60"
                           DrawFPS="False" />
         <Border Background="#AA000000" CornerRadius="4" Padding="10" Margin="10"
                 HorizontalAlignment="Left" VerticalAlignment="Top" IsHitTestVisible="False">
