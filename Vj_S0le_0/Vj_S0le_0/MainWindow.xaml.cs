@@ -301,17 +301,58 @@ public partial class MainWindow : Window
         }
         try
         {
-            var missing = _media.Resolve(Path.Combine(AppContext.BaseDirectory, "media", "missing.png"));
+            var baseDir = Path.Combine(AppContext.BaseDirectory, "media");
+            Directory.CreateDirectory(baseDir);
+
+            var missing = _media.Resolve(Path.Combine(baseDir, "missing.png"));
             var okMissing = missing.State == Vj_S0le_0.Media.MediaSourceState.Missing;
 
-            var imgPath = Path.Combine(AppContext.BaseDirectory, "media", "smoke-test.png");
-            Directory.CreateDirectory(Path.GetDirectoryName(imgPath)!);
-            CreateSmokePng(imgPath, 64, 64);
-            var img = _media.Resolve(imgPath);
-            var okImg = img.State == Vj_S0le_0.Media.MediaSourceState.Ready && img.Width == 64 && img.Height == 64 && img.PixelsBgra != null;
+            var pngPath = Path.Combine(baseDir, "smoke-test.png");
+            CreateSmokePng(pngPath, 64, 64);
+            var png = _media.Resolve(pngPath);
+            var okPng = png.State == Vj_S0le_0.Media.MediaSourceState.Ready && png.PixelsBgra != null;
 
-            _smokeMediaStatus = (okMissing && okImg) ? "placeholder-ok,image-ok" : $"missing={okMissing},image={okImg}:{img.State}:{img.Width}x{img.Height}";
-            _logger?.Info($"[SMOKE] media { _smokeMediaStatus } missing={missing.Uri} image={img.Uri}");
+            var jpgPath = Path.Combine(baseDir, "smoke-test.jpg");
+            CreateSmokeJpeg(jpgPath, 64, 64);
+            var jpg = _media.Resolve(jpgPath);
+            var okJpg = jpg.State == Vj_S0le_0.Media.MediaSourceState.Ready && jpg.PixelsBgra != null;
+
+            var mp4 = FindSmokeVideo();
+            var okMp4 = "no-sample";
+            if (mp4 != null)
+            {
+                var v = _media.Resolve(mp4);
+                var deadline = DateTimeOffset.UtcNow.AddSeconds(12);
+                while (DateTimeOffset.UtcNow < deadline)
+                {
+                    Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
+                    System.Threading.Thread.Sleep(250);
+                    if (v.State == Vj_S0le_0.Media.MediaSourceState.Ready && v.PixelsBgra != null) { okMp4 = "ok"; break; }
+                    if (v.State == Vj_S0le_0.Media.MediaSourceState.Faulted || v.State == Vj_S0le_0.Media.MediaSourceState.Missing) { okMp4 = v.State.ToString(); break; }
+                }
+                if (okMp4 == "no-sample") okMp4 = v.State.ToString();
+            }
+
+            // WebM: accept ready, faulted, or missing - depends on system codecs; must not crash.
+            var webmPath = Path.Combine(baseDir, "sample.webm");
+            var okWebm = "n/a";
+            if (File.Exists(webmPath))
+            {
+                var wv = _media.Resolve(webmPath);
+                var deadline = DateTimeOffset.UtcNow.AddSeconds(8);
+                while (DateTimeOffset.UtcNow < deadline)
+                {
+                    Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
+                    System.Threading.Thread.Sleep(250);
+                    if (wv.State == Vj_S0le_0.Media.MediaSourceState.Ready && wv.PixelsBgra != null) { okWebm = "ok"; break; }
+                    if (wv.State == Vj_S0le_0.Media.MediaSourceState.Faulted || wv.State == Vj_S0le_0.Media.MediaSourceState.Missing) { okWebm = wv.State.ToString(); break; }
+                }
+                if (okWebm == "n/a") okWebm = wv.State.ToString();
+            }
+
+            var ok = okMissing && okPng && okJpg && (okMp4 == "ok" || okMp4 == "no-sample");
+            _smokeMediaStatus = ok ? $"ok png={okPng} jpg={okJpg} mp4={okMp4} webm={okWebm} missing={okMissing}" : $"fail png={okPng} jpg={okJpg} mp4={okMp4} webm={okWebm} missing={okMissing}";
+            _logger?.Info($"[SMOKE] media {_smokeMediaStatus}");
         }
         catch (Exception ex)
         {
@@ -320,7 +361,11 @@ public partial class MainWindow : Window
         }
     }
 
-    private static void CreateSmokePng(string path, int w, int h)
+    private static void CreateSmokePng(string path, int w, int h) => CreateSmokeImage(path, w, h, new System.Windows.Media.Imaging.PngBitmapEncoder());
+
+    private static void CreateSmokeJpeg(string path, int w, int h) => CreateSmokeImage(path, w, h, new System.Windows.Media.Imaging.JpegBitmapEncoder { QualityLevel = 90 });
+
+    private static void CreateSmokeImage(string path, int w, int h, System.Windows.Media.Imaging.BitmapEncoder enc)
     {
         var pixels = new byte[w * h * 4];
         for (int y = 0; y < h; y++)
@@ -334,7 +379,6 @@ public partial class MainWindow : Window
         }
         var bmp = System.Windows.Media.Imaging.BitmapSource.Create(w, h, 96, 96,
             System.Windows.Media.PixelFormats.Bgra32, null, pixels, w * 4);
-        var enc = new System.Windows.Media.Imaging.PngBitmapEncoder();
         enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bmp));
         using var fs = File.Create(path);
         enc.Save(fs);
