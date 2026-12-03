@@ -89,7 +89,7 @@ Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 
 ### Fase 3 - Midia/Codecs
 
-**Status:** Em andamento (scaffold inicial)
+**Status:** Em andamento (imagem + textura GL ok; vídeo/webcam pendente)
 
 **Tarefas:**
 - [x] Estrutura base MediaModule + contratos (IMediaSource, registry)
