@@ -9,7 +9,7 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 | Campo | Valor |
 |-------|-------|
 | **Data/Sessao** | 2026-12-03 |
-| **Fase Atual** | 3 - Midia/Codecs (imagem+textura GL ok); Fase 2 smoke local concluida |
+| **Fase Atual** | 3 - Midia/Codecs (imagem+textura+webcam ok); vídeo arquivo pendente |
 | **Branch/Commits locais** | `main` sincronizado com `origin/main` ate docs Fase 1; novas mudancas locais de Fase 2 pendentes de commit/push |
 | **Status** | Em progresso - Gate 2 smoke fechado; Fase 3 scaffold iniciado |
 

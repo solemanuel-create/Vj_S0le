@@ -58,9 +58,10 @@ powershell -ExecutionPolicy Bypass -File tools/smoke-phase1.ps1 -Iterations 10 -
 # Fase 2: roundtrip + corrupcao/recovery
 powershell -ExecutionPolicy Bypass -File tools/phase2-project-tests.ps1 -Configuration Release
 
-# Smoke app com roundtrip/autosave/midia
+# Smoke app com roundtrip/autosave/midia/webcam
 dotnet run --project Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release -- --smoke-seconds 50 --smoke-autosave --smoke-exit --no-dialog
 dotnet run --project Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release -- --smoke-seconds 8 --smoke-media --smoke-exit --no-dialog
+dotnet run --project Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release -- --smoke-seconds 20 --smoke-webcam --smoke-exit --no-dialog
 ```
 
 ## Referentes (comunidades/projetos similares)
