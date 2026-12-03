@@ -22,3 +22,5 @@ Thumbs.db
 
 # Test results
 TestResults/
+
+tools/smoke-last.txt

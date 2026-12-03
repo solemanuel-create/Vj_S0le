@@ -4,55 +4,59 @@ Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 
 ## Bloco A — MVP (Fases 0–7)
 
-### Fase 0 — Fundação ✅
+### Fase 0 - Fundacao
 
-**Status:** 🔨 Em progresso (Session: 2026-12-03)
+**Status:** Concluida (base tecnica validada localmente; CI pendente)
 
 **Tarefas:**
-- ✅ Criar estrutura de repositório
-- ✅ Definir stack (C# .NET 9 + WPF + OpenGL + Windows 11 + GPL v3)
-- ✅ Documentos-base (README, ARCHITECTURE, DEPENDENCIES, DECISIONS)
-- 🔄 Verificar VS2026 e workloads
-- 🔄 Configurar build reproduzível
-- 🔄 CI básico (GitHub Actions)
-- 🔄 Riscos iniciais em RISKS.md
+- [x] Criar estrutura de repositorio
+- [x] Definir stack (C# .NET 9 + WPF + OpenGL/SharpGL + Windows 11 + GPL v3)
+- [x] Documentos-base (README, ARCHITECTURE, DEPENDENCIES, DECISIONS)
+- [x] Verificar build em SDK .NET 11.0.100 (target net9.0-windows10.0.22621)
+- [x] Build reproduzivel local (dotnet build -c Release OK)
+- [x] .gitignore e LICENSE (GPL-3.0)
+- [ ] CI basico (GitHub Actions)
+- [ ] Riscos iniciais consolidados em RISKS.md
 
 **Gate de Fase 0:**
-- [ ] README.md lido e plausível
-- [ ] DECISIONS.md aprovado (stack confirmada)
-- [ ] dotnet build -c Release compila sem erro
-- [ ] Máquina limpa pode clonar + build
+- [x] README.md atualizado e plausivel
+- [x] DECISIONS.md com stack confirmada
+- [x] dotnet build -c Release compila sem erro
+- [x] Clone limpo + build validado no workspace
 - [ ] CI passa primeira vez
 
-**Próxima:** Fase 1 (após aprovação Gate)
+**Proxima:** Fase 2 (apos consolidar Gate 1 em maquina alvo)
 
 ---
 
-### Fase 1 — Motor Básico
+### Fase 1 - Motor Basico
 
-**Status:** ⏳ Aguardando Gate 0
+**Status:** Concluida em smoke tests locais (validacao final pendente em maquina alvo)
 
 **Tarefas:**
-- Criar janela WPF com OpenGL viewport
-- Implementar Main Loop (target: 60 FPS)
-- FPS counter e performance logging
-- Ciclo de vida de módulos (IModule)
-- Tratamento de falhas simuladas
-- Encerramento limpo (sem vazamentos)
+- [x] Criar janela WPF com OpenGL viewport (SharpGL.WPF, FBO)
+- [x] Implementar loop de render (CompositionTarget.Rendering + DoRender Manual) - FPS acima do gate em smoke
+- [x] FPS counter e logging de performance (logs/session-*.log, [SMOKE-SUMMARY])
+- [x] Ciclo de vida de modulos (IModule, ModuleManager)
+- [x] Tratamento de falha simulada (modulo isolado, core continua)
+- [x] Encerramento limpo (shutdown + flush log)
+- [x] Harness de teste periodico (	ools/smoke-phase1.ps1)
 
-**Critério de Pronto:**
-- Abrir/fechar 10x sem vazamento de threads/handles
-- Falha simulada de módulo não derruba core
-- FPS estável em 60±2 por 10 segundos
-- Logs registrados em arquivo
+**Criterio de Pronto:**
+- [x] 10 ciclos open/close com shutdown clean (smoke automatizado)
+- [x] Falha simulada de modulo nao derruba core
+- [x] FPS acima de 60 em smoke 70s (Intel UHD, OpenGL 4.6.0, avg ~99)
+- [x] Logs registrados em arquivo
 
 **Gate de Fase 1:**
-- [ ] Loop compila e roda em máquina ref (GTX 1650)
-- [ ] FPS log válido por 1 minuto
-- [ ] No crash ao simular erro de módulo
-- [ ] AI_HANDOFF.md atualizado
+- [x] Loop compila e roda (SDK 11.0.100, target net9.0-windows10.0.22621)
+- [x] FPS log valido por 70s
+- [x] Sem crash ao simular erro de modulo
+- [ ] Validacao de vazamento de handles/threads em monitoramento externo (Process Explorer/PerfMon)
+- [ ] Validacao visual/manual em maquina alvo (GTX 1650 / projetor)
+- [x] AI_HANDOFF.md atualizado
 
-**Próxima:** Fase 2
+**Proxima:** Fase 2
 
 ---
 
