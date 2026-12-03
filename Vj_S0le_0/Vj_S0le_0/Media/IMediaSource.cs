@@ -28,7 +28,12 @@ public interface IMediaSource : IDisposable
     MediaSourceKind Kind { get; }
     MediaSourceState State { get; }
     string? LastError { get; }
+    int Width { get; }
+    int Height { get; }
+    byte[]? PixelsBgra { get; }
+    bool HasNewFrame { get; }
     void Open();
     void Update(double deltaTime);
+    byte[]? ConsumeFrame();
     void Close();
 }

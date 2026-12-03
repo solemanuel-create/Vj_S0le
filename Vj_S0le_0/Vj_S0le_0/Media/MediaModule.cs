@@ -10,6 +10,8 @@ public sealed class MediaModule : IModule
     private readonly ILogger _logger;
     private readonly Dictionary<string, IMediaSource> _sources = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _gate = new();
+    private static readonly HashSet<string> ImageExts = new(StringComparer.OrdinalIgnoreCase) { ".png", ".jpg", ".jpeg", ".bmp" };
+    private static readonly HashSet<string> VideoExts = new(StringComparer.OrdinalIgnoreCase) { ".mp4", ".webm", ".mov", ".avi" };
 
     public string Name => "Media";
     public ModuleHealth Health { get; private set; } = ModuleHealth.Healthy;
@@ -25,9 +27,8 @@ public sealed class MediaModule : IModule
     {
         try
         {
-            // Phase 3 scaffold: no real codecs yet; ensure module lifecycle is stable.
             Health = ModuleHealth.Healthy;
-            _logger.Info("[Media] Ready (scaffold). Supported targets: png/jpg/mp4/webm/webcam (pending implementation).");
+            _logger.Info("[Media] Ready. Images: png/jpg/jpeg/bmp. Video/webcam: placeholder (pending backend).");
         }
         catch (Exception ex)
         {
@@ -78,31 +79,52 @@ public sealed class MediaModule : IModule
         {
             if (_sources.TryGetValue(key, out var existing)) return existing;
 
-            IMediaSource source;
-            if (string.IsNullOrWhiteSpace(uri))
-            {
-                source = new MissingMediaSource(key, uri ?? "", _logger);
-            }
-            else if (LooksLikeFile(uri) && !File.Exists(uri))
-            {
-                source = new MissingMediaSource(key, uri, _logger);
-            }
-            else
-            {
-                // Placeholder until FFmpeg/MediaFoundation/webcam backends are wired.
-                source = new MissingMediaSource(key, uri, _logger);
-                _logger.Warn($"[Media] Backend not implemented yet, using placeholder: {uri}");
-            }
-
+            IMediaSource source = CreateSource(key, uri);
             try { source.Open(); }
             catch (Exception ex)
             {
                 _logger.Error($"[Media] Open failed: {uri}", ex);
+                source = new MissingMediaSource(key, uri, _logger);
+                try { source.Open(); } catch { }
             }
 
             _sources[key] = source;
             return source;
         }
+    }
+
+    private IMediaSource CreateSource(string key, string uri)
+    {
+        if (string.IsNullOrWhiteSpace(uri))
+            return new MissingMediaSource(key, uri ?? "", _logger);
+
+        if (uri.StartsWith("webcam:", StringComparison.OrdinalIgnoreCase))
+        {
+            _logger.Warn($"[Media] Webcam backend pending, placeholder: {uri}");
+            return new MissingMediaSource(key, uri, _logger);
+        }
+
+        var ext = Path.GetExtension(uri);
+        var isFile = LooksLikeFile(uri);
+        if (isFile && !File.Exists(uri))
+            return new MissingMediaSource(key, uri, _logger);
+
+        if (ImageExts.Contains(ext))
+            return new ImageMediaSource(key, uri, _logger);
+
+        if (VideoExts.Contains(ext))
+        {
+            _logger.Warn($"[Media] Video backend pending, placeholder: {uri}");
+            return new MissingMediaSource(key, uri, _logger);
+        }
+
+        if (isFile)
+        {
+            _logger.Warn($"[Media] Unsupported media type, placeholder: {uri}");
+            return new MissingMediaSource(key, uri, _logger);
+        }
+
+        return new MissingMediaSource(key, uri, _logger);
     }
 
     private static string Normalize(string uri) => (uri ?? string.Empty).Trim();

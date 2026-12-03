@@ -184,14 +184,41 @@ public partial class MainWindow : Window
         {
             var missing = _media.Resolve(Path.Combine(AppContext.BaseDirectory, "media", "missing.png"));
             var okMissing = missing.State == Vj_S0le_0.Media.MediaSourceState.Missing;
-            _smokeMediaStatus = okMissing ? "placeholder-ok" : "unexpected:" + missing.State;
-            _logger?.Info($"[SMOKE] media placeholder { _smokeMediaStatus } uri={missing.Uri}");
+
+            var imgPath = Path.Combine(AppContext.BaseDirectory, "media", "smoke-test.png");
+            Directory.CreateDirectory(Path.GetDirectoryName(imgPath)!);
+            CreateSmokePng(imgPath, 64, 64);
+            var img = _media.Resolve(imgPath);
+            var okImg = img.State == Vj_S0le_0.Media.MediaSourceState.Ready && img.Width == 64 && img.Height == 64 && img.PixelsBgra != null;
+
+            _smokeMediaStatus = (okMissing && okImg) ? "placeholder-ok,image-ok" : $"missing={okMissing},image={okImg}:{img.State}:{img.Width}x{img.Height}";
+            _logger?.Info($"[SMOKE] media { _smokeMediaStatus } missing={missing.Uri} image={img.Uri}");
         }
         catch (Exception ex)
         {
             _smokeMediaStatus = "error:" + ex.GetType().Name;
             _logger?.Error("[SMOKE] media smoke failed", ex);
         }
+    }
+
+    private static void CreateSmokePng(string path, int w, int h)
+    {
+        var pixels = new byte[w * h * 4];
+        for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++)
+        {
+            var i = (y * w + x) * 4;
+            pixels[i + 0] = (byte)(x * 4);     // B
+            pixels[i + 1] = (byte)(y * 4);     // G
+            pixels[i + 2] = 80;                // R
+            pixels[i + 3] = 255;               // A
+        }
+        var bmp = System.Windows.Media.Imaging.BitmapSource.Create(w, h, 96, 96,
+            System.Windows.Media.PixelFormats.Bgra32, null, pixels, w * 4);
+        var enc = new System.Windows.Media.Imaging.PngBitmapEncoder();
+        enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bmp));
+        using var fs = File.Create(path);
+        enc.Save(fs);
     }
 
     private void RunAutosaveSmoke()
