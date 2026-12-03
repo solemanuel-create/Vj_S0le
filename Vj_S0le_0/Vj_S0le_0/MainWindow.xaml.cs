@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Windows;
+using System.Windows.Media;
 using System.Windows.Threading;
 using SharpGL.WPF;
 using Vj_S0le_0.Core;
@@ -18,6 +19,7 @@ public partial class MainWindow : Window
     private readonly FrameTimer _timer = new(1.0);
     private readonly DispatcherTimer _smokeTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private bool _initialized;
+    private bool _renderLoopActive;
     private long _frameCount;
     private double _lastFpsLog;
     private DateTimeOffset _startedAt;
@@ -128,12 +130,35 @@ public partial class MainWindow : Window
             GlText.Text = $"OpenGL: {_render.GlVersion} | {_render.GlRenderer}";
             StatusText.Text = "Status: rodando";
             _logger.Info("Initialization complete");
+            StartRenderLoop();
         }
         catch (Exception ex)
         {
             _logger?.Error("Initialization failed", ex);
             StatusText.Text = "Status: falha na inicializacao";
         }
+    }
+
+    private void StartRenderLoop()
+    {
+        if (_renderLoopActive) return;
+        CompositionTarget.Rendering += OnCompositionTargetRendering;
+        _renderLoopActive = true;
+        _logger?.Info("Render loop: CompositionTarget.Rendering + OpenGLControl.DoRender (Manual)");
+    }
+
+    private void StopRenderLoop()
+    {
+        if (!_renderLoopActive) return;
+        CompositionTarget.Rendering -= OnCompositionTargetRendering;
+        _renderLoopActive = false;
+    }
+
+    private void OnCompositionTargetRendering(object? sender, EventArgs e)
+    {
+        if (!_initialized || _modules == null) return;
+        // Drives SharpGL manual render; this will raise OpenGLDraw.
+        GlControl.DoRender();
     }
 
     private void GlControl_OpenGLDraw(object sender, OpenGLRoutedEventArgs args)
@@ -181,6 +206,7 @@ public partial class MainWindow : Window
     {
         try
         {
+            StopRenderLoop();
             _smokeTimer.Stop();
             if (_fpsSamples > 0) LogSmokeSummary();
             _modules?.ShutdownAll();
