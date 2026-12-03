@@ -42,9 +42,12 @@ public partial class MainWindow : Window
     private bool _smokeAutosaveDone;
     private bool _smokeMedia;
     private bool _smokeMediaDone;
+    private bool _smokeWebcam;
+    private bool _smokeWebcamDone;
     private string? _smokeProjectStatus;
     private string? _smokeAutosaveStatus;
     private string? _smokeMediaStatus;
+    private string? _smokeWebcamStatus;
 
     public MainWindow()
     {
@@ -73,6 +76,8 @@ public partial class MainWindow : Window
                 _smokeAutosave = true;
             else if (a.Equals("--smoke-media", StringComparison.OrdinalIgnoreCase))
                 _smokeMedia = true;
+            else if (a.Equals("--smoke-webcam", StringComparison.OrdinalIgnoreCase))
+                _smokeWebcam = true;
             else if (a.Equals("--no-dialog", StringComparison.OrdinalIgnoreCase))
             { /* handled in App */ }
         }
@@ -131,6 +136,11 @@ public partial class MainWindow : Window
             RunMediaSmoke();
         }
 
+        if (_smokeWebcam && !_smokeWebcamDone && elapsed >= 2)
+        {
+            RunWebcamSmoke();
+        }
+
         if (_smokeSeconds > 0 && elapsed >= _smokeSeconds)
         {
             _logger?.Info($"[SMOKE] reached {elapsed}s; finishing smoke run");
@@ -171,6 +181,45 @@ public partial class MainWindow : Window
         }
     }
 
+
+    private void RunWebcamSmoke()
+    {
+        _smokeWebcamDone = true;
+        if (_media == null)
+        {
+            _smokeWebcamStatus = "no-media-module";
+            return;
+        }
+        try
+        {
+            var src = _media.Resolve("webcam:default");
+            var deadline = DateTimeOffset.UtcNow.AddSeconds(10);
+            while (DateTimeOffset.UtcNow < deadline)
+            {
+                Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
+                System.Threading.Thread.Sleep(250);
+                if (src.State == Vj_S0le_0.Media.MediaSourceState.Ready && src.Width > 0 && src.Height > 0 && src.PixelsBgra != null)
+                {
+                    _smokeWebcamStatus = $"ok:{src.Width}x{src.Height}";
+                    _logger?.Info($"[SMOKE] webcam ok {src.Width}x{src.Height}");
+                    return;
+                }
+                if (src.State == Vj_S0le_0.Media.MediaSourceState.Faulted || src.State == Vj_S0le_0.Media.MediaSourceState.Missing)
+                {
+                    _smokeWebcamStatus = $"unavailable:{src.State}:{src.LastError}";
+                    _logger?.Warn($"[SMOKE] webcam unavailable {src.State} {src.LastError}");
+                    return;
+                }
+            }
+            _smokeWebcamStatus = $"timeout:{src.State}";
+            _logger?.Warn($"[SMOKE] webcam timeout state={src.State} err={src.LastError}");
+        }
+        catch (Exception ex)
+        {
+            _smokeWebcamStatus = "error:" + ex.GetType().Name;
+            _logger?.Error("[SMOKE] webcam smoke failed", ex);
+        }
+    }
 
     private void RunMediaSmoke()
     {
@@ -268,7 +317,7 @@ public partial class MainWindow : Window
         var avg = _fpsSamples > 0 ? _fpsSum / _fpsSamples : 0;
         var min = _fpsSamples > 0 ? _fpsMin : 0;
         var max = _fpsSamples > 0 ? _fpsMax : 0;
-        _logger?.Info($"[SMOKE-SUMMARY] elapsed_s={elapsed:F1} frames={_frameCount} fps_avg={avg:F2} fps_min={min:F2} fps_max={max:F2} samples={_fpsSamples} render_health={_render?.Health} project_health={_project?.Health} project_roundtrip={_smokeProjectStatus ?? "na"} autosave={_smokeAutosaveStatus ?? "na"} media={_smokeMediaStatus ?? "na"} gl={_render?.GlVersion}");
+        _logger?.Info($"[SMOKE-SUMMARY] elapsed_s={elapsed:F1} frames={_frameCount} fps_avg={avg:F2} fps_min={min:F2} fps_max={max:F2} samples={_fpsSamples} render_health={_render?.Health} project_health={_project?.Health} project_roundtrip={_smokeProjectStatus ?? "na"} autosave={_smokeAutosaveStatus ?? "na"} media={_smokeMediaStatus ?? "na"} webcam={_smokeWebcamStatus ?? "na"} gl={_render?.GlVersion}");
     }
 
     private void TryLoadDefaultMedia()

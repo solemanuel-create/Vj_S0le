@@ -110,8 +110,7 @@ public sealed class MediaModule : IModule
 
         if (uri.StartsWith("webcam:", StringComparison.OrdinalIgnoreCase))
         {
-            _logger.Warn($"[Media] Webcam backend pending, placeholder: {uri}");
-            return new MissingMediaSource(key, uri, _logger);
+            return new WebcamMediaSource(key, uri, _logger);
         }
 
         var ext = Path.GetExtension(uri);
