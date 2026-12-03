@@ -93,6 +93,7 @@ public partial class MainWindow : Window
         _project = new ProjectModule(_logger);
         _media = new MediaModule(_logger);
         _render = new RenderModule(GlControl, _logger);
+        _render.SetMediaModule(_media);
         _modules.Add(_project);
         _modules.Add(_media);
         _modules.Add(_render);
@@ -270,6 +271,24 @@ public partial class MainWindow : Window
         _logger?.Info($"[SMOKE-SUMMARY] elapsed_s={elapsed:F1} frames={_frameCount} fps_avg={avg:F2} fps_min={min:F2} fps_max={max:F2} samples={_fpsSamples} render_health={_render?.Health} project_health={_project?.Health} project_roundtrip={_smokeProjectStatus ?? "na"} autosave={_smokeAutosaveStatus ?? "na"} media={_smokeMediaStatus ?? "na"} gl={_render?.GlVersion}");
     }
 
+    private void TryLoadDefaultMedia()
+    {
+        if (_media == null) return;
+        try
+        {
+            var mediaDir = Path.Combine(AppContext.BaseDirectory, "media");
+            Directory.CreateDirectory(mediaDir);
+            var sample = Path.Combine(mediaDir, "sample.png");
+            if (!File.Exists(sample)) CreateSmokePng(sample, 320, 180);
+            _media.SetPrimary(sample);
+            _logger?.Info($"[Media] Default sample loaded: {sample}");
+        }
+        catch (Exception ex)
+        {
+            _logger?.Warn($"[Media] Default sample failed: {ex.Message}");
+        }
+    }
+
     private void GlControl_OpenGLInitialized(object sender, OpenGLRoutedEventArgs args)
     {
         TryInitialize();
@@ -285,6 +304,7 @@ public partial class MainWindow : Window
             GlText.Text = $"OpenGL: {_render.GlVersion} | {_render.GlRenderer}";
             StatusText.Text = "Status: rodando";
             _logger?.Info("Initialization complete");
+            TryLoadDefaultMedia();
             StartRenderLoop();
         }
         catch (Exception ex)

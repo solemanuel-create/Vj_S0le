@@ -17,6 +17,7 @@ public sealed class MediaModule : IModule
     public ModuleHealth Health { get; private set; } = ModuleHealth.Healthy;
     public string? LastError { get; private set; }
     public IReadOnlyDictionary<string, IMediaSource> Sources => _sources;
+    public IMediaSource? PrimarySource { get; private set; }
 
     public MediaModule(ILogger logger)
     {
@@ -68,6 +69,7 @@ public sealed class MediaModule : IModule
                 catch (Exception ex) { _logger.Warn($"[Media] Shutdown source failed: {s.Uri}: {ex.Message}"); }
             }
             _sources.Clear();
+            PrimarySource = null;
         }
         _logger.Info("[Media] Shutdown");
     }
@@ -89,8 +91,16 @@ public sealed class MediaModule : IModule
             }
 
             _sources[key] = source;
+            PrimarySource ??= source;
             return source;
         }
+    }
+
+    public void SetPrimary(string uri)
+    {
+        var src = Resolve(uri);
+        lock (_gate) { PrimarySource = src; }
+        _logger.Info($"[Media] Primary set: {uri}");
     }
 
     private IMediaSource CreateSource(string key, string uri)
