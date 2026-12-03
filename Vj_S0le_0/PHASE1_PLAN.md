@@ -1,7 +1,7 @@
 # PHASE 1 — MOTOR BÁSICO — PLAN
 
 **Data Início:** 2026-12-04 (planejado)  
-**Status:** 🔄 Pronto para iniciar (Gate 0 ✅ aprovado)
+**Status:** Implementada; Gate 1 parcialmente validado. O smoke de 60 s passou 60±2 FPS em 1280×720, mas o caminho FBO acelerado em 1920×1080 ficou em 37,79 FPS; o teste de resolucao nativa falhou.
 
 ---
 
@@ -10,12 +10,20 @@
 Implementar **janela WPF com OpenGL viewport e Main Loop estável a 60 FPS**, estabelecendo a base para todas as próximas fases.
 
 **Gate de Fase 1:**
-- [ ] RenderControl abre sem erro
-- [ ] Loop roda a 60±2 FPS por 1 minuto
-- [ ] FPS log válido
-- [ ] Falha simulada não derruba core
-- [ ] Sem vazamento de threads/handles
-- [ ] AI_HANDOFF.md atualizado
+- [x] RenderControl abre sem erro (smoke local)
+- [ ] Loop roda a 60±2 FPS por 1 minuto em 1920×1080 (viewport exato medido; FBO acelerado ficou em 37,79 FPS)
+- [x] FPS log válido (smokes de 60 s e 90 s)
+- [x] Falha simulada não derruba core
+- [x] Threads/handles observados por 90 s; contagens estaveis apos inicializacao
+- [x] AI_HANDOFF.md atualizado
+
+**Evidencia local (2026-12-03):** Build Release sem avisos/erros. A implementacao usa `DispatcherTimer` (prioridade Render, intervalo de 1 ms) e acumulador de fase para limitar `DoRender()` a 60 Hz. Em 1280×720, smoke de 60 s em Intel UHD / OpenGL 4.6.0: media 59,96 FPS, 59 amostras entre 58,12 e 61,75. No FBO acelerado, smoke de 60,7 s com viewport confirmado em 1920×1080: media 37,79 FPS, faixa 33,97–43,10 em 59 amostras; `DoRender()` levou em media 12,39 ms (maximo 53,92 ms). O processo encerrou com `shutdown clean`; o renderer foi Intel UHD / OpenGL 4.6.0. O alvo nao foi atingido.
+
+**Perfil do caminho de apresentacao:** O codigo SharpGL 3.1.1 do provider FBO chama `gl.ReadPixels` para copiar o framebuffer a um DIBSection; `OpenGLControl.DoRender()` converte/apresenta essa imagem no WPF. A alternativa `DIBSection` foi testada duas vezes em 1920×1057 (57,12 FPS e 59,97 FPS), mas reporta `GDI Generic` / OpenGL 1.1.0, ou seja, renderer por software; foi descartada como substituto para o caminho acelerado. Tambem foi tentado configurar `UseWriteableBitmapForRendering` no XAML, mas a DLL instalada nao expoe essa propriedade ao XAML (erro MC3072), e a tentativa foi revertida. O XAML final continua em `RenderContextType=FBO`. Referencias: [FBORenderContextProvider](https://github.com/dwmkerr/sharpgl/blob/v3.1.1/source/SharpGL/Core/SharpGL/RenderContextProviders/FBORenderContextProvider.cs) e [OpenGLControl](https://github.com/dwmkerr/sharpgl/blob/v3.1.1/source/SharpGL/Core/SharpGL.WPF/OpenGLControl.xaml.cs).
+
+Uma tentativa anterior de remover clear de depth/stencil nao melhorou (37,58 FPS, 33,63–60,76) e foi revertida. Dois processos preexistentes permaneceram sem janelas e sem CPU/working set relevantes; nao foram encerrados. Em soak de 90 s a 1280×720, threads/handles/working set estabilizaram apos inicializacao (16–21 threads, 693–697 handles, 212,3–218,9 MB). Smokes curtos terminaram limpos, e a falha simulada foi isolada.
+
+**Validacao visual local:** OpenGL, overlay de FPS/status e controles aparecem corretamente em janela 1280×720 e maximizados em area de conteudo 1920×1057. Para medir a resolucao pedida, a janela foi executada sem moldura e o `GetClientRect` confirmou viewport de 1920×1080. A inicializacao padrao continua 1280×720; em resolucao nativa o caminho acelerado FBO nao atende 60 FPS.
 
 ---
 
@@ -62,40 +70,31 @@ Implementar **janela WPF com OpenGL viewport e Main Loop estável a 60 FPS**, es
 **Deliverable:**
 - `MainLoop.cs` — Orchestrador de updates
 - `FrameTimer.cs` — Cálculo de deltaTime e FPS
-- Integração com `CompositionTarget.Rendering`
+- `DispatcherTimer` com prioridade Render, `Stopwatch` e acumulador de fase para limitar o render manual a 60 Hz
 
 **Pseudocódigo:**
 
 ```csharp
-public class MainLoop
+private void OnRenderTimerTick(object? sender, EventArgs e)
 {
-	private Stopwatch frameTimer;
-	private double targetFps = 60.0;
-	private double actualFps = 0.0;
-
-	public void Start()
+	var now = Stopwatch.GetTimestamp();
+	if (_previousRenderingTimestamp == 0)
 	{
-		CompositionTarget.Rendering += CompositionTarget_Rendering;
+		_previousRenderingTimestamp = now;
+		return;
 	}
 
-	private void CompositionTarget_Rendering(object sender, RenderingEventArgs e)
-	{
-		var deltaTime = (e.Time - frameTimer.Elapsed).TotalSeconds;
-
-		// Update all modules
-		UpdateModules(deltaTime);
-
-		// Render all modules
-		RenderModules();
-
-		actualFps = 1.0 / deltaTime;
-		Logger.Debug($"Frame: {actualFps:F1} FPS, dt={deltaTime*1000:F2}ms");
-	}
+	var elapsed = (now - _previousRenderingTimestamp) / (double)Stopwatch.Frequency;
+	_previousRenderingTimestamp = now;
+	_renderPhase += elapsed * 60.0;
+	if (_renderPhase < 1.0) return;
+	_renderPhase -= 1.0;
+	GlControl.DoRender();
 }
 ```
 
 **Critério:**
-- FPS >= 55, <= 65 durante 60 segundos
+- Amostras de FPS entre 58 e 62 durante 60 segundos
 - deltaTime consistente (±5% variance)
 - Logging preciso
 
@@ -309,13 +308,13 @@ Vj_S0le_0/
 
 | Item | Status | Verificação |
 |------|--------|-------------|
-| **Janela abre** | [ ] | `dotnet run` → janela 1920x1080 |
-| **OpenGL inicia** | [ ] | Console: "OpenGL Version: X.X.X" |
-| **Loop roda** | [ ] | FPS display: 60±2 por 60s |
-| **FPS log válido** | [ ] | `logs/performance.log` com 60+ linhas |
-| **Falha simulada** | [ ] | Throw exception, core continua |
-| **No vazamento** | [ ] | Process Explorer: threads/handles OK |
-| **Build Release** | [ ] | `dotnet build -c Release` sem erro |
+| **Janela abre** | [ ] | XAML inicia 1280x720; viewport/HUD verificados maximizados em 1920x1057; FPS em tamanho nativo falha |
+| **OpenGL inicia** | [x] | Log: OpenGL 4.6.0, Intel UHD |
+| **Loop roda** | [ ] | 1280x720 passou (59,96); FBO acelerado em 1920x1080 falhou (37,79 FPS; faixa 33,97–43,10) |
+| **FPS log válido** | [x] | Smoke adicional de 90 s: media 59,99; faixa 57,98–62,40 |
+| **Falha simulada** | [x] | Erro do modulo registrado; render recupera e core continua |
+| **No vazamento** | [x] | Amostragem externa por 90 s: contagens estaveis apos inicializacao |
+| **Build Release** | [x] | `dotnet build -c Release` sem erros/avisos |
 
 ---
 
@@ -372,9 +371,9 @@ git commit -m "🚀 Phase 1.1: WPF Shell + MainWindow
 
 git commit -m "🚀 Phase 1.2: Main Loop + Frame Timing
 - MainLoop.cs, FrameTimer.cs
-- CompositionTarget.Rendering integration
+- DispatcherTimer + 60 Hz phase accumulator
 - 60 FPS target
-[EXECUTADO] 60±2 FPS, 60+ segundos"
+[PENDENTE] Amostras de 1 s dentro de 60±2 FPS por 60+ segundos"
 
 # ... (commits por tarefa)
 

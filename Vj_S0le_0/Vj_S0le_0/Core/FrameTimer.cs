@@ -39,4 +39,14 @@ public sealed class FrameTimer
         }
         return false;
     }
+
+    public void Reset()
+    {
+        _sw.Restart();
+        _lastTicks = _sw.ElapsedTicks;
+        _accum = 0;
+        _frames = 0;
+        DeltaTime = 0;
+        Fps = 0;
+    }
 }

@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -22,11 +23,21 @@ public partial class MainWindow : Window
     private MediaModule? _media;
     private readonly FrameTimer _timer = new(1.0);
     private readonly DispatcherTimer _smokeTimer = new() { Interval = TimeSpan.FromSeconds(1) };
+    private readonly DispatcherTimer _renderTimer = new(DispatcherPriority.Render)
+    {
+        Interval = TimeSpan.FromMilliseconds(1)
+    };
     private bool _initialized;
     private bool _renderLoopActive;
+    private long _previousRenderingTimestamp;
+    private double _renderPhase;
     private long _frameCount;
     private double _lastFpsLog;
     private DateTimeOffset _startedAt;
+    private long _renderTimerTickCount;
+    private long _renderCallDurationTicks;
+    private long _maxRenderCallDurationTicks;
+    private long _renderCallCount;
     private int _smokeSeconds;
     private int _simulateFailureAt = -1;
     private bool _smokeExit;
@@ -430,7 +441,11 @@ public partial class MainWindow : Window
         var avg = _fpsSamples > 0 ? _fpsSum / _fpsSamples : 0;
         var min = _fpsSamples > 0 ? _fpsMin : 0;
         var max = _fpsSamples > 0 ? _fpsMax : 0;
-        _logger?.Info($"[SMOKE-SUMMARY] elapsed_s={elapsed:F1} frames={_frameCount} fps_avg={avg:F2} fps_min={min:F2} fps_max={max:F2} samples={_fpsSamples} render_health={_render?.Health} project_health={_project?.Health} project_roundtrip={_smokeProjectStatus ?? "na"} autosave={_smokeAutosaveStatus ?? "na"} media={_smokeMediaStatus ?? "na"} webcam={_smokeWebcamStatus ?? "na"} video={_smokeVideoStatus ?? "na"} gl={_render?.GlVersion}");
+        var renderCallAvgMs = _renderCallCount > 0
+            ? _renderCallDurationTicks * 1000.0 / Stopwatch.Frequency / _renderCallCount
+            : 0;
+        var renderCallMaxMs = _maxRenderCallDurationTicks * 1000.0 / Stopwatch.Frequency;
+        _logger?.Info($"[SMOKE-SUMMARY] elapsed_s={elapsed:F1} render_timer_ticks={_renderTimerTickCount} frames={_frameCount} fps_avg={avg:F2} fps_min={min:F2} fps_max={max:F2} samples={_fpsSamples} render_call_avg_ms={renderCallAvgMs:F2} render_call_max_ms={renderCallMaxMs:F2} render_calls={_renderCallCount} render_health={_render?.Health} project_health={_project?.Health} project_roundtrip={_smokeProjectStatus ?? "na"} autosave={_smokeAutosaveStatus ?? "na"} media={_smokeMediaStatus ?? "na"} webcam={_smokeWebcamStatus ?? "na"} video={_smokeVideoStatus ?? "na"} gl={_render?.GlVersion}");
     }
 
     private void TryLoadDefaultMedia()
@@ -479,23 +494,57 @@ public partial class MainWindow : Window
     private void StartRenderLoop()
     {
         if (_renderLoopActive) return;
-        CompositionTarget.Rendering += OnCompositionTargetRendering;
+        _timer.Reset();
+        _previousRenderingTimestamp = 0;
+        _renderPhase = 0;
+        _renderTimerTickCount = 0;
+        _renderCallDurationTicks = 0;
+        _maxRenderCallDurationTicks = 0;
+        _renderCallCount = 0;
+        _renderTimer.Tick += OnRenderTimerTick;
+        _renderTimer.Start();
         _renderLoopActive = true;
-        _logger?.Info("Render loop: CompositionTarget.Rendering + OpenGLControl.DoRender (Manual)");
+        _logger?.Info("Render loop: 1 ms DispatcherTimer + 60 Hz pacing + OpenGLControl.DoRender (Manual)");
     }
 
     private void StopRenderLoop()
     {
         if (!_renderLoopActive) return;
-        CompositionTarget.Rendering -= OnCompositionTargetRendering;
+        _renderTimer.Stop();
+        _renderTimer.Tick -= OnRenderTimerTick;
         _renderLoopActive = false;
     }
 
-    private void OnCompositionTargetRendering(object? sender, EventArgs e)
+    private void OnRenderTimerTick(object? sender, EventArgs e)
     {
+        _renderTimerTickCount++;
         if (!_initialized || _modules == null) return;
-        // Drives SharpGL manual render; this will raise OpenGLDraw.
-        GlControl.DoRender();
+        var now = Stopwatch.GetTimestamp();
+        if (_previousRenderingTimestamp == 0)
+        {
+            _previousRenderingTimestamp = now;
+            return;
+        }
+
+        var elapsed = (now - _previousRenderingTimestamp) / (double)Stopwatch.Frequency;
+        _previousRenderingTimestamp = now;
+        _renderPhase += elapsed * 60.0;
+        if (_renderPhase < 1.0) return;
+        _renderPhase -= 1.0;
+
+        var renderStartedAt = Stopwatch.GetTimestamp();
+        try
+        {
+            // Drives SharpGL manual render; this will raise OpenGLDraw.
+            GlControl.DoRender();
+        }
+        finally
+        {
+            var renderDurationTicks = Stopwatch.GetTimestamp() - renderStartedAt;
+            _renderCallDurationTicks += renderDurationTicks;
+            _maxRenderCallDurationTicks = Math.Max(_maxRenderCallDurationTicks, renderDurationTicks);
+            _renderCallCount++;
+        }
     }
 
     private void GlControl_OpenGLDraw(object sender, OpenGLRoutedEventArgs args)

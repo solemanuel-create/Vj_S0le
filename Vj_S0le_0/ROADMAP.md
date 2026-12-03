@@ -31,11 +31,11 @@ Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 
 ### Fase 1 - Motor Basico
 
-**Status:** Concluida em smoke tests locais (validacao final pendente em maquina alvo)
+**Status:** Implementada; Gate 1 parcialmente validado (1280x720 passou; FBO acelerado em 1920x1080 ficou em 37,79 FPS)
 
 **Tarefas:**
 - [x] Criar janela WPF com OpenGL viewport (SharpGL.WPF, FBO)
-- [x] Implementar loop de render (CompositionTarget.Rendering + DoRender Manual) - FPS acima do gate em smoke
+- [x] Implementar loop de render (DispatcherTimer + acumulador de fase a 60 Hz + DoRender Manual)
 - [x] FPS counter e logging de performance (logs/session-*.log, [SMOKE-SUMMARY])
 - [x] Ciclo de vida de modulos (IModule, ModuleManager)
 - [x] Tratamento de falha simulada (modulo isolado, core continua)
@@ -45,7 +45,9 @@ Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 **Criterio de Pronto:**
 - [x] 10 ciclos open/close com shutdown clean (smoke automatizado)
 - [x] Falha simulada de modulo nao derruba core
-- [x] FPS acima de 60 em smoke 70s (Intel UHD, OpenGL 4.6.0, avg ~99)
+- [x] Amostras de 1 s entre 58 e 62 FPS durante 60 s em 1280x720 (media 59,96; faixa 58,12–61,75)
+- [ ] Atingir 60 FPS em 1920x1080 (FBO acelerado: media 37,79; faixa 33,97–43,10; `DoRender` medio 12,39 ms)
+- [x] Contagens de threads/handles estaveis apos inicializacao (amostragem externa por 90 s)
 - [x] Logs registrados em arquivo
 
 **Gate de Fase 1:**

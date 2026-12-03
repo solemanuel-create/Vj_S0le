@@ -162,15 +162,11 @@ public sealed class RenderModule : IModule
 
     public void Shutdown()
     {
-        try
+        if (_texIds[0] != 0)
         {
-            if (_texIds[0] != 0)
-            {
-                var gl = _control.OpenGL;
-                gl.DeleteTextures(1, _texIds);
-                _texIds[0] = 0;
-            }
+            var gl = _control.OpenGL;
+            gl.DeleteTextures(1, _texIds);
+            _texIds[0] = 0;
         }
-        catch { /* best-effort */ }
     }
 }
