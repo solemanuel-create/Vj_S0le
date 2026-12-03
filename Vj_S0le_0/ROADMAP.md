@@ -89,7 +89,7 @@ Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 
 ### Fase 3 - Midia/Codecs
 
-**Status:** Em andamento (imagem+textura+webcam ok; vídeo arquivo pendente)
+**Status:** Em andamento (imagem+textura+webcam+vídeo arquivo ok; falta gate completo)
 
 **Tarefas:**
 - [x] Estrutura base MediaModule + contratos (IMediaSource, registry)
@@ -97,7 +97,7 @@ Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 - [x] Integracao webcam (Windows MediaCapture FrameReader, BGRA)
 - [x] Fallback para midia ausente (placeholder)
 - [ ] Desconexao/reconexao de webcam tratada
-- [ ] Teste com 5 formatos + webcam
+- [ ] Teste formal 5 formatos + webcam + desconexao
 
 **Criterio de Pronto:**
 - [ ] Imagem renderiza > 60 FPS
