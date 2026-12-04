@@ -16,7 +16,7 @@
 | 4 | Saidas | Smoke ok (fisico pendente) | Preview/fullscreen/segunda tela, hot-plug com fallback, `F11`, latencia GPU p95 ~2,2ms |
 | 5 | Performance VJ | Concluida | Cenas com layers, crossfade em FBOs (sonda de pixel), presets, banco; soak 1h `fps_avg=110,10` |
 | 6 | Video Mapping | Smoke ok (fisico pendente) | Schema v3, homografia, mascaras rect/ellipse, editor `M`; 8 quads a 86,6 FPS |
-| 7 | MIDI | Smoke ok (fisico pendente) | winmm in/out, learn, mapeamentos no schema v4, hot-plug; smoke com latencia fila->dispatch ~1,5ms |
+| 7 | MIDI | Smoke ok (fisico pendente) | winmm in/out, learn, MIDI MAP `Ctrl+M`, mapeamentos no schema v4, hot-plug; smoke com latencia fila->dispatch ~1,5ms; APC40: fader CC7 aplicando opacidade |
 
 ## Fase 1 - base estavel
 
@@ -147,15 +147,19 @@ Medido nesta maquina: `mapping=ok:surfaces=8:persist=ok:probe=px=255,0,0:fps8=86
 - Projeto em **schema v4**: `midi.input_device`, `midi.output_device` e `midi.mappings` (id, controle cc/note/pc, numero, canal, acao `scene.switch`/`layer.opacity`, alvo). Projetos v3 migram automaticamente.
 - `MidiModule` usa **winmm** (P/Invoke): `midiInOpen` com callback que apenas enfileira (`MIM_DATA`), fila drenada no `Update` da UI thread; `midiOutShortMsg` para CC/note/program change. Hot-plug: poll de 2s por `midiInGetNumDevs`/`midiOutGetNumDevs`, reabre quando a contagem muda ou o handle cai.
 - MIDI Learn: `L` arma aprendizado de opacidade da camada 0 da cena ativa; `Ctrl+1`-`Ctrl+8` arma aprendizado de troca de cena; `Esc` cancela. A proxima mensagem vira um mapeamento persistido (substitui duplicata do mesmo controle/numero/canal).
+- **MIDI MAP** (`Ctrl+M`): overlay lista cenas e opacidades da cena ativa; clicar num parametro arma o learn e a proxima mensagem MIDI vira o mapeamento daquele alvo; `×` remove os mapeamentos do parametro; `Esc`/`Ctrl+M` sai. Mesmo schema v4, sem mudanca de formato.
 - Fader CC aplica opacidade em tempo real via `SceneModule.SetLayerOpacity` (dirty com throttle de 500ms para nao inundar o autosave).
-- HUD mostra dispositivos, quantidade de mapeamentos e estado LEARN.
+- HUD mostra dispositivos, quantidade de mapeamentos e estado LEARN. Os nomes fisicos (`fader N`, `master fader`, `crossfader`, `knob dispositivo N`, `knob track N`) seguem o protocolo da Akai e o perfil comunitario do QLC+: faders CC7 nos canais 1-8, master CC14, crossfader CC15, knobs CC16-23/CC48-55. Teste fisico: `cc:7 ch0` = fader 1 do APC40 aplicando opacidade.
+- APC Key 25: a grade 5x8 e por nota (notes 0-39; laterais 64-71; cena 82-86) e a mk2 tem protocolo oficial; a mk1 so tem tabela comunitaria. A unidade do artista ainda nao passou pelo teste fisico (winmm nao a lista quando desconectada).
+- Notas/pads recebem nome fisico pelo protocolo da familia detectada: APC40 mostra `clip 1 track 1`, `scene 1`, `arm track 2`; APC Key 25 mostra `pad r1c1`, `side 3`, `scene 2`. Learn, log e linhas do MIDI MAP usam esse nome; o JSON continua com controle/numero/canal.
+- Sem `--midi-in`, a abertura prefere um controlador fisico (`APC40`, `APC Key 25`, `APC MINI`) em vez do primeiro dispositivo da lista (que podia ser um cabo virtual como o LoopBe); `--midi-in` explicito continua mandando. O log mostra `auto-selected input: ...`.
 
 ```powershell
 # smoke MIDI: persistencia, troca de cena, fader, learn, envio de saida e latencia
 dotnet "$out\Vj_S0le_0.dll" --smoke-midi --smoke-seconds 12 --smoke-exit --no-dialog
 ```
 
-Medido nesta maquina: `midi=ok:in=3:out=4:maps=2:persist=ok:scene=ok:fader=ok:learn=ok:send=ok:lat_ms=1,476`, `shutdown clean`. O smoke injeta as mensagens na mesma fila que o callback usa (o teclado/pad fisico continua sendo o gate). Dispositivos reais detectados: `LoopBe Internal MIDI` (entrada) e `Microsoft GS Wavetable Synth` (saida).
+Medido nesta maquina: `midi=ok:in=4:out=5:maps=2:persist=ok:scene=ok:fader=ok:learn=ok:map=ok:send=ok:lat_ms=2,657`, `shutdown clean`. O smoke injeta as mensagens na mesma fila que o callback usa (o teclado/pad fisico continua sendo o gate); `map=ok` cobre o learn generico do MIDI MAP (`ArmLearnParameter` + `RemoveMappingsFor`). Dispositivos reais detectados: `LoopBe Internal MIDI`, `Studio 24c`, `Live TD`, `Akai APC40` (entrada) e saidas correspondentes.
 
 ## Testes periodicos
 
@@ -187,6 +191,26 @@ Usados como referencia de ecossistema e praticas (nao como dependencia direta):
 | [openwave-studio/openvj](https://github.com/openwave-studio/openvj) | Rust, wgpu/Slint, open source | VJ mixer em GPU; FFmpeg para formatos gerais e textures comprimidas (DXV/HAP) para evitar decode CPU |
 | [Unreal Engine VisualEffectGraph-Samples](https://github.com/Unity-Technologies/VisualEffectGraph-Samples) | C++/engine, amostras | Referencia de pipeline GPU/efeitos em tempo real |
 | [VJ UNION - open source projects](https://vjun.io/vdmo/the-vj-creative-coders-treasure-map-50-incredible-open-source-visual-projects-on-github-581a) | Curadoria | Panorama de comunidade VJ (Spout/Syphon, NDI, ISF, live coding) |
+
+### MIDI e controladores (Fase 7)
+
+Referencias de mapeamento, protocolo e UX de learn usadas para o `MidiModule` e o MIDI MAP:
+
+| Referencia | Tipo/licenca | O que observar |
+|---|---|---|
+| [Akai APC40 - Communications Protocol (mk1)](https://cdn.inmusicbrands.com/akai/apc40/APC40_Communications_Protocol_rev_1.pdf_1db97c1fdba23bacf47df0f9bf64e913.pdf) | PDF oficial | CC/notas do mk1; confirma faders CC7 ch1-8, master CC14, crossfader CC15 e knobs CC16-23/CC48-55 usados nos nomes do HUD |
+| [Akai APC40 mkII - Communications Protocol v1.2](https://cdn.inmusicbrands.com/akai/attachments/apc40II/APC40Mk2_Communications_Protocol_v1.2.pdf) | PDF oficial | Mesmo vocabulario no mkII (5x8 pads RGB, 9 faders, 16 knobs); referencia para quem usar o mkII |
+| [Akai APC Key 25 mk2 - Communication Protocol](https://cdn.inmusicbrands.com/akai/attachments/APC%20Key%2025%20mk2%20-%20Communication%20Protocol%20-%20v1.0.pdf) | PDF oficial | Pads/teclas por note-on/velocity (grid notes 0-39, laterais 64-71, cena 82-86); mk1 nao tem tabela oficial |
+| [BeepStreet - APC Key 25 MIDI mapping](https://forum.beepstreet.com/discussion/3811/apc-key-25-midi-mapping) | Forum/comunidade | Tabela comunitaria do mk1 (mesmas notas) e feedback por velocity; base para o teste pendente da APC Key 25 |
+| [open-audiovisual - perfil APC40](https://openaudiovisual.com/controllers/akai-apc40/) | JSON Apache-2.0 (via QLC+) | Tabela maquina-legivel por controle; usada para conferir os CCs do mk1 sem depender do PDF |
+| [TouchDesigner - APC40 mkII mapping](https://github.com/NiDerLander/TouchDesigner-AKAI_APC_40_MKii) | TouchDesigner, open source | Como um app visual expoe clip grid/knobs; vocabulario de learn e presets |
+| [Mixxx - APC40 controller mapping](https://github.com/paulusr/Mixxx-APC40-Controller) | Mixxx (XML+JS) | Semantica dos controles e feedback de LED; referencia de script de controlador |
+| [VJ UNION - MIDI](https://vjun.io/t/midi) / [tutorial de mapping no Resolume](https://vjun.io/zsabbir/midi-mapping-in-dept-tutorial-resolume-with-akai-midimix-vj-tips-resolume-3ig8) | Comunidade | Praticas de learn ao vivo (um controle = um alvo, substituir duplicata, persistir no projeto) |
+| [DJTechTools - APC40 MIDI layout](https://forum.djtechtools.com/t/akai-apc40-midi-layout/4287) | Forum | Layout comunitario do mk1; bate com o perfil QLC+ e com o log do APC40 real |
+| [DryWetMIDI](https://github.com/melanchall/drywetmidi) | Biblioteca .NET, MIT | Caminho gerenciado se o P/Invoke winmm crescer (SMF, virtual ports, agendamento) |
+| [Windows MIDI Services](https://github.com/microsoft/MIDI) | API Microsoft, open source | Proxima geracao (MIDI 2.0/CI, descoberta de dispositivos); exige Windows 11 25H2+ (host atual atende) |
+
+Detalhes, links de comunidades e a varredura completa: [REFERENCES.md](./REFERENCES.md).
 
 ## Documentacao
 

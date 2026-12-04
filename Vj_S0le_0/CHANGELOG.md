@@ -2,6 +2,30 @@
 
 Historico de mudancas no formato Keep a Changelog.
 
+## [0.7.2-phase7-midi-ids] - 2026-12-04
+
+### Added
+- Nomes de notas/pads pelo protocolo oficial por familia de controlador (`MidiModule.NoteNameForDevice`): APC40 (clip 1-5 x track, scene 1-5, arm/solo/activator/select/stop clip, master select, stop all) e APC Key 25 (grade 5x8 `pad rNcM`, laterais 1-8, cenas 1-5). Learn, log e linhas do MIDI MAP passam a mostrar o nome fisico (`learned note:53 ... (clip 1 track 1)`), sem mudar o schema v4.
+- Abertura automatica prefere controlador fisico (`APC40` > `APC Key 25` > `APC MINI`) quando nenhum `--midi-in` foi pedido; `--midi-in` explicito continua mandando. Log `[MIDI] auto-selected input: <dispositivo>`.
+- `--smoke-midi` ganhou o check puro `name=ok` (APC40 note 53/82 e APC Key 25 note 0/39 contra a tabela do protocolo).
+
+### Verified
+- Build isolada `%TEMP%\vjdiag10`: 0 avisos, 0 erros.
+- `--smoke-midi --smoke-seconds 12` -> `midi=ok:in=4:out=5:maps=2:persist=ok:scene=ok:fader=ok:learn=ok:map=ok:name=ok:send=ok:lat_ms=3,494`, `shutdown clean`, `fps_avg=87,55`.
+- Log da mesma corrida: `auto-selected input: Akai APC40` e `input opened: Akai APC40` — o app deixou de abrir o `LoopBe Internal MIDI` por padrao.
+
+## [0.7.1-phase7-midi-map] - 2026-12-04
+
+### Added
+- MIDI MAP (`Ctrl+M`): overlay lista cenas e opacidades da cena ativa; clicar num parametro arma o learn e a proxima mensagem MIDI vira o mapeamento daquele alvo; `×` remove os mapeamentos do parametro. Mesmo schema v4.
+- `MidiModule.ArmLearnParameter`/`MidiLearnTarget.Parameter`: learn generico por acao+alvo; `MappingsFor`, `RemoveMappingsFor`, `DescribeControl` e evento `MappingsChanged` para a UI.
+- Teclado: `Ctrl+M` alterna o mapa; com o mapa aberto `Esc` sai e as demais teclas ficam bloqueadas (evita trocar cena por engano durante o learn).
+
+### Verified
+- `--smoke-midi --smoke-seconds 12`: `midi=ok:in=4:out=5:maps=2:persist=ok:scene=ok:fader=ok:learn=ok:map=ok:send=ok:lat_ms=2,657`, `shutdown clean` (build isolada `%TEMP%\vjdiag8`).
+- `map=ok` exercita `ArmLearnParameter("scene.switch",0)` + captura de CC75 + `RemoveMappingsFor` (1 removido) no mesmo smoke.
+- Teste fisico APC40: fader 1 (CC7 ch1) aplica opacidade (`Dirty: midi-fader` continuo no log, FPS 95-128); MAP operado por teclado e mouse; sessao encerrada limpa (`received=1586 applied=308`, 5 mapeamentos salvos em schema v4). Gate 7 fica parcial por decisao do autor: pads/`apply scene.switch`, hot-plug e reabrir pendentes.
+
 ## [0.7.0-phase7-midi] - 2026-12-04
 
 ### Added

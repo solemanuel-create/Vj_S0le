@@ -29,6 +29,25 @@
                 </StackPanel>
             </Border>
         </Canvas>
+        <Grid x:Name="MidiMapOverlay" Visibility="Collapsed" Background="#01000000">
+            <Border Background="#CC000000" BorderBrush="#FFEB3B" BorderThickness="1" CornerRadius="4"
+                    Padding="10" Margin="10" HorizontalAlignment="Right" VerticalAlignment="Top"
+                    Width="500" MaxHeight="640">
+                <StackPanel>
+                    <TextBlock Text="MIDI MAP — clique um parâmetro e mova o controle físico"
+                               FontWeight="Bold" Foreground="#FFEB3B" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="MidiMapHintText" Text="" FontFamily="Consolas" Foreground="#FFD966"
+                               TextWrapping="Wrap" Margin="0,4,0,8"/>
+                    <TextBlock FontFamily="Consolas" FontSize="11" Foreground="#9E9E9E" TextWrapping="Wrap" Margin="0,0,0,6"
+                               Text="Teclado: ↑↓ seleciona | Enter arma | Del limpa | Esc sai"/>
+                    <TextBlock FontFamily="Consolas" FontSize="11" Foreground="#9E9E9E" TextWrapping="Wrap" Margin="0,0,0,8"
+                               Text="APC40: faders 1-8 = CC7 (esq→dir) | master CC14 | crossfader CC15 | knobs disp CC16-23 | knobs track CC48-55"/>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="560">
+                        <StackPanel x:Name="MidiMapRows"/>
+                    </ScrollViewer>
+                </StackPanel>
+            </Border>
+        </Grid>
         <Border x:Name="HudPanel" Background="#AA000000" CornerRadius="4" Padding="10" Margin="10"
                 HorizontalAlignment="Left" VerticalAlignment="Top" IsHitTestVisible="False">
             <StackPanel>

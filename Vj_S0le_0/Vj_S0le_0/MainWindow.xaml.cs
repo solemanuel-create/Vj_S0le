@@ -41,6 +41,9 @@ public partial class MainWindow : System.Windows.Window
     private long _midiSmokeLearnStart;
     private readonly System.Collections.Generic.List<System.Windows.Shapes.Ellipse> _mappingHandles = new();
     private bool _mappingOverlayBuilt;
+    private bool _midiMapOpen;
+    private int _midiMapSelected;
+    private readonly System.Collections.Generic.List<(string Action, int Target, string Label)> _midiMapItems = new();
     private int _dragCorner = -1;
     private readonly FrameTimer _timer = new(1.0);
     private readonly DispatcherTimer _smokeTimer = new(DispatcherPriority.Normal) { Interval = TimeSpan.FromSeconds(1) };
@@ -95,6 +98,8 @@ public partial class MainWindow : System.Windows.Window
     private string? _smokeWebcamStatus;
     private string? _smokeVideoStatus;
     private string? _mediaFile;
+    private string? _midiInSpec;
+    private string? _midiOutSpec;
     private string _webcamUri = "webcam:default";
     private bool _listCameras;
     private Vj_S0le_0.Media.IMediaSource? _smokeVideoSource;
@@ -127,20 +132,40 @@ public partial class MainWindow : System.Windows.Window
         }
 
         var ctrl = (System.Windows.Input.Keyboard.Modifiers & System.Windows.Input.ModifierKeys.Control) != 0;
+        if (_midi != null && ctrl && e.Key == System.Windows.Input.Key.M)
+        {
+            ToggleMidiMap();
+            e.Handled = true;
+            return;
+        }
+
+        if (_midiMapOpen)
+        {
+            HandleMidiMapKey(e.Key);
+            e.Handled = true;
+            return;
+        }
+
         if (_midi != null && ctrl
             && e.Key >= System.Windows.Input.Key.D1 && e.Key <= System.Windows.Input.Key.D8)
         {
-            var scene = (int)e.Key - (int)System.Windows.Input.Key.D1;
-            _midi.ArmLearnSceneSwitch(scene);
-            StatusText.Text = _midi.LearnHint;
+            if (!e.IsRepeat)
+            {
+                var scene = (int)e.Key - (int)System.Windows.Input.Key.D1;
+                _midi.ArmLearnSceneSwitch(scene);
+                StatusText.Text = _midi.LearnHint;
+            }
             e.Handled = true;
             return;
         }
 
         if (_midi != null && e.Key == System.Windows.Input.Key.L && !ctrl)
         {
-            _midi.ArmLearnLayerOpacity(0);
-            StatusText.Text = _midi.LearnHint;
+            if (!e.IsRepeat)
+            {
+                _midi.ArmLearnLayerOpacity(0);
+                StatusText.Text = _midi.LearnHint;
+            }
             e.Handled = true;
             return;
         }
@@ -263,6 +288,186 @@ public partial class MainWindow : System.Windows.Window
             StatusText.Text = "Status: rodando";
         }
         _logger?.Info($"[Mapping] editor {(_mapping.Editing ? "on" : "off")} surfaces={_mapping.Surfaces.Count}");
+    }
+
+    private void ToggleMidiMap()
+    {
+        if (_midi == null) return;
+        _midiMapOpen = !_midiMapOpen;
+        MidiMapOverlay.Visibility = _midiMapOpen ? Visibility.Visible : Visibility.Collapsed;
+        if (_midi.Learn != MidiLearnTarget.None) _midi.CancelLearn();
+
+        if (_midiMapOpen)
+        {
+            _midiMapSelected = 0;
+            MidiMapHintText.Text = "Selecione um parâmetro (↑↓) e Enter; depois mova o controle. Ctrl+M ou Esc sai.";
+            BuildMidiMapRows();
+            StatusText.Text = "Status: MIDI map (Ctrl+M sai)";
+        }
+        else
+        {
+            MidiMapHintText.Text = "";
+            StatusText.Text = "Status: rodando";
+        }
+        _logger?.Info($"[MIDI] map editor {(_midiMapOpen ? "on" : "off")}");
+    }
+
+    private void BuildMidiMapRows()
+    {
+        if (_midi == null || _project == null || _scenes == null) return;
+        MidiMapRows.Children.Clear();
+        _midiMapItems.Clear();
+
+        var doc = _project.Current;
+        for (var i = 0; i < doc.Scenes.Count; i++)
+            _midiMapItems.Add(("scene.switch", i, $"Cena {i + 1} — {doc.Scenes[i].Name}"));
+
+        if (doc.Scenes.Count > 0)
+        {
+            var active = Math.Clamp(_scenes.ActiveSceneIndex, 0, doc.Scenes.Count - 1);
+            var layers = doc.Scenes[active].Layers;
+            for (var i = 0; i < layers.Count; i++)
+                _midiMapItems.Add(("layer.opacity", i, $"Opacidade camada {i + 1} ({doc.Scenes[active].Name})"));
+        }
+
+        if (_midiMapItems.Count == 0)
+        {
+            MidiMapRows.Children.Add(new System.Windows.Controls.TextBlock
+            {
+                Text = "Nenhum parâmetro mapeável (crie cenas/camadas).",
+                Foreground = System.Windows.Media.Brushes.Gray
+            });
+            return;
+        }
+
+        _midiMapSelected = Math.Clamp(_midiMapSelected, 0, _midiMapItems.Count - 1);
+        for (var i = 0; i < _midiMapItems.Count; i++)
+            AddMidiMapRow(_midiMapItems[i], i);
+    }
+
+    private void HandleMidiMapKey(System.Windows.Input.Key key)
+    {
+        switch (key)
+        {
+            case System.Windows.Input.Key.Escape:
+                ToggleMidiMap();
+                return;
+            case System.Windows.Input.Key.Up:
+                if (_midiMapItems.Count > 0) _midiMapSelected = Math.Max(0, _midiMapSelected - 1);
+                BuildMidiMapRows();
+                return;
+            case System.Windows.Input.Key.Down:
+                if (_midiMapItems.Count > 0) _midiMapSelected = Math.Min(_midiMapItems.Count - 1, _midiMapSelected + 1);
+                BuildMidiMapRows();
+                return;
+            case System.Windows.Input.Key.Enter:
+            case System.Windows.Input.Key.Space:
+                ArmSelectedMidiMapRow();
+                return;
+            case System.Windows.Input.Key.Delete:
+            case System.Windows.Input.Key.Back:
+                RemoveSelectedMidiMapRow();
+                return;
+        }
+    }
+
+    private void ArmSelectedMidiMapRow()
+    {
+        if (_midi == null || _midiMapItems.Count == 0) return;
+        var item = _midiMapItems[Math.Clamp(_midiMapSelected, 0, _midiMapItems.Count - 1)];
+        _midi.ArmLearnParameter(item.Action, item.Target, item.Label);
+        MidiMapHintText.Text = _midi.LearnHint + " — mova o controle agora";
+        StatusText.Text = _midi.LearnHint;
+        _logger?.Info($"[MIDI] map arm {item.Action} {item.Target} ({item.Label})");
+        BuildMidiMapRows();
+    }
+
+    private void RemoveSelectedMidiMapRow()
+    {
+        if (_midi == null || _midiMapItems.Count == 0) return;
+        var item = _midiMapItems[Math.Clamp(_midiMapSelected, 0, _midiMapItems.Count - 1)];
+        if (_midi.RemoveMappingsFor(item.Action, item.Target) > 0) BuildMidiMapRows();
+    }
+
+    private void AddMidiMapRow((string Action, int Target, string Label) item, int index)
+    {
+        var mappings = _midi!.MappingsFor(item.Action, item.Target);
+        var armed = _midi.Learn == MidiLearnTarget.Parameter
+                    && _midi.LearnAction == item.Action
+                    && _midi.LearnTarget == item.Target;
+        var selected = index == _midiMapSelected;
+
+        var grid = new System.Windows.Controls.Grid();
+        grid.ColumnDefinitions.Add(new System.Windows.Controls.ColumnDefinition());
+        grid.ColumnDefinitions.Add(new System.Windows.Controls.ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new System.Windows.Controls.ColumnDefinition { Width = GridLength.Auto });
+
+        var nameText = new System.Windows.Controls.TextBlock
+        {
+            Text = (selected ? "> " : "  ") + item.Label,
+            VerticalAlignment = VerticalAlignment.Center,
+            Foreground = System.Windows.Media.Brushes.White
+        };
+        System.Windows.Controls.Grid.SetColumn(nameText, 0);
+        grid.Children.Add(nameText);
+
+        var mapText = new System.Windows.Controls.TextBlock
+        {
+            Text = mappings.Count == 0 ? "—" : string.Join(" / ", mappings.Select(m => _midi?.DescribeMapping(m) ?? MidiModule.DescribeControl(m))),
+            FontFamily = new System.Windows.Media.FontFamily("Consolas"),
+            VerticalAlignment = VerticalAlignment.Center,
+            Foreground = mappings.Count == 0
+                ? System.Windows.Media.Brushes.Gray
+                : new SolidColorBrush(System.Windows.Media.Color.FromRgb(124, 252, 0)),
+            Margin = new Thickness(8, 0, 8, 0)
+        };
+        System.Windows.Controls.Grid.SetColumn(mapText, 1);
+        grid.Children.Add(mapText);
+
+        var removeBtn = new System.Windows.Controls.Button
+        {
+            Content = "×",
+            Padding = new Thickness(6, 0, 6, 0),
+            Margin = new Thickness(4, 0, 0, 0),
+            IsEnabled = mappings.Count > 0,
+            Focusable = false,
+            ToolTip = "remover mapeamentos deste parâmetro"
+        };
+        removeBtn.Click += (_, _) =>
+        {
+            if (_midi.RemoveMappingsFor(item.Action, item.Target) > 0) BuildMidiMapRows();
+        };
+        System.Windows.Controls.Grid.SetColumn(removeBtn, 2);
+        grid.Children.Add(removeBtn);
+
+        var background = armed
+            ? new SolidColorBrush(System.Windows.Media.Color.FromArgb(90, 255, 235, 59))
+            : selected
+                ? new SolidColorBrush(System.Windows.Media.Color.FromArgb(60, 33, 150, 243))
+                : System.Windows.Media.Brushes.Transparent;
+
+        var row = new System.Windows.Controls.Border
+        {
+            Background = background,
+            CornerRadius = new CornerRadius(3),
+            Padding = new Thickness(6, 4, 6, 4),
+            Margin = new Thickness(0, 0, 0, 2),
+            Cursor = System.Windows.Input.Cursors.Hand,
+            Child = grid
+        };
+        row.MouseLeftButtonDown += (_, _) =>
+        {
+            _midiMapSelected = index;
+            _logger?.Info($"[MIDI] map row click {item.Action} {item.Target}");
+            ArmSelectedMidiMapRow();
+        };
+        MidiMapRows.Children.Add(row);
+    }
+
+    private void OnMidiMappingsChanged(string message)
+    {
+        StatusText.Text = "Status: " + message;
+        if (_midiMapOpen) BuildMidiMapRows();
     }
 
     private void BuildMappingOverlay()
@@ -393,6 +598,14 @@ public partial class MainWindow : System.Windows.Window
                 _smokeMapping = true;
             else if (a.Equals("--smoke-midi", StringComparison.OrdinalIgnoreCase))
                 _smokeMidi = true;
+            else if (a.Equals("--midi-in", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+                _midiInSpec = args[++i];
+            else if (a.StartsWith("--midi-in=", StringComparison.OrdinalIgnoreCase))
+                _midiInSpec = a.Split('=', 2)[1];
+            else if (a.Equals("--midi-out", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+                _midiOutSpec = args[++i];
+            else if (a.StartsWith("--midi-out=", StringComparison.OrdinalIgnoreCase))
+                _midiOutSpec = a.Split('=', 2)[1];
             else if (a.Equals("--soak-switch-seconds", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
                 int.TryParse(args[++i], NumberStyles.Integer, CultureInfo.InvariantCulture, out _soakSwitchSeconds);
             else if (a.StartsWith("--soak-switch-seconds=", StringComparison.OrdinalIgnoreCase))
@@ -455,7 +668,8 @@ public partial class MainWindow : System.Windows.Window
             DebugPanel.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
         });
         _scenes = new SceneModule(_project, _media, _logger);
-        _midi = new MidiModule(_project, _scenes, _logger);
+        _midi = new MidiModule(_project, _scenes, _logger, _midiInSpec, _midiOutSpec);
+        _midi.MappingsChanged += OnMidiMappingsChanged;
         _mapping = new MappingModule(_project, _media, _logger);
         _render.SetMediaModule(_media);
         _render.SetSceneModule(_scenes);
@@ -963,6 +1177,33 @@ public partial class MainWindow : System.Windows.Window
                     return;
                 }
 
+                // MIDI MAP path: generic parameter learn through ArmLearnParameter.
+                _midiSmokeLearnStart = _midi.DispatchedCount;
+                _midi.ArmLearnParameter("scene.switch", 0, "smoke param");
+                _midi.InjectForSmoke(0xB0, 75, 100);
+                _midiSmokeStage = 3;
+                _midiSmokeDeadline = DateTimeOffset.UtcNow.AddSeconds(2);
+                _logger?.Info("[SMOKE] midi: legacy learn ok; parameter learn armed");
+                return;
+            }
+
+            if (_midiSmokeStage == 3)
+            {
+                var paramMap = _midi.Settings.Mappings.FirstOrDefault(
+                    m => m.Control == "cc" && m.Number == 75 && m.Action == "scene.switch" && m.Target == "0");
+                if (_midi.DispatchedCount - _midiSmokeLearnStart < 1 || paramMap == null)
+                {
+                    if (DateTimeOffset.UtcNow >= _midiSmokeDeadline)
+                    {
+                        _smokeMidiStatus = "timeout:param";
+                        _smokeMidiDone = true;
+                        _midiSmokeStage = 0;
+                        _logger?.Warn($"[SMOKE] midi {_smokeMidiStatus}");
+                    }
+                    return;
+                }
+
+                var removedParam = _midi.RemoveMappingsFor("scene.switch", 0);
                 var doc = _project.Current;
                 var persisted = doc.Midi.Mappings.Count(m => _midiSmokeMappingIds.Contains(m.Id));
                 var sceneOk = _scenes.ActiveSceneIndex == 1;
@@ -972,10 +1213,16 @@ public partial class MainWindow : System.Windows.Window
                 string send = "na";
                 if (_midi.OutputOpen) send = _midi.SendControlChange(0, 20, 64) ? "ok" : "fail";
 
-                var ok = persisted == 2 && sceneOk && faderOk && send != "fail";
+                var nameOk = MidiModule.NoteNameForDevice("Akai APC40", 53, 1) == "clip 1 track 1"
+                    && MidiModule.NoteNameForDevice("Akai APC40", 82, 1) == "scene 1"
+                    && MidiModule.NoteNameForDevice("APC Key 25", 0, 1) == "pad r1c1"
+                    && MidiModule.NoteNameForDevice("APC Key 25", 39, 1) == "pad r5c8";
+
+                var ok = persisted == 2 && sceneOk && faderOk && removedParam == 1 && send != "fail" && nameOk;
                 _smokeMidiStatus = $"{(ok ? "ok" : "fail")}:in={_midi.InputDevices.Count}:out={_midi.OutputDevices.Count}"
                     + $":maps=2:persist={(persisted == 2 ? "ok" : "fail")}:scene={(sceneOk ? "ok" : "fail")}"
-                    + $":fader={(faderOk ? "ok" : "fail")}:learn=ok:send={send}:lat_ms={_midi.AverageDispatchLatencyMs:F3}";
+                    + $":fader={(faderOk ? "ok" : "fail")}:learn=ok:map={(removedParam == 1 ? "ok" : "fail")}"
+                    + $":name={(nameOk ? "ok" : "fail")}:send={send}:lat_ms={_midi.AverageDispatchLatencyMs:F3}";
 
                 // Cleanup: drop the smoke mappings and restore opacities.
                 doc.Midi.Mappings.RemoveAll(m => _midiSmokeMappingIds.Contains(m.Id)
@@ -1551,8 +1798,10 @@ public partial class MainWindow : System.Windows.Window
                 if (MidiText != null)
                 {
                     var learn = _midi is { Learn: not MidiLearnTarget.None } ? " | LEARN" : "";
+                    var last = string.IsNullOrEmpty(_midi?.LastMessageText) ? "-" : _midi.LastMessageText;
                     MidiText.Text = _midi != null
-                        ? $"MIDI: in {_midi.InputDevices.Count} out {_midi.OutputDevices.Count} | maps {_midi.Settings.Mappings.Count}{learn}"
+                        ? $"MIDI: in {_midi.InputDevices.Count} out {_midi.OutputDevices.Count} | rx {_midi.ReceivedCount}"
+                          + $" | last {last} | {_midi.AverageDispatchLatencyMs:F2} ms | maps {_midi.Settings.Mappings.Count}{learn}"
                         : "MIDI: --";
                 }
             });

@@ -103,12 +103,14 @@ internal static class MidiInterop
         return names.ToArray();
     }
 
-    internal static int FindDeviceIndex(string[] devices, string match)
+    internal static int FindDeviceIndex(string[] devices, string match, bool strict = false)
     {
         if (devices.Length == 0) return -1;
         if (string.IsNullOrWhiteSpace(match)) return 0;
+        if (int.TryParse(match, out var numeric) && numeric >= 0 && numeric < devices.Length)
+            return numeric;
         for (var i = 0; i < devices.Length; i++)
             if (devices[i].Contains(match, StringComparison.OrdinalIgnoreCase)) return i;
-        return 0;
+        return strict ? -1 : 0;
     }
 }

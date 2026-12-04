@@ -11,7 +11,7 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 | **Data/Sessao** | 2026-12-04 |
 | **Fase Atual** | 7 - MIDI (implementada e validada por smoke local; pendente teclado fisico) |
 | **Branch/Commits locais** | `main` (mapping commitado a4af362; MIDI pronto para commit) |
-| **Status** | Gate 5 aprovado; Gate 6 parcial (8 quads e persistencia ok; falta teste fisico); Gate 7 parcial (persistencia ok; falta teclado/cabo); Gates 3/4 aguardam hardware |
+| **Status** | Gate 5 aprovado; Gate 6 parcial (8 quads e persistencia ok; falta teste fisico); Gate 7 parcial (APC40 fader ok via CC7; faltam pads, hot-plug e reabrir; MIDI MAP `Ctrl+M` pronto; 0.7.2 nomeia pads pelo protocolo e prefere controlador fisico na abertura); Gates 3/4 aguardam hardware |
 
 ---
 
@@ -70,7 +70,8 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - `Midi/MidiModule.cs`: callback so enfileira + `Interlocked` no contador; fila drenada no `Update` (UI thread) onde os mapeamentos tocam cenas; latencia por `Stopwatch` (fila->dispatch); Learn captura a proxima mensagem e substitui duplicata do mesmo controle/numero/canal; poll de dispositivos a cada 2s reabre entrada/saida quando a contagem muda ou o handle cai; `SendControlChange/NoteOn/NoteOff/ProgramChange`; `InjectForSmoke`.
 - `SceneModule.SetLayerOpacity` para fader ao vivo; dirty com throttle de 500ms (`midi-fader`).
 - UI: `L` arma learn de opacidade da camada 0, `Ctrl+1..8` arma learn de troca de cena, `Esc` cancela; linha MIDI no HUD (dispositivos, mapeamentos, LEARN).
-- `--smoke-midi`: 2 mapeamentos no projeto -> `SaveNow`+`Reload` (persistencia) -> injeta note-on 60 e CC7 64 na mesma fila do callback -> confere `ActiveSceneIndex=1` e opacidade 64/127 -> arma learn e injeta CC74 -> confere mapeamento aprendido -> envia CC pela saida real se aberta -> restaura opacidades, remove mapeamentos de smoke e salva.
+- MIDI MAP (`Ctrl+M`): overlay WPF lista cenas e opacidades da cena ativa; clicar num parametro arma `ArmLearnParameter` (learn generico por acao+alvo) e a proxima mensagem MIDI vira o mapeamento; `×` remove os mapeamentos do parametro via `RemoveMappingsFor`; evento `MappingsChanged` atualiza a lista e o Status. Mesmo schema v4.
+- `--smoke-midi`: 2 mapeamentos no projeto -> `SaveNow`+`Reload` (persistencia) -> injeta note-on 60 e CC7 64 na mesma fila do callback -> confere `ActiveSceneIndex=1` e opacidade 64/127 -> arma learn e injeta CC74 -> confere mapeamento aprendido -> arma learn generico (`scene.switch` target 0) e injeta CC75, removendo em seguida por `RemoveMappingsFor` (`map=ok`) -> envia CC pela saida real se aberta -> restaura opacidades, remove mapeamentos de smoke e salva.
 
 ---
 
@@ -138,6 +139,25 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - Persistencia: mapeamentos sobrevivem a `SaveNow`+`Reload`; arquivo final `schema_version=4`, `midi.mappings=[]`, `active_scene=0`, opacidades restauradas.
 - Migracao v3->v4: projeto schema 3 sem `midi` abriu (`Migrated ... to schema 4`), roundtrip ok.
 - Regressao: `--smoke-scenes` -> `scenes=ok:scenes=2:switch_ms=1,6:preset=ok:bank=1:crossfade=px=143,0,112:t=0,44`; `--smoke-mapping --smoke-seconds 18` -> `mapping=ok:surfaces=8:persist=ok:probe=px=255,0,0:fps8=86,7:nv12=px=6,44,228`, `shutdown clean`.
+
+**[EXECUTADO]** Fase 7.1 - MIDI MAP (build isolada `%TEMP%\vjdiag8`):
+- `--smoke-midi --smoke-seconds 12` -> `midi=ok:in=4:out=5:maps=2:persist=ok:scene=ok:fader=ok:learn=ok:map=ok:send=ok:lat_ms=2,657`, `shutdown clean`, exit 0; `fps_avg=83,74`.
+- Teste fisico APC40 (build `%TEMP%\vjdiag7`): learn capturou `cc20`/`cc49`/`cc7` ch0 -> `layer.opacity 0`; com `L` solto, o fader 1 (CC7 ch1) aplica opacidade ao vivo (`Dirty: midi-fader` continuo, FPS 95-128) — fader do Gate 7 ok.
+- Tempestade de `learn armed` (~30/s) diagnosticada como auto-repeat do `L` segurado; guarda `!e.IsRepeat` + arm idempotente validada na build `vjdiag7b` (smoke ok, `lat_ms=1,845`), ainda nao trocada durante o teste fisico.
+- Pendente Gate 7: pads (`Ctrl+2` + pad -> `scene.switch 1`), hot-plug de cabo (poll 2s) e reabrir app com mapeamentos intactos.
+
+**[EXECUTADO]** Fase 7.1 - teste fisico APC40 no MAP (build isolada `%TEMP%\vjdiag9`, `session-20261204-130526.log`):
+- MAP operavel por teclado (`Enter` arma, `↑↓`/`Del`) e por mouse (`map row click scene.switch 0` as 13:06:57).
+- Learn capturou knobs (`cc16`, `cc18`, `cc20`), e as 13:07:19 o fader fisico: `learned cc:7 ch=0 -> layer.opacity target=0`, com `Dirty: midi-fader` continuo e FPS 95-128.
+- Encerrado pelo usuario as 13:11:21: `received=1586 dispatched=1586 applied=308`, `shutdown clean`; nenhum `apply scene.switch` no log (CC de cena nunca passou de 64).
+- Projeto salvo no shutdown com 5 mapeamentos em `schema_version=4` (`cc18 ch0`, `cc16 ch0`->Cena 1, `cc20 ch1`->Cena 2, `cc7 ch0`, `cc16 ch1`).
+- **Gate 7 registrado como parcial por decisao dele**: fader provado; pads/`apply scene.switch`, hot-plug e reabrir seguem pendentes.
+
+**[EXECUTADO]** Fase 7.2 - nomes por protocolo + preferencia por controlador fisico (build isolada `%TEMP%\vjdiag10`, `session-20261204-131616.log`):
+- `MidiModule.NoteNameForDevice`: APC40 (notes 53-57 clip x track, 82-86 cena, 48-52 arm/solo/activator/select/stop clip, 80/81 master/stop all) e APC Key 25 (0-39 `pad rNcM`, 64-71 lateral, 82-86 cena); `DescribeMapping` usa o mesmo nome nas linhas do MAP.
+- Sem `--midi-in`, a abertura escolhe o primeiro token preferido presente (`APC40`, `APC Key 25`, `APC MINI`) em vez do indice 0 (`LoopBe`).
+- `--smoke-midi --smoke-seconds 12` -> `midi=ok:...:name=ok:send=ok:lat_ms=3,494`, `shutdown clean`, `fps_avg=87,55`; log: `auto-selected input: Akai APC40`, `input opened: Akai APC40`.
+- A/B/C das referencias: **A** (nomes por protocolo) e **B** (preferir fisico) aplicados; **C** (apagar o `Apply` de cena por CC>=64 ou feedback de LED) segue sem decisao.
 
 **[EXECUTADO]** Fase 3 smokes apos backend MF e refatoracao (sem `--media-file`):
 - `--smoke-media --smoke-video --smoke-webcam --smoke-seconds 15` -> `media=ok png=True jpg=True mp4=ok webm=n/a missing=True`, `video=ok:1114x598:MediaFoundationVideoSource`, `webcam=ok:1280x720`, `fps_avg=59,74`, `shutdown clean`.
@@ -232,10 +252,13 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - [x] MIDI Out CC/note/PC (envio real ok com `Microsoft GS Wavetable Synth`)
 - [x] MIDI Learn persiste no projeto (`learn=ok`, schema v4)
 - [x] Mapeamentos salvos/restaurados (`persist=ok` apos `SaveNow`+`Reload`)
-- [x] Fader controla opacidade em tempo real (CC7 -> 64/127 verificado no smoke)
+- [x] Fader controla opacidade em tempo real (CC7 -> 64/127 no smoke)
+- [x] Fader fisico APC40 aplica opacidade ao vivo (vjdiag9: `learned cc:7 ch=0 -> layer.opacity target=0` 13:07:19; `Dirty: midi-fader` continuo, FPS 95-128)
+- [x] MIDI MAP operavel por teclado e mouse (vjdiag9: `↑↓/Enter/Del`, clique nas linhas logado)
 - [x] Latencia fila->dispatch < 20ms (`lat_ms=1,476`; captura do callback com hardware a confirmar)
-- [ ] Teste com teclado/pad MIDI real
+- [ ] Pad/clip (note) armando `scene.switch` com valor >= 64 (CC20->Cena 2 mapeado, nunca disparado)
 - [ ] No crash em desconexao/reconexao fisica do dispositivo (codigo tolerante; falta puxar o cabo)
+- [ ] Mapeamentos intactos ao fechar/reabrir o app com o APC40 conectado
 
 ---
 
@@ -275,5 +298,5 @@ dotnet run --project Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release -- --smoke-
 5. Validar WebM em host com codec / documentar dependencia de codec.
 6. Investigar MPEG-4 Part 2 que derrubou o processo num arquivo reencodado.
 7. ~~Fase 6: video mapping~~ — implementada (schema v3, homografia, mascaras rect/ellipse, editor M, superficie NV12); smoke local ok. Resta validar alinhamento com projetor fisico (Gate 6).
-8. ~~Fase 7 (MIDI)~~ — implementada (winmm in/out, learn, schema v4, hot-plug); smoke local ok (`lat_ms=1,476`). Resta validar com teclado/pad fisico e desconexao de cabo (Gate 7).
+8. ~~Fase 7 (MIDI)~~ — implementada (winmm in/out, learn, schema v4, hot-plug); smoke local ok (`lat_ms=1,476`). MIDI MAP (`Ctrl+M`) implementado e smoke `map=ok`; teste fisico APC40 com fader ok (`Dirty: midi-fader`). Faltam pads (`Ctrl+2`+pad), hot-plug de cabo e reabrir com mapeamentos (Gate 7).
 9. Bloco A (MVP) concluido em codigo apos Gate 7 fisico; Bloco B (Fases 8-19) comecaria pela Fase 8 (audio reativo/FFT), se aprovado.

@@ -23,7 +23,8 @@ public enum MidiLearnTarget
 {
     None,
     LayerOpacity,
-    SceneSwitch
+    SceneSwitch,
+    Parameter
 }
 
 /// <summary>
@@ -35,7 +36,12 @@ public sealed class MidiModule : IModule
     private readonly ProjectModule _project;
     private readonly SceneModule _scenes;
     private readonly ILogger _logger;
+    private readonly string? _inputMatch;
+    private readonly string? _outputMatch;
     private readonly ConcurrentQueue<(MidiMessage Message, long Ticks)> _queue = new();
+    private static readonly string[] PreferredInputTokens = { "APC40", "APC Key 25", "APC MINI" };
+    private bool _inputMatchWarned;
+    private bool _outputMatchWarned;
 
     private MidiInterop.MidiInProc? _inProc;
     private IntPtr _inHandle;
@@ -63,24 +69,40 @@ public sealed class MidiModule : IModule
     public long ReceivedCount;
     public long DispatchedCount;
     public long MappingsApplied;
+    public string LastMessageText { get; private set; } = "";
     public double LastDispatchLatencyMs { get; private set; }
     public double AverageDispatchLatencyMs => _latencyCount > 0 ? _latencySumMs / _latencyCount : 0;
 
     public MidiLearnTarget Learn { get; private set; } = MidiLearnTarget.None;
+    public string LearnAction => _learnAction;
+    public int LearnTarget => _learnTarget;
     public string LearnHint => Learn switch
     {
         MidiLearnTarget.LayerOpacity => "MIDI learn: toque um controle para opacidade da camada",
         MidiLearnTarget.SceneSwitch => "MIDI learn: toque um controle para troca de cena",
+        MidiLearnTarget.Parameter => string.IsNullOrEmpty(_learnLabel)
+            ? "MIDI learn: toque um controle"
+            : $"MIDI learn: toque um controle para {_learnLabel}",
         _ => ""
     };
 
+    /// <summary>Raised after a mapping is captured or removed ("MIDI MAP" rows refresh).</summary>
+    public event Action<string>? MappingsChanged;
+
     public MidiSettings Settings => _project.Current.Midi;
 
-    public MidiModule(ProjectModule project, SceneModule scenes, ILogger logger)
+    public MidiModule(
+        ProjectModule project,
+        SceneModule scenes,
+        ILogger logger,
+        string? inputMatch = null,
+        string? outputMatch = null)
     {
         _project = project;
         _scenes = scenes;
         _logger = logger;
+        _inputMatch = inputMatch;
+        _outputMatch = outputMatch;
     }
 
     public void Initialize()
@@ -93,6 +115,8 @@ public sealed class MidiModule : IModule
             TryOpenOutput();
             _nextDevicePoll = DateTimeOffset.UtcNow.AddSeconds(2);
             Health = ModuleHealth.Healthy;
+            if (_inputDevices.Length > 0) _logger.Info($"[MIDI] inputs: {string.Join(" | ", _inputDevices)}");
+            if (_outputDevices.Length > 0) _logger.Info($"[MIDI] outputs: {string.Join(" | ", _outputDevices)}");
             _logger.Info($"[MIDI] Ready: inputs={_inputDevices.Length} outputs={_outputDevices.Length} in='{InputDeviceName}' out='{OutputDeviceName}' mappings={Settings.Mappings.Count}");
         }
         catch (Exception ex)
@@ -114,6 +138,7 @@ public sealed class MidiModule : IModule
             _latencySumMs += ms;
             _latencyCount++;
             DispatchedCount++;
+            LastMessageText = Describe(item.Message);
             Dispatch(item.Message);
         }
 
@@ -126,11 +151,12 @@ public sealed class MidiModule : IModule
     {
         CloseInput();
         CloseOutput();
-        _logger.Info($"[MIDI] Shutdown (received={ReceivedCount} dispatched={DispatchedCount} applied={MappingsApplied})");
+        _logger.Info($"[MIDI] Shutdown (received={ReceivedCount} dispatched={DispatchedCount} applied={MappingsApplied} avg_ms={AverageDispatchLatencyMs:F3})");
     }
 
     public void ArmLearnLayerOpacity(int layerIndex = 0)
     {
+        if (Learn == MidiLearnTarget.LayerOpacity && _learnLayer == layerIndex) return;
         Learn = MidiLearnTarget.LayerOpacity;
         _learnLayer = layerIndex;
         _learnScene = -1;
@@ -139,11 +165,90 @@ public sealed class MidiModule : IModule
 
     public void ArmLearnSceneSwitch(int sceneIndex)
     {
+        _scenes.EnsureScenes(sceneIndex + 1);
+        if (Learn == MidiLearnTarget.SceneSwitch && _learnScene == sceneIndex) return;
         Learn = MidiLearnTarget.SceneSwitch;
         _learnScene = sceneIndex;
         _learnLayer = -1;
         _logger.Info($"[MIDI] learn armed: scene.switch scene={sceneIndex}");
     }
+
+    /// <summary>Arms learn for any supported parameter (MIDI MAP overlay).</summary>
+    public void ArmLearnParameter(string action, int target, string label)
+    {
+        if (Learn == MidiLearnTarget.Parameter && _learnAction == action && _learnTarget == target) return;
+        Learn = MidiLearnTarget.Parameter;
+        _learnAction = action;
+        _learnTarget = target;
+        _learnLabel = label;
+        _learnScene = -1;
+        _learnLayer = -1;
+        _logger.Info($"[MIDI] learn armed: {action} target={target} ({label})");
+    }
+
+    private string Describe(MidiMessage message)
+    {
+        var ch = message.Channel + 1;
+        if (message.IsControlChange)
+            return $"cc ch{ch} {message.Data1}={message.Data2} ({ControlName(message.Data1, ch)})";
+        if (message.IsNoteOn) return $"noteon ch{ch} {message.Data1} v{message.Data2}{NoteSuffix(message.Data1, ch)}";
+        if (message.IsNoteOff) return $"noteoff ch{ch} {message.Data1}{NoteSuffix(message.Data1, ch)}";
+        if (message.IsProgramChange) return $"pc ch{ch} {message.Data1}";
+        return $"raw {message.Status:X2} {message.Data1} {message.Data2}";
+    }
+
+    private string NoteSuffix(int note, int channel1Based)
+    {
+        var name = NoteNameForDevice(InputDeviceName, note, channel1Based);
+        return name == null ? "" : $" ({name})";
+    }
+
+    /// <summary>
+    /// Pad/button names from the Akai protocol docs and the QLC+ profile:
+    /// APC40 clip notes 53-57 per track channel, scenes 82-86; APC Key 25
+    /// 0-39 row-major grid, 64-71 side buttons, 82-86 scenes.
+    /// </summary>
+    public static string? NoteNameForDevice(string? deviceName, int note, int channel1Based)
+    {
+        if (string.IsNullOrEmpty(deviceName)) return null;
+
+        if (deviceName.Contains("APC40", StringComparison.OrdinalIgnoreCase))
+        {
+            if (note >= 53 && note <= 57) return $"clip {note - 52} track {channel1Based}";
+            if (note >= 82 && note <= 86) return $"scene {note - 81}";
+            return note switch
+            {
+                48 => $"arm track {channel1Based}",
+                49 => $"solo track {channel1Based}",
+                50 => $"activator track {channel1Based}",
+                51 => $"select track {channel1Based}",
+                52 => $"stop clip track {channel1Based}",
+                80 => "master select",
+                81 => "stop all clips",
+                _ => null
+            };
+        }
+
+        if (deviceName.Contains("APC Key 25", StringComparison.OrdinalIgnoreCase))
+        {
+            if (note >= 0 && note <= 39) return $"pad r{note / 8 + 1}c{note % 8 + 1}";
+            if (note >= 64 && note <= 71) return $"side {note - 63}";
+            if (note >= 82 && note <= 86) return $"scene {note - 81}";
+        }
+
+        return null;
+    }
+
+    /// <summary>Physical name for the APC40 controls we know; generic otherwise.</summary>
+    private static string ControlName(int cc, int channel1Based) => cc switch
+    {
+        7 => $"fader {channel1Based}",
+        14 => "master fader",
+        15 => "crossfader",
+        >= 16 and <= 23 => $"knob dispositivo {cc - 15}",
+        >= 48 and <= 55 => $"knob track {cc - 47}",
+        _ => $"cc {cc}"
+    };
 
     public void CancelLearn()
     {
@@ -151,8 +256,59 @@ public sealed class MidiModule : IModule
         _logger.Info("[MIDI] learn cancelled");
     }
 
+    public List<MidiMappingData> MappingsFor(string action, int target)
+    {
+        var result = new List<MidiMappingData>();
+        foreach (var mapping in Settings.Mappings)
+        {
+            if (mapping.Action != action) continue;
+            if (int.TryParse(mapping.Target, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) && value == target)
+                result.Add(mapping);
+        }
+        return result;
+    }
+
+    public int RemoveMappingsFor(string action, int target)
+    {
+        var removed = Settings.Mappings.RemoveAll(m =>
+            m.Action == action
+            && int.TryParse(m.Target, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value)
+            && value == target);
+        if (removed == 0) return 0;
+        _project.MarkDirty("midi-unmap");
+        _logger.Info($"[MIDI] removed {removed} mapping(s) for {action} target={target}");
+        MappingsChanged?.Invoke($"mapeamento removido: {action} {target}");
+        return removed;
+    }
+
+    public static string DescribeControl(MidiMappingData mapping)
+    {
+        var ch = mapping.Channel + 1;
+        return mapping.Control switch
+        {
+            "cc" => $"{(mapping.Number is 7 or 14 or 15 or >= 16 and <= 23 or >= 48 and <= 55 ? ControlName(mapping.Number, ch) : $"CC{mapping.Number}")} (CC{mapping.Number} ch{ch})",
+            "note" => $"Note {mapping.Number} ch{ch}",
+            "pc" => $"PC{mapping.Number} ch{ch}",
+            _ => $"{mapping.Control}{mapping.Number} ch{ch}"
+        };
+    }
+
+    /// <summary>Mapping label with the current device's pad names when known.</summary>
+    public string DescribeMapping(MidiMappingData mapping)
+    {
+        if (mapping.Control == "note")
+        {
+            var name = NoteNameForDevice(InputDeviceName, mapping.Number, mapping.Channel + 1);
+            if (name != null) return $"{name} (Note {mapping.Number} ch{mapping.Channel + 1})";
+        }
+        return DescribeControl(mapping);
+    }
+
     private int _learnLayer = -1;
     private int _learnScene = -1;
+    private string _learnAction = "";
+    private int _learnTarget;
+    private string _learnLabel = "";
 
     public bool SendControlChange(int channel, int control, int value) =>
         SendShort((byte)(0xB0 | (channel & 0x0F)), (byte)control, (byte)value);
@@ -265,21 +421,39 @@ public sealed class MidiModule : IModule
         if (!message.IsControlChange && !message.IsNoteOn && !message.IsProgramChange) return;
 
         var control = message.IsControlChange ? "cc" : message.IsProgramChange ? "pc" : "note";
+        var action = Learn switch
+        {
+            MidiLearnTarget.SceneSwitch => "scene.switch",
+            MidiLearnTarget.Parameter => _learnAction,
+            _ => "layer.opacity"
+        };
+        var target = Learn switch
+        {
+            MidiLearnTarget.SceneSwitch => _learnScene,
+            MidiLearnTarget.Parameter => _learnTarget,
+            _ => _learnLayer
+        };
         var mapping = new MidiMappingData
         {
             Control = control,
             Number = message.Data1,
             Channel = message.Channel,
-            Action = Learn == MidiLearnTarget.SceneSwitch ? "scene.switch" : "layer.opacity",
-            Target = (Learn == MidiLearnTarget.SceneSwitch ? _learnScene : _learnLayer)
-                .ToString(CultureInfo.InvariantCulture)
+            Action = action,
+            Target = target.ToString(CultureInfo.InvariantCulture)
         };
 
         Settings.Mappings.RemoveAll(m => m.Control == control && m.Number == message.Data1 && m.Channel == message.Channel);
         Settings.Mappings.Add(mapping);
         _project.MarkDirty("midi-learn");
-        _logger.Info($"[MIDI] learned {control}:{message.Data1} ch={message.Channel} -> {mapping.Action} target={mapping.Target}");
+        var label = control switch
+        {
+            "cc" => ControlName(message.Data1, message.Channel + 1),
+            "note" => NoteNameForDevice(InputDeviceName, message.Data1, message.Channel + 1),
+            _ => null
+        };
+        _logger.Info($"[MIDI] learned {control}:{message.Data1} ch={message.Channel}{(label == null ? "" : $" ({label})")} -> {mapping.Action} target={mapping.Target}");
         Learn = MidiLearnTarget.None;
+        MappingsChanged?.Invoke($"mapeado {DescribeMapping(mapping)} -> {mapping.Action} {mapping.Target}");
     }
 
     private void PollDevices()
@@ -320,17 +494,48 @@ public sealed class MidiModule : IModule
         _outputDevices = MidiInterop.ListOutputDevices();
         _lastInCount = _inputDevices.Length;
         _lastOutCount = _outputDevices.Length;
+        _inputMatchWarned = false;
+        _outputMatchWarned = false;
+    }
+
+    /// <summary>
+    /// With no configured device, prefer a hardware controller over virtual
+    /// cables such as LoopBe that winmm lists first.
+    /// </summary>
+    private static int FindPreferredInputIndex(string[] devices)
+    {
+        if (devices.Length == 0) return -1;
+        foreach (var token in PreferredInputTokens)
+            for (var i = 0; i < devices.Length; i++)
+                if (devices[i].Contains(token, StringComparison.OrdinalIgnoreCase)) return i;
+        return 0;
     }
 
     private void TryOpenInput()
     {
         if (_inHandle != IntPtr.Zero) return;
-        var index = MidiInterop.FindDeviceIndex(_inputDevices, Settings.InputDevice);
+        var explicitMatch = !string.IsNullOrWhiteSpace(_inputMatch);
+        var match = explicitMatch ? _inputMatch! : Settings.InputDevice;
+        var autoSelect = !explicitMatch && string.IsNullOrWhiteSpace(match);
+        var index = autoSelect
+            ? FindPreferredInputIndex(_inputDevices)
+            : MidiInterop.FindDeviceIndex(_inputDevices, match, explicitMatch);
         if (index < 0)
         {
-            _logger.Info("[MIDI] no input device available");
+            if (explicitMatch && !_inputMatchWarned)
+            {
+                _inputMatchWarned = true;
+                _logger.Warn($"[MIDI] input '{match}' not found; inputs: {string.Join(" | ", _inputDevices)}");
+            }
+            else if (!explicitMatch)
+            {
+                _logger.Info("[MIDI] no input device available");
+            }
             return;
         }
+        _inputMatchWarned = false;
+        if (autoSelect)
+            _logger.Info($"[MIDI] auto-selected input: {_inputDevices[index]}");
 
         var result = MidiInterop.midiInOpen(out var handle, (UIntPtr)(uint)index, _inProc!, IntPtr.Zero, MidiInterop.CallbackFunction);
         if (result != MidiInterop.MmsyserrNoError)
@@ -355,12 +560,23 @@ public sealed class MidiModule : IModule
     private void TryOpenOutput()
     {
         if (_outHandle != IntPtr.Zero) return;
-        var index = MidiInterop.FindDeviceIndex(_outputDevices, Settings.OutputDevice);
+        var explicitMatch = !string.IsNullOrWhiteSpace(_outputMatch);
+        var match = explicitMatch ? _outputMatch! : Settings.OutputDevice;
+        var index = MidiInterop.FindDeviceIndex(_outputDevices, match, explicitMatch);
         if (index < 0)
         {
-            _logger.Info("[MIDI] no output device available");
+            if (explicitMatch && !_outputMatchWarned)
+            {
+                _outputMatchWarned = true;
+                _logger.Warn($"[MIDI] output '{match}' not found; outputs: {string.Join(" | ", _outputDevices)}");
+            }
+            else if (!explicitMatch)
+            {
+                _logger.Info("[MIDI] no output device available");
+            }
             return;
         }
+        _outputMatchWarned = false;
 
         var result = MidiInterop.midiOutOpen(out var handle, (UIntPtr)(uint)index, IntPtr.Zero, IntPtr.Zero, 0);
         if (result != MidiInterop.MmsyserrNoError)

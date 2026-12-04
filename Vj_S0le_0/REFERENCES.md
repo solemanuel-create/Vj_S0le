@@ -299,7 +299,7 @@ Levantamento em GitHub e comunidades para a Fase 5 (cenas/presets/transições).
 
 | Referência | Tipo | O que observar | Link |
 |-----------|------|----------------|------|
-| **Windows MIDI Services** | API oficial Microsoft | API de próxima geração (MIDI 1.0/CI/2.0) com compatibilidade WinMM; caminho de migração futura | https://github.com/Knochenschall/MIDI---Windows |
+| **Windows MIDI Services** | API oficial Microsoft | API de próxima geração (MIDI 1.0/CI/2.0) com compatibilidade WinMM; requer Windows 11 25H2+; caminho de migração futura | https://github.com/microsoft/MIDI |
 | **PadForge MIDI Runtime** | C#/.NET | Runtime de MIDI para Windows 11 (chega no update 25H2); referência de empacotamento | https://github.com/hifihedgehog/PadForge-MIDI-Runtime |
 | **openVJ (openwave-studio)** | Rust, open source | Ouve todos os MIDI inputs, detecta controlador plugado em runtime; UX de learn | https://github.com/openwave-studio/openvj |
 | **Varda** | C++/Linux-Mac-Win | Roteamento broadcast-style; como MIDI entra no modelo de camadas/saídas | https://github.com/im-knots/varda |
@@ -310,6 +310,46 @@ Levantamento em GitHub e comunidades para a Fase 5 (cenas/presets/transições).
 - MVP com winmm direto (P/Invoke) foi suficiente para in/out short messages, learn e hot-plug por poll; sem dependência externa.
 - Windows MIDI Services é a evolução natural (MIDI 2.0/CI, descoberta de dispositivos), mas exige Windows 11 atualizado — fica no backlog quando o host alvo suportar.
 - Padrão de UX observado (openVJ, Ghost Arcade): learn por "toque o controle", mapeamentos persistidos junto do projeto e feedback visual do dispositivo — já adotado (`L`, `Ctrl+1..8`, HUD).
+
+### Quarta varredura — 2026-12-04 (MIDI: APC40, APC Key 25 e comunidades)
+
+#### Protocolo oficial e hardware
+
+| Referência | Tipo | O que observar | Link |
+|-----------|------|----------------|------|
+| **Akai APC40 — Communications Protocol (mk1)** | PDF oficial (2009) | Faders CC7 nos canais 1–8; master CC14; crossfader CC15; knobs de dispositivo CC16–23; cue CC47; knobs de track CC48–55; clip launch notes 53–57 por canal; cena notes 82–86 | https://cdn.inmusicbrands.com/akai/apc40/APC40_Communications_Protocol_rev_1.pdf_1db97c1fdba23bacf47df0f9bf64e913.pdf |
+| **Akai APC40 mkII — Communications Protocol v1.2** | PDF oficial | Mesmo vocabulário no mkII (5x8 pads RGB, 9 faders, 16 knobs); LED por note-on/velocity | https://cdn.inmusicbrands.com/akai/attachments/apc40II/APC40Mk2_Communications_Protocol_v1.2.pdf |
+| **Akai APC Key 25 mk2 — Communication Protocol** | PDF oficial | Pads/teclas por note-on/velocity; grid notes 0–39, laterais 64–71, cena 82–86; mk1 não tem tabela oficial | https://cdn.inmusicbrands.com/akai/attachments/APC%20Key%2025%20mk2%20-%20Communication%20Protocol%20-%20v1.0.pdf |
+| **Akai APC Key 25 mk2 — User Guide** | PDF oficial | Setup de ports 1/2 no Live; contexto de uso do controlador | https://cdn.inmusicbrands.com/akai/apc-key-25-mkii/APC%20Key%2025%20mk2%20-%20User%20Guide%20-%20v1.2.pdf |
+| **QLC+ — input profile Akai-APC40.qxi** | Perfil comunitário (Apache-2.0) | Fonte original dos números do mk1; todos marcados como não verificados pelo upstream, mas batem com o log do APC40 real | https://github.com/mcallegari/qlcplus/blob/6ed78ed0a697aaa48b1428271e004b22327e5be3/resources/inputprofiles/Akai-APC40.qxi |
+| **open-audiovisual — perfil APC40** | JSON Apache-2.0 (importa QLC+) | Tabela máquina-legível por controle e canal; útil para conferir CCs sem abrir o PDF | https://openaudiovisual.com/controllers/akai-apc40/ |
+
+#### Comunidades, fóruns e mapeamentos
+
+| Referência | Tipo | O que observar | Link |
+|-----------|------|----------------|------|
+| **BeepStreet — APC Key 25 MIDI mapping** | Fórum | Confirma notes 0–39 (grade), 64–71 (laterais), 82–86 (cena) no mk1 e LED por velocity; relato de feedback por canal | https://forum.beepstreet.com/discussion/3811/apc-key-25-midi-mapping |
+| **Ardour Discourse — APC Key 25 mk2 binding map** | Fórum | Bindings comunitários da grade 5x8 e botões laterais | https://discourse.ardour.org/t/midi-binding-map-for-akai-apc-key-25-mk2/111052 |
+| **DJTechTools — APC40 MIDI layout** | Fórum (2009) | Layout comunitário do mk1; bate com o perfil QLC+ e com o CC7 observado no APC40 físico | https://forum.djtechtools.com/t/akai-apc40-midi-layout/4287 |
+| **VJ UNION — MIDI** | Comunidade | Coletânea de conteúdo MIDI para VJs (artigos, tutoriais, discussões) | https://vjun.io/t/midi |
+| **VJ UNION — mapping no Resolume com Akai MIDIMIX** | Tutorial em vídeo | Prática de learn ao vivo, um controle = um alvo, organização de presets | https://vjun.io/zsabbir/midi-mapping-in-dept-tutorial-resolume-with-akai-midimix-vj-tips-resolume-3ig8 |
+| **TouchDesigner — APC40 mkII mapping** | Projeto open source | Como um app visual expõe clip grid/knobs; vocabulário de learn | https://github.com/NiDerLander/TouchDesigner-AKAI_APC_40_MKii |
+| **Mixxx — APC40 controller mapping** | XML + JS | Semântica dos controles e feedback de LED; referência de script | https://github.com/paulusr/Mixxx-APC40-Controller |
+| **Ableton — APC40 mkII control scripts (portes)** | Python | Como o Live usa o mkII por padrão; referência de comportamento esperado | https://github.com/xnamahx/APC40_MkIIx |
+
+#### Bibliotecas e APIs
+
+| Referência | Tipo | O que observar | Link |
+|-----------|------|----------------|------|
+| **DryWetMIDI** | Biblioteca .NET (MIT) | SMF, dispositivos, agendamento; alternativa gerenciada se o P/Invoke winmm crescer | https://github.com/melanchall/drywetmidi |
+| **Windows MIDI Services** | API Microsoft (open source) | MIDI 2.0/CI e descoberta de dispositivos; exige Windows 11 25H2+ (o host atual atende) | https://github.com/microsoft/MIDI |
+
+**Notas para o Vj_S0le_0 (Fase 7):**
+- O vocabulário do HUD (`fader N`, `master fader`, `crossfader`, `knob dispositivo N`, `knob track N`) veio da necessidade real do artista (o hardware não mostra nomes) e os números batem com o protocolo oficial e o perfil QLC+.
+- APC40 físico: `cc:7 ch0` (fader 1) aplicando opacidade está provado; pads/clip (notes 53–57) e cenas (82–86) ainda não foram exercitados; `scene.switch` por CC só aplica com valor ≥64.
+- APC Key 25: usa notas (não CC) na grade; a unidade do artista está registrada no Windows mas ausente do winmm — teste pendente com `--midi-in "APC Key 25"`.
+- winmm continua suficiente para short messages + poll de 2s; DryWetMIDI e Windows MIDI Services ficam como backlog, sem virar dependência agora.
+- "Um controle = um alvo" (learn substitui a mesma tripla controle/número/canal) segue a prática de Resolume/Ableton e cabe no schema v4 sem mudança.
 
 ---
 
