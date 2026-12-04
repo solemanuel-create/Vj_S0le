@@ -333,6 +333,8 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 ### Fase 11 — Arte Generativa
 Noise, geometria procedural, feedback, partículas.
 
+**Implementado:** 4 modos GLSL (`noise`, `geometry`, `particles`, `feedback`) + modo `precolombian` (mandala andina psicodélica: chakana, fret Wari/Tiwanaku, volutas Moche, paleta terrosa) — schema v8, tecla `G`, smoke `--smoke-generative` com 5 modos verdes.
+
 ### Fase 12 — Live Cinema
 Timeline, cues, controle temporal.
 

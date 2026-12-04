@@ -2,6 +2,16 @@
 
 Historico de mudancas no formato Keep a Changelog.
 
+## [0.13.1-generative-precolombian] - 2026-12-04
+
+### Added
+- **Modo generativo `precolombian`** (5º modo): mandala andina psicodélica com simetria chakana (fold angular em 8–14 setores por `u_seed`), fret escalonado Wari/Tiwanaku em registros radiais, volutas em espiral e estrelas de 8 pontas Moche, paleta terrosa (terracota/ocre/ouro/turquesa/creme) animada por registro.
+- Aliases: `precol`, `andean`, `inca`, `tiwanaku`, `moche`, `chakana`. Sem codigo novo no renderer — reusa o contrato de uniforms da Fase 11.
+- `REFERENCES.md`: secao da varredura com chakana, stepped fret Wari, iconografia Moche e paleta andina.
+
+### Verified
+- `--smoke-generative --smoke-seconds 20` -> `generative=ok:modes=noise,geometry,particles,feedback,precolombian:probes=px=62,190,34|px=64,17,17|px=80,102,127|px=12,0,18|px=107,141,126:persist=ok`, `fps_avg=99,39`, `shutdown clean`.
+
 ## [0.13.0-phase13-videoart] - 2026-12-04
 
 ### Added

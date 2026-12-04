@@ -11,7 +11,7 @@ namespace Vj_S0le_0.Generative;
 /// </summary>
 public sealed class GenerativeModule : IModule
 {
-    public static readonly string[] Modes = { "noise", "geometry", "particles", "feedback" };
+    public static readonly string[] Modes = { "noise", "geometry", "particles", "feedback", "precolombian" };
 
     private readonly ProjectModule _project;
     private readonly ILogger _logger;
@@ -144,6 +144,7 @@ public sealed class GenerativeModule : IModule
             "geo" or "shapes" or "sdf" => "geometry",
             "part" or "particle" or "particles" => "particles",
             "fb" or "trail" or "temporal" => "feedback",
+            "precol" or "andean" or "inca" or "tiwanaku" or "moche" or "chakana" => "precolombian",
             _ => m
         };
     }
@@ -154,6 +155,7 @@ public sealed class GenerativeModule : IModule
         "geometry" => GeometrySource,
         "particles" => ParticlesSource,
         "feedback" => FeedbackSource,
+        "precolombian" => PrecolombianSource,
         _ => null
     };
 
@@ -359,5 +361,80 @@ void main()
     vec3 col = prev.rgb * decay + clamp(inject, 0.0, 1.0) * (1.0 - decay);
     col = clamp(col, 0.0, 1.0);
     gl_FragColor = vec4(col, 1.0);
+}";
+
+    // Pre-Columbian Andean generative: chakana fourfold symmetry, Wari/Tiwanaku
+    // stepped fret registers, Moche spiral volutes and eight-pointed stars,
+    // on an earthy psychedelic palette (terracotta, ochre, gold, turquoise).
+    private const string PrecolombianSource = @"#version 120
+" + CommonUniforms + @"
+vec3 andean(float i)
+{
+    // Earthy ramp: deep red -> terracotta -> ochre -> gold -> turquoise -> cream.
+    vec3 a = vec3(0.42, 0.08, 0.05);
+    vec3 b = vec3(0.72, 0.23, 0.08);
+    vec3 c = vec3(0.85, 0.55, 0.16);
+    vec3 d = vec3(0.90, 0.78, 0.38);
+    vec3 e = vec3(0.16, 0.55, 0.55);
+    vec3 f = vec3(0.90, 0.85, 0.70);
+    float x = fract(i);
+    vec3 col = mix(a, b, smoothstep(0.0, 0.22, x));
+    col = mix(col, c, smoothstep(0.22, 0.45, x));
+    col = mix(col, d, smoothstep(0.45, 0.68, x));
+    col = mix(col, e, smoothstep(0.68, 0.86, x));
+    col = mix(col, f, smoothstep(0.86, 1.0, x));
+    return col;
+}
+vec2 rot45(vec2 v)
+{
+    float c = 0.70710678;
+    return vec2(c * v.x - c * v.y, c * v.x + c * v.y);
+}
+void main()
+{
+    vec2 uv = gl_FragCoord.xy / u_resolution;
+    vec2 aspect = vec2(u_resolution.x / u_resolution.y, 1.0);
+    vec2 p = (uv - 0.5) * aspect * u_scale * 2.0;
+    float r = length(p);
+    float th = atan(p.y, p.x);
+    float t = u_time * u_speed + u_seed * 0.173;
+
+    // Chakana: fold the angle into N mirrored sectors (fourfold cosmos).
+    float sectors = 8.0 + mod(floor(u_seed * 1.7), 4.0) * 2.0;
+    float sec = 6.2831853 / sectors;
+    float a = abs(mod(th + t * 0.04, sec) - sec * 0.5);
+
+    // Wari/Tiwanaku stepped fret: radius quantized into registers, each
+    // register offset half a tooth so the pattern reads as stepped fretwork.
+    float registers = 6.0 + mod(floor(u_seed * 0.9 + u_scale), 4.0);
+    float rq = r * registers * (1.0 + 0.12 * sin(t * 0.6));
+    float band = fract(rq);
+    float stepId = floor(rq);
+    float tooth = step(0.5, fract(a * sectors * 2.0 + stepId * 0.5));
+    float fretLine = smoothstep(0.09, 0.015, abs(band - 0.5));
+    float fret = fretLine * mix(0.30, 1.0, tooth);
+
+    // Moche spiral volutes: archimedean spiral arms winding outward.
+    float spiralPhase = fract(r * 1.9 - th * 0.63662 + t * 0.045);
+    float spiral = smoothstep(0.10, 0.0, abs(spiralPhase - 0.5) - 0.34);
+
+    // Moche eight-pointed star: sharp petals from the folded angle.
+    float star = pow(abs(sin(a * sectors * 2.0)), 10.0);
+
+    // Central chakana cross: four stepped arms at 45 degrees.
+    vec2 cp = rot45(p) * 2.2;
+    float arm = max(smoothstep(0.16, 0.05, abs(cp.x)) * smoothstep(0.55, 0.35, abs(cp.y)),
+                    smoothstep(0.16, 0.05, abs(cp.y)) * smoothstep(0.55, 0.35, abs(cp.x)));
+    float cross = arm * smoothstep(0.55, 0.15, r);
+
+    float m = fret * 0.85 + spiral * 0.75 + star * 0.30 + cross * 0.9;
+    float glow = 0.55 + 0.25 * sin(t * 1.3) + u_audio_low * 0.35 + u_audio_mid * 0.15;
+
+    // Per-register color: each fret band picks a palette slot, animated slowly.
+    float slot = fract(stepId * 0.173 + floor(t * 0.35) * 0.31 + u_seed * 0.07);
+    vec3 col = andean(slot) * glow;
+    col = mix(col * 0.22, col, clamp(m * 1.7, 0.0, 1.0));
+    col += u_audio_high * 0.12 * andean(slot + 0.62);
+    gl_FragColor = vec4(clamp(col, 0.0, 1.0), u_alpha);
 }";
 }

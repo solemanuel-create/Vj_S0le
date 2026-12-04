@@ -522,3 +522,21 @@ Referências de transporte de vídeo (A-B loop, ping-pong, velocidade) consultad
 **Notas para o Vj_S0le_0:**
 - O ping-pong usa seek reverso por frame (o decoder MF não expõe reverse); é funcional mas pesado — ring buffer de frames (como Resolume faz internamente) ficou como pendente de performance.
 - **Bug encontrado e corrigido na varredura:** o crash `0xC0000005` em `UploadNv12` era `GL_UNPACK_ALIGNMENT=4` default vs. plano UV byte-packed — `PixelStore(UNPACK_ALIGNMENT,1)` resolveu (KNOWN_ISSUES).
+
+---
+
+## 🎨 Varredura — Modo `precolombian` (arte generativa andina) (2026-12-04)
+
+Referências de iconografia pré-colombiana andina usadas para desenhar o 5º modo do `GenerativeModule`.
+
+| Referência | O que foi reaproveitado |
+|------------|------------------------|
+| Chakana (cruz andina) — Tinkuy / Stevenson | Simetria quaternária do cosmos refletida em 4/8 setores espelhados — virou o fold angular `a` com `sectors` variando por `u_seed`. |
+| Metropolitan Museum — tecelagem Wari (stepped fret) | Motivo "stepped fret" em registros verticais com espelhamento/inversões — virou a quantização radial `rq` em `registers` com dente alternado por registro (`tooth`). |
+| Moche (Peru norte, 50–800 d.C.) — iconografia textile/pottery | Volutas em espiral e estrelas de 8 pontas — viraram `spiral` (espiral arquimediana `fract(r*1.9 - th*0.63662)`) e `star` (`pow(abs(sin(a*sectors*2)),10)`). |
+| Paleta andina (terracota, ocre, ouro, turquesa, creme) | Ramp terroso `andean(i)` com transições suaves entre as 6 cores; slots por registro de fret animados por `floor(t*0.35)`. |
+
+**Notas para o Vj_S0le_0:**
+- O modo usa apenas os uniforms já existentes (`u_time`, `u_seed`, `u_scale`, `u_speed`, `u_audio_*`, `u_alpha`) — zero código novo no renderer.
+- `u_seed` controla setores (8–14), número de registros (6–9) e fase da paleta: "inúmeras formas" com a mesma estética.
+- Aliases aceitos: `precol`, `andean`, `inca`, `tiwanaku`, `moche`, `chakana`.
