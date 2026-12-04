@@ -2,6 +2,24 @@
 
 Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 
+## Estado canônico em 2026-12-04
+
+O código das fases abaixo está implementado e validado por build/testes/smoke locais:
+
+- **Fases 0–13:** implementação local disponível; Fases 3, 4, 6–13 ainda têm gates físicos, artísticos ou de operação ao vivo.
+- **Fase 20 — Video Wall:** implementação local disponível; validação com 3–4 telas e controller dedicado pendentes.
+- **Fase 5 — Performance VJ:** gate de software concluído, incluindo soak de uma hora.
+- **Fases 14–19:** ainda planejadas; não iniciar antes de fechar os gates do MVP.
+
+### Regra de leitura
+
+- **Implementada localmente:** código, persistência e smoke/regressão disponíveis.
+- **Pronta para gate:** não há bloqueio conhecido de software; falta validação externa definida na seção da fase.
+- **Concluída:** todos os critérios e gates aplicáveis foram executados e registrados.
+- **Planejada:** ainda não implementada; permanece no backlog técnico.
+
+O MVP só será declarado concluído após os gates físicos de projetor, saída, MIDI, câmera/áudio e wall, além do teste de uma hora no hardware de referência.
+
 ## Pendências consolidadas para fechar fases
 
 Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das fases.
@@ -31,7 +49,7 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 - [x] **Console+output mode:** `--wall-console=N` — chrome confinado à tela de console, saída limpa (Resolume Advanced Output).
 - [ ] **Program monitor:** preview dedicado da saída escalado no console (hoje o console mostra a fatia do canvas sob os painéis).
 - [ ] **Curadoria:** shaders ISF de terceiros; validação visual com projetor; conteúdo de mapping (±10px).
-- [x] **Suíte `dotnet test`:** `Vj_S0le_0.Tests` (xunit, 6 testes) — schema v12, roundtrip Wall/OutputTransform, migração v11→defaults, ProjectStore save/load.
+- [x] **Suíte `dotnet test`:** `Vj_S0le_0.Tests` (xunit, 8 testes) — schema v12, roundtrip Wall/OutputTransform, migração v11→defaults, ProjectStore save/load e sanitização de entrada.
 - [x] **OpenGL < 4.5:** detectado no startup, warn no log + marca `(!<4.5)` no HUD.
 - [x] **Geral — CI:** `.github/workflows/ci.yml` builda e roda `dotnet test` no Windows runner.
 - [x] **Geral — dados fora do exe:** `--data-dir <pasta>` redireciona `projects/` e `logs/` (ex.: `%LOCALAPPDATA%\Vj_S0le_0`); `media/` e `shaders/` continuam junto ao exe (conteúdo, não dado de usuário). Padrão segue portátil/opt-in.
@@ -44,7 +62,7 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 
 ### Fase 0 - Fundacao
 
-**Status:** Concluida (base tecnica validada localmente; CI pendente)
+**Status:** Pronta para gate (implementação local validada; aprovação de CI remoto e riscos documentados pendente)
 
 **Tarefas:**
 - [x] Criar estrutura de repositorio
@@ -53,23 +71,23 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 - [x] Verificar build em SDK .NET 11.0.100 (target net9.0-windows10.0.22621)
 - [x] Build reproduzivel local (dotnet build -c Release OK)
 - [x] .gitignore e LICENSE (GPL-3.0)
-- [ ] CI basico (GitHub Actions)
-- [ ] Riscos iniciais consolidados em RISKS.md
+- [x] CI básico configurado em `.github/workflows/ci.yml`
+- [x] Riscos iniciais consolidados em `RISKS.md`
 
 **Gate de Fase 0:**
 - [x] README.md atualizado e plausivel
 - [x] DECISIONS.md com stack confirmada
 - [x] dotnet build -c Release compila sem erro
 - [x] Clone limpo + build validado no workspace
-- [ ] CI passa primeira vez
+- [ ] CI remoto passa no GitHub
 
-**Proxima:** Fase 2 (apos consolidar Gate 1 em maquina alvo)
+**Próxima:** fechar o Gate 0 remoto e executar os gates externos do MVP conforme disponibilidade de hardware.
 
 ---
 
 ### Fase 1 - Motor Basico
 
-**Status:** Concluida em smoke tests locais (validacao final pendente em maquina alvo)
+**Status:** Pronta para gate (smoke local concluído; validação externa de recursos pendente)
 
 **Tarefas:**
 - [x] Criar janela WPF com OpenGL viewport (SharpGL.WPF, FBO)
@@ -78,7 +96,7 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 - [x] Ciclo de vida de modulos (IModule, ModuleManager)
 - [x] Tratamento de falha simulada (modulo isolado, core continua)
 - [x] Encerramento limpo (shutdown + flush log)
-- [x] Harness de teste periodico (	ools/smoke-phase1.ps1)
+ [x] Harness de teste periódico (`tools/smoke-phase1.ps1`)
 
 **Criterio de Pronto:**
 - [x] 10 ciclos open/close com shutdown clean (smoke automatizado)
@@ -94,13 +112,13 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 - [ ] Validacao visual/manual em maquina alvo (GTX 1650 / projetor)
 - [x] AI_HANDOFF.md atualizado
 
-**Proxima:** Fase 2
+**Próxima:** gates externos do MVP; não há dependência de iniciar outra fase de código.
 
 ---
 
 ### Fase 2 - Projetos
 
-**Status:** Concluida em smoke local (validacao UI/manual guiada pendente)
+**Status:** Pronta para gate (smoke local concluído; roundtrip UI/manual guiado pendente)
 
 **Tarefas:**
 - [x] Save/Load JSON (schema_version 1)
@@ -109,9 +127,9 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 - [x] Backup rotativo (ultimos 5)
 - [x] Deteccao de corrupcao e recovery por backup
 - [x] Smoke roundtrip de projeto no app (--smoke-project-roundtrip)
-- [x] Script de teste Fase 2 (	ools/phase2-project-tests.ps1)
+ [x] Script de teste Fase 2 (`tools/phase2-project-tests.ps1`)
 - [x] Smoke autosave dedicado (--smoke-autosave, janela < 45s verificada)
-- [ ] Migracoes entre versoes (estrutura pronta, apenas v1 hoje)
+- [x] Migrações entre versões até o schema atual (v12)
 
 **Gate de Fase 2:**
 - [x] JSON parsing/serializacao valido
@@ -127,7 +145,7 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 
 ### Fase 3 - Midia/Codecs
 
-**Status:** Em andamento (backend MF com NV12 + shader na GPU; video 1080p ~91 FPS; falta validacao fisica de webcam e WebM)
+**Status:** Pronta para gate (backend MF/NV12 implementado; validação física de webcam e WebM pendente)
 
 **Tarefas:**
 - [x] Estrutura base MediaModule + contratos (IMediaSource, registry)
@@ -161,7 +179,7 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 
 ### Fase 4 — Saídas
 
-**Status:** 🔄 Em andamento (preview/fullscreen/segunda tela implementados e medidos; falta teste fisico com projetor 1920x1080@60Hz)
+**Status:** Pronta para gate (preview/fullscreen/segunda tela implementados; teste físico com projetor pendente)
 
 **Tarefas:**
 - [x] Preview (janela primária)
@@ -215,7 +233,7 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 
 ### Fase 6 — Video Mapping (Projection Mapping)
 
-**Status:** 🔄 Em andamento (schema v3, homografia, máscaras, editor e smokes locais ok; falta validação física com projetor)
+**Status:** Pronta para gate (schema v3, homografia, máscaras, editor e smokes locais concluídos; projetor físico pendente)
 
 **Tarefas:**
 - [x] Editor visual de superfícies (wireframe + handles arrastáveis, tecla `M`)
@@ -242,7 +260,7 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 
 ### Fase 7 — MIDI
 
-**Status:** 🔄 Em andamento (winmm in/out, learn, persistencia e smoke local ok; falta teste com teclado MIDI fisico)
+**Status:** Pronta para gate (winmm in/out, learn, persistência e smoke local concluídos; controlador MIDI físico pendente)
 
 **Tarefas:**
 - [x] MIDI In (note, CC, program change) — callback winmm enfileira, fila drenada na UI thread
@@ -262,13 +280,13 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 - [x] Mapeamentos salvos e restaurados (`persist=ok` após `SaveNow`+`Reload`)
 - [ ] No crash em desconexão dispositivo (código tolerante; falta puxar o cabo)
 
-**MVP de software:** ✅ Fases 0–8 implementadas; Gates 6–8 dependem de hardware (projetor, webcam, teclado/controlador + sintetizador).
+**MVP de software:** ✅ Fases 0–8 implementadas; gates externos de projetor, webcam, controlador e sintetizador permanecem pendentes.
 
 ---
 
 ### Fase 8 — Webcam Piano (pedido do artista; entra antes do Bloco B)
 
-**Status:** 🔄 Pronto para revisar (smoke sintetico `piano=ok`; falta camera real + sintetizador)
+**Status:** Pronta para gate (smoke sintético concluído; câmera real + sintetizador/DAW pendentes)
 
 **Origem:** referencia [Webcam Piano v1.5 (Memo Akten, GPL-3.0)](REFERENCES.md#-webcam-piano-fase-8), aplicada sobre a webcam e a saida MIDI ja existentes.
 
@@ -299,7 +317,7 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 
 ### Fase 9 — Áudio Reativo
 
-**Status:** 🔄 Em andamento (schema v6, captura waveIn, FFT e bandas ok em smoke; falta sinal real/música)
+**Status:** Pronta para gate (captura, FFT, bandas e BPM implementados; música real pendente)
 
 **Tarefas:**
 - [x] Entrada de áudio winmm waveIn (PCM 16-bit mono 48 kHz, fallback 44,1 kHz, 3 buffers de 1024)
@@ -324,7 +342,7 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 
 ### Fase 10 — Shaders
 
-**Status:** 🔄 Em andamento (schema v7, biblioteca GLSL/ISF recursiva com hot reload, aliases glslViewer/Shadertoy e smokes ok; falta validação em saída real)
+**Status:** Pronta para gate (GLSL/ISF, hot reload, aliases e smokes concluídos; saída real pendente)
 
 **Tarefas:**
 - [x] Biblioteca de shaders (`shaders/*.fs|.frag|.glsl|.isf`) lida na abertura e recarregável; exemplos copiados no build
@@ -359,10 +377,14 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 ### Fase 11 — Arte Generativa
 Noise, geometria procedural, feedback, partículas.
 
+**Status:** Pronta para gate (5 modos implementados e smoke concluído; validação artística/física pendente).
+
 **Implementado:** 4 modos GLSL (`noise`, `geometry`, `particles`, `feedback`) + modo `precolombian` (mandala andina psicodélica: chakana, fret Wari/Tiwanaku, volutas Moche, paleta terrosa) — schema v8, tecla `G`, smoke `--smoke-generative` com 5 modos verdes.
 
 ### Fase 12 — Live Cinema
 Timeline, cues, controle temporal.
+
+**Status:** Pronta para gate parcial (timeline/cues implementados; timecode externo, setlist e edição visual pendentes).
 
 **Implementado (schema v9):** `CinemaModule` com playhead persistido (`playing`/`position`/`loop`/`bpm`), cue list ordenada com ações `scene.switch`, `layer.opacity` e `generative.mode`, lookahead por cue (`lead`), GO manual (`N`), teclas `C`/`N`, HUD com pos/duração/próximo cue. Smoke `--smoke-cinema` dispara 4 cues reais + round-trip do schema.
 
@@ -372,6 +394,8 @@ Timeline, cues, controle temporal.
 
 ### Fase 13 — Videoarte
 Loops complexos, composição, estruturas não lineares.
+
+**Status:** Pronta para gate parcial (transporte implementado e smoke concluído; validação física e UI de transporte pendentes).
 
 **Implementado (schema v10):** `IVideoTransport` com modos `once`/`loop`/`pingpong`, região in/out (A-B loop), velocidade 0.25–4x e `SeekTo`. Implementado em `MediaFoundationVideoSource` (seek via `SetCurrentPosition`, ping-pong por passo reverso, pacing por velocidade) e no fallback WPF `VideoMediaSource`. `LayerData` ganhou `loop`/`in_point`/`out_point`/`speed`; `SceneModule.ApplyTransport` aplica por frame (no-op quando nada muda). Smoke `--smoke-videoart` + campo `videoart=` no summary.
 
@@ -390,23 +414,37 @@ Loops complexos, composição, estruturas não lineares.
 ### Fase 14 — Videodança
 Tracking de corpo, rosto, mãos.
 
+**Status:** Planejada; não iniciada.
+
 ### Fase 15 — Instalações Interativas
 Sensores, estados persistentes, watchdog, boot automático.
+
+**Status:** Planejada; não iniciada.
 
 ### Fase 16 — Iluminação
 DMX, Art-Net, sACN, pixel mapping, ESP32.
 
+**Status:** Planejada; não iniciada.
+
 ### Fase 17 — Profundidade
 Estudo de viabilidade de RealSense, Kinect, etc.
+
+**Status:** Planejada; não iniciada.
 
 ### Fase 18 — Point Cloud
 RGBD, volumetria, point clouds.
 
+**Status:** Planejada; não iniciada.
+
 ### Fase 19 — Interoperabilidade
 NDI, Syphon, Spout, Ableton, TouchDesigner, Unreal, Blender.
 
-### Fase 20 — Video Wall / Multi-screen
+**Status:** Planejada; não iniciada.
+
+### Extensão 20 — Video Wall / Multi-screen
 Saída em 3ª/4ª tela e muro de vídeo (ex.: 2x2).
+
+**Status:** Pronta para gate (implementação local; validação com 3–4 telas e controller dedicado pendente).
 
 **Implementado (schema v11):** `WallSettings` (`enabled`, `screens[]`, `scenes[]`, `quadrants`). `OutputModule.SetWall` estica a janela sobre a união das telas e expõe `WallCells` (retângulo por tela); `RenderModule.SetWallCells`/`RenderWall` renderiza um viewport+scissor por célula, cada uma compondo uma cena via `SceneModule.LayersForScene` (cache por índice + transporte aplicado). Modo `quadrants` divide o viewport atual em 4 células sem precisar de telas extras. Tecla `W` liga/desliga, args `--wall`/`--wall-screens`/`--wall-scenes`/`--wall-quads`, config persistida (liga sozinha na próxima sessão). Smoke `--smoke-wall` (`wall=ok:cells=4`).
 
@@ -417,8 +455,10 @@ Saída em 3ª/4ª tela e muro de vídeo (ex.: 2x2).
 - [ ] Validação com 3-4 telas reais (máquina atual tem 2)
 - [ ] Modo "uma imagem única" espelhada vs. cena por célula
 
-### Fase 20 — Otimização Final
+### Fase 19 — Otimização Final
 Profiling, benchmarks, stress tests.
+
+**Status:** Planejada para depois dos gates do MVP.
 
 ### Fase 21 — Instrumento Audiovisual (silhueta → sinais) — candidata
 Inspirada no `solemanuel-create/Circle-000` (Ctrl-v-0, openFrameworks): um frame de câmera vira silhueta, a silhueta vira um **feixe de sinais** (energia, densidade, velocidade do centro de massa, atividade por zonas 3x2, coerência entre zonas, nível ambiente) que move imagem **e som no mesmo instante** via um motor de envelope único. Técnicas a aproveitar:

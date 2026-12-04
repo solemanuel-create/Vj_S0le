@@ -9,9 +9,17 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 | Campo | Valor |
 |-------|-------|
 | **Data/Sessao** | 2026-12-04 |
-| **Fase Atual** | 20 - Video Wall em validação física; Fases 13 e 20 implementadas localmente |
-| **Branch/Commits locais** | `main` (working tree com `--data-dir`, `ProjectValidator` e testes regressivos) |
-| **Status** | Build isolado sem avisos; suíte xUnit 8/8; smoke de inicialização e `--data-dir` com OpenGL 4.6 e shutdown limpo. Gates físicos de projetor, wall, MIDI, câmera, áudio e saída continuam pendentes. |
+| **Fase Atual** | Consolidação dos gates do MVP; Fases 0–13 e Extensão 20 implementadas localmente |
+| **Branch/Commits locais** | `main` limpo; último commit `20374bd` |
+| **Status** | Build normal sem avisos; suíte xUnit 8/8; smoke de inicialização, `--data-dir` e shutdown limpo. O próximo trabalho é executar gates físicos, não iniciar uma nova fase de código. |
+
+### Mapa canônico de prontidão
+
+- **Concluída:** Fase 5 (software + soak de uma hora).
+- **Prontas para gate:** Fases 0–4 e 6–13; a implementação local está disponível e os bloqueios restantes estão listados no `ROADMAP.md`.
+- **Extensão pronta para gate:** Fase 20 — Video Wall; faltam 3–4 telas e controller dedicado.
+- **Planejadas:** Fases 14–19; não iniciar antes de fechar o MVP.
+- **Gates físicos prioritários:** projetor/mapping, saída, MIDI, câmera + sintetizador, áudio real, shaders/arte e wall.
 
 ---
 
@@ -26,7 +34,7 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - `IModule`, `ModuleManager`, `FileLogger`, `FrameTimer`, `RenderModule`.
 - Smoke harness + `tools/smoke-phase1.ps1`.
 
-### Fase 2 - Projetos (iniciada nesta sessao)
+### Fase 2 - Projetos (implementada; gate manual pendente)
 - `Project/ProjectDocument.cs`: schema JSON `schema_version=1`, settings/scenes/metadata, `System.Text.Json`.
 - `Project/ProjectStore.cs`: save/load com escrita atomica, validacao, backup rotativo (5), recovery por backup, migracao vN->current (hook).
 - `Project/ProjectModule.cs`: modulo IModule com autosave 30s, dirty/debounce, save no shutdown, API `SaveNow/Reload/MarkDirty`.
@@ -35,7 +43,7 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - `ProjectStore.ValidateAndSanitize`: limites inválidos são corrigidos no load, incluindo seções JSON explicitamente nulas.
 - `--data-dir <pasta>` separa `projects/` e `logs/` do diretório do executável; smoke validado em diretório temporário.
 
-### Fase 3 - Midia/Codecs (em andamento)
+### Fase 3 - Midia/Codecs (implementada; gate físico pendente)
 - `ImageMediaSource`, `WebcamMediaSource` (MediaCapture/FrameReader), `MissingMediaSource`.
 - `MediaFoundationVideoSource`: SourceReader com NV12 preferido (planos Y/UV) + RGB32 como fallback; le matriz/range do media type nativo/negociado; stride/orientacao normalizados; fallback WPF automatico.
 - `INv12Source`: contrato `TryConsumeNv12`/`UsesBt709`/`UsesFullRange`; `IMediaSource.HasFrame` para fontes sem BGRA.
@@ -44,7 +52,7 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - Loop de render: upload GL + quad aspect-fit; timestamp de decode/copia/upload no log de FPS.
 - Smokes nao bloqueantes (timer Normal + polling), `--media-file`, `--screen`.
 
-### Fase 4 - Saidas (em andamento)
+### Fase 4 - Saidas (implementada; gate físico pendente)
 - `Output/OutputModule.cs`: preview no primario, fullscreen na segunda tela, `F11` alterna, HUD/botoes ocultos na saida.
 - `DisplaySettingsChanged` reaplica o destino; tela inexistente -> fallback primaria sem crash.
 - `--fullscreen` e `--smoke-output`; `--screen <indice>` ja existia.
@@ -58,7 +66,7 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - Teclas `1`-`9` e numpad trocam de cena; `F11` mantem toggle de saida.
 - `--smoke-scenes`: cria 2 cenas (vermelho/azul solidos, escritos antes da inicializacao), alterna com medicao, captura/aplica preset, varre banco e valida a mistura por pixel; `--soak-switch-seconds N` alterna cenas durante soak.
 
-### Fase 6 - Video Mapping (em andamento)
+### Fase 6 - Video Mapping (implementada; gate físico pendente)
 - Schema JSON v3: `ProjectDocument.Surfaces` + `SurfaceData` (id, name, media_uri, opacity, visible, 4 `SurfaceCorner` normalizados TL/TR/BR/BL, `mask_mode` none/rect/ellipse, retangulo de mascara e feather); migracao automatica v2->v3 no `ProjectStore` (`AppVersion=0.6.0-phase6`).
 - `Mapping/MappingModule.cs`: resolve `media_uri` pelo cache do `MediaModule`, mantem `Layers` (SurfaceData + IMediaSource), add/remove/clear, `SetCorner`, `SetMaskMode`, `SetVisible` e `Rebuild` apos reload; `HasVisibleSurfaces` decide se o mapping assume a saida.
 - Renderer: `DrawMapping`/`DrawSurface` desenham cada superficie como quad de tela e aplicam a **homografia inversa** (`hInv`, NDC->UV) no fragment shader GLSL 1.20; mascara rect/ellipse com feather no shader; suporta BGRA e NV12 (dois samplers + matriz/offset BT.601/709); sem shader/cantos invalidos cai para `DrawLayer`.
@@ -354,17 +362,10 @@ dotnet run --project Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release -- --smoke-
 
 ---
 
-## Proximo Passo
+## Próximo Passo
 
-1. ~~Crossfade entre cenas (FBOs + mix de alpha)~~ — feito e validado por sonda de pixel.
-2. Soak de 1h (`--smoke-scenes --smoke-seconds 3600 --soak-switch-seconds 30`) concluido: 3600,8s, 396439 frames, fps_avg=110,10, fps_min=55,79, zero segundos <55, 0 warnings; banco com 121 assets validado.
-3. Validar fisicamente desconexao/reconexao de webcam (EOS Webcam Utility ligada agora; teste em andamento).
-4. Testar projetor/tela secundaria com conteudo real e medir latencia de exibicao fisica (pipeline GPU ja medido: p95 ~2,2ms; present/scanout pendentes) - Gate 4 restante.
-5. Validar WebM em host com codec / documentar dependencia de codec.
-6. Investigar MPEG-4 Part 2 que derrubou o processo num arquivo reencodado.
-7. ~~Fase 6: video mapping~~ — implementada (schema v3, homografia, mascaras rect/ellipse, editor M, superficie NV12); smoke local ok. Resta validar alinhamento com projetor fisico (Gate 6).
-8. ~~Fase 7 (MIDI)~~ — implementada (winmm in/out, learn, schema v4, hot-plug); smoke local ok (`lat_ms=1,476`). MIDI MAP (`Ctrl+M`) implementado e smoke `map=ok`; teste fisico APC40 com fader ok (`Dirty: midi-fader`). Faltam pads (`Ctrl+2`+pad), hot-plug de cabo e reabrir com mapeamentos (Gate 7).
-9. ~~Fase 8 (Webcam Piano)~~ — implementada (schema v5, frame differencing 15 Hz, grade 8x6, all-notes-off); smoke sintetico `piano=ok`. Falta camera real + sintetizador (Gate 8).
-10. ~~Fase 9 (Audio Reativo)~~ — implementada (schema v6, waveIn 48 kHz, FFT 2048 Hann, bandas low/mid/high, onsets + BPM, overlay de espectro); smoke sintetico `audio=ok:onsets=8:bpm=120` e captura real `blocks=269` com fechamento limpo. Falta musica real (Gate 9).
-11. ~~Fase 10 (Shaders GLSL/ISF)~~ — implementada (schema v7, biblioteca `.fs/.frag/.glsl/.isf`, ISF Generator, uniformes de tempo/resolucao/alpha/bandas, tecla `S`); smoke `shader=ok:lib=3:pass=ok:isf=ok:fail=ok:persist=ok` e reabertura com ISF ativo. Falta validacao em saida real e shaders de autoria (Gate 10).
-12. Proxima aprovavel: Fase 11 (Arte Generativa), se os Gates 9/10 ficarem para teste fisico.
+1. Executar os gates físicos na ordem: saída/projetor e mapping; MIDI; webcam + sintetizador; áudio real; shaders/arte; Video Wall.
+2. Registrar cada execução em `ROADMAP.md` e neste arquivo com `[EXECUTADO]`, `[ESCRITO]` ou `[SUPOSTO]`.
+3. Manter como próximos itens de código P1: Console UI WPF, controller do wall, edição visual de cues/videoarte e timecode externo.
+4. Não iniciar as Fases 14–19 antes da aprovação do MVP e do teste de uma hora no hardware de referência.
+5. Build normal confirmado após encerrar processos antigos: 0 erros, 0 avisos; testes normais: 8/8.

@@ -2,28 +2,35 @@
 
 **Plataforma audiovisual modular profissional para VJ, videoarte, videodanca, performance, instalacoes interativas, iluminacao cenica, Video Mapping e cinema ao vivo.**
 
-**Status atual:** Fase 13 (Videoarte) implementada e Fase 20 (Video Wall) em validação física. Fases 1-13 possuem smoke local; os gates restantes dependem de projetor, telas, webcam, controlador MIDI/teclado, sintetizador/DAW e entrada de áudio.  
+**Status atual:** Fases 0–13 e a Extensão 20 (Video Wall) estão implementadas localmente. O próximo marco é fechar os gates físicos do MVP; as Fases 14–19 continuam planejadas. Consulte o [ROADMAP.md](ROADMAP.md) para o estado canônico.  
 **Stack:** C# / .NET 9.0 / WPF / SharpGL 3.1.1 / OpenGL 4.5+ / Windows 11 / GPL-3.0.
 
 ## Estado por fase (roteiro)
 
 | Fase | Nome | Status | Evidencia |
 |---|---|---:|---|
-| 0 | Fundacao | Concluida (base) | Build Release OK, docs base, `.gitignore`, `LICENSE`, SharpGL fixado em 3.1.1 |
-| 1 | Motor Basico | Concluida (smoke local) | WPF+OpenGL, loop manual, IModule/ModuleManager, logs, falha simulada isolada, 10x open/close OK |
-| 2 | Projetos | Concluida (smoke local) | `ProjectDocument` JSON schema v1, save/load atomico, backup rotativo, autosave 30s, recovery, roundtrip smoke |
-| 3 | Midia/Codecs | Smoke ok (fisico pendente) | PNG/JPG/BMP, textura GL, webcam MediaCapture, video por **MF SourceReader + NV12 na GPU** (fallback WPF); Gate 1080p medido a ~91 FPS |
-| 4 | Saidas | Smoke ok (fisico pendente) | Preview/fullscreen/segunda tela, hot-plug com fallback, `F11`, latencia GPU p95 ~2,2ms |
-| 5 | Performance VJ | Concluida | Cenas com layers, crossfade em FBOs (sonda de pixel), presets, banco; soak 1h `fps_avg=110,10` |
-| 6 | Video Mapping | Smoke ok (fisico pendente) | Schema v3, homografia, mascaras rect/ellipse, editor `M`; 8 quads a 86,6 FPS |
-| 7 | MIDI | Smoke ok (fisico pendente) | winmm in/out, learn, MIDI MAP `Ctrl+M`, mapeamentos no schema v4, hot-plug; smoke com latencia fila->dispatch ~1,5ms; APC40: fader CC7 aplicando opacidade |
-| 8 | Webcam Piano | Smoke ok (fisico pendente) | Schema v5, frame differencing 15 Hz, grade 8x6, 7 escalas, note on/off + all-notes-off, overlay GL; smoke sintetico `piano=ok`; falta camera real + sintetizador |
-| 9 | Audio Reativo | Smoke ok (fisico pendente) | Schema v6, waveIn 48 kHz, FFT 2048 (Hann), bandas low/mid/high, onsets por spectral flux, BPM, overlay de espectro; smoke sintetico `audio=ok:onsets=8:bpm=120`; captura real abriu/fechou limpa |
-| 10 | Shaders GLSL/ISF | Smoke ok (fisico pendente) | Schema v7, biblioteca em `shaders/`, ISF Generator, `u_time/u_resolution/u_alpha` + bandas de audio, tecla `S`; smoke `shader=ok:lib=3:pass=ok:isf=ok:fail=ok:persist=ok` com sonda de pixel |
-| 11 | Arte Generativa | Smoke ok (fisico pendente) | Schema v8, 4 modos GLSL embutidos (noise/geometry/particles/feedback), FBO ping-pong para feedback, bandas de audio, tecla `G`; smoke `--smoke-generative` cobre os 4 modos + persistencia |
-| 12 | Live Cinema | Smoke ok (timecode externo pendente) | Schema v9, timeline com cues (`scene.switch`, `layer.opacity`, `generative.mode`), lead/lookahead por cue, modo BPM, loop, GO manual (`N`), teclas `C`/`N`; smoke `--smoke-cinema` dispara 4 cues reais |
-| 13 | Videoarte | Implementado (validação física pendente) | Schema v10, `IVideoTransport` (once/loop/pingpong, região A-B, velocidade, seek) nas fontes MF e WPF; transporte por layer |
-| 20 | Video Wall | Smoke local (validação física pendente) | Schema v11, células por tela/quadrantes, console separado e `--smoke-wall` |
+| 0 | Fundacao | Pronta para gate | Build Release, documentos-base, CI configurado e riscos registrados |
+| 1 | Motor Basico | Pronta para gate | WPF/OpenGL, loop, módulos, logs, falha isolada e smoke de ciclos |
+| 2 | Projetos | Pronta para gate | JSON versionado, save/load atômico, backups, autosave, recovery e validator |
+| 3 | Midia/Codecs | Pronta para gate físico | PNG/JPG/BMP, webcam, MF/NV12 na GPU; 1080p medido a ~91 FPS |
+| 4 | Saidas | Pronta para gate físico | Preview/fullscreen/segunda tela, hot-plug e latência GPU p95 ~2,2ms |
+| 5 | Performance VJ | Concluída | Cenas, crossfade, presets, banco e soak de 1h (`fps_avg=110,10`) |
+| 6 | Video Mapping | Pronta para gate físico | Homografia, máscaras, editor `M`, persistência e 8 quads a 86,6 FPS |
+| 7 | MIDI | Pronta para gate físico | winmm in/out, learn, MIDI MAP, persistência e hot-plug |
+| 8 | Webcam Piano | Pronta para gate físico | Frame differencing, escalas, note on/off e smoke sintético |
+| 9 | Audio Reativo | Pronta para gate físico | waveIn, FFT, bandas, onsets, BPM e captura real sem crash |
+| 10 | Shaders GLSL/ISF | Pronta para gate físico | GLSL/ISF, hot reload, aliases e erro isolado |
+| 11 | Arte Generativa | Pronta para gate artístico/físico | Cinco modos GLSL, feedback, áudio e persistência |
+| 12 | Live Cinema | Pronta para gate parcial | Timeline, cues e GO manual; timecode/setlist/UI pendentes |
+| 13 | Videoarte | Pronta para gate parcial | Transporte once/loop/pingpong, in/out, velocidade e seek |
+| 20 | Video Wall | Pronta para gate físico | Células por tela/quadrantes, console separado e persistência |
+
+## Próximo roteiro executável
+
+1. **Fechar gates físicos do MVP:** projetor/mapping, saída secundária, MIDI, webcam + sintetizador, áudio real e Video Wall.
+2. **Registrar cada resultado** no formato `[EXECUTADO]`, `[ESCRITO]` ou `[SUPOSTO]` em `ROADMAP.md` e `AI_HANDOFF.md`.
+3. **Implementar somente após os gates:** Console UI WPF, controller do wall, edição visual de cues/videoarte e timecode externo.
+4. **Não iniciar as Fases 14–19** antes da aprovação do MVP e do teste de uma hora no hardware de referência.
 
 ## Fase 1 - base estavel
 
@@ -71,7 +78,7 @@ O launcher `Vj_S0le_0/vj-test.bat` reune os cenarios de validacao — duplo cliq
 
 Equivalente manual: `Vj_S0le_0.exe --list-audio` / `--list-cameras` listam dispositivos; `--wall-console=N` escolhe qual tela fica com o console no modo wall.
 
-## Fase 3 - Midia/Codecs (em andamento)
+## Fase 3 - Midia/Codecs (pronta para gate físico)
 
 - `ImageMediaSource`: PNG/JPG/JPEG/BMP -> BGRA via WPF BitmapDecoder.
 - `RenderModule`: upload de textura GL e quad aspect-fit no viewport.
@@ -110,7 +117,7 @@ dotnet run --project Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release -- --smoke-
 
 Sem `--smoke-exit`, a janela permanece aberta no monitor escolhido para inspecao visual; use `--smoke-exit` para smoke automatico.
 
-## Fase 4 - Saidas (em andamento)
+## Fase 4 - Saidas (pronta para gate físico)
 
 - `OutputModule` cuida de onde a janela aparece: **preview** (monitor principal, com borda e controles) e **saida fullscreen** (segunda tela/projetor, sem HUD e sem botoes).
 - Na saida fullscreen o HUD de FPS e os botoes somem automaticamente, deixando so a imagem.
@@ -154,7 +161,7 @@ Para soak: `--smoke-scenes --soak-switch-seconds 30 --smoke-seconds 3600` altern
 
 Soak medido (1h): `elapsed_s=3600,8`, 396439 frames, `fps_avg=110,10`, `fps_min=55,79` (um unico segundo isolado; nenhum segundo <55), 121 trocas, 0 warnings, `shutdown clean`.
 
-## Fase 6 - Video Mapping (em andamento; validacao fisica pendente)
+## Fase 6 - Video Mapping (pronta para gate físico)
 
 - Projeto em **schema v3**: lista `surfaces`, cada uma com `media_uri`, `opacity`, `visible`, quatro cantos normalizados (TL/TR/BR/BL) e mascara (`mask_mode` none/rect/ellipse + retangulo + feather). Projetos v2 migram automaticamente.
 - Renderer desenha cada superficie como um quad de tela e aplica a **homografia inversa** no fragment shader (GLSL 1.20), entao a midia adere exatamente aos quatro cantos (corner pin). Aceita textura BGRA e video NV12 (mesma matriz BT.601/709 do caminho normal).
@@ -168,7 +175,7 @@ dotnet "$out\Vj_S0le_0.dll" --smoke-mapping --smoke-seconds 18 --smoke-exit --no
 
 Medido nesta maquina: `mapping=ok:surfaces=8:persist=ok:probe=px=255,0,0:fps8=86,6:nv12=px=6,44,228`, `fps_avg=84,33`, `shutdown clean`, zero warnings. A troca de canto e persistida em JSON e comparada apos `SaveNow`+`Reload` (igualdade exata); o ramo NV12 do shader de mapping foi exercitado com um MP4 real.
 
-## Fase 7 - MIDI (smoke local ok; teclado fisico pendente)
+## Fase 7 - MIDI (pronta para gate físico)
 
 - Projeto em **schema v4**: `midi.input_device`, `midi.output_device` e `midi.mappings` (id, controle cc/note/pc, numero, canal, acao `scene.switch`/`layer.opacity`, alvo). Projetos v3 migram automaticamente.
 - `MidiModule` usa **winmm** (P/Invoke): `midiInOpen` com callback que apenas enfileira (`MIM_DATA`), fila drenada no `Update` da UI thread; `midiOutShortMsg` para CC/note/program change. Hot-plug: poll de 2s por `midiInGetNumDevs`/`midiOutGetNumDevs`, reabre quando a contagem muda ou o handle cai.
@@ -187,7 +194,7 @@ dotnet "$out\Vj_S0le_0.dll" --smoke-midi --smoke-seconds 12 --smoke-exit --no-di
 
 Medido nesta maquina: `midi=ok:in=4:out=5:maps=2:persist=ok:scene=ok:fader=ok:learn=ok:map=ok:send=ok:lat_ms=2,657`, `shutdown clean`. O smoke injeta as mensagens na mesma fila que o callback usa (o teclado/pad fisico continua sendo o gate); `map=ok` cobre o learn generico do MIDI MAP (`ArmLearnParameter` + `RemoveMappingsFor`). Dispositivos reais detectados: `LoopBe Internal MIDI`, `Studio 24c`, `Live TD`, `Akai APC40` (entrada) e saidas correspondentes.
 
-## Fase 8 - Webcam Piano (smoke sintetico ok; camera + sintetizador pendentes)
+## Fase 8 - Webcam Piano (pronta para gate físico)
 
 - Projeto em **schema v5**: bloco `piano` com `enabled`, `webcam`, `grid_x`/`grid_y` (8x6), `root_note` (36), `scale` (pentatonic), `threshold` (0,02), `decay` (0,5), `velocity_mult` (20), `channel` (0) e `flip_horizontal` (true). Projetos v4 migram automaticamente.
 - `PianoModule` porta o algoritmo do Webcam Piano v1.5 (Memo Akten, GPL-3.0): webcam reduzida a 160x120, cinza pela media RGB, blur 3x3 separavel, **frame differencing** contra o frame anterior, acumulo por celula da grade e normalizacao pela area; roda a **15 Hz** (mesmo tick do original).
@@ -203,7 +210,7 @@ dotnet "$out\Vj_S0le_0.dll" --smoke-piano --smoke-seconds 10 --smoke-exit --no-d
 
 Medido nesta maquina: `piano=ok:grid=8x6:scale=pentatonic:note=36:on=ok:off=ok:retrigger=ok:alloff=ok:persist=ok:send=ok:on_count=4:off_count=4:decay_ticks=6`, `fps_avg=93,43`, `shutdown clean`. O smoke injeta quadros preto/branco sinteticos (o gate fisico continua sendo camera real + sintetizador/DAW); a regressao `--smoke-midi` em schema v5 segue `midi=ok:...:name=ok:send=ok`.
 
-## Fase 9 - Audio Reativo (smoke sintetico ok; entrada real pendente de sinal)
+## Fase 9 - Audio Reativo (pronta para gate físico)
 
 - Projeto em **schema v6**: bloco `audio` com `enabled`, `input_device`, `gain`, `smoothing`, `fft_size` (2048) e `show_overlay`. Projetos v5 migram automaticamente.
 - `Audio/AudioInterop.cs` + `Audio/AudioModule.cs`: captura **winmm waveIn** (PCM 16-bit mono, 48 kHz com fallback para 44,1 kHz, 3 buffers de 1024 amostras ~21 ms). O callback so copia para um ring protegido; a analise roda na thread de UI.
@@ -219,7 +226,7 @@ dotnet "$out\Vj_S0le_0.dll" --smoke-audio --smoke-seconds 12 --smoke-exit --no-d
 
 Medido nesta maquina: `audio=ok:rate=48000:fft=2048:onsets=8:bpm=120,0:low=0,610:mid=0,003:high=0,000:rms=0,329:persist=ok:dev=synthetic`, `fps_avg=94,90`, `shutdown clean`. Abertura real da entrada `Linha (Studio 24c)` entregou 269 buffers em ~5,7 s e fechou limpa (linha sem sinal -> `onsets=0`, esperado). O gate fisico continua sendo musica de verdade entrando (bandas/onsets/BPM ao vivo). Regressoes `--smoke-midi` e `--smoke-piano` seguem `ok` em schema v6.
 
-## Fase 10 - Shaders GLSL/ISF (smoke ok; saida real pendente)
+## Fase 10 - Shaders GLSL/ISF (pronta para gate físico)
 
 - Projeto em **schema v7**: bloco `shader` com `enabled`, `file` e `alpha`. Projetos v6 migram automaticamente.
 - `Shaders/ShaderModule.cs`: biblioteca em `BaseDirectory/shaders` com `.fs`, `.frag`, `.glsl` e `.isf`; lida na abertura e recarregavel. A varredura e recursiva (subpastas/packs contam) e o arquivo ativo e religado pelo caminho relativo. **Hot reload** de ~1 s: salvar o arquivo em disco recompila e a cena segue rodando. A pasta de exemplo vai junto no build (`shaders/plasma.fs`, `audio-rings.fs`, `isf-gradient.isf`).
@@ -237,7 +244,7 @@ dotnet "$out\Vj_S0le_0.dll" --smoke-shader --smoke-seconds 20 --smoke-exit --no-
 
 Medido nesta maquina: `shader=ok:lib=4:pass=ok:probe=px=51,204,102:isf=ok:isf_probe=px=25,51,229:alias=ok:alias_probe=px=255,255,255:hot=ok:hot_probe=px=229,51,25:fail=ok:persist=ok`, `fps_avg=84,50`, `shutdown clean`. O smoke grava shaders sinteticos em `%TEMP%\vj-shader-smoke` (incluindo `pack/alias.fs`), compila de verdade na GPU, reescreve `smoke-pass.fs` em disco para provar o hot reload (`hot reload active=smoke-pass.fs` no log). `--shader isf-gradient.isf` compilou a biblioteca real, a abertura seguinte sem args reativou o ISF persistido, e `--shader plasma.fs` idem. Regressoes `--smoke-audio`, `--smoke-midi` e `--smoke-piano` seguem `ok` em schema v7. O gate fisico e a validacao com projetor/saida real e shaders de autoria do artista.
 
-## Fase 11 - Arte Generativa (smoke ok; validacao artistica pendente)
+## Fase 11 - Arte Generativa (pronta para gate artístico/físico)
 
 - Projeto em **schema v8**: bloco `generative` com `enabled`, `mode`, `speed`, `scale`, `seed`, `trail` e `alpha`. Projetos v7 migram automaticamente.
 - `Generative/GenerativeModule.cs`: cinco modos GLSL embutidos, sem dependencia de arquivos externos:
@@ -258,7 +265,7 @@ dotnet "$out\Vj_S0le_0.dll" --smoke-generative --smoke-seconds 15 --smoke-exit -
 
 Smoke cobre compilacao real na GPU dos quatro fragment shaders, sonda de pixel central nao-preta em cada modo e persistencia `mode/speed/alpha` apos `SaveNow`+`Reload` (`generative=ok:modes=noise,geometry,particles,feedback:persist=ok`). O gate artistico e a curadoria dos presets e a validacao com projetor/saida real.
 
-## Fase 12 - Live Cinema (smoke ok; timecode externo pendente)
+## Fase 12 - Live Cinema (pronta para gate parcial; timecode externo pendente)
 
 - Projeto em **schema v9**: bloco `cinema` com `enabled`, `playing`, `position`, `loop`, `bpm` e `cues[]` (`time`, `action`, `target`, `value`, `lead`). Projetos v8 migram automaticamente.
 - `Cinema/CinemaModule.cs`: playhead que avanca no `Update` e dispara cues quando o tempo cruza `time - lead` (lookahead estilo LTCue). Acoes: `scene.switch` (indice), `layer.opacity` (indice + valor 0..1) e `generative.mode` (modo ou `off`).
