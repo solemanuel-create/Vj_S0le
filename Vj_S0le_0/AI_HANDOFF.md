@@ -53,6 +53,8 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 
 **[EXECUTADO]** Diagnostico visual em segunda tela: `--screen 1` -> `[UI] Window moved to screen 1 bounds={X=-1920,Y=0,Width=1920,Height=1080}`, `SMOKE-SUMMARY` limpo, shutdown clean.
 
+**[CORRIGIDO]** Durante diagnostico, `Window_Loaded` criava dois `FileLogger` no mesmo segundo (mesmo arquivo) e travava a inicializacao; agora ha um unico logger. Smoke 3x/5s ALL OK apos correcao.
+
 **[EXECUTADO]** Diagnostico periodico: `smoke-phase1.ps1 -Iterations 10 -SmokeSeconds 5 -Configuration Release` -> ALL OK.
 
 **[NAO EXECUTADO / PENDENTE]**
