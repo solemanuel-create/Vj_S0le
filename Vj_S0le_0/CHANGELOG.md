@@ -2,6 +2,22 @@
 
 Historico de mudancas no formato Keep a Changelog.
 
+## [0.6.0-phase6-mapping] - 2026-12-04
+
+### Added
+- Schema de projeto v3: lista `surfaces` com midia, opacidade, visibilidade, quatro cantos normalizados (TL/TR/BR/BL) e mascara (`none`/`rect`/`ellipse` + retangulo + feather); migracao v2->v3 automatica.
+- `MappingModule`: superfícies resolvidas pelo cache do `MediaModule`, add/remove, edicao de cantos, troca de mascara e rebuild depois de reload; visibilidade decide se o mapping assume a saida.
+- Renderer de mapping: quad por superficie com homografia inversa no fragment shader (`hInv` NDC->UV), mascara retangular/elipse com feather no shader e suporte a textura BGRA e video NV12 (matriz/offset BT.601/709).
+- Editor WPF sobre o render: `M` alterna, handles arrastaveis nos quatro cantos, `1`-`8` seleciona, `A` adiciona com a midia da cena ativa, `Del` remove, `K` alterna mascara, `Esc` sai; overlay nao bloqueia o loop de render.
+- `--smoke-mapping`: sonda de pixel com superficie full-frame, 8 superfcies (grade 4x2) com medicao de FPS, roundtrip save/reload dos cantos e etapa NV12 com um MP4 real.
+
+### Verified
+- `--smoke-mapping --smoke-seconds 18`: `mapping=ok:surfaces=8:persist=ok:probe=px=255,0,0:fps8=86,6:nv12=px=6,44,228`, `fps_avg=84,33`, `fps_min=60,56`, `shutdown clean`, zero warnings/erros.
+- Sonda full-frame lê exatamente `px=255,0,0` (asset vermelho), provando o caminho homografia + amostragem BGRA.
+- Persistencia: cantos identicos apos `SaveNow`+`Reload` (tolerancia 1e-9) e projeto gravado em `schema_version=3`.
+- Migracao v2->v3: projeto antigo abre (`Migrated ... to schema 3`), roundtrip ok e schema 3 persistido.
+- Regressao: `--smoke-scenes` continua ok (`crossfade=px=0,0,107:t=0,42`, `switch_ms=1,9`, preset/bank ok) e `--smoke-video` segue NV12 `1114x598` com `MF color: matrix=1 range=2`.
+
 ## [0.5.1-phase5-crossfade] - 2026-12-04
 
 ### Changed

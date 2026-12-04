@@ -106,7 +106,7 @@ Resultado medido nesta maquina (2 monitores): `output=ok:screens=2:preview={0,0,
 
 Latencia GPU medida: motor puro `p50=0,81ms p95=2,17ms` (1030 amostras); com video NV12 `p50=0,89ms p95=2,24ms` (1659 amostras), `shutdown clean` nos dois.
 
-## Fase 5 - Cenas, Presets e Banco de Midia (em andamento)
+## Fase 5 - Cenas, Presets e Banco de Midia (concluida)
 
 - Projeto agora em **schema v2**: cada cena tem camadas (`media_uri`, `opacity`, `visible`), mais `presets` e `media_bank`. Projetos v1 migram automaticamente.
 - `SceneModule` controla a cena ativa: troca com **crossfade** (0,20s, duas FBOs: cena de saida e de entrada renderizadas separadas e misturadas por alpha), presets (capturar/aplicar) e varredura do banco de midia.
@@ -124,6 +124,20 @@ Resultado medido: `scenes=ok:scenes=2:switch_ms=1,8:preset=ok:bank=1`, `fps_avg=
 Para soak: `--smoke-scenes --soak-switch-seconds 30 --smoke-seconds 3600` alterna as cenas durante a corrida e mede FPS de transicao.
 
 Soak medido (1h): `elapsed_s=3600,8`, 396439 frames, `fps_avg=110,10`, `fps_min=55,79` (um unico segundo isolado; nenhum segundo <55), 121 trocas, 0 warnings, `shutdown clean`.
+
+## Fase 6 - Video Mapping (em andamento; validacao fisica pendente)
+
+- Projeto em **schema v3**: lista `surfaces`, cada uma com `media_uri`, `opacity`, `visible`, quatro cantos normalizados (TL/TR/BR/BL) e mascara (`mask_mode` none/rect/ellipse + retangulo + feather). Projetos v2 migram automaticamente.
+- Renderer desenha cada superficie como um quad de tela e aplica a **homografia inversa** no fragment shader (GLSL 1.20), entao a midia adere exatamente aos quatro cantos (corner pin). Aceita textura BGRA e video NV12 (mesma matriz BT.601/709 do caminho normal).
+- Quando existem superficies visiveis, o mapping substitui a saida de cenas; sem superficies, tudo segue como na Fase 5.
+- Editor visual: `M` entra/sai; arrastar os quatro handles ajusta os cantos; `1`-`8` seleciona a superficie; `A` adiciona uma com a midia da cena ativa; `Del` remove; `K` alterna a mascara; `Esc` sai. O editor e um overlay WPF e nao bloqueia o loop de render.
+
+```powershell
+# sonda de pixel (superficie full-frame vermelha), 8 superficies e persistencia
+dotnet "$out\Vj_S0le_0.dll" --smoke-mapping --smoke-seconds 18 --smoke-exit --no-dialog
+```
+
+Medido nesta maquina: `mapping=ok:surfaces=8:persist=ok:probe=px=255,0,0:fps8=86,6:nv12=px=6,44,228`, `fps_avg=84,33`, `shutdown clean`, zero warnings. A troca de canto e persistida em JSON e comparada apos `SaveNow`+`Reload` (igualdade exata); o ramo NV12 do shader de mapping foi exercitado com um MP4 real.
 
 ## Testes periodicos
 

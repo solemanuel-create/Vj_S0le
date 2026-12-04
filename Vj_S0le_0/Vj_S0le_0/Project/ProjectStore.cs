@@ -178,7 +178,7 @@ public sealed class ProjectStore
         if (doc.SchemaVersion > ProjectDocument.CurrentSchemaVersion)
             throw new InvalidDataException($"Project schema {doc.SchemaVersion} is newer than supported {ProjectDocument.CurrentSchemaVersion}: {source}");
 
-        // Migration path: vN -> current. Currently only v1 exists.
+        // Migration path: vN -> current.
         if (doc.SchemaVersion < ProjectDocument.CurrentSchemaVersion)
         {
             doc = Migrate(doc);
@@ -194,9 +194,11 @@ public sealed class ProjectStore
         {
             // v1 -> v2: scenes gain layers, presets/media_bank default to empty
             // lists through the deserializer, so nothing to backfill.
+            // v2 -> v3: surfaces default to empty (mapping off) through the
+            // deserializer, so nothing to backfill.
             doc.SchemaVersion++;
         }
-        doc.AppVersion = "0.5.0-phase5";
+        doc.AppVersion = "0.6.0-phase6";
         return doc;
     }
 }

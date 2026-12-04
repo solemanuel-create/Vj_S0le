@@ -7,6 +7,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using SharpGL.WPF;
 using Vj_S0le_0.Core;
+using Vj_S0le_0.Mapping;
 using Vj_S0le_0.Media;
 using Vj_S0le_0.Output;
 using Vj_S0le_0.Project;
@@ -25,6 +26,10 @@ public partial class MainWindow : System.Windows.Window
     private MediaModule? _media;
     private OutputModule? _output;
     private SceneModule? _scenes;
+    private MappingModule? _mapping;
+    private readonly System.Collections.Generic.List<System.Windows.Shapes.Ellipse> _mappingHandles = new();
+    private bool _mappingOverlayBuilt;
+    private int _dragCorner = -1;
     private readonly FrameTimer _timer = new(1.0);
     private readonly DispatcherTimer _smokeTimer = new(DispatcherPriority.Normal) { Interval = TimeSpan.FromSeconds(1) };
     private bool _initialized;
@@ -61,6 +66,15 @@ public partial class MainWindow : System.Windows.Window
     private string? _smokeScenesStatus;
     private int _soakSwitchSeconds;
     private int _nextSoakSwitch;
+    private bool _smokeMapping;
+    private bool _smokeMappingDone;
+    private int _mappingSmokeStage;
+    private DateTimeOffset _mappingSmokeDeadline;
+    private string? _smokeMappingStatus;
+    private string _mappingSmokeProbe = "na";
+    private bool _mappingProbeReset;
+    private long _mappingSmokeStartFrames;
+    private DateTimeOffset _mappingSmokeStart;
     private DateTimeOffset _scenesSmokeDeadline;
     private int _scenesSmokeStage;
     private string? _smokeProjectStatus;
@@ -97,8 +111,26 @@ public partial class MainWindow : System.Windows.Window
         {
             _output.ToggleFullscreen();
             e.Handled = true;
+            return;
         }
-        else if (_scenes != null && e.Key >= System.Windows.Input.Key.D1 && e.Key <= System.Windows.Input.Key.D9)
+
+        if (e.Key == System.Windows.Input.Key.M && _mapping != null)
+        {
+            ToggleMappingEditor();
+            e.Handled = true;
+            return;
+        }
+
+        if (_mapping is { Editing: true } mapping)
+        {
+            if (HandleMappingEditKey(e.Key, mapping))
+            {
+                e.Handled = true;
+                return;
+            }
+        }
+
+        if (_scenes != null && e.Key >= System.Windows.Input.Key.D1 && e.Key <= System.Windows.Input.Key.D9)
         {
             _scenes.SwitchTo((int)e.Key - (int)System.Windows.Input.Key.D1);
             e.Handled = true;
@@ -108,6 +140,180 @@ public partial class MainWindow : System.Windows.Window
             _scenes.SwitchTo((int)e.Key - (int)System.Windows.Input.Key.NumPad1);
             e.Handled = true;
         }
+    }
+
+    private bool HandleMappingEditKey(System.Windows.Input.Key key, MappingModule mapping)
+    {
+        switch (key)
+        {
+            case System.Windows.Input.Key.Escape:
+                ToggleMappingEditor();
+                return true;
+            case System.Windows.Input.Key.A:
+                AddSurfaceFromContext(mapping);
+                return true;
+            case System.Windows.Input.Key.Delete:
+            case System.Windows.Input.Key.Back:
+                if (mapping.RemoveSurface(mapping.SelectedIndex))
+                    RefreshMappingOverlay();
+                return true;
+            case System.Windows.Input.Key.K:
+                CycleMask(mapping);
+                return true;
+        }
+
+        if (key >= System.Windows.Input.Key.D1 && key <= System.Windows.Input.Key.D8)
+        {
+            var index = (int)key - (int)System.Windows.Input.Key.D1;
+            if (index < mapping.Surfaces.Count)
+            {
+                mapping.SelectedIndex = index;
+                RefreshMappingOverlay();
+            }
+            return true;
+        }
+        return false;
+    }
+
+    private void AddSurfaceFromContext(MappingModule mapping)
+    {
+        var active = _project?.Current.Settings.ActiveScene ?? 0;
+        var uri = _project?.Current.Scenes.ElementAtOrDefault(active)?.Layers.FirstOrDefault()?.MediaUri
+                  ?? _media?.PrimarySource?.Uri
+                  ?? "";
+        if (string.IsNullOrWhiteSpace(uri))
+        {
+            StatusText.Text = "Status: sem mídia para nova superfície";
+            return;
+        }
+        mapping.AddSurface($"Surface {mapping.Surfaces.Count + 1}", uri);
+        RefreshMappingOverlay();
+        _logger?.Info($"[Mapping] surface added from editor uri={uri}");
+    }
+
+    private void CycleMask(MappingModule mapping)
+    {
+        if (mapping.Surfaces.Count == 0) return;
+        var index = Math.Clamp(mapping.SelectedIndex, 0, mapping.Surfaces.Count - 1);
+        var next = mapping.Surfaces[index].MaskMode switch
+        {
+            "rect" => "ellipse",
+            "ellipse" => "none",
+            _ => "rect"
+        };
+        mapping.SetMaskMode(index, next);
+        RefreshMappingOverlay();
+        _logger?.Info($"[Mapping] surface {index} mask={next}");
+    }
+
+    private void ToggleMappingEditor()
+    {
+        if (_mapping == null) return;
+        _mapping.Editing = !_mapping.Editing;
+        BuildMappingOverlay();
+        MappingOverlay.Visibility = _mapping.Editing ? Visibility.Visible : Visibility.Collapsed;
+        if (_mapping.Editing)
+        {
+            RefreshMappingOverlay();
+            StatusText.Text = "Status: mapping editor (M sai)";
+        }
+        else
+        {
+            _dragCorner = -1;
+            MappingOverlay.ReleaseMouseCapture();
+            StatusText.Text = "Status: rodando";
+        }
+        _logger?.Info($"[Mapping] editor {(_mapping.Editing ? "on" : "off")} surfaces={_mapping.Surfaces.Count}");
+    }
+
+    private void BuildMappingOverlay()
+    {
+        if (_mappingOverlayBuilt) return;
+        _mappingOverlayBuilt = true;
+        for (var i = 0; i < 4; i++)
+        {
+            var handle = new System.Windows.Shapes.Ellipse
+            {
+                Width = 16,
+                Height = 16,
+                Fill = new SolidColorBrush(System.Windows.Media.Color.FromArgb(230, 255, 235, 59)),
+                Stroke = System.Windows.Media.Brushes.Black,
+                StrokeThickness = 1,
+                Tag = i,
+                Cursor = System.Windows.Input.Cursors.SizeAll,
+                Visibility = Visibility.Collapsed
+            };
+            handle.MouseLeftButtonDown += MappingHandle_MouseLeftButtonDown;
+            _mappingHandles.Add(handle);
+            MappingHandles.Children.Add(handle);
+        }
+    }
+
+    private void MappingHandle_MouseLeftButtonDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (sender is System.Windows.Shapes.Ellipse { Tag: int corner })
+        {
+            _dragCorner = corner;
+            MappingOverlay.CaptureMouse();
+            e.Handled = true;
+        }
+    }
+
+    private void MappingOverlay_MouseMove(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        if (_dragCorner < 0 || _mapping == null) return;
+        var w = MappingOverlay.ActualWidth;
+        var h = MappingOverlay.ActualHeight;
+        if (w <= 0 || h <= 0) return;
+        var pos = e.GetPosition(MappingOverlay);
+        _mapping.SetCorner(_mapping.SelectedIndex, _dragCorner, pos.X / w, pos.Y / h);
+        RefreshMappingOverlay();
+    }
+
+    private void MappingOverlay_MouseLeftButtonUp(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (_dragCorner < 0) return;
+        _dragCorner = -1;
+        MappingOverlay.ReleaseMouseCapture();
+        e.Handled = true;
+    }
+
+    private void MappingOverlay_SizeChanged(object sender, SizeChangedEventArgs e) => RefreshMappingOverlay();
+
+    private void RefreshMappingOverlay()
+    {
+        if (_mapping == null || MappingOverlay.Visibility != Visibility.Visible) return;
+        var w = MappingOverlay.ActualWidth;
+        var h = MappingOverlay.ActualHeight;
+        if (w <= 0 || h <= 0) return;
+
+        var surfaces = _mapping.Surfaces;
+        if (surfaces.Count == 0)
+        {
+            MappingWireframe.Points = new PointCollection();
+            foreach (var handle in _mappingHandles) handle.Visibility = Visibility.Collapsed;
+            MappingHintText.Text = "Sem superfícies. A adiciona uma com a mídia da cena ativa.";
+            return;
+        }
+
+        var index = Math.Clamp(_mapping.SelectedIndex, 0, surfaces.Count - 1);
+        var surface = surfaces[index];
+        MappingHintText.Text =
+            $"Superfície {index + 1}/{surfaces.Count}: {surface.Name} | mask={surface.MaskMode}\n" +
+            "Arraste os cantos. A nova | Del remove | K máscara | Esc sai";
+
+        var points = new PointCollection();
+        var corners = surface.Corners;
+        for (var i = 0; i < 4 && i < corners.Count; i++)
+        {
+            var x = corners[i].X * w;
+            var y = corners[i].Y * h;
+            points.Add(new System.Windows.Point(x, y));
+            System.Windows.Controls.Canvas.SetLeft(_mappingHandles[i], x - 8);
+            System.Windows.Controls.Canvas.SetTop(_mappingHandles[i], y - 8);
+            _mappingHandles[i].Visibility = Visibility.Visible;
+        }
+        MappingWireframe.Points = points;
     }
 
     private int _screenIndex = -1;
@@ -144,6 +350,8 @@ public partial class MainWindow : System.Windows.Window
                 _smokeLatency = true;
             else if (a.Equals("--smoke-scenes", StringComparison.OrdinalIgnoreCase))
                 _smokeScenes = true;
+            else if (a.Equals("--smoke-mapping", StringComparison.OrdinalIgnoreCase))
+                _smokeMapping = true;
             else if (a.Equals("--soak-switch-seconds", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
                 int.TryParse(args[++i], NumberStyles.Integer, CultureInfo.InvariantCulture, out _soakSwitchSeconds);
             else if (a.StartsWith("--soak-switch-seconds=", StringComparison.OrdinalIgnoreCase))
@@ -206,8 +414,10 @@ public partial class MainWindow : System.Windows.Window
             DebugPanel.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
         });
         _scenes = new SceneModule(_project, _media, _logger);
+        _mapping = new MappingModule(_project, _media, _logger);
         _render.SetMediaModule(_media);
         _render.SetSceneModule(_scenes);
+        _render.SetMappingModule(_mapping);
         _modules.Add(_output);
         _modules.Add(_project);
         _modules.Add(_media);
@@ -215,6 +425,8 @@ public partial class MainWindow : System.Windows.Window
         // persisted scene opens a video file.
         _modules.Add(_render);
         _modules.Add(_scenes);
+        _modules.Add(_mapping);
+        BuildMappingOverlay();
         _logger.Info($"Startup screens={Forms.Screen.AllScreens.Length}");
         if (_listCameras) _ = LogCameraDevicesAsync();
 
@@ -271,6 +483,12 @@ public partial class MainWindow : System.Windows.Window
             RunSceneSmoke();
         }
         PollSceneSmoke();
+
+        if (_smokeMapping && !_smokeMappingDone && _mappingSmokeStage == 0 && elapsed >= 3)
+        {
+            RunMappingSmoke();
+        }
+        PollMappingSmoke();
 
         // Long-run soak: keep cycling scenes so transitions stay under load.
         if (_soakSwitchSeconds > 0 && _scenes != null && elapsed >= _nextSoakSwitch)
@@ -574,6 +792,168 @@ public partial class MainWindow : System.Windows.Window
         }
     }
 
+    private void RunMappingSmoke()
+    {
+        if (_mapping == null)
+        {
+            _smokeMappingDone = true;
+            _smokeMappingStatus = "no-mapping-module";
+            return;
+        }
+        try
+        {
+            // Stage 1: one full-frame surface so the center probe must read the
+            // solid red asset through the homography.
+            EnsureSmokeSceneAssets(out var png, out _);
+            _mapping.ClearSurfaces();
+            _mapping.AddSurface("Smoke Full", png, SurfaceCorner.UnitSquare());
+            _render?.ResetMappingProbe();
+            _mappingSmokeStage = 1;
+            _mappingSmokeDeadline = DateTimeOffset.UtcNow.AddSeconds(3);
+            _smokeMappingStatus = "pending";
+            _logger?.Info("[SMOKE] mapping: probe stage (1 full-frame surface)");
+        }
+        catch (Exception ex)
+        {
+            _smokeMappingDone = true;
+            _smokeMappingStatus = "error:" + ex.GetType().Name;
+            _logger?.Error("[SMOKE] mapping smoke failed", ex);
+        }
+    }
+
+    private void PollMappingSmoke()
+    {
+        if (_mappingSmokeStage == 0 || _mapping == null || _project == null) return;
+        try
+        {
+            if (_mappingSmokeStage == 1)
+            {
+                var probe = _render?.LastMappingProbe;
+                if (probe != null)
+                {
+                    _mappingSmokeProbe = probe;
+                    StartMappingFpsStage();
+                }
+                else if (DateTimeOffset.UtcNow >= _mappingSmokeDeadline)
+                {
+                    _smokeMappingStatus = "timeout:probe";
+                    _mappingSmokeStage = 0;
+                    _smokeMappingDone = true;
+                    _logger?.Warn("[SMOKE] mapping probe timeout");
+                }
+                return;
+            }
+
+            if (_mappingSmokeStage == 2)
+            {
+                if (DateTimeOffset.UtcNow < _mappingSmokeDeadline) return;
+
+                var seconds = (DateTimeOffset.UtcNow - _mappingSmokeStart).TotalSeconds;
+                var fps8 = seconds > 0 ? (_frameCount - _mappingSmokeStartFrames) / seconds : 0;
+
+                // Save/reload must reproduce the same corners (schema v3).
+                var expected = _mapping.Surfaces.ToList();
+                _project.SaveNow("mapping-smoke");
+                _project.Reload();
+                _mapping.Rebuild();
+                var actual = _mapping.Surfaces;
+                var persist = expected.Count == actual.Count;
+                for (var i = 0; i < actual.Count && persist; i++)
+                    persist = actual[i].CornersEqual(expected[i]);
+
+                _smokeMappingStatus =
+                    $"ok:surfaces={actual.Count}:persist={(persist ? "ok" : "fail")}:probe={_mappingSmokeProbe}:fps8={fps8:F1}";
+                _logger?.Info($"[SMOKE] mapping {_smokeMappingStatus}");
+
+                // Do not leave the smoke surfaces behind for the next run.
+                _mapping.ClearSurfaces();
+                _mappingSmokeStage = 0;
+
+                // Stage 3: the same shader must accept an NV12 video surface.
+                var video = _mediaFile ?? FindSmokeVideo();
+                if (video != null && _media != null)
+                {
+                    _mapping.AddSurface("Smoke NV12", video, SurfaceCorner.UnitSquare());
+                    _mappingProbeReset = false;
+                    _mappingSmokeStage = 3;
+                    _mappingSmokeDeadline = DateTimeOffset.UtcNow.AddSeconds(6);
+                    _logger?.Info($"[SMOKE] mapping: nv12 surface stage uri={video}");
+                }
+                else
+                {
+                    _smokeMappingStatus += ":nv12=na";
+                    _smokeMappingDone = true;
+                    _project.SaveNow("mapping-smoke-cleanup");
+                    _logger?.Info($"[SMOKE] mapping {_smokeMappingStatus}");
+                }
+                return;
+            }
+
+            if (_mappingSmokeStage == 3)
+            {
+                if (!_mappingProbeReset)
+                {
+                    var source = _mapping.Layers.FirstOrDefault()?.Source;
+                    if (source != null && source.Width > 0 && source.Height > 0 && source.HasFrame)
+                    {
+                        _render?.ResetMappingProbe();
+                        _mappingProbeReset = true;
+                        _mappingSmokeDeadline = DateTimeOffset.UtcNow.AddSeconds(4);
+                    }
+                    else if (DateTimeOffset.UtcNow >= _mappingSmokeDeadline)
+                    {
+                        _smokeMappingStatus += $":nv12=timeout:{source?.State}";
+                        _mappingSmokeStage = 0;
+                        _smokeMappingDone = true;
+                        _mapping.ClearSurfaces();
+                        _project.SaveNow("mapping-smoke-cleanup");
+                        _logger?.Warn($"[SMOKE] mapping {_smokeMappingStatus}");
+                    }
+                    return;
+                }
+
+                var probe = _render?.LastMappingProbe;
+                if (probe == null && DateTimeOffset.UtcNow < _mappingSmokeDeadline) return;
+
+                _smokeMappingStatus += $":nv12={probe ?? "timeout"}";
+                _mappingSmokeStage = 0;
+                _smokeMappingDone = true;
+                _mapping.ClearSurfaces();
+                _project.SaveNow("mapping-smoke-cleanup");
+                _logger?.Info($"[SMOKE] mapping {_smokeMappingStatus}");
+            }
+        }
+        catch (Exception ex)
+        {
+            _smokeMappingStatus = "error:" + ex.GetType().Name;
+            _mappingSmokeStage = 0;
+            _smokeMappingDone = true;
+            _logger?.Error("[SMOKE] mapping poll failed", ex);
+        }
+    }
+
+    private void StartMappingFpsStage()
+    {
+        if (_mapping == null) return;
+        _mapping.ClearSurfaces();
+        EnsureSmokeSceneAssets(out var png, out _);
+        for (var row = 0; row < 2; row++)
+        {
+            for (var col = 0; col < 4; col++)
+            {
+                var x0 = 0.01 + col * 0.245;
+                var y0 = 0.02 + row * 0.48;
+                _mapping.AddSurface($"Smoke {row * 4 + col + 1}", png,
+                    SurfaceCorner.Inset(x0, y0, x0 + 0.235, y0 + 0.46));
+            }
+        }
+        _mappingSmokeStartFrames = _frameCount;
+        _mappingSmokeStart = DateTimeOffset.UtcNow;
+        _mappingSmokeDeadline = _mappingSmokeStart.AddSeconds(4);
+        _mappingSmokeStage = 2;
+        _logger?.Info("[SMOKE] mapping: fps stage (8 surfaces)");
+    }
+
     private static string? FindSmokeVideo()    {
         var candidates = new[]
         {
@@ -859,7 +1239,7 @@ public partial class MainWindow : System.Windows.Window
             _smokeLatencyStatus = samples > 0 ? $"p50_ms={p50:F2}:p95_ms={p95:F2}:samples={samples}" : "no-samples";
             _logger?.Info($"[SMOKE] gpu pipeline latency {_smokeLatencyStatus} (submit->glFinish, excludes present/scanout)");
         }
-        _logger?.Info($"[SMOKE-SUMMARY] elapsed_s={elapsed:F1} frames={_frameCount} fps_avg={avg:F2} fps_min={min:F2} fps_max={max:F2} samples={_fpsSamples} render_health={_render?.Health} project_health={_project?.Health} project_roundtrip={_smokeProjectStatus ?? "na"} autosave={_smokeAutosaveStatus ?? "na"} media={_smokeMediaStatus ?? "na"} webcam={_smokeWebcamStatus ?? "na"} video={_smokeVideoStatus ?? "na"} output={_smokeOutputStatus ?? "na"} latency={_smokeLatencyStatus ?? "na"} scenes={_smokeScenesStatus ?? "na"} gl={_render?.GlVersion}");
+        _logger?.Info($"[SMOKE-SUMMARY] elapsed_s={elapsed:F1} frames={_frameCount} fps_avg={avg:F2} fps_min={min:F2} fps_max={max:F2} samples={_fpsSamples} render_health={_render?.Health} project_health={_project?.Health} project_roundtrip={_smokeProjectStatus ?? "na"} autosave={_smokeAutosaveStatus ?? "na"} media={_smokeMediaStatus ?? "na"} webcam={_smokeWebcamStatus ?? "na"} video={_smokeVideoStatus ?? "na"} output={_smokeOutputStatus ?? "na"} latency={_smokeLatencyStatus ?? "na"} scenes={_smokeScenesStatus ?? "na"} mapping={_smokeMappingStatus ?? "na"} gl={_render?.GlVersion}");
     }
 
     private void TryLoadDefaultMedia()

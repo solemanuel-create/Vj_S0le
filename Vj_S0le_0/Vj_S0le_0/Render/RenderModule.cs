@@ -5,7 +5,9 @@ using System.Text;
 using SharpGL;
 using SharpGL.WPF;
 using Vj_S0le_0.Core;
+using Vj_S0le_0.Mapping;
 using Vj_S0le_0.Media;
+using Vj_S0le_0.Project;
 using Vj_S0le_0.Scenes;
 
 namespace Vj_S0le_0.Render;
@@ -49,10 +51,71 @@ void main()
     gl_FragColor = vec4(texture2D(tex, vUV).rgb, alpha);
 }";
 
+    // Projection mapping: each surface is drawn as a screen-space quad and the
+    // fragment shader applies the inverse homography (NDC -> surface UV), so
+    // the media warps exactly onto the four corners (corner pin).
+    private const string MappingVertexShader = @"#version 120
+varying vec2 vPos;
+void main()
+{
+    gl_Position = ftransform();
+    vPos = gl_Vertex.xy;
+}";
+
+    private const string MappingFragmentShader = @"#version 120
+uniform sampler2D tex;
+uniform sampler2D texUV;
+uniform float isNv12;
+uniform vec3 yuvOffset;
+uniform mat3 yuvMatrix;
+uniform mat3 hInv;
+uniform float alpha;
+uniform vec4 maskRect;
+uniform float maskMode;
+uniform float feather;
+varying vec2 vPos;
+void main()
+{
+    vec3 q = hInv * vec3(vPos, 1.0);
+    if (abs(q.z) < 1e-7) discard;
+    vec2 uv = q.xy / q.z;
+    if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) discard;
+
+    float m = 1.0;
+    if (maskMode > 1.5)
+    {
+        vec2 cc = (maskRect.xy + maskRect.zw) * 0.5;
+        vec2 r = max((maskRect.zw - maskRect.xy) * 0.5, vec2(0.0001));
+        float d = length((uv - cc) / r);
+        m = 1.0 - smoothstep(1.0 - feather, 1.0, d);
+    }
+    else if (maskMode > 0.5)
+    {
+        float edge = min(min(uv.x - maskRect.x, maskRect.z - uv.x),
+                         min(uv.y - maskRect.y, maskRect.w - uv.y));
+        m = smoothstep(0.0, max(feather, 0.0001), edge);
+    }
+    if (m <= 0.0) discard;
+
+    vec2 tuv = vec2(uv.x, 1.0 - uv.y);
+    vec4 c;
+    if (isNv12 > 0.5)
+    {
+        vec3 yuv = vec3(texture2D(tex, tuv).r, texture2D(texUV, tuv).ra);
+        c = vec4(clamp(yuvMatrix * (yuv + yuvOffset), 0.0, 1.0), 1.0);
+    }
+    else
+    {
+        c = texture2D(tex, tuv);
+    }
+    gl_FragColor = vec4(c.rgb, c.a * alpha * m);
+}";
+
     private readonly OpenGLControl _control;
     private readonly ILogger _logger;
     private MediaModule? _media;
     private SceneModule? _scenes;
+    private MappingModule? _mapping;
     private readonly Dictionary<string, LayerTexture> _layerTex = new(StringComparer.OrdinalIgnoreCase);
     private readonly Stopwatch _uploadWatch = new();
 
@@ -68,6 +131,30 @@ void main()
     private bool _compositeReady;
     private int _uCompTex = -1;
     private int _uCompAlpha = -1;
+
+    private uint _mappingProgram;
+    private bool _mappingReady;
+    private int _uMapTex = -1;
+    private int _uMapTexUV = -1;
+    private int _uMapIsNv12 = -1;
+    private int _uMapOffset = -1;
+    private int _uMapYuvMatrix = -1;
+    private int _uMapHInv = -1;
+    private int _uMapAlpha = -1;
+    private int _uMapMask = -1;
+    private int _uMapMaskMode = -1;
+    private int _uMapFeather = -1;
+    private bool _probeMappingRequested;
+    private readonly float[] _homography = new float[9];
+
+    /// <summary>Center-pixel sample taken while surfaces are mapped, for smoke evidence.</summary>
+    public string? LastMappingProbe { get; private set; }
+
+    public void ResetMappingProbe()
+    {
+        LastMappingProbe = null;
+        _probeMappingRequested = true;
+    }
 
     private readonly uint[] _fboIds = new uint[2];
     private readonly uint[] _fboTexIds = new uint[2];
@@ -141,6 +228,8 @@ void main()
 
     public void SetSceneModule(SceneModule scenes) => _scenes = scenes;
 
+    public void SetMappingModule(MappingModule mapping) => _mapping = mapping;
+
     public void Initialize()
     {
         try
@@ -170,6 +259,12 @@ void main()
             _compositeReady = TryBuildCompositeProgram(gl);
             if (!_compositeReady)
                 _logger.Warn("[Render] Crossfade composite shader unavailable; scene switches fall back to a simple overlay");
+
+            _mappingReady = TryBuildMappingProgram(gl);
+            if (!_mappingReady)
+                _logger.Warn("[Render] Mapping shader unavailable; surfaces fall back to unwarped layers");
+            else
+                _logger.Info("[Render] Projection mapping shader ready (homography, rect/ellipse mask)");
 
             Health = ModuleHealth.Healthy;
             _logger.Info($"OpenGL Version: {GlVersion}");
@@ -210,7 +305,10 @@ void main()
             gl.MatrixMode(OpenGL.GL_MODELVIEW);
             gl.LoadIdentity();
 
-            DrawMedia(gl);
+            if (_mapping is { HasVisibleSurfaces: true } mapping)
+                DrawMapping(gl, mapping);
+            else
+                DrawMedia(gl);
 
             gl.Flush();
             if (MeasureLatency)
@@ -252,6 +350,152 @@ void main()
         // module primary source, preserving the pre-scene behavior.
         var src = _media?.PrimarySource;
         if (src != null) DrawLayer(gl, src, 1f);
+    }
+
+    private void DrawMapping(OpenGL gl, MappingModule mapping)
+    {
+        foreach (var layer in mapping.Layers)
+        {
+            if (!layer.Data.Visible) continue;
+            var alpha = (float)layer.Data.Opacity;
+            if (alpha <= 0.001f) continue;
+            DrawSurface(gl, layer.Data, layer.Source, alpha);
+        }
+        if (_probeMappingRequested) ProbeMapping(gl);
+    }
+
+    private void DrawSurface(OpenGL gl, SurfaceData data, IMediaSource src, float alpha)
+    {
+        var tex = GetOrCreateTexture(src);
+        EnsureTextureData(gl, tex, src);
+        if (tex.W <= 0 || tex.H <= 0) return;
+
+        if (!_mappingReady || data.Corners.Count != 4 || !TryComputeHomography(data.Corners, out var hInv))
+        {
+            DrawLayer(gl, src, alpha);
+            return;
+        }
+
+        gl.UseProgram(_mappingProgram);
+        gl.ActiveTexture(OpenGL.GL_TEXTURE0);
+        gl.Enable(OpenGL.GL_TEXTURE_2D);
+        gl.BindTexture(OpenGL.GL_TEXTURE_2D, tex.Ids[0]);
+        gl.ActiveTexture(OpenGL.GL_TEXTURE1);
+        gl.Enable(OpenGL.GL_TEXTURE_2D);
+        gl.BindTexture(OpenGL.GL_TEXTURE_2D, tex.Nv12 ? tex.Ids[1] : tex.Ids[0]);
+
+        gl.Uniform1(_uMapTex, 0);
+        gl.Uniform1(_uMapTexUV, 1);
+        gl.Uniform1(_uMapIsNv12, tex.Nv12 ? 1f : 0f);
+        if (tex.Nv12)
+        {
+            gl.Uniform3(_uMapOffset, tex.OffsetR, tex.OffsetG, tex.OffsetB);
+            gl.UniformMatrix3(_uMapYuvMatrix, 1, true, tex.Matrix);
+        }
+        gl.UniformMatrix3(_uMapHInv, 1, true, hInv);
+        gl.Uniform1(_uMapAlpha, alpha);
+        gl.Uniform4(_uMapMask, (float)data.MaskLeft, (float)data.MaskTop,
+            (float)data.MaskRight, (float)data.MaskBottom);
+        gl.Uniform1(_uMapMaskMode, MaskModeValue(data.MaskMode));
+        gl.Uniform1(_uMapFeather, (float)Math.Max(0.0, data.MaskFeather));
+
+        gl.Begin(OpenGL.GL_QUADS);
+        foreach (var corner in data.Corners)
+            gl.Vertex((float)(corner.X * 2.0 - 1.0), (float)(1.0 - corner.Y * 2.0));
+        gl.End();
+
+        gl.ActiveTexture(OpenGL.GL_TEXTURE1);
+        gl.BindTexture(OpenGL.GL_TEXTURE_2D, 0);
+        gl.ActiveTexture(OpenGL.GL_TEXTURE0);
+        gl.BindTexture(OpenGL.GL_TEXTURE_2D, 0);
+        gl.UseProgram(0);
+    }
+
+    private static float MaskModeValue(string mode) => mode?.ToLowerInvariant() switch
+    {
+        "rect" => 1f,
+        "ellipse" => 2f,
+        _ => 0f
+    };
+
+    /// <summary>
+    /// Inverse homography NDC -> surface UV. The corners arrive in normalized
+    /// screen coordinates (origin top-left, order TL/TR/BR/BL); the unit square
+    /// maps (0,0)=TL, (1,0)=TR, (1,1)=BR, (0,1)=BL, matching mask coordinates.
+    /// </summary>
+    private bool TryComputeHomography(IReadOnlyList<SurfaceCorner> corners, out float[] hInv)
+    {
+        hInv = _homography;
+        var x = new double[4];
+        var y = new double[4];
+        for (var i = 0; i < 4; i++)
+        {
+            x[i] = corners[i].X * 2.0 - 1.0;
+            y[i] = 1.0 - corners[i].Y * 2.0;
+        }
+
+        double x0 = x[0], y0 = y[0], x1 = x[1], y1 = y[1];
+        double x2 = x[2], y2 = y[2], x3 = x[3], y3 = y[3];
+        var dx1 = x1 - x2;
+        var dx2 = x3 - x2;
+        var dy1 = y1 - y2;
+        var dy2 = y3 - y2;
+        var sx = x0 - x1 + x2 - x3;
+        var sy = y0 - y1 + y2 - y3;
+
+        double g, h;
+        if (Math.Abs(sx) < 1e-9 && Math.Abs(sy) < 1e-9)
+        {
+            g = 0;
+            h = 0;
+        }
+        else
+        {
+            var den = dx1 * dy2 - dx2 * dy1;
+            if (Math.Abs(den) < 1e-9) return false;
+            g = (sx * dy2 - dx2 * sy) / den;
+            h = (dx1 * sy - sx * dy1) / den;
+        }
+
+        var a = x1 - x0 + g * x1;
+        var b = x3 - x0 + h * x3;
+        var c = x0;
+        var d = y1 - y0 + g * y1;
+        var e = y3 - y0 + h * y3;
+        var f = y0;
+
+        var det = a * (e - f * h) - b * (d - f * g) + c * (d * h - e * g);
+        if (Math.Abs(det) < 1e-12) return false;
+        var inv = 1.0 / det;
+
+        hInv[0] = (float)((e - f * h) * inv);
+        hInv[1] = (float)((c * h - b) * inv);
+        hInv[2] = (float)((b * f - c * e) * inv);
+        hInv[3] = (float)((f * g - d) * inv);
+        hInv[4] = (float)((a - c * g) * inv);
+        hInv[5] = (float)((c * d - a * f) * inv);
+        hInv[6] = (float)((d * h - e * g) * inv);
+        hInv[7] = (float)((b * g - a * h) * inv);
+        hInv[8] = (float)((a * e - b * d) * inv);
+        return true;
+    }
+
+    private void ProbeMapping(OpenGL gl)
+    {
+        _probeMappingRequested = false;
+        try
+        {
+            var px = new byte[4];
+            gl.ReadPixels(ViewportWidth / 2, ViewportHeight / 2, 1, 1,
+                OpenGL.GL_RGBA, OpenGL.GL_UNSIGNED_BYTE, px);
+            LastMappingProbe = $"px={px[0]},{px[1]},{px[2]}";
+            _logger.Info($"[SMOKE] mapping {LastMappingProbe}");
+        }
+        catch (Exception ex)
+        {
+            LastMappingProbe = "error:" + ex.Message;
+            _logger.Warn($"[SMOKE] mapping probe failed: {ex.Message}");
+        }
     }
 
     /// <summary>
@@ -410,9 +654,8 @@ void main()
         _fboH = 0;
     }
 
-    private void DrawLayer(OpenGL gl, IMediaSource src, float alpha)
+    private void EnsureTextureData(OpenGL gl, LayerTexture tex, IMediaSource src)
     {
-        var tex = GetOrCreateTexture(src);
         if (_nv12Ready && src is INv12Source nv12 && nv12.IsNv12)
         {
             if (src.HasNewFrame && nv12.TryConsumeNv12(out var y, out var uv))
@@ -430,6 +673,12 @@ void main()
                 tex.Nv12 = false;
             }
         }
+    }
+
+    private void DrawLayer(OpenGL gl, IMediaSource src, float alpha)
+    {
+        var tex = GetOrCreateTexture(src);
+        EnsureTextureData(gl, tex, src);
 
         if (tex.W <= 0 || tex.H <= 0) return;
         GetQuad(src.Width > 0 ? src.Width : tex.W, src.Height > 0 ? src.Height : tex.H,
@@ -716,6 +965,66 @@ void main()
         }
     }
 
+    private bool TryBuildMappingProgram(OpenGL gl)
+    {
+        uint vs = 0;
+        uint fs = 0;
+        try
+        {
+            vs = CompileShader(gl, OpenGL.GL_VERTEX_SHADER, MappingVertexShader, out var vsLog);
+            if (vs == 0)
+            {
+                _logger.Warn($"[Render] Mapping vertex shader failed: {vsLog}");
+                return false;
+            }
+            fs = CompileShader(gl, OpenGL.GL_FRAGMENT_SHADER, MappingFragmentShader, out var fsLog);
+            if (fs == 0)
+            {
+                _logger.Warn($"[Render] Mapping fragment shader failed: {fsLog}");
+                return false;
+            }
+
+            var program = gl.CreateProgram();
+            gl.AttachShader(program, vs);
+            gl.AttachShader(program, fs);
+            gl.LinkProgram(program);
+            var status = new int[1];
+            gl.GetProgram(program, OpenGL.GL_LINK_STATUS, status);
+            if (status[0] == 0)
+            {
+                var log = GetProgramLog(gl, program);
+                gl.DeleteProgram(program);
+                _logger.Warn($"[Render] Mapping program link failed: {log}");
+                return false;
+            }
+
+            _mappingProgram = program;
+            _uMapTex = gl.GetUniformLocation(program, "tex");
+            _uMapTexUV = gl.GetUniformLocation(program, "texUV");
+            _uMapIsNv12 = gl.GetUniformLocation(program, "isNv12");
+            _uMapOffset = gl.GetUniformLocation(program, "yuvOffset");
+            _uMapYuvMatrix = gl.GetUniformLocation(program, "yuvMatrix");
+            _uMapHInv = gl.GetUniformLocation(program, "hInv");
+            _uMapAlpha = gl.GetUniformLocation(program, "alpha");
+            _uMapMask = gl.GetUniformLocation(program, "maskRect");
+            _uMapMaskMode = gl.GetUniformLocation(program, "maskMode");
+            _uMapFeather = gl.GetUniformLocation(program, "feather");
+            return _uMapTex >= 0 && _uMapTexUV >= 0 && _uMapIsNv12 >= 0 &&
+                   _uMapHInv >= 0 && _uMapAlpha >= 0 && _uMapMask >= 0 &&
+                   _uMapMaskMode >= 0 && _uMapFeather >= 0;
+        }
+        catch (Exception ex)
+        {
+            _logger.Warn($"[Render] Mapping shader setup failed: {ex.Message}");
+            return false;
+        }
+        finally
+        {
+            if (vs != 0) gl.DeleteShader(vs);
+            if (fs != 0) gl.DeleteShader(fs);
+        }
+    }
+
     private static uint CompileShader(OpenGL gl, uint type, string source, out string log)
     {
         log = string.Empty;
@@ -782,6 +1091,11 @@ void main()
             {
                 gl.DeleteProgram(_compositeProgram);
                 _compositeProgram = 0;
+            }
+            if (_mappingProgram != 0)
+            {
+                gl.DeleteProgram(_mappingProgram);
+                _mappingProgram = 0;
             }
             DeleteCrossfadeFbos(gl);
             foreach (var tex in _layerTex.Values)

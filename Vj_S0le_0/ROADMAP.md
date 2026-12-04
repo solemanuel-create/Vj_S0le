@@ -177,26 +177,26 @@ Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 
 ### Fase 6 — Video Mapping (Projection Mapping)
 
-**Status:** ⏳ Aguardando Gate 5
+**Status:** 🔄 Em andamento (schema v3, homografia, máscaras, editor e smokes locais ok; falta validação física com projetor)
 
 **Tarefas:**
-- Editor visual de superfícies (wireframe)
-- Quad warp / corner pin (4-point transform)
-- Máscaras (escultura de projeção)
-- Associar conteúdo à superfície
-- Persistência no projeto JSON
-- Validação com saída real
+- [x] Editor visual de superfícies (wireframe + handles arrastáveis, tecla `M`)
+- [x] Quad warp / corner pin (homografia inversa no fragment shader, 4 cantos)
+- [x] Máscaras (rect/ellipse com feather no shader, tecla `K`)
+- [x] Associar conteúdo à superfície (`media_uri` por superfície; `A` usa a mídia da cena ativa)
+- [x] Persistência no projeto JSON (schema v3 + migração v2->v3)
+- [ ] Validação com saída real (projetor físico)
 
 **Critério de Pronto:**
-- Conteúdo alinhado à superfície física (tolerância ±10px)
-- Configuração salva/reaberta = idêntica
-- Render não bloqueado pelo editor
-- Suporta até 8 superfícies simultâneas
+- [ ] Conteúdo alinhado à superfície física (tolerância ±10px; pendente projetor)
+- [x] Configuração salva/reaberta = idêntica (smoke compara cantos com tolerância 1e-9)
+- [x] Render não bloqueado pelo editor (overlay WPF; loop de render segue rodando)
+- [x] Suporta até 8 superfícies simultâneas (smoke com 8 quads a 86,6 FPS)
 
 **Gate de Fase 6:**
 - [ ] Teste de mapping com projetor real
-- [ ] 8 quads renderizam > 50 FPS
-- [ ] Configuração persiste sem perda
+- [x] 8 quads renderizam > 50 FPS (`fps8=86,6`; sonda `px=255,0,0`)
+- [x] Configuração persiste sem perda (`persist=ok`, `schema_version=3`)
 
 **Próxima:** Fase 7
 

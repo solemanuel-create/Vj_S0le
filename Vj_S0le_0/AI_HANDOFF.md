@@ -9,9 +9,9 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 | Campo | Valor |
 |-------|-------|
 | **Data/Sessao** | 2026-12-04 |
-| **Fase Atual** | 5 - Performance VJ concluida em soak local (Gate 5 pronto para aprovacao) |
-| **Branch/Commits locais** | `main` (crossfade + soak prontos para commit) |
-| **Status** | Fase 5 fechada localmente; Gates 3/4 aguardam hardware fisico; Fase 6 aguarda aprovacao do Gate 5 |
+| **Fase Atual** | 6 - Video Mapping (implementada e validada por smoke local; pendente projetor fisico) |
+| **Branch/Commits locais** | `main` (mapping pronto para commit) |
+| **Status** | Gate 5 aprovado; Gate 6 parcial (8 quads e persistencia ok; falta teste fisico); Gates 3/4 aguardam hardware |
 
 ---
 
@@ -49,12 +49,20 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - Selecao de camera em `WebcamMediaSource` (`webcam:0`, `webcam:Nome`, `webcam:default`) + `--list-cameras`/`--webcam`.
 - `--smoke-latency`: `RenderModule.MeasureLatency` liga `glFinish` por frame e coleta p50/p95 (`GetLatencyStats`) no `SMOKE-SUMMARY`.
 
-### Fase 5 - Performance VJ (em andamento)
+### Fase 5 - Performance VJ (concluida)
 - Schema JSON v2: `SceneData.Layers`, `PresetData`, `MediaBank`, `Settings.ActiveScene`; migracao automatica v1->v2 no `ProjectStore`.
 - `Scenes/SceneModule.cs`: cenas como containers de layers, `SwitchTo` com **crossfade** (0,20s: commit/resolucao no inicio, cena anterior mantida viva em `OutgoingLayers`, `TransitionProgress` 0..1), `EnsureScenes`, `CapturePreset`/`ApplyPreset`, `ScanMediaBank` (varredura recursiva), `LastSwitchMs`.
 - Renderer: `DrawMedia` desenha layers com alpha por camada; durante a troca, `DrawCrossfade` renderiza saida e entrada em duas FBOs RGBA8 (recriadas no resize) e mistura com shader de composicao (`incoming*t + outgoing*(1-t)`); fallback de overlay se FBO/shader falhar; sonda `ReadPixels` no centro em 0.4<t<0.6.
 - Teclas `1`-`9` e numpad trocam de cena; `F11` mantem toggle de saida.
 - `--smoke-scenes`: cria 2 cenas (vermelho/azul solidos, escritos antes da inicializacao), alterna com medicao, captura/aplica preset, varre banco e valida a mistura por pixel; `--soak-switch-seconds N` alterna cenas durante soak.
+
+### Fase 6 - Video Mapping (em andamento)
+- Schema JSON v3: `ProjectDocument.Surfaces` + `SurfaceData` (id, name, media_uri, opacity, visible, 4 `SurfaceCorner` normalizados TL/TR/BR/BL, `mask_mode` none/rect/ellipse, retangulo de mascara e feather); migracao automatica v2->v3 no `ProjectStore` (`AppVersion=0.6.0-phase6`).
+- `Mapping/MappingModule.cs`: resolve `media_uri` pelo cache do `MediaModule`, mantem `Layers` (SurfaceData + IMediaSource), add/remove/clear, `SetCorner`, `SetMaskMode`, `SetVisible` e `Rebuild` apos reload; `HasVisibleSurfaces` decide se o mapping assume a saida.
+- Renderer: `DrawMapping`/`DrawSurface` desenham cada superficie como quad de tela e aplicam a **homografia inversa** (`hInv`, NDC->UV) no fragment shader GLSL 1.20; mascara rect/ellipse com feather no shader; suporta BGRA e NV12 (dois samplers + matriz/offset BT.601/709); sem shader/cantos invalidos cai para `DrawLayer`.
+- `Mapping` roda depois de `Scenes` no `ModuleManager`; `RenderModule.SetMappingModule` liga o renderer. Quando ha superficie visivel, o mapping substitui a saida de cenas; sem superficies, nada muda.
+- Editor WPF (`MappingOverlay` no `MainWindow.xaml`): `M` alterna, wireframe + 4 handles arrastaveis (`MappingOverlay_MouseMove`), `1`-`8` seleciona, `A` adiciona com a midia da cena ativa, `Del` remove, `K` cicla mascara, `Esc` sai; overlay nao bloqueia o loop de render.
+- `--smoke-mapping`: etapa 1 superficie full-frame + sonda de pixel; etapa 8 superficies em grade 4x2 com FPS medido por contagem de frames; roundtrip `SaveNow`+`Reload` comparando cantos (1e-9) e schema; etapa 3 superficie com video NV12 real; limpa as superficies ao final para nao contaminar a proxima corrida.
 
 ---
 
@@ -107,6 +115,14 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - `SMOKE-SUMMARY`: `elapsed_s=3600,8 frames=396439 fps_avg=110,10 fps_min=55,79 fps_max=124,41`, `scenes=ok:...`, `shutdown clean`, exit 0.
 - Zero `[WARN]`/`[ERROR]` e zero segundos com FPS < 55 (minimo 55,79 num unico segundo isolado, dt=15,28ms).
 - 121 trocas de cena (120 do soak + 1 do smoke) e 121 sondas coerentes (ex.: `px=102,0,152:t=0,40`, `px=150,0,105:t=0,41`).
+
+**[EXECUTADO]** Fase 6 - video mapping (build isolada `%TEMP%\vjdiag6`):
+- `--smoke-mapping --smoke-seconds 18` -> `mapping=ok:surfaces=8:persist=ok:probe=px=255,0,0:fps8=86,6:nv12=px=6,44,228`, `fps_avg=84,33`, `fps_min=60,56`, `shutdown clean`, 0 WARN/ERROR.
+- Sonda full-frame le exatamente `px=255,0,0` (PNG vermelho solido) = homografia + amostragem BGRA corretas no centro.
+- Persistencia: `SaveNow`+`Reload` com cantos iguais em 1e-9; arquivo final `schema_version=3` e `surfaces: []` (limpeza pos-smoke).
+- Etapa NV12: superficie full-frame com MP4 real le `px=6,44,228` (conteudo do video, nao preto) = ramo NV12 do shader exercitado.
+- Migracao v2->v3: projeto `schema_version=2` escrito a mao abriu (`Migrated ... to schema 3`), roundtrip ok e schema 3 persistido.
+- Regressao pos-mapping: `--smoke-scenes` -> `scenes=ok:scenes=2:switch_ms=1,9:preset=ok:bank=1:crossfade=px=0,0,107:t=0,42`, `shutdown clean`; `--smoke-video` -> `video=ok:1114x598:MediaFoundationVideoSource`, `MF color: matrix=1 range=2`, `shutdown clean`.
 
 **[EXECUTADO]** Fase 3 smokes apos backend MF e refatoracao (sem `--media-file`):
 - `--smoke-media --smoke-video --smoke-webcam --smoke-seconds 15` -> `media=ok png=True jpg=True mp4=ok webm=n/a missing=True`, `video=ok:1114x598:MediaFoundationVideoSource`, `webcam=ok:1280x720`, `fps_avg=59,74`, `shutdown clean`.
@@ -187,11 +203,22 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - [x] Soak de 1h sem intervencao: 3600,8s, 396439 frames, `fps_avg=110,10`, `fps_min=55,79` (um segundo isolado), zero segundos <55, 121 trocas, 0 warnings, `shutdown clean`
 - [x] Banco com 100+ assets (cópia isolada com 120 PNGs: `bank=121`)
 
+### Gate 6
+- [x] Superficies persistidas no JSON (schema v3, migracao v2->v3)
+- [x] Quad warp por homografia (4 cantos; sonda `px=255,0,0` em superficie full-frame)
+- [x] Mascara rect/ellipse com feather (shader)
+- [x] Editor de cantos funcional e sem bloquear o render (overlay WPF)
+- [x] 8 quads renderizam > 50 FPS (`fps8=86,6`)
+- [x] Configuracao salva/reaberta = identica (`persist=ok`, tolerancia 1e-9)
+- [ ] Teste com projetor real (conteudo alinhado a superficie fisica, tolerancia +-10px)
+
 ---
 
 ## Decisoes / Observacoes
 
 - Persistencia usa JSON + escrita atomica; backups locais em `projects/backups`.
+- Mapping: homografia calculada na CPU por superficie (quad->UV invertida) e aplicada no fragment shader; cantos normalizados em coordenadas de tela (origem topo-esquerda). Superficies visiveis substituem a saida de cenas; sem superficies o caminho da Fase 5 permanece intacto.
+- Mascaras e feather rodam no shader de mapping (sem FBO extra); `mask_mode` none/rect/ellipse; ao habilitar a primeira vez a mascara encolhe para 0.1..0.9 para ficar visivel no editor.
 - Autosave roda no `Update()` do ProjectModule (30s, dirty, debounce 1s).
 - Referentes de comunidade foram adicionados ao README (Vorce, awesome-vjing, hydra, ossia score, OpenVJ) como pesquisa, sem acoplamento.
 - Rotina permanente: varrer GitHub/comunidades VJ a cada fase e registrar em `REFERENCES.md`; ultima varredura 2026-12-04 (secao "Varredura de referencias").
@@ -207,6 +234,7 @@ powershell -ExecutionPolicy Bypass -File tools/smoke-phase1.ps1 -Iterations 3 -S
 powershell -ExecutionPolicy Bypass -File tools/phase2-project-tests.ps1 -Configuration Release
 dotnet run --project Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release -- --smoke-seconds 8 --smoke-project-roundtrip --smoke-exit --no-dialog
 dotnet run --project Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release -- --smoke-scenes --smoke-seconds 12 --smoke-exit --no-dialog
+dotnet run --project Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release -- --smoke-mapping --smoke-seconds 18 --smoke-exit --no-dialog
 ```
 
 ---
@@ -219,4 +247,5 @@ dotnet run --project Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release -- --smoke-
 4. Testar projetor/tela secundaria com conteudo real e medir latencia de exibicao fisica (pipeline GPU ja medido: p95 ~2,2ms; present/scanout pendentes) - Gate 4 restante.
 5. Validar WebM em host com codec / documentar dependencia de codec.
 6. Investigar MPEG-4 Part 2 que derrubou o processo num arquivo reencodado.
-7. Fase 6: video mapping (aguarda aprovacao do Gate 5).
+7. ~~Fase 6: video mapping~~ — implementada (schema v3, homografia, mascaras rect/ellipse, editor M, superficie NV12); smoke local ok. Resta validar alinhamento com projetor fisico (Gate 6).
+8. Fase 7 (MIDI) aguarda aprovacao do Gate 6.
