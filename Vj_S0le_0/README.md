@@ -52,6 +52,7 @@ dotnet run --project Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release
 - Midia ausente/nao suportada -> `MissingMediaSource` (placeholder, sem crash).
 - Smokes nao bloqueiam mais a UI: o timer de smoke usa prioridade Normal e os checks de video/webcam/midia sao feitos em pool no tick. Antes disso o smoke esperava ~50s e derrubava o FPS medido.
 - `--media-file <caminho>` / `--media=<caminho>` abre um video especifico para teste (senao usa o sample padrao).
+- Escolha de camera: `--webcam 0` (indice), `--webcam EOS` (trecho do nome) ou `--webcam default`. `--list-cameras` lista tudo que o Windows enxerga, na ordem dos indices.
 - Diagnostico por frame no log: `mf_ms <leitura>/<copia>`, `up_ms <upload>` e `MF color: matrix=... range=...`.
 
 ### Video 1080p - diagnostico medido (Intel UHD, OpenGL 4.6)
@@ -79,6 +80,24 @@ dotnet run --project Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release -- --smoke-
 ```
 
 Sem `--smoke-exit`, a janela permanece aberta no monitor escolhido para inspecao visual; use `--smoke-exit` para smoke automatico.
+
+## Fase 4 - Saidas (em andamento)
+
+- `OutputModule` cuida de onde a janela aparece: **preview** (monitor principal, com borda e controles) e **saida fullscreen** (segunda tela/projetor, sem HUD e sem botoes).
+- Na saida fullscreen o HUD de FPS e os botoes somem automaticamente, deixando so a imagem.
+- `F11` alterna fullscreen/preview; `--screen 1 --fullscreen` ja abre direto no projetor.
+- `SystemEvents.DisplaySettingsChanged` reaplica o destino quando muda resolucao; se a tela pedida sumir, volta para a primaria sem crash.
+- Smoke automatico: `--smoke-output` testa preview -> segunda tela -> tela inexistente (fallback) -> preview.
+
+```powershell
+# lista as telas detectadas
+dotnet "$out\Vj_S0le_0.dll" --smoke-seconds 6 --smoke-output --smoke-exit --no-dialog
+
+# abre no projetor (segunda tela) em fullscreen
+dotnet "$out\Vj_S0le_0.dll" --screen 1 --fullscreen --no-dialog
+```
+
+Resultado medido nesta maquina (2 monitores): `output=ok:screens=2:preview={0,0,1920x1032};second=\\.\DISPLAY5:{-1920,0,1920x1080};fallback=\\.\DISPLAY1` e `shutdown clean`.
 
 ## Testes periodicos
 

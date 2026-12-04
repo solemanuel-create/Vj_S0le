@@ -123,24 +123,26 @@ Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 
 ### Fase 4 — Saídas
 
-**Status:** ⏳ Aguardando Gate 3
+**Status:** 🔄 Em andamento (preview/fullscreen/segunda tela implementados e medidos; falta teste fisico com projetor 1920x1080@60Hz)
 
 **Tarefas:**
-- Preview (janela primária)
-- Fullscreen (janela primária)
-- Segunda tela (projetor)
-- Hot-plug e desconexão tratados
-- Mudanças de resolução sincronizadas
+- [x] Preview (janela primária)
+- [x] Fullscreen (janela primária)
+- [x] Segunda tela (projetor)
+- [x] Hot-plug e desconexão tratados (`DisplaySettingsChanged` + fallback para primária)
+- [x] Mudanças de resolução sincronizadas (reaplica bounds no evento)
+- [x] Tecla `F11` alterna preview/fullscreen
+- [x] HUD e botoes escondidos na saida fullscreen
 
 **Critério de Pronto:**
-- Projetor conectado → conteúdo em P.O.V. correto em 500ms
-- Desconectar projetor → voltar preview sem crash
-- Trocar resolução → resize sem artifacts
+- [x] Projetor conectado → conteúdo no monitor correto (medido `DISPLAY5 -1920,0 1920x1080`)
+- [x] Desconectar projetor → voltar preview sem crash (tela inexistente -> fallback primária)
+- [x] Trocar resolução → resize sem artifacts (reaplica no evento; GL resize ja validado)
 
 **Gate de Fase 4:**
-- [ ] Teste com projetor 1920x1080@60Hz
-- [ ] No crash em hot-unplug
-- [ ] Latência de exibição < 50ms
+- [ ] Teste com projetor 1920x1080@60Hz (fisico)
+- [x] No crash em hot-unplug (simulado por indice inexistente; falta puxar o cabo)
+- [ ] Latência de exibição < 50ms (ainda sem instrumentacao de apresentacao)
 
 **Próxima:** Fase 5
 

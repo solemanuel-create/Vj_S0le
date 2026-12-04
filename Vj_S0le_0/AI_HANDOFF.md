@@ -9,9 +9,9 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 | Campo | Valor |
 |-------|-------|
 | **Data/Sessao** | 2026-12-04 |
-| **Fase Atual** | 3 - Midia/Codecs (3.6 concluida: NV12 + shader na GPU) |
+| **Fase Atual** | 4 - Saidas (preview/fullscreen/segunda tela ok; falta projetor fisico) |
 | **Branch/Commits locais** | `main` sincronizado com `origin/main` |
-| **Status** | Em progresso - Gate 1080p fechado (~91 FPS); falta validacao fisica de webcam e WebM |
+| **Status** | Em progresso - Fase 3 fechada por medicao; Fase 4 em validacao |
 
 ---
 
@@ -42,6 +42,12 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - Loop de render: upload GL + quad aspect-fit; timestamp de decode/copia/upload no log de FPS.
 - Smokes nao bloqueantes (timer Normal + polling), `--media-file`, `--screen`.
 
+### Fase 4 - Saidas (em andamento)
+- `Output/OutputModule.cs`: preview no primario, fullscreen na segunda tela, `F11` alterna, HUD/botoes ocultos na saida.
+- `DisplaySettingsChanged` reaplica o destino; tela inexistente -> fallback primaria sem crash.
+- `--fullscreen` e `--smoke-output`; `--screen <indice>` ja existia.
+- Selecao de camera em `WebcamMediaSource` (`webcam:0`, `webcam:Nome`, `webcam:default`) + `--list-cameras`/`--webcam`.
+
 ---
 
 ## Evidencias de Verificacao
@@ -54,6 +60,12 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 **[EXECUTADO]** `tools/smoke-phase1.ps1 -Iterations 3 -SmokeSeconds 5 -Configuration Release` -> **ALL OK**.
 
 **[EXECUTADO]** Smoke Fase 2 autosave: `--smoke-seconds 50 --smoke-autosave` -> `autosave=ok`, shutdown clean. Project roundtrip smoke ok.
+
+**[EXECUTADO]** Fase 4 - smoke de saida (2 monitores):
+- `--smoke-output --smoke-seconds 10` -> `output=ok:screens=2:preview={X=0,Y=0,Width=1920,Height=1032};second=\\.\DISPLAY5:{X=-1920,Y=0,Width=1920,Height=1080};fallback=\\.\DISPLAY1`, `shutdown clean`. (FPS baixa no trecho porque mover/redimensionar a janela e proposital no teste.)
+- `--list-cameras` -> 6 dispositivos: `0:EOS Webcam Utility, 1-4:NDI Webcam Video 1-4, 5:HD User Facing`.
+- `--smoke-webcam --webcam 5` -> `webcam ok 1280x720` (camera integrada), `fps_avg=98,77`, clean.
+- `--smoke-webcam` (default) -> `webcam ok 1280x720` (EOS Webcam Utility), `fps_avg=100,28`, clean.
 
 **[EXECUTADO]** Fase 3.6 - NV12 + shader na GPU (build `vjbuild-final`):
 - `--smoke-video --media-file <1080p h264> --smoke-seconds 15` -> `video=ok:1920x1080:MediaFoundationVideoSource`, `MF color: matrix=1 range=2`, `fps_avg=91,64` (`fps_min=69,72`), `mf_ms ~2-3/2`, `up_ms ~0,6`, `shutdown clean`.
@@ -126,6 +138,14 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - [x] Gate 60 FPS com video 1080p (NV12 + shader GL: ~91 FPS; queda ~8%)
 - [x] Cores de video conferidas no framebuffer (BT.601/BT.709)
 
+### Gate 4
+- [x] Preview/fullscreen/segunda tela implementados (`OutputModule`)
+- [x] Tela inexistente -> fallback primaria sem crash (`--smoke-output`)
+- [x] Resolucao alterada -> reaplica destino (`DisplaySettingsChanged`)
+- [x] HUD/botoes ocultos na saida fullscreen
+- [ ] Projetor fisico 1920x1080@60Hz (falta hardware)
+- [ ] Latencia de exibicao < 50ms (sem instrumentacao)
+
 ---
 
 ## Decisoes / Observacoes
@@ -150,8 +170,8 @@ dotnet run --project Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release -- --smoke-
 
 ## Proximo Passo
 
-1. Fechar pendencias de Gate 3: otimizar pipeline de video (avaliar MF SourceReader nativo para BGRA; fallback FFmpeg opcional) e medir FPS.
-2. Validar WebM em host com codec / documentar dependencia de codec.
-3. Validacao fisica de desconexao/reconexao webcam.
-4. Atualizar README/ROADMAP/CHANGELOG periodicamente; manter smokes periodicos.
-5. Preparar Gate 4 (UI basica) apos Gate 3 aceitavel.
+1. Validar fisicamente desconexao/reconexao de webcam (EOS Webcam Utility ligada agora; teste em andamento).
+2. Testar projetor/tela secundaria com conteudo real e medir latencia de exibicao (Gate 4 restante).
+3. Validar WebM em host com codec / documentar dependencia de codec.
+4. Investigar MPEG-4 Part 2 que derrubou o processo num arquivo reencodado.
+5. Fase 5: cenas, presets, transicoes e banco de midia.

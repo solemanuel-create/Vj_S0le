@@ -3,6 +3,7 @@ using System.Linq;
 using System.Runtime.InteropServices.WindowsRuntime;
 using System.Threading.Tasks;
 using Vj_S0le_0.Core;
+using Windows.Devices.Enumeration;
 using Windows.Graphics.Imaging;
 using Windows.Media.Capture;
 using Windows.Media.Capture.Frames;
@@ -70,6 +71,8 @@ public sealed class WebcamMediaSource : IMediaSource
                 StreamingCaptureMode = StreamingCaptureMode.Video,
                 MemoryPreference = MediaCaptureMemoryPreference.Cpu
             };
+            var deviceId = await ResolveDeviceIdAsync();
+            if (!string.IsNullOrEmpty(deviceId)) settings.VideoDeviceId = deviceId;
             await capture.InitializeAsync(settings);
             _capture = capture;
             capture.Failed += Capture_Failed;
@@ -110,6 +113,52 @@ public sealed class WebcamMediaSource : IMediaSource
         {
             _opening = false;
         }
+    }
+
+    private async Task<string?> ResolveDeviceIdAsync()
+    {
+        // "webcam:" / "webcam:default" -> system default camera.
+        // "webcam:0", "webcam:1"      -> camera index (enumeration order).
+        // "webcam:EOS"                -> first device whose name contains the text.
+        var spec = Uri.StartsWith("webcam:", StringComparison.OrdinalIgnoreCase)
+            ? Uri.Substring("webcam:".Length).Trim()
+            : string.Empty;
+        if (spec.Length == 0 || spec.Equals("default", StringComparison.OrdinalIgnoreCase))
+            return null;
+
+        try
+        {
+            var devices = await DeviceInformation.FindAllAsync(DeviceClass.VideoCapture);
+            if (devices.Count == 0) return null;
+
+            if (int.TryParse(spec, out var index))
+            {
+                if (index >= 0 && index < devices.Count) return devices[index].Id;
+                _logger.Warn($"[Media] Webcam index {index} out of range (devices={devices.Count}); using default");
+                return null;
+            }
+
+            var match = devices.FirstOrDefault(d =>
+                !string.IsNullOrEmpty(d.Name) && d.Name.Contains(spec, StringComparison.OrdinalIgnoreCase));
+            if (match != null)
+            {
+                _logger.Info($"[Media] Webcam selected by name: {match.Name}");
+                return match.Id;
+            }
+            _logger.Warn($"[Media] Webcam '{spec}' not found; using default");
+        }
+        catch (Exception ex)
+        {
+            _logger.Warn($"[Media] Webcam enumeration failed: {ex.Message}");
+        }
+        return null;
+    }
+
+    /// <summary>Names of all video capture devices, in enumeration order.</summary>
+    public static async Task<string[]> ListDevicesAsync()
+    {
+        var devices = await DeviceInformation.FindAllAsync(DeviceClass.VideoCapture);
+        return devices.Select((d, i) => $"{i}:{d.Name ?? "unnamed"}").ToArray();
     }
 
     private void Capture_Failed(MediaCapture sender, MediaCaptureFailedEventArgs errorEventArgs)

@@ -2,6 +2,21 @@
 
 Historico de mudancas no formato Keep a Changelog.
 
+## [0.4.0-phase4-outputs] - 2026-12-04
+
+### Added
+- `OutputModule`: preview no monitor primario, saida fullscreen em segunda tela/projetor, `F11` alterna, HUD/botoes escondidos na saida.
+- Hot-plug/resolucao: `SystemEvents.DisplaySettingsChanged` reaplica o destino e volta para a primaria se a tela pedida sumir.
+- `--fullscreen`, `--smoke-output` (preview -> segunda tela -> tela inexistente -> preview).
+- Selecao de camera: `--webcam <indice|nome|default>` e `--list-cameras` (EOS Webcam Utility, NDI Webcam, camera integrada).
+
+### Changed
+- Janela e HUD agora dizem "Phase 4 - Saidas".
+
+### Verified
+- 2 monitores: `second=\\.\DISPLAY5:{-1920,0,1920x1080}`, fallback para `\\.\DISPLAY1`, `shutdown clean`.
+- Cameras enumeradas: 6 (EOS Webcam Utility, 4x NDI Webcam, HD User Facing); `--webcam 5` abre a camera integrada 1280x720.
+
 ## [0.3.2-phase3-gpu-color] - 2026-12-04
 
 ### Added

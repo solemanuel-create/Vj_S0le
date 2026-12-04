@@ -58,6 +58,28 @@ void main()
 
     public double LastUploadMs { get; private set; }
 
+    /// <summary>
+    /// When true, Render() waits for the GPU (glFinish) and records the full
+    /// submit-to-complete time. Only for the latency smoke: it stalls the
+    /// pipeline, so it stays off during normal playback.
+    /// </summary>
+    public bool MeasureLatency { get; set; }
+    private readonly System.Collections.Generic.List<double> _latencyMs = new();
+    private readonly Stopwatch _latencyWatch = new();
+
+    public (double P50, double P95, int Samples) GetLatencyStats()
+    {
+        if (_latencyMs.Count == 0) return (0, 0, 0);
+        var sorted = new System.Collections.Generic.List<double>(_latencyMs);
+        sorted.Sort();
+        double At(double q)
+        {
+            var idx = (int)Math.Round((sorted.Count - 1) * q);
+            return sorted[Math.Clamp(idx, 0, sorted.Count - 1)];
+        }
+        return (At(0.50), At(0.95), sorted.Count);
+    }
+
     public string Name => "Render";
     public ModuleHealth Health { get; private set; } = ModuleHealth.Healthy;
     public string? LastError { get; private set; }
@@ -138,6 +160,7 @@ void main()
         try
         {
             var gl = _control.OpenGL;
+            if (MeasureLatency) _latencyWatch.Restart();
             ViewportWidth = (int)_control.ActualWidth;
             ViewportHeight = (int)_control.ActualHeight;
             if (ViewportWidth > 0 && ViewportHeight > 0)
@@ -147,6 +170,12 @@ void main()
             DrawMedia(gl);
 
             gl.Flush();
+            if (MeasureLatency)
+            {
+                gl.Finish();
+                _latencyWatch.Stop();
+                if (_latencyMs.Count < 60000) _latencyMs.Add(_latencyWatch.Elapsed.TotalMilliseconds);
+            }
             if (Health == ModuleHealth.Degraded) Health = ModuleHealth.Healthy;
         }
         catch (Exception ex)

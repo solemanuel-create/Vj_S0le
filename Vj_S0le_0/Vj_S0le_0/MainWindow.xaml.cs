@@ -8,8 +8,10 @@ using System.Windows.Threading;
 using SharpGL.WPF;
 using Vj_S0le_0.Core;
 using Vj_S0le_0.Media;
+using Vj_S0le_0.Output;
 using Vj_S0le_0.Project;
 using Vj_S0le_0.Render;
+using Forms = System.Windows.Forms;
 
 namespace Vj_S0le_0;
 
@@ -20,6 +22,7 @@ public partial class MainWindow : System.Windows.Window
     private RenderModule? _render;
     private ProjectModule? _project;
     private MediaModule? _media;
+    private OutputModule? _output;
     private readonly FrameTimer _timer = new(1.0);
     private readonly DispatcherTimer _smokeTimer = new(DispatcherPriority.Normal) { Interval = TimeSpan.FromSeconds(1) };
     private bool _initialized;
@@ -46,12 +49,17 @@ public partial class MainWindow : System.Windows.Window
     private bool _smokeWebcamDone;
     private bool _smokeVideo;
     private bool _smokeVideoDone;
+    private bool _smokeOutput;
+    private bool _smokeOutputDone;
+    private string? _smokeOutputStatus;
     private string? _smokeProjectStatus;
     private string? _smokeAutosaveStatus;
     private string? _smokeMediaStatus;
     private string? _smokeWebcamStatus;
     private string? _smokeVideoStatus;
     private string? _mediaFile;
+    private string _webcamUri = "webcam:default";
+    private bool _listCameras;
     private Vj_S0le_0.Media.IMediaSource? _smokeVideoSource;
     private DateTimeOffset _smokeVideoDeadline;
     private Vj_S0le_0.Media.IMediaSource? _smokeWebcamSource;
@@ -69,9 +77,20 @@ public partial class MainWindow : System.Windows.Window
     {
         InitializeComponent();
         ParseArgs(App.StartupArgs);
+        PreviewKeyDown += MainWindow_PreviewKeyDown;
+    }
+
+    private void MainWindow_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.F11 && _output != null)
+        {
+            _output.ToggleFullscreen();
+            e.Handled = true;
+        }
     }
 
     private int _screenIndex = -1;
+    private bool _fullscreenRequested;
 
     private void ParseArgs(string[] args)
     {
@@ -98,10 +117,26 @@ public partial class MainWindow : System.Windows.Window
                 _smokeWebcam = true;
             else if (a.Equals("--smoke-video", StringComparison.OrdinalIgnoreCase))
                 _smokeVideo = true;
+            else if (a.Equals("--smoke-output", StringComparison.OrdinalIgnoreCase))
+                _smokeOutput = true;
+            else if (a.Equals("--list-cameras", StringComparison.OrdinalIgnoreCase))
+                _listCameras = true;
+            else if ((a.Equals("--webcam", StringComparison.OrdinalIgnoreCase)) && i + 1 < args.Length)
+            {
+                var spec = args[++i];
+                _webcamUri = spec.StartsWith("webcam:", StringComparison.OrdinalIgnoreCase) ? spec : "webcam:" + spec;
+            }
+            else if (a.StartsWith("--webcam=", StringComparison.OrdinalIgnoreCase))
+            {
+                var spec = a.Split('=', 2)[1];
+                _webcamUri = spec.StartsWith("webcam:", StringComparison.OrdinalIgnoreCase) ? spec : "webcam:" + spec;
+            }
             else if (a.Equals("--screen", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
                 int.TryParse(args[++i], NumberStyles.Integer, CultureInfo.InvariantCulture, out _screenIndex);
             else if (a.StartsWith("--screen=", StringComparison.OrdinalIgnoreCase))
                 int.TryParse(a.Split('=', 2)[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out _screenIndex);
+            else if (a.Equals("--fullscreen", StringComparison.OrdinalIgnoreCase))
+                _fullscreenRequested = true;
             else if ((a.Equals("--media", StringComparison.OrdinalIgnoreCase) || a.Equals("--media-file", StringComparison.OrdinalIgnoreCase)) && i + 1 < args.Length)
                 _mediaFile = args[++i];
             else if (a.StartsWith("--media=", StringComparison.OrdinalIgnoreCase))
@@ -122,17 +157,24 @@ public partial class MainWindow : System.Windows.Window
         _logger.Info($"OS: {Environment.OSVersion}");
         _logger.Info($".NET: {Environment.Version}");
         _logger.Info($"Args: {string.Join(' ', App.StartupArgs)}");
-        _logger.Info($"SmokeSeconds={_smokeSeconds} SimulateFailureAt={_simulateFailureAt} SmokeExit={_smokeExit} ProjectRoundtrip={_smokeProjectRoundtrip} Autosave={_smokeAutosave} Screen={_screenIndex}");
-        ApplyScreenTarget(_logger);
+        _logger.Info($"SmokeSeconds={_smokeSeconds} SimulateFailureAt={_simulateFailureAt} SmokeExit={_smokeExit} ProjectRoundtrip={_smokeProjectRoundtrip} Autosave={_smokeAutosave} Screen={_screenIndex} Fullscreen={_fullscreenRequested}");
 
         _modules = new ModuleManager(_logger);
         _project = new ProjectModule(_logger);
         _media = new MediaModule(_logger);
         _render = new RenderModule(GlControl, _logger);
+        _output = new OutputModule(this, _logger, visible =>
+        {
+            HudPanel.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+            DebugPanel.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        });
         _render.SetMediaModule(_media);
+        _modules.Add(_output);
         _modules.Add(_project);
         _modules.Add(_media);
         _modules.Add(_render);
+        _logger.Info($"Startup screens={Forms.Screen.AllScreens.Length}");
+        if (_listCameras) _ = LogCameraDevicesAsync();
 
         _smokeTimer.Tick += SmokeTimer_Tick;
         _smokeTimer.Start();
@@ -175,6 +217,11 @@ public partial class MainWindow : System.Windows.Window
         if (_smokeVideo && !_smokeVideoDone && elapsed >= 2)
         {
             RunVideoSmoke();
+        }
+
+        if (_smokeOutput && !_smokeOutputDone && elapsed >= 2)
+        {
+            RunOutputSmoke();
         }
 
         // Finish deferred media smoke checks without blocking the render loop.
@@ -284,8 +331,65 @@ public partial class MainWindow : System.Windows.Window
         }
     }
 
-    private static string? FindSmokeVideo()
+    private async System.Threading.Tasks.Task LogCameraDevicesAsync()
     {
+        try
+        {
+            var devices = await Media.WebcamMediaSource.ListDevicesAsync();
+            _logger?.Info($"[Media] Cameras ({devices.Length}): {(devices.Length == 0 ? "none" : string.Join(", ", devices))}");
+        }
+        catch (Exception ex)
+        {
+            _logger?.Warn($"[Media] Camera list failed: {ex.Message}");
+        }
+    }
+
+    private void RunOutputSmoke()
+    {
+        _smokeOutputDone = true;
+        if (_output == null) { _smokeOutputStatus = "no-output-module"; return; }
+        try
+        {
+            var screens = Forms.Screen.AllScreens;
+            var parts = new System.Collections.Generic.List<string>();
+
+            _output.Apply(0, fullscreen: false);
+            parts.Add($"preview={_output.CurrentBounds}");
+
+            if (screens.Length > 1)
+            {
+                _output.Apply(1, fullscreen: true);
+                parts.Add($"second={_output.CurrentScreen}:{_output.CurrentBounds}");
+                if (_output.Health != ModuleHealth.Healthy)
+                {
+                    _smokeOutputStatus = "second-faulted:" + _output.LastError;
+                    _logger?.Warn($"[SMOKE] output second screen failed: {_output.LastError}");
+                    return;
+                }
+            }
+
+            // Unplug simulation: request a screen that does not exist.
+            _output.Apply(screens.Length + 3, fullscreen: true);
+            if (!_output.TargetMissing)
+            {
+                _smokeOutputStatus = "missing-not-detected";
+                _logger?.Warn("[SMOKE] output missing screen was not detected");
+                return;
+            }
+            parts.Add($"fallback={_output.CurrentScreen}");
+
+            _output.Apply(0, fullscreen: false);
+            _smokeOutputStatus = $"ok:screens={screens.Length}:{string.Join(';', parts)}";
+            _logger?.Info($"[SMOKE] output ok screens={screens.Length} {string.Join(' ', parts)}");
+        }
+        catch (Exception ex)
+        {
+            _smokeOutputStatus = "error:" + ex.GetType().Name;
+            _logger?.Error("[SMOKE] output smoke failed", ex);
+        }
+    }
+
+    private static string? FindSmokeVideo()    {
         var candidates = new[]
         {
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads", "blobtrack-invert-20261120-234909.mp4"),
@@ -313,7 +417,7 @@ public partial class MainWindow : System.Windows.Window
         {
             // Never block the UI thread here: the render loop is what advances
             // MediaCapture. The smoke timer polls PollWebcamSmoke() every tick.
-            _smokeWebcamSource = _media.Resolve("webcam:default");
+            _smokeWebcamSource = _media.Resolve(_webcamUri);
             _smokeWebcamDeadline = DateTimeOffset.UtcNow.AddSeconds(10);
             PollWebcamSmoke();
         }
@@ -527,7 +631,7 @@ public partial class MainWindow : System.Windows.Window
         var avg = _fpsSamples > 0 ? _fpsSum / _fpsSamples : 0;
         var min = _fpsSamples > 0 ? _fpsMin : 0;
         var max = _fpsSamples > 0 ? _fpsMax : 0;
-        _logger?.Info($"[SMOKE-SUMMARY] elapsed_s={elapsed:F1} frames={_frameCount} fps_avg={avg:F2} fps_min={min:F2} fps_max={max:F2} samples={_fpsSamples} render_health={_render?.Health} project_health={_project?.Health} project_roundtrip={_smokeProjectStatus ?? "na"} autosave={_smokeAutosaveStatus ?? "na"} media={_smokeMediaStatus ?? "na"} webcam={_smokeWebcamStatus ?? "na"} video={_smokeVideoStatus ?? "na"} gl={_render?.GlVersion}");
+        _logger?.Info($"[SMOKE-SUMMARY] elapsed_s={elapsed:F1} frames={_frameCount} fps_avg={avg:F2} fps_min={min:F2} fps_max={max:F2} samples={_fpsSamples} render_health={_render?.Health} project_health={_project?.Health} project_roundtrip={_smokeProjectStatus ?? "na"} autosave={_smokeAutosaveStatus ?? "na"} media={_smokeMediaStatus ?? "na"} webcam={_smokeWebcamStatus ?? "na"} video={_smokeVideoStatus ?? "na"} output={_smokeOutputStatus ?? "na"} gl={_render?.GlVersion}");
     }
 
     private void TryLoadDefaultMedia()
@@ -548,34 +652,6 @@ public partial class MainWindow : System.Windows.Window
         }
     }
 
-    private void ApplyScreenTarget(FileLogger logger)
-    {
-        logger.Info($"[UI] ApplyScreenTarget start screen={_screenIndex}");
-        if (_screenIndex < 0) return;
-        try
-        {
-            var screens = global::System.Windows.Forms.Screen.AllScreens;
-            if (_screenIndex >= screens.Length)
-            {
-                logger.Warn($"[UI] Screen {_screenIndex} unavailable; screens={screens.Length}");
-                return;
-            }
-            var s = screens[_screenIndex].WorkingArea;
-            WindowStartupLocation = WindowStartupLocation.Manual;
-            WindowState = WindowState.Normal;
-            Left = s.Left;
-            Top = s.Top;
-            Width = s.Width;
-            Height = s.Height;
-            WindowState = WindowState.Maximized;
-            logger.Info($"[UI] Window moved to screen {_screenIndex} bounds={s}");
-        }
-        catch (Exception ex)
-        {
-            logger.Warn($"[UI] Screen move failed: {ex.Message}");
-        }
-    }
-
     private void GlControl_OpenGLInitialized(object sender, OpenGLRoutedEventArgs args)
     {
         TryInitialize();
@@ -588,6 +664,11 @@ public partial class MainWindow : System.Windows.Window
         {
             _modules.InitializeAll();
             _initialized = true;
+            if (_output != null)
+            {
+                if (_screenIndex >= 0) _output.Apply(_screenIndex, fullscreen: true);
+                else if (_fullscreenRequested) _output.Apply(0, fullscreen: true);
+            }
             GlText.Text = $"OpenGL: {_render.GlVersion} | {_render.GlRenderer}";
             StatusText.Text = "Status: rodando";
             _logger?.Info("Initialization complete");
