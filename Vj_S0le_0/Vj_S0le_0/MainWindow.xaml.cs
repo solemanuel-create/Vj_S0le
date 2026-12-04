@@ -96,9 +96,6 @@ public partial class MainWindow : System.Windows.Window
 
     private void Window_Loaded(object sender, RoutedEventArgs e)
     {
-        var uiLog = new FileLogger(Path.Combine(AppContext.BaseDirectory, "logs"));
-        uiLog.Info("[UI] Window_Loaded entered");
-        ApplyScreenTarget(uiLog);
         var logDir = Path.Combine(AppContext.BaseDirectory, "logs");
         _logger = new FileLogger(logDir);
         _startedAt = DateTimeOffset.Now;
@@ -107,6 +104,7 @@ public partial class MainWindow : System.Windows.Window
         _logger.Info($".NET: {Environment.Version}");
         _logger.Info($"Args: {string.Join(' ', App.StartupArgs)}");
         _logger.Info($"SmokeSeconds={_smokeSeconds} SimulateFailureAt={_simulateFailureAt} SmokeExit={_smokeExit} ProjectRoundtrip={_smokeProjectRoundtrip} Autosave={_smokeAutosave} Screen={_screenIndex}");
+        ApplyScreenTarget(_logger);
 
         _modules = new ModuleManager(_logger);
         _project = new ProjectModule(_logger);
