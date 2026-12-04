@@ -21,3 +21,7 @@ referências usadas em `REFERENCES.md` e decisões em `DECISIONS.md`/`ROADMAP.md
 - Smokes: `Vj_S0le_0.exe --smoke-<nome> --smoke-seconds N --smoke-exit`
   (ver `MainWindow.xaml.cs` ParseArgs para a lista completa)
 - Nunca commitar com `TEMP-DEBUG` ou flags de debug temporárias no código.
+
+## Princípio de produto
+
+Sempre priorizar o propósito do software antes da aparência: a interface deve servir a função (performance ao vivo, legibilidade sob pressão, coerência com os módulos) e ser adaptável — evolução visual nunca pode bloquear o roteiro funcional.

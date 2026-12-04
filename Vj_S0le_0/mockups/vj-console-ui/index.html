@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Vj_S0le_0 — Console UI v1</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#07090c;
+  --panel:#0e1218;
+  --raised:#141a22;
+  --hairline:rgba(140,180,220,0.08);
+  --hairline-strong:rgba(140,180,220,0.16);
+  --text:#dfe8f2;
+  --muted:#6d7f92;
+  --faint:#45546a;
+  --acc:#45c8f0;
+  --acc-dim:#1f5e7a;
+  --green:#3ddc97;
+  --red:#d84f3d;
+  --mono:'JetBrains Mono',monospace;
+  --sans:'Space Grotesk',sans-serif;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%}
+body{
+  background:var(--bg);color:var(--text);
+  font-family:var(--sans);font-size:12px;overflow:hidden;
+  background-image:
+    radial-gradient(ellipse 120% 90% at 50% 40%, transparent 55%, rgba(0,0,0,0.55) 100%),
+    repeating-linear-gradient(0deg, rgba(140,180,220,0.018) 0 1px, transparent 1px 24px),
+    repeating-linear-gradient(90deg, rgba(140,180,220,0.018) 0 1px, transparent 1px 24px);
+}
+::selection{background:rgba(69,200,240,0.25)}
+button{font-family:inherit;background:none;border:none;color:inherit;cursor:pointer}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.lbl{font-size:10px;letter-spacing:0.12em;text-transform:uppercase;color:var(--muted);font-weight:500}
+.lbl.sm{font-size:9px}
+.kbd{
+  font-family:var(--mono);font-size:9px;color:var(--muted);
+  border:1px solid var(--hairline);border-radius:2px;padding:0 4px;line-height:14px;
+  background:var(--raised);transition:border-color .15s,color .15s;
+}
+.kbd:hover{border-color:rgba(69,200,240,0.4);color:var(--acc)}
+.led{width:5px;height:5px;border-radius:50%;background:var(--faint);flex:none}
+.led.on{background:var(--green);box-shadow:0 0 6px rgba(61,220,151,0.7)}
+.led.amb{background:var(--acc);box-shadow:0 0 6px rgba(69,200,240,0.7)}
+
+/* ============ TOP BAR ============ */
+.topbar{
+  height:44px;display:flex;align-items:stretch;
+  border-bottom:1px solid var(--hairline);
+  background:rgba(14,18,24,0.9);position:relative;z-index:5;
+}
+.brand{display:flex;align-items:center;gap:9px;padding:0 14px;border-right:1px solid var(--hairline)}
+.brand .mark{font-weight:700;font-size:14px;letter-spacing:0.05em}
+.brand .mark span{color:var(--acc)}
+.brand .proj{
+  font-family:var(--mono);font-size:10px;color:var(--muted);
+  border:1px solid var(--hairline);border-radius:2px;padding:2px 6px;background:var(--raised);
+}
+.tgroup{display:flex;align-items:center;gap:2px;padding:0 8px;border-right:1px solid var(--hairline)}
+.tbtn{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  min-width:36px;height:30px;padding:0 5px;border-radius:3px;color:var(--muted);
+  transition:color .15s,background .15s;
+}
+.tbtn svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.tbtn:hover{color:var(--text);background:rgba(140,180,220,0.05)}
+.tbtn:active{background:rgba(140,180,220,0.1)}
+.tbtn .kb{font-size:8px;color:var(--faint);margin-top:1px;font-family:var(--mono)}
+.tbtn.playing{color:var(--acc)}
+.tc-read{display:flex;flex-direction:column;justify-content:center;padding:0 14px;border-right:1px solid var(--hairline);min-width:120px}
+.tc-read .tc{font-family:var(--mono);font-size:15px;font-weight:600;color:var(--text);letter-spacing:0.03em}
+.tc-read .sub{font-family:var(--mono);font-size:9px;color:var(--muted);margin-top:2px;display:flex;gap:8px}
+.tc-read .sub b{color:var(--acc);font-weight:500}
+.meters-top{display:flex;align-items:center;gap:7px;padding:0 12px;border-right:1px solid var(--hairline)}
+.mini-l{display:flex;flex-direction:column;align-items:center;gap:3px}
+.mini-l .mbar{
+  width:8px;height:24px;display:flex;flex-direction:column-reverse;
+  background:rgba(140,180,220,0.05);border:1px solid var(--hairline);border-radius:1px;overflow:hidden;
+}
+.mini-l .seg{height:2px;width:100%;margin-bottom:1px}
+.mini-l .seg.f{background:var(--acc)}
+.mini-l .seg.m{background:var(--acc);opacity:.5}
+.mini-l .seg.t{background:var(--acc);opacity:.28}
+.fps{display:flex;align-items:center;gap:12px;padding:0 14px;border-right:1px solid var(--hairline)}
+.fps .v{font-family:var(--mono);font-size:12px;color:var(--text)}
+.fps .v small{font-size:9px;color:var(--muted)}
+.panic{
+  margin-left:auto;display:flex;align-items:center;gap:8px;
+  padding:0 22px;font-weight:700;font-size:11px;letter-spacing:0.18em;color:#fff;
+  background:linear-gradient(180deg,#c7432f,#a83524);
+  border-left:1px solid rgba(0,0,0,0.4);transition:filter .15s;
+}
+.panic:hover{filter:brightness(1.15)}
+.panic:active{filter:brightness(0.9)}
+.panic .led{background:#fff}
+
+/* ============ APP GRID ============ */
+.app{display:grid;height:calc(100% - 44px - 20px);grid-template-columns:230px 1fr 250px}
+.center-col{display:flex;flex-direction:column;min-width:0}
+.strip-row{display:grid;grid-template-columns:1fr 1fr;flex:none;border-top:1px solid var(--hairline)}
+
+/* ============ SCENES ============ */
+.scenes{display:flex;flex-direction:column;background:var(--panel);border-right:1px solid var(--hairline);overflow:hidden}
+.col-hd{padding:8px 12px;border-bottom:1px solid var(--hairline);display:flex;align-items:center;justify-content:space-between}
+.scene-list{flex:1;overflow:hidden;padding:6px;display:flex;flex-direction:column}
+.scene{
+  position:relative;display:flex;align-items:center;gap:10px;
+  padding:9px 10px;border-radius:3px;cursor:pointer;
+  transition:background .15s;
+}
+.scene:hover{background:rgba(140,180,220,0.04)}
+.scene .idx{font-family:var(--mono);font-size:10px;color:var(--muted);width:16px}
+.scene .nm{font-size:12.5px;font-weight:600;letter-spacing:0.03em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.scene .cnt{margin-left:auto;font-family:var(--mono);font-size:9px;color:var(--muted)}
+.scene.active .nm{color:var(--acc)}
+.scene.active{background:linear-gradient(90deg,rgba(69,200,240,0.08),transparent 60%)}
+.scene.active::before{
+  content:'';position:absolute;left:0;top:6px;bottom:6px;width:2px;
+  background:var(--acc);box-shadow:0 0 8px rgba(69,200,240,0.6);
+}
+/* crossfade: thin line under transitioning card */
+.scene.xfading::after{
+  content:'';position:absolute;left:10px;right:10px;bottom:3px;height:1px;background:rgba(140,180,220,0.1);
+}
+.scene.xfading::before{
+  content:'';position:absolute;left:10px;bottom:3px;height:1px;width:62%;
+  background:var(--acc);box-shadow:0 0 6px rgba(69,200,240,0.6);
+}
+.scene.xfading .idx{color:var(--acc)}
+.scene-bank{border-top:1px solid var(--hairline);padding:8px 12px;display:flex;flex-direction:column;gap:7px}
+.bank-row{display:flex;align-items:center;gap:6px}
+.seg{display:flex;border:1px solid var(--hairline);border-radius:2px;overflow:hidden}
+.seg button{
+  padding:3px 9px;font-family:var(--mono);font-size:9.5px;color:var(--muted);
+  border-right:1px solid var(--hairline);transition:all .12s;
+}
+.seg button:last-child{border-right:none}
+.seg button:hover{color:var(--text);background:rgba(140,180,220,0.05)}
+.seg button.on{background:rgba(69,200,240,0.15);color:var(--acc)}
+.short{margin-left:auto;display:flex;gap:4px}
+
+/* ============ PROGRAM MONITOR ============ */
+.monitor{flex:1;display:flex;flex-direction:column;min-width:0;background:var(--panel)}
+.mon-hd{display:flex;align-items:center;gap:10px;padding:6px 12px;border-bottom:1px solid var(--hairline)}
+.mon-tabs{display:flex;gap:2px}
+.mon-tab{
+  padding:4px 12px;font-size:10px;font-weight:600;letter-spacing:0.14em;color:var(--muted);
+  border:1px solid transparent;border-bottom:none;border-radius:3px 3px 0 0;
+}
+.mon-tab.on{color:var(--acc);background:var(--raised);border-color:var(--hairline)}
+.mon-meta{margin-left:auto;display:flex;align-items:center;gap:12px}
+.viewport{
+  flex:1;margin:8px 8px 0;position:relative;border-radius:3px;overflow:hidden;
+  border:1px solid var(--hairline);
+  background:
+    repeating-conic-gradient(rgba(140,180,220,0.025) 0% 25%, transparent 0% 50%) 0 0/24px 24px,
+    radial-gradient(ellipse at 50% 45%, #131922 0%, #080a0e 70%);
+  display:flex;align-items:center;justify-content:center;
+}
+.viewport::before{
+  content:'';position:absolute;inset:0;
+  background:
+    radial-gradient(circle at 32% 38%, rgba(69,200,240,0.05) 0 120px, transparent 220px),
+    radial-gradient(circle at 68% 60%, rgba(70,110,160,0.05) 0 140px, transparent 240px);
+}
+.vtag{
+  position:absolute;top:26px;left:14px;font-family:var(--mono);font-size:10px;
+  color:var(--muted);letter-spacing:0.08em;display:flex;gap:7px;align-items:center;
+}
+.vres{position:absolute;top:26px;right:14px;font-family:var(--mono);font-size:10px;color:var(--muted)}
+.vcenter{position:relative;text-align:center;z-index:1}
+.vcenter .glyph{font-size:40px;color:rgba(69,200,240,0.13);font-weight:300;line-height:1}
+.vcenter .lbl2{font-family:var(--mono);font-size:10px;color:var(--muted);margin-top:8px;letter-spacing:0.18em}
+/* viewfinder corner ticks */
+.cr{position:absolute;width:14px;height:14px;border-color:rgba(69,200,240,0.55);border-style:solid;border-width:0;z-index:2}
+.cr.tl{top:8px;left:8px;border-top-width:1px;border-left-width:1px}
+.cr.tr{top:8px;right:8px;border-top-width:1px;border-right-width:1px}
+.cr.bl{bottom:8px;left:8px;border-bottom-width:1px;border-left-width:1px}
+.cr.br{bottom:8px;right:8px;border-bottom-width:1px;border-right-width:1px}
+.vhud{position:absolute;bottom:26px;left:12px;z-index:2;font-family:var(--mono);font-size:9px;color:rgba(69,200,240,0.6);letter-spacing:0.14em}
+
+/* ============ VIDEO TRANSPORT STRIP ============ */
+.vtransport{
+  margin:8px 8px 0;border-top:1px solid var(--hairline);
+  padding:9px 12px;display:flex;align-items:center;gap:14px;
+}
+.seg-lg{display:flex;border:1px solid var(--hairline);border-radius:2px;overflow:hidden}
+.seg-lg button{
+  padding:4px 11px;font-size:9.5px;font-weight:600;letter-spacing:0.1em;color:var(--muted);
+  border-right:1px solid var(--hairline);transition:all .12s;
+}
+.seg-lg button:last-child{border-right:none}
+.seg-lg button:hover{color:var(--text);background:rgba(140,180,220,0.05)}
+.seg-lg button.on{background:rgba(69,200,240,0.18);color:var(--acc)}
+.iop{display:flex;gap:12px;font-family:var(--mono);font-size:10px}
+.iop .k{color:var(--muted);font-size:8.5px;display:block;letter-spacing:0.1em}
+.iop .v{color:var(--text)}
+.iop .v.out{color:var(--acc)}
+.speed{display:flex;flex-direction:column;align-items:center;gap:1px}
+.knob{
+  width:26px;height:26px;border-radius:50%;position:relative;
+  border:1px solid var(--hairline);background:var(--raised);
+}
+.knob::before{
+  content:'';position:absolute;left:50%;top:3px;width:1.5px;height:7px;
+  background:var(--acc);transform:translateX(-50%) rotate(40deg);
+  transform-origin:50% 10px;border-radius:1px;
+}
+.speed .sv{font-family:var(--mono);font-size:9px;color:var(--muted)}
+.scrub{flex:1;display:flex;flex-direction:column;gap:3px;min-width:100px}
+.scrub .track{
+  height:12px;position:relative;border-radius:2px;overflow:hidden;
+  background:rgba(140,180,220,0.05);border:1px solid var(--hairline);
+}
+.scrub .fill{position:absolute;left:0;top:0;bottom:0;width:38%;background:rgba(69,200,240,0.18)}
+.scrub .fill::after{
+  content:'';position:absolute;right:0;top:0;bottom:0;width:2px;background:var(--acc);
+  box-shadow:0 0 8px rgba(69,200,240,0.8);
+}
+.scrub .ticks{position:absolute;inset:0;display:flex}
+.scrub .ticks i{flex:1;border-right:1px solid rgba(140,180,220,0.05)}
+.scrub .smeta{display:flex;justify-content:space-between;font-family:var(--mono);font-size:9px;color:var(--muted)}
+
+/* ============ GEN + CINEMA STRIPS ============ */
+.gen,.cinema{display:flex;flex-direction:column;background:var(--panel);min-width:0;overflow:hidden}
+.gen{border-right:1px solid var(--hairline)}
+.gen .body,.cinema .body{flex:1;padding:9px 12px;display:flex;flex-direction:column;gap:8px;justify-content:center;min-height:0}
+.mode-row{display:flex;gap:3px}
+.mode{
+  flex:1;padding:5px 0;text-align:center;font-size:9px;font-weight:600;
+  letter-spacing:0.08em;color:var(--muted);border:1px solid var(--hairline);
+  border-radius:2px;transition:all .12s;
+}
+.mode:hover{color:var(--text);border-color:var(--hairline-strong)}
+.mode.on{color:var(--acc);border-color:rgba(69,200,240,0.5);background:rgba(69,200,240,0.1)}
+.knob-row{display:flex;gap:12px}
+.mini-k{display:flex;flex-direction:column;align-items:center;gap:2px;flex:1}
+.mini-k .k2{
+  width:22px;height:22px;border-radius:50%;position:relative;
+  border:1px solid var(--hairline);background:var(--raised);
+}
+.mini-k .k2::before{
+  content:'';position:absolute;left:50%;top:2px;width:1px;height:6px;
+  background:var(--acc);transform:translateX(-50%) rotate(-20deg);
+  transform-origin:50% 9px;border-radius:1px;
+}
+.mini-k .kl{font-family:var(--mono);font-size:8.5px;color:var(--muted);letter-spacing:0.06em}
+.mini-k .kv{font-family:var(--mono);font-size:9.5px;color:var(--text)}
+.gen-foot{display:flex;justify-content:space-between;align-items:center}
+.gen-foot .mono{font-size:9px;color:var(--muted)}
+
+/* cinema strip — thin timeline */
+.cue-line{
+  position:relative;height:26px;border:1px solid var(--hairline);border-radius:2px;
+  background:rgba(140,180,220,0.02);margin-top:2px;
+}
+.cue-line .ruler{
+  position:absolute;left:0;right:0;top:0;height:6px;border-bottom:1px solid var(--hairline);
+  background:repeating-linear-gradient(90deg,rgba(140,180,220,0.1) 0 1px,transparent 1px 10%);
+}
+.cue-line .wave{
+  position:absolute;left:0;right:0;top:8px;bottom:2px;
+  background:repeating-linear-gradient(90deg,
+    rgba(69,200,240,0.09) 0 2px, transparent 2px 6px,
+    rgba(69,200,240,0.04) 6px 8px, transparent 8px 14px);
+  opacity:.5;
+}
+.cue-diamond{
+  position:absolute;top:11px;transform:translateX(-50%) rotate(45deg);
+  width:7px;height:7px;border:1px solid var(--acc-dim);background:var(--raised);
+}
+.cue-diamond.hit{background:var(--acc);box-shadow:0 0 7px rgba(69,200,240,0.7);border-color:var(--acc)}
+.ph-playhead{position:absolute;top:6px;bottom:2px;left:38%;width:1px;background:var(--acc);box-shadow:0 0 6px rgba(69,200,240,0.7)}
+.ph-playhead::before{
+  content:'';position:absolute;top:-1px;left:-3px;border:3.5px solid transparent;border-top-color:var(--acc);
+}
+.cine-ctl{display:flex;align-items:center;gap:10px}
+.tb{
+  display:flex;align-items:center;justify-content:center;width:26px;height:22px;
+  border:1px solid var(--hairline);border-radius:2px;color:var(--muted);transition:all .12s;
+}
+.tb svg{width:11px;height:11px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.tb:hover{color:var(--text);border-color:var(--hairline-strong)}
+.cue-idx{font-family:var(--mono);font-size:10px;color:var(--muted);display:flex;flex-direction:column;gap:0;min-width:0}
+.cue-idx b{color:var(--acc);font-size:11px;font-weight:500}
+.cue-idx span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:170px}
+.bpmt{margin-left:auto;display:flex;align-items:center;gap:6px}
+.bpmt .seg button{padding:2px 8px}
+
+/* ============ INSPECTOR ============ */
+.inspector{display:flex;flex-direction:column;background:var(--panel);border-left:1px solid var(--hairline);overflow:hidden}
+.sec{border-bottom:1px solid var(--hairline);flex:none}
+.sec-hd{padding:7px 12px;display:flex;align-items:center;justify-content:space-between}
+.sec-bd{padding:4px 12px 9px}
+.layer{
+  display:grid;grid-template-columns:44px 1fr 52px;align-items:center;gap:10px;
+  padding:6px 2px;border-bottom:1px solid rgba(140,180,220,0.04);
+}
+.layer:last-child{border-bottom:none}
+.layer .lt{
+  font-family:var(--mono);font-size:8.5px;letter-spacing:0.08em;color:var(--acc-dim);
+  border:1px solid var(--hairline);border-radius:2px;padding:1px 0;text-align:center;
+}
+.layer .ln{font-size:11px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.layer.sel .ln{color:var(--acc)}
+.layer.sel{background:linear-gradient(90deg,rgba(69,200,240,0.06),transparent)}
+.layer .op{display:flex;align-items:center;gap:6px}
+.layer .op .bar{flex:1;height:3px;background:rgba(140,180,220,0.08);border-radius:1px;overflow:hidden}
+.layer .op .bar i{display:block;height:100%;background:var(--acc-dim)}
+.layer.sel .op .bar i{background:var(--acc)}
+.layer .op .pv{font-family:var(--mono);font-size:9px;color:var(--muted);width:20px;text-align:right}
+/* slim band meters */
+.band{margin-bottom:8px}
+.band:last-of-type{margin-bottom:6px}
+.band .bh{display:flex;justify-content:space-between;margin-bottom:3px}
+.band .bn{font-size:9px;letter-spacing:0.12em;color:var(--muted);font-weight:600}
+.band .bv{font-family:var(--mono);font-size:9px;color:var(--text)}
+.band .bv small{color:var(--muted)}
+.band .btrack{
+  height:6px;border-radius:1px;background:rgba(140,180,220,0.05);overflow:hidden;
+}
+.band .btrack i{display:block;height:100%;background:var(--acc);opacity:.8;border-radius:1px}
+.rea-row{display:flex;gap:8px}
+.rea{flex:1;border:1px solid var(--hairline);border-radius:2px;padding:4px 7px;background:rgba(140,180,220,0.02)}
+.rea .rk{font-size:8.5px;letter-spacing:0.1em;color:var(--muted)}
+.rea .rv{font-family:var(--mono);font-size:11px;color:var(--text)}
+.rea .rv small{font-size:8px;color:var(--muted)}
+/* collapsed status line: MIDI + log merged */
+.status-line{
+  flex:1;display:flex;align-items:center;gap:14px;padding:0 12px;
+  font-family:var(--mono);font-size:9.5px;color:var(--muted);min-height:0;
+  white-space:nowrap;overflow:hidden;
+}
+.status-line .grp{display:flex;align-items:center;gap:6px;flex:none}
+.status-line .grp.grow{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.status-line .ok{color:var(--green)}
+.status-line .dim{color:var(--faint)}
+.status-line .exp{margin-left:auto;flex:none;display:flex;gap:6px;align-items:center}
+.status-line .exp .kbd{font-size:8px;line-height:13px}
+
+/* ============ FOOTER ============ */
+.footer{
+  height:20px;display:flex;align-items:center;justify-content:space-between;
+  padding:0 14px;border-top:1px solid var(--hairline);
+  font-family:var(--mono);font-size:9px;color:var(--faint);letter-spacing:0.06em;
+  background:var(--panel);
+}
+.footer .keys{display:flex;gap:10px;color:var(--muted)}
+.footer .keys b{color:var(--text);font-weight:500}
+
+@media (max-width:1250px){
+  .app{grid-template-columns:200px 1fr 220px}
+  .brand .proj{display:none}
+  .vres{display:none}
+  .mon-meta{display:none}
+}
+@media (max-width:1080px){
+  .strip-row{grid-template-columns:1fr}
+  .gen{border-right:none;border-bottom:1px solid var(--hairline)}
+  .iop{display:none}
+}
+</style>
+</head>
+<body>
+
+<!-- ================= TOP BAR ================= -->
+<header class="topbar">
+  <div class="brand">
+    <div class="mark">VJ_<span>S0LE</span></div>
+    <div class="proj">main.vjs0le</div>
+  </div>
+
+  <div class="tgroup">
+    <button class="tbtn" title="Previous scene">
+      <svg viewBox="0 0 16 16"><path d="M4 3.5v9M12 3.5v9M12 3.5L6.5 8 12 12.5"/></svg>
+      <span class="kb">[,]</span>
+    </button>
+    <button class="tbtn playing" id="playBtn" title="Play / Pause">
+      <svg id="playIco" viewBox="0 0 16 16"><path d="M5.5 3.5v9M10.5 3.5v9"/></svg>
+      <span class="kb">SPC</span>
+    </button>
+    <button class="tbtn" title="Stop">
+      <svg viewBox="0 0 16 16"><rect x="3.5" y="3.5" width="9" height="9" rx="1"/></svg>
+      <span class="kb">C</span>
+    </button>
+    <button class="tbtn" title="Next cue / scene [N]">
+      <svg viewBox="0 0 16 16"><path d="M12 3.5v9M4 3.5v9M4 3.5l5.5 4.5L4 12.5"/></svg>
+      <span class="kb">N</span>
+    </button>
+  </div>
+
+  <div class="tc-read">
+    <div class="tc mono" id="timecode">00:03:42:18</div>
+    <div class="sub"><span>POS <b id="posPct">38.2%</b></span></div>
+  </div>
+
+  <div class="tc-read" style="min-width:80px">
+    <div class="tc mono" style="font-size:13px">124.0</div>
+    <div class="sub"><span>BPM</span></div>
+  </div>
+
+  <div class="meters-top">
+    <div class="mini-l"><div class="lbl sm">L</div><div class="mbar">
+      <div class="seg t" style="height:30%"></div><div class="seg m" style="height:55%"></div><div class="seg f" style="height:78%"></div>
+      <div class="seg f" style="height:62%"></div><div class="seg m" style="height:40%"></div><div class="seg t" style="height:25%"></div>
+    </div></div>
+    <div class="mini-l"><div class="lbl sm">R</div><div class="mbar">
+      <div class="seg t" style="height:28%"></div><div class="seg m" style="height:52%"></div><div class="seg f" style="height:72%"></div>
+      <div class="seg f" style="height:58%"></div><div class="seg m" style="height:38%"></div><div class="seg t" style="height:22%"></div>
+    </div></div>
+  </div>
+
+  <div class="fps">
+    <span class="v">89<small> fps</small></span>
+    <span class="health" style="display:flex;gap:4px"><span class="led on"></span><span class="led on"></span><span class="led on"></span><span class="led amb"></span></span>
+  </div>
+
+  <button class="panic"><span class="led"></span>PANIC</button>
+</header>
+
+<div class="app">
+
+  <!-- ================= LEFT: SCENES ================= -->
+  <aside class="scenes">
+    <div class="col-hd"><span class="lbl">Scenes</span><span class="kbd">[1-4]</span></div>
+    <div class="scene-list">
+      <div class="scene"><span class="idx">01</span><span class="nm">VOIDLINE</span><span class="cnt">2L</span></div>
+      <div class="scene xfading"><span class="idx">02</span><span class="nm">TUNNEL_09</span><span class="cnt">2L · xf</span></div>
+      <div class="scene active"><span class="idx">03</span><span class="nm">HALFTONE</span><span class="cnt">2L</span></div>
+      <div class="scene"><span class="idx">04</span><span class="nm">SIGNAL_LOSS</span><span class="cnt">2L</span></div>
+    </div>
+    <div class="scene-bank">
+      <div class="bank-row">
+        <div class="seg"><button>A</button><button class="on">B</button><button>C</button><button>D</button></div>
+        <span class="mono" style="font-size:9px;color:var(--muted)">bank_b</span>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ================= CENTER ================= -->
+  <section class="center-col">
+    <div class="monitor">
+      <div class="mon-hd">
+        <div class="mon-tabs">
+          <button class="mon-tab on">PROGRAM</button>
+          <button class="mon-tab">PREVIEW</button>
+        </div>
+        <div class="mon-meta">
+          <span class="lbl sm">OUT → DISPLAY 1</span>
+          <span class="vres" style="position:static;font-family:var(--mono);font-size:10px;color:var(--muted)">1920×1080</span>
+        </div>
+      </div>
+      <div class="viewport">
+        <i class="cr tl"></i><i class="cr tr"></i><i class="cr bl"></i><i class="cr br"></i>
+        <div class="vhud">OUT·AUX1&nbsp;&nbsp;89FPS&nbsp;&nbsp;NOMINAL</div>
+        <div class="vtag"><span class="led amb"></span>SCENE 03 · HALFTONE</div>
+        <div class="vres">1920×1080 · 60Hz</div>
+        <div class="vcenter"><div class="glyph">◈</div><div class="lbl2">GENERATOR STANDBY — AUDIO REACTIVE</div></div>
+      </div>
+
+      <!-- single transport strip for active video layer -->
+      <div class="vtransport">
+        <div class="lbl sm">L1 · MEDIA</div>
+        <div class="seg-lg"><button>ONCE</button><button class="on">LOOP</button><button>PINGPONG</button></div>
+        <div class="iop">
+          <div><span class="k">IN</span><span class="v">00:00:01:12</span></div>
+          <div><span class="k">OUT</span><span class="v out">00:00:08:04</span></div>
+        </div>
+        <div class="speed"><div class="knob"></div><div class="sv">1.00×</div></div>
+        <div class="scrub">
+          <div class="track">
+            <div class="ticks"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+            <div class="fill"></div>
+          </div>
+          <div class="smeta"><span>00:00:02:19</span><span>clip_04_halo.mov</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="strip-row">
+      <!-- GENERATIVE: compact strip -->
+      <div class="gen">
+        <div class="body">
+          <div class="mode-row">
+            <button class="mode">NOISE</button>
+            <button class="mode">GEOM</button>
+            <button class="mode on">PARTICLES</button>
+            <button class="mode">FEEDBACK</button>
+            <button class="mode">PRECOL</button>
+          </div>
+          <div class="knob-row">
+            <div class="mini-k"><div class="k2"></div><div class="kl">SEED</div><div class="kv">42</div></div>
+            <div class="mini-k"><div class="k2"></div><div class="kl">SCALE</div><div class="kv">0.62</div></div>
+            <div class="mini-k"><div class="k2"></div><div class="kl">SPEED</div><div class="kv">0.40</div></div>
+            <div class="mini-k"><div class="k2"></div><div class="kl">TRAIL</div><div class="kv">0.75</div></div>
+          </div>
+          <div class="gen-foot">
+            <span class="mono">tunnel_ring_03.gpv</span>
+            <span class="lbl sm" style="color:var(--acc-dim)">GEN ●</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- CINEMA: compact strip -->
+      <div class="cinema">
+        <div class="body">
+          <div class="cine-ctl">
+            <button class="tb" title="Cue play/pause [C]">
+              <svg viewBox="0 0 16 16"><path d="M5.5 3.5v9M10.5 3.5v9"/></svg>
+            </button>
+            <button class="tb" title="Next cue [N]">
+              <svg viewBox="0 0 16 16"><path d="M3 3.5v9M11 3.5v9M11 3.5l-4 4.5 4 4.5"/></svg>
+            </button>
+            <div class="cue-idx"><b>N-04</b><span>drop_reveal · 00:01:44:07</span></div>
+            <div class="bpmt">
+              <span class="lbl sm">BPM</span>
+              <div class="seg"><button class="on">LOCK</button><button>FREE</button></div>
+            </div>
+          </div>
+          <div class="cue-line">
+            <div class="ruler"></div>
+            <div class="wave"></div>
+            <div class="cue-diamond" style="left:12%"></div>
+            <div class="cue-diamond hit" style="left:38%"></div>
+            <div class="cue-diamond" style="left:61%"></div>
+            <div class="cue-diamond" style="left:84%"></div>
+            <div class="ph-playhead"></div>
+          </div>
+          <div style="display:flex;justify-content:space-between;font-family:var(--mono);font-size:9px;color:var(--muted)">
+            <span>12 cues</span><span>session_live_0412.cue</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= RIGHT: INSPECTOR ================= -->
+  <aside class="inspector">
+    <div class="sec">
+      <div class="sec-hd"><span class="lbl">// Layers</span><span class="mono" style="font-size:9px;color:var(--muted)">scene 03</span></div>
+      <div class="sec-bd" style="padding-top:6px">
+        <div class="layer sel"><span class="lt">GEN</span><span class="ln">gen_halftone_field</span><span class="op"><span class="bar"><i style="width:88%"></i></span><span class="pv">88</span></span></div>
+        <div class="layer"><span class="lt">MAP</span><span class="ln">map_kick_snare</span><span class="op"><span class="bar"><i style="width:64%"></i></span><span class="pv">64</span></span></div>
+        <div class="layer"><span class="lt">MED</span><span class="ln">clip_04_halo.mov</span><span class="op"><span class="bar"><i style="width:38%"></i></span><span class="pv">38</span></span></div>
+      </div>
+    </div>
+
+    <div class="sec">
+      <div class="sec-hd"><span class="lbl">// Audio Reactive</span><span class="led on"></span></div>
+      <div class="sec-bd">
+        <div class="band"><div class="bh"><span class="bn">LOW</span><span class="bv">-14.2<small> dB</small></span></div><div class="btrack"><i style="width:92%"></i></div></div>
+        <div class="band"><div class="bh"><span class="bn">MID</span><span class="bv">-18.6<small> dB</small></span></div><div class="btrack"><i style="width:70%"></i></div></div>
+        <div class="band"><div class="bh"><span class="bn">HIGH</span><span class="bv">-22.0<small> dB</small></span></div><div class="btrack"><i style="width:55%"></i></div></div>
+        <div class="rea-row">
+          <div class="rea"><div class="rk">BPM</div><div class="rv">124.0</div></div>
+          <div class="rea"><div class="rk">ONSET</div><div class="rv">8<small>/s</small></div></div>
+          <div class="rea"><div class="rk">BEAT φ</div><div class="rv">0.62</div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- collapsed status line: MIDI + latest log + expand affordance -->
+    <div class="status-line">
+      <span class="grp"><span class="led on"></span>MIDI Akai MPK 49 · 12 mapped</span>
+      <span class="grp grow dim">log · cue.fire N-04 ok · scene.xf 62%</span>
+      <span class="exp"><span class="lbl sm">DETAILS</span><span class="kbd">[D]</span></span>
+    </div>
+  </aside>
+</div>
+
+<!-- ================= FOOTER ================= -->
+<footer class="footer">
+  <span>Vj_S0le_0 — UI concept v1</span>
+  <span class="keys"><b>[1-4]</b> scenes <b>[C]</b> cue stop <b>[N]</b> next <b>[G]</b> generative <b>[M]</b> midi <b>[D]</b> details</span>
+</footer>
+
+<script>
+// minimal life: advance timecode at 25fps, toggle transport state
+(function(){
+  var el=document.getElementById('timecode');
+  var ico=document.getElementById('playIco');
+  var playBtn=document.getElementById('playBtn');
+  var f=18,m=42,s=0,h=3;
+  var pausePath='M5.5 3.5v9M10.5 3.5v9';
+  var playPath='M4.5 3.5l7 4.5-7 4.5z';
+  function pad(n){return (n<10?'0':'')+n}
+  setInterval(function(){
+    f++; if(f>24){f=0;s++} if(s>59){s=0;m++} if(m>59){m=0;h++} if(h>23){h=0}
+    el.textContent=pad(h)+':'+pad(m)+':'+pad(s)+':'+pad(f);
+  },40);
+  playBtn.addEventListener('click',function(){
+    var playing=playBtn.classList.toggle('playing');
+    ico.innerHTML=playing?'<path d="'+pausePath+'"/>':'<path d="'+playPath+'"/>';
+    playBtn.title=playing?'Pause':'Play';
+  });
+})();
+</script>
+</body>
+</html>

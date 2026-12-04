@@ -11,6 +11,7 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 - [ ] **Fase 12:** timecode externo (MTC/LTC), setlist real, speed multiplier, UI de edição de cues.
 - [ ] **Fase 13:** ping-pong com vídeo real em hardware; UI de in/out points; atalho de teclado para transport. (Smoke `--smoke-videoart` verde; bug NV12 resolvido — ver KNOWN_ISSUES.)
 - [ ] **Geral:** CI (GitHub Actions), suíte `dotnet test` para lógica pura (ProjectStore, parsing ISF, homografia), detecção de OpenGL < 4.5 no startup, `ProjectValidator`, packaging/instalador, dados do app em `%LOCALAPPDATA%` (hoje grava no diretório de saída).
+- [ ] **UX/UI:** redesign da interface WPF baseado no conceito `mockups/vj-console-ui/` (ver README do mockup para o mapeamento UI→módulos). Fase dedicada após gates de hardware; propósito antes da aparência (AGENTS.md).
 
 ---
 
