@@ -353,6 +353,67 @@ Levantamento em GitHub e comunidades para a Fase 5 (cenas/presets/transições).
 
 ---
 
+## 🎹 Webcam Piano (Fase 8)
+
+Referência direta do **Modo Piano**: a obra e o código de Memo Akten, aplicados como algoritmo (não como dependência).
+
+| Referência | Tipo | O que observar | Link |
+|-----------|------|----------------|------|
+| **Webcam Piano — série em 3 partes (Patreon)** | Tutorial pago (Parte 1 tem preview público) | Parte 1: detecção de movimento por frame differencing; Parte 2: MIDI com TouchDesigner + Ableton Live; Parte 3: POPs, Python, GLSL e Ableton. O fetch retorna 403; títulos/trechos públicos foram usados | https://www.patreon.com/memoakten/posts/webcam-piano-1-137574278 |
+| **p5-Webcam-Piano-1.5** | Código Processing, **GPL-3.0** | Fonte pública do algoritmo: `vidMult=0.3125`, 15 fps, blur, cinza = média RGB, grid 8x6, decay 0,5, threshold efetivo ~0,02, velocity `movement*20`, 7 escalas, OSC `/msa/note` para Osculator/Max/Pd | https://github.com/memoakten/p5-Webcam-Piano-1.5 |
+| **Memo Akten — projeto Webcam Piano (2010, openFrameworks)** | Página de projeto/portfólio | Versão original em openFrameworks: movimento vira música convencional e a gestualidade troca modos/escalas | https://memo.tv/projects/2010/webcam-piano/ |
+
+**Notas para o Vj_S0le_0 (Fase 8):**
+- O app já tinha as duas pontas (webcam BGRA do `WebcamMediaSource` e saída `SendNoteOn/Off` do `MidiModule`), então o Osculator/Max do tutorial foi substituído pela saída MIDI interna.
+- Fidelidade mantida: análise em 160x120 (≈ a redução do original), tick de 15 Hz, cinza pela média RGB, blur 3x3, frame differencing com normalização por área, decay por tick, nota = root + oitava*12 + intervalo e 7 escalas.
+- Desvios deliberados: **all-notes-off** ao desligar/shutdown (o original não resolve nota presa), canal MIDI configurável, persistência em schema v5 e overlay GL dos pads.
+- O tutorial não sintetiza som: ele emite OSC e delega o timbre. Aqui o timbre continua sendo escolhido no sintetizador/DAW externo — o gate físico da Fase 8 é camera real + synth.
+
+---
+
+## 🧰 Toolchain Microsoft (MSVC) e suporte
+
+O Vj_S0le_0 hoje é 100% gerenciado (.NET 9/WPF), então **não redistribui MSVC**. Estas referências entram no radar quando houver dependência nativa (Spout/NDI, addons C++ na interoperabilidade) e para diagnosticar máquinas de show.
+
+| Referência | Tipo | O que observar | Link |
+|-----------|------|----------------|------|
+| **Visual C++ Redistributable — latest supported** | Documentação oficial Microsoft | Pacotes v14 (VS 2015–2022+), versões suportadas e downloads x86/x64; base para pré-requisito de instalação em máquina de performance | https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-170 |
+| **Troubleshoot Visual C++ Redistributable installation** | Documentação oficial Microsoft | Falhas de instalação/upgrade (códigos de erro comuns) que aparecem em PCs de palco sem toolchain | https://learn.microsoft.com/en-us/cpp/windows/troubleshoot-vc-redistributable-installation-issues?view=msvc-170 |
+| **microsoft/STL** | Repositório oficial (GitHub) | Implementação da STL do MSVC; issues/PRs expõem bugs de runtime que afetam addons C++ e libs nativas | https://github.com/microsoft/STL |
+| **What's new for MSVC** | Docs no GitHub (MicrosoftDocs/cpp-docs) | Versões do toolset (ex.: v145/14.51 na VS 2026 18.6); conferir antes de fixar toolchain de addon | https://github.com/MicrosoftDocs/cpp-docs/blob/main/docs/overview/what-s-new-for-msvc.md |
+| **C++ Team Blog — Visual Studio 2026 18.0** | Blog oficial | Mudanças de compilador/ABI e novidades de produtividade; fonte primária para decidir upgrade | https://devblogs.microsoft.com/cppblog/whats-new-for-cpp-developers-in-visual-studio-2026-version-18-0/ |
+| **Visual Studio Developer Community** | Fórum oficial de suporte | Onde reportar/acompanhar bugs de MSVC e VS; busca por erro de compilador antes de contornar no código | https://developercommunity.visualstudio.com/ |
+
+**Notas para o Vj_S0le_0:**
+- A partir do VS 2026, o Redistributable v14+ segue o **Modern Lifecycle Policy**, com ciclo separado do Visual Studio — não presumir que acompanha o VS.
+- Enquanto o app for só .NET, o pré-requisito de máquina é o **.NET Desktop Runtime**, não o VC++ Redist. Só incluir o v14 quando entrar componente nativo (Spout/NDI/OF).
+
+---
+
+## 🌐 Varredura GitHub — tópicos `vj` / `vjing` (2026-12-04, 2ª passada)
+
+Varredura dos tópicos [github.com/topics/vj](https://github.com/topics/vj) (432 repos) e [github.com/topics/vjing](https://github.com/topics/vjing) (110 repos), ordenados por estrelas. Critério: o que serve de referência concreta para o Vj_S0le_0.
+
+| Repositório | Stack | O que observar para o projeto |
+|-------------|-------|-------------------------------|
+| [fand/veda](https://github.com/fand/veda) | TypeScript/WebGL | Live coding de shaders GLSL para VJ; referência de edição ao vivo de fragment shaders (Fase 10/Shaders) |
+| [vcync/modV](https://github.com/vcync/modV) | JS/Electron/WebGL | Mixer modular com ISF e NDI; vocabulário de módulos e presets |
+| [game-stop/veejay](https://github.com/game-stop/veejay) | C | Instrumento de vídeo em tempo real e sampler; referência histórica de sample/loop para a Fase 12 |
+| [kevinraymond/fosfora](https://github.com/kevinraymond/fosfora) | Rust/wgpu | Engine VJ audio-reativa com NDI/Spout/Syphon e MIDI/OSC; confirma o caminho de interoperabilidade (Fase 19) |
+| [im-knots/varda](https://github.com/im-knots/varda) | Rust/wgpu | VJ open source com roteamento estilo broadcast, NDI, projection mapping e dome; referência de cue/routing |
+| [Utopian-Academy/Deckboy](https://github.com/Utopian-Academy/Deckboy) | C++ | Cue deck para teatro/vídeo ao vivo (NDI, SRT, SDI, ST 2110, MIDI Show Control, timecode); modelo para cue list da Fase 12 |
+| [vuo/vuo](https://github.com/vuo/vuo) | C++/LLVM | Linguagem visual reativa; comparação de modelo de grafo com o editor de mapping/cenas |
+| [Richard-Burns/SimpleMixer](https://github.com/Richard-Burns/SimpleMixer) | TouchDesigner/Python | Mixer de vídeo feito em TD; referência direta para o fluxo TD do artista e para a UI de mixer |
+| [DanielArnett/360-VJ](https://github.com/DanielArnett/360-VJ) | C/FFGL | Pacote de efeitos Resolume para 360/fisheye/fulldome; referência para Fases 17/18 (imersivo) |
+| [Pantani/tdmcp](https://github.com/Pantani/tdmcp) | TypeScript/MCP | Servidor MCP para TouchDesigner (agente monta rede de nós); ponte possível entre o agente e o TD |
+
+**Notas para o Vj_S0le_0:**
+- Padrão recorrente na geração atual: **wgpu/WGSL + NDI/Spout/Syphon + MIDI/OSC** (fosfora, varda) — coincide com a fila de interoperabilidade do roteiro.
+- Deckboy e varda validam a direção de **cue list + roteamento de saída**; Veejay é a referência clássica de sampler.
+- SimpleMixer e tdmcp são os elos mais úteis para o lado TouchDesigner do artista; nenhum vira dependência agora.
+
+---
+
 ## 🤝 Contribuindo Referências
 
 Encontrou novo recurso/comunidade? Abra PR em [REFERENCES.md](./REFERENCES.md).

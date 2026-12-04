@@ -11,6 +11,7 @@ using Vj_S0le_0.Mapping;
 using Vj_S0le_0.Media;
 using Vj_S0le_0.Midi;
 using Vj_S0le_0.Output;
+using Vj_S0le_0.Piano;
 using Vj_S0le_0.Project;
 using Vj_S0le_0.Render;
 using Vj_S0le_0.Scenes;
@@ -29,6 +30,12 @@ public partial class MainWindow : System.Windows.Window
     private SceneModule? _scenes;
     private MappingModule? _mapping;
     private MidiModule? _midi;
+    private PianoModule? _piano;
+    private bool _smokePiano;
+    private bool _smokePianoDone;
+    private string? _smokePianoStatus;
+    private bool _pianoArg;
+    private string? _pianoWebcamSpec;
     private bool _smokeMidi;
     private bool _smokeMidiDone;
     private int _midiSmokeStage;
@@ -189,6 +196,31 @@ public partial class MainWindow : System.Windows.Window
         {
             if (HandleMappingEditKey(e.Key, mapping))
             {
+                e.Handled = true;
+                return;
+            }
+        }
+
+        if (_piano != null && !ctrl && e.Key == System.Windows.Input.Key.P && !e.IsRepeat)
+        {
+            var on = _piano.Toggle();
+            StatusText.Text = on
+                ? $"Status: piano {_piano.GridX}x{_piano.GridY} {_piano.ScaleName} root {_piano.Settings.RootNote} ch{_piano.Settings.Channel + 1} (P sai)"
+                : "Status: piano off";
+            e.Handled = true;
+            return;
+        }
+
+        if (_piano is { Enabled: true } piano && !ctrl && !e.IsRepeat)
+        {
+            var changed = false;
+            if (e.Key == System.Windows.Input.Key.OemOpenBrackets) changed = piano.CycleScale(-1);
+            else if (e.Key == System.Windows.Input.Key.OemCloseBrackets) changed = piano.CycleScale(1);
+            else if (e.Key == System.Windows.Input.Key.OemMinus) changed = piano.ShiftRootOctave(-1);
+            else if (e.Key == System.Windows.Input.Key.OemPlus) changed = piano.ShiftRootOctave(1);
+            if (changed)
+            {
+                StatusText.Text = $"Status: piano {piano.GridX}x{piano.GridY} {piano.ScaleName} root {piano.Settings.RootNote}";
                 e.Handled = true;
                 return;
             }
@@ -598,6 +630,14 @@ public partial class MainWindow : System.Windows.Window
                 _smokeMapping = true;
             else if (a.Equals("--smoke-midi", StringComparison.OrdinalIgnoreCase))
                 _smokeMidi = true;
+            else if (a.Equals("--smoke-piano", StringComparison.OrdinalIgnoreCase))
+                _smokePiano = true;
+            else if (a.Equals("--piano", StringComparison.OrdinalIgnoreCase))
+                _pianoArg = true;
+            else if (a.Equals("--piano-webcam", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+                _pianoWebcamSpec = args[++i];
+            else if (a.StartsWith("--piano-webcam=", StringComparison.OrdinalIgnoreCase))
+                _pianoWebcamSpec = a.Split('=', 2)[1];
             else if (a.Equals("--midi-in", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
                 _midiInSpec = args[++i];
             else if (a.StartsWith("--midi-in=", StringComparison.OrdinalIgnoreCase))
@@ -644,7 +684,7 @@ public partial class MainWindow : System.Windows.Window
         var logDir = Path.Combine(AppContext.BaseDirectory, "logs");
         _logger = new FileLogger(logDir);
         _startedAt = DateTimeOffset.Now;
-        _logger.Info("=== Vj_S0le_0 Phase 7 startup ===");
+        _logger.Info("=== Vj_S0le_0 Phase 8 startup ===");
         _logger.Info($"OS: {Environment.OSVersion}");
         _logger.Info($".NET: {Environment.Version}");
         _logger.Info($"Args: {string.Join(' ', App.StartupArgs)}");
@@ -670,10 +710,14 @@ public partial class MainWindow : System.Windows.Window
         _scenes = new SceneModule(_project, _media, _logger);
         _midi = new MidiModule(_project, _scenes, _logger, _midiInSpec, _midiOutSpec);
         _midi.MappingsChanged += OnMidiMappingsChanged;
+        var pianoWebcam = string.IsNullOrWhiteSpace(_pianoWebcamSpec) ? _webcamUri : _pianoWebcamSpec;
+        _piano = new PianoModule(_project, _media, _midi, _logger, pianoWebcam,
+            autoEnable: !_smokePiano, forceEnable: _pianoArg);
         _mapping = new MappingModule(_project, _media, _logger);
         _render.SetMediaModule(_media);
         _render.SetSceneModule(_scenes);
         _render.SetMappingModule(_mapping);
+        _render.SetPianoModule(_piano);
         _modules.Add(_output);
         _modules.Add(_project);
         _modules.Add(_media);
@@ -683,6 +727,7 @@ public partial class MainWindow : System.Windows.Window
         _modules.Add(_render);
         _modules.Add(_scenes);
         _modules.Add(_midi);
+        _modules.Add(_piano);
         _modules.Add(_mapping);
         BuildMappingOverlay();
         _logger.Info($"Startup screens={Forms.Screen.AllScreens.Length}");
@@ -753,6 +798,11 @@ public partial class MainWindow : System.Windows.Window
             RunMidiSmoke();
         }
         PollMidiSmoke();
+
+        if (_smokePiano && !_smokePianoDone && elapsed >= 3)
+        {
+            RunPianoSmoke();
+        }
 
         // Long-run soak: keep cycling scenes so transitions stay under load.
         if (_soakSwitchSeconds > 0 && _scenes != null && elapsed >= _nextSoakSwitch)
@@ -1248,6 +1298,108 @@ public partial class MainWindow : System.Windows.Window
         }
     }
 
+    /// <summary>
+    /// Piano smoke: synthetic frames (black then one bright bottom-left cell)
+    /// prove frame differencing, note on/off, decay, all-notes-off and
+    /// persistence without a camera. Physical camera/synth remain the gate.
+    /// </summary>
+    private void RunPianoSmoke()
+    {
+        _smokePianoDone = true;
+        if (_piano == null || _project == null || _midi == null)
+        {
+            _smokePianoStatus = "no-piano-module";
+            return;
+        }
+
+        try
+        {
+            var doc = _project.Current;
+            var oldJson = System.Text.Json.JsonSerializer.Serialize(doc.Piano, ProjectDocument.JsonOptions);
+
+            var s = doc.Piano;
+            s.GridX = 8;
+            s.GridY = 6;
+            s.RootNote = 36;
+            s.Scale = "pentatonic";
+            s.Threshold = 0.02;
+            s.Decay = 0.5;
+            s.VelocityMult = 20;
+            s.Channel = 0;
+            s.FlipHorizontal = false;
+
+            _piano.EnableForSmoke();
+
+            var black = new byte[64 * 48 * 4];
+            var white = new byte[64 * 48 * 4];
+            for (var y = 40; y < 48; y++)
+            {
+                for (var x = 0; x < 8; x++)
+                {
+                    var i = (y * 64 + x) * 4;
+                    white[i] = white[i + 1] = white[i + 2] = white[i + 3] = 255;
+                }
+            }
+
+            const double step = 0.1;
+            _piano.InjectFrameForSmoke(black, 64, 48);
+            _piano.Update(step);
+
+            var onBefore = _piano.NoteOnCount;
+            _piano.InjectFrameForSmoke(white, 64, 48);
+            _piano.Update(step);
+
+            var noteOn = _piano.NoteOnCount - onBefore >= 1
+                && _piano.PadOn.Length > 0 && _piano.PadOn[0]
+                && _piano.PadNotes[0] == 36;
+
+            var ticks = 0;
+            while (ticks < 12 && _piano.PadOn[0])
+            {
+                _piano.Update(step);
+                ticks++;
+            }
+            var noteOff = !_piano.PadOn[0] && _piano.NoteOffCount > 0;
+
+            _piano.InjectFrameForSmoke(black, 64, 48);
+            _piano.Update(step);
+            _piano.InjectFrameForSmoke(white, 64, 48);
+            _piano.Update(step);
+            var retrigger = _piano.ActiveNoteCount > 0;
+
+            _piano.DisableForSmoke();
+            var allOff = _piano.ActiveNoteCount == 0;
+
+            s.Scale = "major";
+            _project.SaveNow("piano-smoke");
+            _project.Reload();
+            var persistedDoc = _project.Current;
+            var persisted = string.Equals(persistedDoc.Piano.Scale, "major", StringComparison.OrdinalIgnoreCase)
+                && persistedDoc.Piano.GridX == 8
+                && persistedDoc.Piano.RootNote == 36
+                && !persistedDoc.Piano.Enabled;
+
+            var restored = System.Text.Json.JsonSerializer.Deserialize<PianoSettings>(
+                oldJson, ProjectDocument.JsonOptions) ?? new PianoSettings();
+            _project.Current.Piano = restored;
+            _project.SaveNow("piano-smoke-restore");
+
+            var send = !_midi.OutputOpen ? "off" : _piano.SendFailures == 0 ? "ok" : "fail";
+            var ok = noteOn && noteOff && retrigger && allOff && persisted && send != "fail";
+            _smokePianoStatus = $"{(ok ? "ok" : "fail")}:grid=8x6:scale=pentatonic:note=36"
+                + $":on={(noteOn ? "ok" : "fail")}:off={(noteOff ? "ok" : "fail")}"
+                + $":retrigger={(retrigger ? "ok" : "fail")}:alloff={(allOff ? "ok" : "fail")}"
+                + $":persist={(persisted ? "ok" : "fail")}:send={send}"
+                + $":on_count={_piano.NoteOnCount}:off_count={_piano.NoteOffCount}:decay_ticks={ticks}";
+            _logger?.Info($"[SMOKE] piano {_smokePianoStatus}");
+        }
+        catch (Exception ex)
+        {
+            _smokePianoStatus = "error:" + ex.GetType().Name;
+            _logger?.Error("[SMOKE] piano failed", ex);
+        }
+    }
+
     private void RunMappingSmoke()
     {
         if (_mapping == null)
@@ -1695,7 +1847,7 @@ public partial class MainWindow : System.Windows.Window
             _smokeLatencyStatus = samples > 0 ? $"p50_ms={p50:F2}:p95_ms={p95:F2}:samples={samples}" : "no-samples";
             _logger?.Info($"[SMOKE] gpu pipeline latency {_smokeLatencyStatus} (submit->glFinish, excludes present/scanout)");
         }
-        _logger?.Info($"[SMOKE-SUMMARY] elapsed_s={elapsed:F1} frames={_frameCount} fps_avg={avg:F2} fps_min={min:F2} fps_max={max:F2} samples={_fpsSamples} render_health={_render?.Health} project_health={_project?.Health} project_roundtrip={_smokeProjectStatus ?? "na"} autosave={_smokeAutosaveStatus ?? "na"} media={_smokeMediaStatus ?? "na"} webcam={_smokeWebcamStatus ?? "na"} video={_smokeVideoStatus ?? "na"} output={_smokeOutputStatus ?? "na"} latency={_smokeLatencyStatus ?? "na"} scenes={_smokeScenesStatus ?? "na"} mapping={_smokeMappingStatus ?? "na"} midi={_smokeMidiStatus ?? "na"} gl={_render?.GlVersion}");
+        _logger?.Info($"[SMOKE-SUMMARY] elapsed_s={elapsed:F1} frames={_frameCount} fps_avg={avg:F2} fps_min={min:F2} fps_max={max:F2} samples={_fpsSamples} render_health={_render?.Health} project_health={_project?.Health} project_roundtrip={_smokeProjectStatus ?? "na"} autosave={_smokeAutosaveStatus ?? "na"} media={_smokeMediaStatus ?? "na"} webcam={_smokeWebcamStatus ?? "na"} video={_smokeVideoStatus ?? "na"} output={_smokeOutputStatus ?? "na"} latency={_smokeLatencyStatus ?? "na"} scenes={_smokeScenesStatus ?? "na"} mapping={_smokeMappingStatus ?? "na"} midi={_smokeMidiStatus ?? "na"} piano={_smokePianoStatus ?? "na"} gl={_render?.GlVersion}");
     }
 
     private void TryLoadDefaultMedia()
@@ -1803,6 +1955,22 @@ public partial class MainWindow : System.Windows.Window
                         ? $"MIDI: in {_midi.InputDevices.Count} out {_midi.OutputDevices.Count} | rx {_midi.ReceivedCount}"
                           + $" | last {last} | {_midi.AverageDispatchLatencyMs:F2} ms | maps {_midi.Settings.Mappings.Count}{learn}"
                         : "MIDI: --";
+                }
+                if (PianoText != null)
+                {
+                    var p = _piano;
+                    if (p == null)
+                        PianoText.Text = "PIANO: --";
+                    else if (!p.Enabled)
+                        PianoText.Text = "PIANO: off (P liga)";
+                    else
+                    {
+                        var eventText = string.IsNullOrEmpty(p.LastEvent) ? "" : $" | {p.LastEvent}";
+                        var active = p.ActiveNoteCount > 0 ? $" | ativos {p.ActiveNoteCount}" : "";
+                        PianoText.Text = $"PIANO: on {p.GridX}x{p.GridY} {p.ScaleName} root {p.Settings.RootNote}"
+                            + $" ch{p.Settings.Channel + 1} | {p.SourceState} | on {p.NoteOnCount} off {p.NoteOffCount}"
+                            + active + eventText;
+                    }
                 }
             });
             var prof = "";

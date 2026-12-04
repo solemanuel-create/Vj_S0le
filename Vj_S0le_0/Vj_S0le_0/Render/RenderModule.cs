@@ -7,6 +7,7 @@ using SharpGL.WPF;
 using Vj_S0le_0.Core;
 using Vj_S0le_0.Mapping;
 using Vj_S0le_0.Media;
+using Vj_S0le_0.Piano;
 using Vj_S0le_0.Project;
 using Vj_S0le_0.Scenes;
 
@@ -116,6 +117,7 @@ void main()
     private MediaModule? _media;
     private SceneModule? _scenes;
     private MappingModule? _mapping;
+    private PianoModule? _piano;
     private readonly Dictionary<string, LayerTexture> _layerTex = new(StringComparer.OrdinalIgnoreCase);
     private readonly Stopwatch _uploadWatch = new();
 
@@ -230,6 +232,8 @@ void main()
 
     public void SetMappingModule(MappingModule mapping) => _mapping = mapping;
 
+    public void SetPianoModule(PianoModule piano) => _piano = piano;
+
     public void Initialize()
     {
         try
@@ -310,6 +314,9 @@ void main()
             else
                 DrawMedia(gl);
 
+            if (_piano is { Enabled: true } piano)
+                DrawPianoOverlay(gl, piano);
+
             gl.Flush();
             if (MeasureLatency)
             {
@@ -350,6 +357,43 @@ void main()
         // module primary source, preserving the pre-scene behavior.
         var src = _media?.PrimarySource;
         if (src != null) DrawLayer(gl, src, 1f);
+    }
+
+    private void DrawPianoOverlay(OpenGL gl, PianoModule piano)
+    {
+        var gx = piano.GridX;
+        var gy = piano.GridY;
+        var values = piano.PadValues;
+        if (gx <= 0 || gy <= 0 || values.Length < gx * gy) return;
+
+        gl.UseProgram(0);
+        gl.Disable(OpenGL.GL_TEXTURE_2D);
+
+        var cellW = 2f / gx;
+        var cellH = 2f / gy;
+        var padX = cellW * 0.05f;
+        var padY = cellH * 0.05f;
+
+        gl.Begin(OpenGL.GL_QUADS);
+        for (var row = 0; row < gy; row++)
+        {
+            var y0 = -1f + row * cellH + padY;
+            var y1 = -1f + (row + 1) * cellH - padY;
+            for (var col = 0; col < gx; col++)
+            {
+                var value = Math.Clamp(values[row * gx + col], 0f, 1f);
+                var x0 = -1f + col * cellW + padX;
+                var x1 = -1f + (col + 1) * cellW - padX;
+                gl.Color(1f, 0.9f, 0.25f, 0.10f + 0.60f * value);
+                gl.Vertex(x0, y0);
+                gl.Vertex(x1, y0);
+                gl.Vertex(x1, y1);
+                gl.Vertex(x0, y1);
+            }
+        }
+        gl.End();
+
+        gl.Enable(OpenGL.GL_TEXTURE_2D);
     }
 
     private void DrawMapping(OpenGL gl, MappingModule mapping)

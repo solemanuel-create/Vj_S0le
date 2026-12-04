@@ -2,6 +2,24 @@
 
 Historico de mudancas no formato Keep a Changelog.
 
+## [0.8.0-phase8-piano] - 2026-12-04
+
+### Added
+- **Modo Piano** (Fase 8): `Piano/PianoModule.cs`, port do Webcam Piano v1.5 (Memo Akten, GPL-3.0) para os modulos de webcam/MIDI do projeto. Frame differencing em 160x120 a **15 Hz**, grade de pads 8x6, normalizacao por area da celula, decay por tick, nota = root + oitava*12 + intervalo da escala (7 escalas: chromatic, diminished, pentatonic, pentatonic_chromatic, major, minor, hicaz).
+- Schema JSON **v5**: bloco `piano` (`enabled`, `webcam`, `grid_x`, `grid_y`, `root_note`, `scale`, `threshold`, `decay`, `velocity_mult`, `channel`, `flip_horizontal`); migracao automatica v4->v5 (`AppVersion=0.8.0-phase8`).
+- MIDI de notas: `SendNoteOn`/`SendNoteOff` por pad com velocity derivada do movimento; estado muda apenas em transicao (sem retrigger por frame); `all notes off` em disable/shutdown; contadores `NoteOn/NoteOff/SendAttempts/SendFailures`.
+- Overlay GL dos pads (amarelo, alpha proporcional ao valor) desenhado pelo `RenderModule` quando o Piano esta ativo.
+- Teclado: `P` alterna o Piano; com ele ativo `[`/`]` ciclam a escala e `-`/`+` deslocam a raiz em uma oitava (sem auto-repeat).
+- Args: `--smoke-piano`, `--piano` (liga na abertura) e `--piano-webcam <spec>` (camera propria do Piano; default = camera do app).
+- `--smoke-piano` com frames sinteticos (sem camera): valida note on, note off por decay, retrigger, all-notes-off, persistencia no schema v5 e envio pela saida MIDI.
+- HUD: linha `Piano` (estado, grade, escala, raiz, canal, fonte, notas on/off, ativas, ultimo evento).
+
+### Verified
+- Build isolada `%TEMP%\vjdiag11`: 0 avisos, 0 erros.
+- `--smoke-piano --smoke-seconds 10` -> `piano=ok:grid=8x6:scale=pentatonic:note=36:on=ok:off=ok:retrigger=ok:alloff=ok:persist=ok:send=ok:on_count=4:off_count=4:decay_ticks=6`, `fps_avg=93,43`, `shutdown clean`.
+- Regressao `--smoke-midi --smoke-seconds 12` em schema v5 -> `midi=ok:in=3:out=4:maps=2:persist=ok:scene=ok:fader=ok:learn=ok:map=ok:name=ok:send=ok:lat_ms=1,921`, `piano=na`, `shutdown clean`.
+- Gate fisico pendente: camera real + sintetizador/DAW (`--piano` ou `P`), confirmar notas/velocity e all-notes-off.
+
 ## [0.7.2-phase7-midi-ids] - 2026-12-04
 
 ### Added

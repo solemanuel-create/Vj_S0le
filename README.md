@@ -2,7 +2,7 @@
 
 Repositorio do projeto **Vj_S0le_0** - plataforma audiovisual modular para VJ/performance/instalacao.
 
-- **Fase atual:** Fase 7 (MIDI) em validacao; Fases 1-6 validadas por smoke local (Gates 3/4/6 dependem de hardware fisico).
+- **Fase atual:** Fase 8 (Webcam Piano) em validacao fisica; Fases 1-7 validadas por smoke local (Gates 3/4/6/8 dependem de hardware fisico).
 - **Codigo e docs:** [`Vj_S0le_0/`](./Vj_S0le_0/)
 - **Roteiro:** [`Vj_S0le_0/ROADMAP.md`](./Vj_S0le_0/ROADMAP.md)
 

@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:gl="clr-namespace:SharpGL.WPF;assembly=SharpGL.WPF"
-        Title="Vj_S0le_0 - Phase 7 MIDI" Width="1280" Height="720"
+        Title="Vj_S0le_0 - Phase 8 Piano" Width="1280" Height="720"
         MinWidth="960" MinHeight="540"
         Background="#111111" Foreground="#EEEEEE"
         WindowStartupLocation="CenterScreen"
@@ -51,11 +51,12 @@
         <Border x:Name="HudPanel" Background="#AA000000" CornerRadius="4" Padding="10" Margin="10"
                 HorizontalAlignment="Left" VerticalAlignment="Top" IsHitTestVisible="False">
             <StackPanel>
-                <TextBlock Text="Vj_S0le_0  |  Phase 7 - MIDI" FontWeight="Bold" FontSize="14"/>
+                <TextBlock Text="Vj_S0le_0  |  Phase 8 - Webcam Piano" FontWeight="Bold" FontSize="14"/>
                 <TextBlock x:Name="FpsText" Text="FPS: --" FontFamily="Consolas" FontSize="16" Foreground="#7CFC00" Margin="0,4,0,0"/>
                 <TextBlock x:Name="FrameText" Text="dt: -- ms" FontFamily="Consolas"/>
                 <TextBlock x:Name="GlText" Text="OpenGL: --" FontFamily="Consolas" TextWrapping="Wrap" MaxWidth="520"/>
                 <TextBlock x:Name="MidiText" Text="MIDI: --" FontFamily="Consolas" TextWrapping="Wrap" MaxWidth="520"/>
+                <TextBlock x:Name="PianoText" Text="PIANO: off (P liga)" FontFamily="Consolas" TextWrapping="Wrap" MaxWidth="520" Foreground="#FFD966"/>
                 <TextBlock x:Name="StatusText" Text="Status: inicializando..." FontFamily="Consolas" Foreground="#FFD966" TextWrapping="Wrap" MaxWidth="520"/>
             </StackPanel>
         </Border>

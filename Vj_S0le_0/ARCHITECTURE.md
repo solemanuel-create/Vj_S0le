@@ -97,7 +97,7 @@ public interface IMediaModule : IModule
 ### 4. **Render Module** (Fase 1)
 - OpenGL viewport
 - Quad renderer
-- Shader management (futuro Fase 9)
+- Shader management (futuro Fase 10)
 - Compositing
 
 **Responsabilidades:**

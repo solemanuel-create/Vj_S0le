@@ -7,13 +7,13 @@ namespace Vj_S0le_0.Project;
 
 public sealed class ProjectDocument
 {
-    public const int CurrentSchemaVersion = 4;
+    public const int CurrentSchemaVersion = 5;
 
     [JsonPropertyName("schema_version")]
     public int SchemaVersion { get; set; } = CurrentSchemaVersion;
 
     [JsonPropertyName("app_version")]
-    public string AppVersion { get; set; } = "0.7.0-phase7";
+    public string AppVersion { get; set; } = "0.8.0-phase8";
 
     [JsonPropertyName("created_at")]
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
@@ -38,6 +38,9 @@ public sealed class ProjectDocument
 
     [JsonPropertyName("midi")]
     public MidiSettings Midi { get; set; } = new();
+
+    [JsonPropertyName("piano")]
+    public PianoSettings Piano { get; set; } = new();
 
     [JsonPropertyName("media_bank")]
     public List<MediaBankEntry> MediaBank { get; set; } = new();
@@ -213,6 +216,48 @@ public sealed class MidiSettings
 
     [JsonPropertyName("mappings")]
     public List<MidiMappingData> Mappings { get; set; } = new();
+}
+
+/// <summary>Motion-to-MIDI instrument (Webcam Piano): frame differencing over a pad grid.</summary>
+public sealed class PianoSettings
+{
+    [JsonPropertyName("enabled")]
+    public bool Enabled { get; set; }
+
+    /// <summary>Camera URI ("webcam:0", "webcam:Nome"). Empty = the app default.</summary>
+    [JsonPropertyName("webcam")]
+    public string Webcam { get; set; } = "";
+
+    [JsonPropertyName("grid_x")]
+    public int GridX { get; set; } = 8;
+
+    [JsonPropertyName("grid_y")]
+    public int GridY { get; set; } = 6;
+
+    /// <summary>MIDI note for the bottom-left pad.</summary>
+    [JsonPropertyName("root_note")]
+    public int RootNote { get; set; } = 36;
+
+    [JsonPropertyName("scale")]
+    public string Scale { get; set; } = "pentatonic";
+
+    /// <summary>Movement amount that turns a pad on (normalized 0..1).</summary>
+    [JsonPropertyName("threshold")]
+    public double Threshold { get; set; } = 0.02;
+
+    /// <summary>Per-tick movement retention (0..1); the tutorial uses 0.5.</summary>
+    [JsonPropertyName("decay")]
+    public double Decay { get; set; } = 0.5;
+
+    [JsonPropertyName("velocity_mult")]
+    public double VelocityMult { get; set; } = 20;
+
+    /// <summary>MIDI channel 0-15.</summary>
+    [JsonPropertyName("channel")]
+    public int Channel { get; set; }
+
+    [JsonPropertyName("flip_horizontal")]
+    public bool FlipHorizontal { get; set; } = true;
 }
 
 public sealed class MidiMappingData

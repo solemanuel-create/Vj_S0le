@@ -198,9 +198,11 @@ public sealed class ProjectStore
             // deserializer, so nothing to backfill.
             // v3 -> v4: midi settings/mappings default to empty through the
             // deserializer, so nothing to backfill.
+            // v4 -> v5: piano settings default through the deserializer
+            // (disabled), so nothing to backfill.
             doc.SchemaVersion++;
         }
-        doc.AppVersion = "0.7.0-phase7";
+        doc.AppVersion = "0.8.0-phase8";
         return doc;
     }
 }

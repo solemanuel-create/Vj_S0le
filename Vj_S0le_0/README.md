@@ -2,7 +2,7 @@
 
 **Plataforma audiovisual modular profissional para VJ, videoarte, videodanca, performance, instalacoes interativas, iluminacao cenica, Video Mapping e cinema ao vivo.**
 
-**Status atual:** Fase 7 (MIDI) implementada e validada por smoke local; Fases 1-6 validadas (Gates 3/4/6 dependem de hardware fisico: projetor, webcam, teclado MIDI).  
+**Status atual:** Fase 8 (Webcam Piano) implementada e validada por smoke local; Fases 1-7 validadas por smoke local (Gates 3/4/6/8 dependem de hardware fisico: projetor, webcam, controlador MIDI/teclado e sintetizador).  
 **Stack:** C# / .NET 9.0 / WPF / SharpGL 3.1.1 / OpenGL 4.5+ / Windows 11 / GPL-3.0.
 
 ## Estado por fase (roteiro)
@@ -17,6 +17,7 @@
 | 5 | Performance VJ | Concluida | Cenas com layers, crossfade em FBOs (sonda de pixel), presets, banco; soak 1h `fps_avg=110,10` |
 | 6 | Video Mapping | Smoke ok (fisico pendente) | Schema v3, homografia, mascaras rect/ellipse, editor `M`; 8 quads a 86,6 FPS |
 | 7 | MIDI | Smoke ok (fisico pendente) | winmm in/out, learn, MIDI MAP `Ctrl+M`, mapeamentos no schema v4, hot-plug; smoke com latencia fila->dispatch ~1,5ms; APC40: fader CC7 aplicando opacidade |
+| 8 | Webcam Piano | Smoke ok (fisico pendente) | Schema v5, frame differencing 15 Hz, grade 8x6, 7 escalas, note on/off + all-notes-off, overlay GL; smoke sintetico `piano=ok`; falta camera real + sintetizador |
 
 ## Fase 1 - base estavel
 
@@ -161,6 +162,22 @@ dotnet "$out\Vj_S0le_0.dll" --smoke-midi --smoke-seconds 12 --smoke-exit --no-di
 
 Medido nesta maquina: `midi=ok:in=4:out=5:maps=2:persist=ok:scene=ok:fader=ok:learn=ok:map=ok:send=ok:lat_ms=2,657`, `shutdown clean`. O smoke injeta as mensagens na mesma fila que o callback usa (o teclado/pad fisico continua sendo o gate); `map=ok` cobre o learn generico do MIDI MAP (`ArmLearnParameter` + `RemoveMappingsFor`). Dispositivos reais detectados: `LoopBe Internal MIDI`, `Studio 24c`, `Live TD`, `Akai APC40` (entrada) e saidas correspondentes.
 
+## Fase 8 - Webcam Piano (smoke sintetico ok; camera + sintetizador pendentes)
+
+- Projeto em **schema v5**: bloco `piano` com `enabled`, `webcam`, `grid_x`/`grid_y` (8x6), `root_note` (36), `scale` (pentatonic), `threshold` (0,02), `decay` (0,5), `velocity_mult` (20), `channel` (0) e `flip_horizontal` (true). Projetos v4 migram automaticamente.
+- `PianoModule` porta o algoritmo do Webcam Piano v1.5 (Memo Akten, GPL-3.0): webcam reduzida a 160x120, cinza pela media RGB, blur 3x3 separavel, **frame differencing** contra o frame anterior, acumulo por celula da grade e normalizacao pela area; roda a **15 Hz** (mesmo tick do original).
+- Cada pad vira uma nota: `root + oitava*12 + intervalo da escala`; escalas chromatic, diminished, pentatonic, pentatonic+chromatic, major, minor e hicaz. Pad fora de 0-127 fica silencioso.
+- Note on/off so em transicao de estado, com velocity = `movimento * velocity_mult * 127` (limitada a 1-127); `all notes off` ao desligar e no shutdown; canal MIDI configuravel.
+- Overlay GL desenha a grade sobre o video (amarelo, alpha pelo valor do pad). `P` alterna o Piano; com ele ativo `[`/`]` ciclam a escala e `-`/`+` deslocam a raiz em uma oitava. HUD ganha a linha Piano.
+- Args: `--piano` (liga na abertura), `--piano-webcam <spec>` (camera propria) e `--smoke-piano` (frames sinteticos, sem camera).
+
+```powershell
+# smoke do piano: note on/off, retrigger, all-notes-off, persistencia e envio MIDI
+dotnet "$out\Vj_S0le_0.dll" --smoke-piano --smoke-seconds 10 --smoke-exit --no-dialog
+```
+
+Medido nesta maquina: `piano=ok:grid=8x6:scale=pentatonic:note=36:on=ok:off=ok:retrigger=ok:alloff=ok:persist=ok:send=ok:on_count=4:off_count=4:decay_ticks=6`, `fps_avg=93,43`, `shutdown clean`. O smoke injeta quadros preto/branco sinteticos (o gate fisico continua sendo camera real + sintetizador/DAW); a regressao `--smoke-midi` em schema v5 segue `midi=ok:...:name=ok:send=ok`.
+
 ## Testes periodicos
 
 ```powershell
@@ -191,6 +208,14 @@ Usados como referencia de ecossistema e praticas (nao como dependencia direta):
 | [openwave-studio/openvj](https://github.com/openwave-studio/openvj) | Rust, wgpu/Slint, open source | VJ mixer em GPU; FFmpeg para formatos gerais e textures comprimidas (DXV/HAP) para evitar decode CPU |
 | [Unreal Engine VisualEffectGraph-Samples](https://github.com/Unity-Technologies/VisualEffectGraph-Samples) | C++/engine, amostras | Referencia de pipeline GPU/efeitos em tempo real |
 | [VJ UNION - open source projects](https://vjun.io/vdmo/the-vj-creative-coders-treasure-map-50-incredible-open-source-visual-projects-on-github-581a) | Curadoria | Panorama de comunidade VJ (Spout/Syphon, NDI, ISF, live coding) |
+| [fand/veda](https://github.com/fand/veda) | TypeScript/WebGL | Live coding de shaders GLSL para VJ (referencia da Fase 10) |
+| [vcync/modV](https://github.com/vcync/modV) | JS/Electron/WebGL | Mixer modular com ISF e NDI; vocabulario de modulos/presets |
+| [game-stop/veejay](https://github.com/game-stop/veejay) | C | Instrumento de video em tempo real e sampler (referencia da Fase 12) |
+| [kevinraymond/fosfora](https://github.com/kevinraymond/fosfora) | Rust/wgpu | Engine VJ audio-reativa com NDI/Spout/Syphon e MIDI/OSC (Fase 19) |
+| [im-knots/varda](https://github.com/im-knots/varda) | Rust/wgpu | VJ open source com roteamento broadcast, NDI, projection mapping e dome |
+| [Utopian-Academy/Deckboy](https://github.com/Utopian-Academy/Deckboy) | C++ | Cue deck para teatro/video ao vivo (NDI, SRT, SDI, MIDI Show Control, timecode) |
+| [Richard-Burns/SimpleMixer](https://github.com/Richard-Burns/SimpleMixer) | TouchDesigner/Python | Mixer de video em TD; referencia direta do fluxo TD e da UI de mixer |
+| [Pantani/tdmcp](https://github.com/Pantani/tdmcp) | TypeScript/MCP | Servidor MCP para TouchDesigner; ponte possivel entre agente e TD |
 
 ### MIDI e controladores (Fase 7)
 
@@ -209,6 +234,19 @@ Referencias de mapeamento, protocolo e UX de learn usadas para o `MidiModule` e 
 | [DJTechTools - APC40 MIDI layout](https://forum.djtechtools.com/t/akai-apc40-midi-layout/4287) | Forum | Layout comunitario do mk1; bate com o perfil QLC+ e com o log do APC40 real |
 | [DryWetMIDI](https://github.com/melanchall/drywetmidi) | Biblioteca .NET, MIT | Caminho gerenciado se o P/Invoke winmm crescer (SMF, virtual ports, agendamento) |
 | [Windows MIDI Services](https://github.com/microsoft/MIDI) | API Microsoft, open source | Proxima geracao (MIDI 2.0/CI, descoberta de dispositivos); exige Windows 11 25H2+ (host atual atende) |
+
+### Toolchain Microsoft (MSVC) e suporte
+
+O app e 100% gerenciado (.NET 9/WPF): **nao redistribui MSVC**. Estas referencias entram quando houver dependencia nativa (Spout/NDI) e para diagnosticar maquinas de show:
+
+| Referencia | Tipo | O que observar |
+|---|---|---|
+| [Latest supported Visual C++ Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-170) | Docs oficiais | Pacotes v14 (VS 2015-2022+); pre-requisito so se entrar componente nativo |
+| [Troubleshoot VC++ Redistributable installation](https://learn.microsoft.com/en-us/cpp/windows/troubleshoot-vc-redistributable-installation-issues?view=msvc-170) | Docs oficiais | Codigos de erro de instalacao/upgrade em PCs de palco |
+| [microsoft/STL](https://github.com/microsoft/STL) | GitHub oficial | Implementacao MSVC da STL; issues de runtime que afetam addons C++ |
+| [What's new for MSVC](https://github.com/MicrosoftDocs/cpp-docs/blob/main/docs/overview/what-s-new-for-msvc.md) | Docs (GitHub) | Versoes do toolset (v145/14.51 na VS 2026 18.6) antes de fixar toolchain |
+| [C++ Team Blog - VS 2026 18.0](https://devblogs.microsoft.com/cppblog/whats-new-for-cpp-developers-in-visual-studio-2026-version-18-0/) | Blog oficial | Mudancas de compilador/ABI e decisao de upgrade |
+| [Visual Studio Developer Community](https://developercommunity.visualstudio.com/) | Forum oficial | Busca/reporte de bugs de MSVC e VS |
 
 Detalhes, links de comunidades e a varredura completa: [REFERENCES.md](./REFERENCES.md).
 

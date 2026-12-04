@@ -108,7 +108,7 @@ Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 
 **Criterio de Pronto:**
 - [x] Imagem renderiza > 60 FPS (1920x1080 PNG -> `fps_avg=98,35`)
-- [x] Video reproduz no ritmo dos timestamps (SourceReader agenda por duracao do sample) — sincronia com audio fica para a Fase 8
+- [x] Video reproduz no ritmo dos timestamps (SourceReader agenda por duracao do sample) — sincronia com audio fica para a Fase 9
 - [ ] Webcam lag < 100ms (medido apenas por FPS de smoke; falta instrumentar latencia real)
 - [x] Midia ausente -> placeholder visual (nao crash)
 
@@ -224,46 +224,75 @@ Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 - [x] Mapeamentos salvos e restaurados (`persist=ok` após `SaveNow`+`Reload`)
 - [ ] No crash em desconexão dispositivo (código tolerante; falta puxar o cabo)
 
-**MVP Completo:** ✅ Gates 0–7 aprovados
+**MVP de software:** ✅ Fases 0–8 implementadas; Gates 6–8 dependem de hardware (projetor, webcam, teclado/controlador + sintetizador).
 
 ---
 
-## Bloco B — Expansão (Fases 8–19)
+### Fase 8 — Webcam Piano (pedido do artista; entra antes do Bloco B)
 
-### Fase 8 — Áudio Reativo
+**Status:** 🔄 Pronto para revisar (smoke sintetico `piano=ok`; falta camera real + sintetizador)
+
+**Origem:** referencia [Webcam Piano v1.5 (Memo Akten, GPL-3.0)](REFERENCES.md#-webcam-piano-fase-8), aplicada sobre a webcam e a saida MIDI ja existentes.
+
+**Tarefas:**
+- [x] Frame differencing em 160x120 a 15 Hz (cinza media RGB, blur 3x3, normalizacao por area)
+- [x] Grade 8x6, 7 escalas, root/threshold/decay/velocity/canal configuraveis
+- [x] Note on/off por transicao + all-notes-off em disable/shutdown
+- [x] Schema v5 (`piano`) + migracao v4→v5
+- [x] Overlay GL dos pads; `P` / `[` `]` / `-` `+`; `--piano`, `--piano-webcam`, `--smoke-piano`
+- [ ] Teste com camera real + sintetizador/DAW
+
+**Critério de Pronto:**
+- [x] Movimento dispara nota MIDI (smoke com frames preto/branco sinteticos)
+- [x] Notas desligam por decay (6 ticks no smoke) e all-notes-off no shutdown
+- [x] Projeto persiste `piano` em schema v5 (`persist=ok`)
+- [ ] Latencia camera→MIDI aceitavel ao vivo (analise a 15 Hz, 1 tick = 66 ms)
+
+**Gate de Fase 8:**
+- [ ] Camera real + synth confirmam notas/velocity e troca de escala
+- [x] Persistencia e all-notes-off provados no smoke (`piano=ok`)
+- [x] Regressao MIDI ok em schema v5 (`midi=ok:...:name=ok:send=ok`)
+
+**Próxima após o gate:** Fase 9 (Áudio Reativo).
+
+---
+
+## Bloco B — Expansão (Fases 9–20)
+
+### Fase 9 — Áudio Reativo
 Entrada de áudio, FFT, BPM, beat/onset, bandas low/mid/high.
 
-### Fase 9 — Shaders
+### Fase 10 — Shaders
 Suporte GLSL/ISF, biblioteca, importação, validação.
 
-### Fase 10 — Arte Generativa
+### Fase 11 — Arte Generativa
 Noise, geometria procedural, feedback, partículas.
 
-### Fase 11 — Live Cinema
+### Fase 12 — Live Cinema
 Timeline, cues, controle temporal.
 
-### Fase 12 — Videoarte
+### Fase 13 — Videoarte
 Loops complexos, composição, estruturas não lineares.
 
-### Fase 13 — Videodança
+### Fase 14 — Videodança
 Tracking de corpo, rosto, mãos.
 
-### Fase 14 — Instalações Interativas
+### Fase 15 — Instalações Interativas
 Sensores, estados persistentes, watchdog, boot automático.
 
-### Fase 15 — Iluminação
+### Fase 16 — Iluminação
 DMX, Art-Net, sACN, pixel mapping, ESP32.
 
-### Fase 16 — Profundidade
+### Fase 17 — Profundidade
 Estudo de viabilidade de RealSense, Kinect, etc.
 
-### Fase 17 — Point Cloud
+### Fase 18 — Point Cloud
 RGBD, volumetria, point clouds.
 
-### Fase 18 — Interoperabilidade
+### Fase 19 — Interoperabilidade
 NDI, Syphon, Spout, Ableton, TouchDesigner, Unreal, Blender.
 
-### Fase 19 — Otimização Final
+### Fase 20 — Otimização Final
 Profiling, benchmarks, stress tests.
 
 ---

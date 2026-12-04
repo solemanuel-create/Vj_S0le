@@ -33,7 +33,7 @@ Requisitos de sistema operacional, GPU, drivers e dispositivos por fase.
 - **Driver:** Windows 11 nativo (MME / Windows Multimedia)
 - **[NAO VERIFICADO]** Interfaces MIDI RJ-45 antigas
 
-### Fase 8 (Áudio Reativo)
+### Fase 9 (Áudio Reativo)
 - **Entrada de áudio:** Microfone, line-in ou loopback virtual
 - **[PENDENTE]** Verificação com múltiplas placas de som
 
