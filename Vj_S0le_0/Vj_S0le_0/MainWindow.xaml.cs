@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
@@ -35,6 +36,7 @@ public partial class MainWindow : Window
     private bool _renderLoopActive;
     private bool _useOpenTk;
     private long _previousRenderingTimestamp;
+    private long _lastFrameStartTimestamp;
     private double _renderPhase;
     private long _frameCount;
     private double _lastFpsLog;
@@ -60,6 +62,7 @@ public partial class MainWindow : Window
     private double _fpsMax = double.MinValue;
     private double _fpsSum;
     private int _fpsSamples;
+    private readonly List<double> _frameIntervalsMs = new();
     private bool _smokeSummaryLogged;
     private bool _smokeProjectRoundtrip;
     private bool _smokeProjectRoundtripDone;
@@ -517,8 +520,25 @@ public partial class MainWindow : Window
             ? _drawCallbackDurationTicks * 1000.0 / Stopwatch.Frequency / _drawCallbackCount
             : 0;
         var drawCallbackMaxMs = _maxDrawCallbackDurationTicks * 1000.0 / Stopwatch.Frequency;
-        _logger?.Info($"[SMOKE-SUMMARY] backend={(_useOpenTk ? "OpenTK.GLWpfControl" : "SharpGL.WPF")} elapsed_s={elapsed:F1} render_timer_ticks={_renderTimerTickCount} render_callbacks={_renderCallbackCount} frames={_frameCount} fps_avg={avg:F2} fps_min={min:F2} fps_max={max:F2} samples={_fpsSamples} render_call_avg_ms={renderCallAvgMs:F2} render_call_max_ms={renderCallMaxMs:F2} render_calls={_renderCallCount} draw_callback_avg_ms={drawCallbackAvgMs:F2} draw_callback_max_ms={drawCallbackMaxMs:F2} draw_callback_calls={_drawCallbackCount} render_health={_render?.Health} project_health={_project?.Health} project_roundtrip={_smokeProjectStatus ?? "na"} autosave={_smokeAutosaveStatus ?? "na"} media={_smokeMediaStatus ?? "na"} webcam={_smokeWebcamStatus ?? "na"} video={_smokeVideoStatus ?? "na"} gl={_render?.GlVersion}");
+        var sortedIntervals = _frameIntervalsMs.OrderBy(interval => interval).ToArray();
+        var frameIntervalCount = sortedIntervals.Length;
+        var frameIntervalMinMs = frameIntervalCount > 0 ? sortedIntervals[0] : 0;
+        var frameIntervalMedianMs = GetPercentile(sortedIntervals, 0.50);
+        var frameIntervalP95Ms = GetPercentile(sortedIntervals, 0.95);
+        var frameIntervalP99Ms = GetPercentile(sortedIntervals, 0.99);
+        var frameIntervalMaxMs = frameIntervalCount > 0 ? sortedIntervals[^1] : 0;
+        var frameIntervalsAboveSlowLimit = _frameIntervalsMs.Count(interval => interval > 1000.0 / 58.0);
+        var frameIntervalsAboveLongStallLimit = _frameIntervalsMs.Count(interval => interval > 1000.0 / 30.0);
+        var frameIntervalsBelowFastLimit = _frameIntervalsMs.Count(interval => interval < 1000.0 / 62.0);
+        _logger?.Info($"[SMOKE-SUMMARY] backend={(_useOpenTk ? "OpenTK.GLWpfControl" : "SharpGL.WPF")} elapsed_s={elapsed:F1} render_timer_ticks={_renderTimerTickCount} render_callbacks={_renderCallbackCount} frames={_frameCount} fps_avg={avg:F2} fps_min={min:F2} fps_max={max:F2} samples={_fpsSamples} frame_interval_count={frameIntervalCount} frame_interval_ms_min={frameIntervalMinMs:F3} frame_interval_ms_p50={frameIntervalMedianMs:F3} frame_interval_ms_p95={frameIntervalP95Ms:F3} frame_interval_ms_p99={frameIntervalP99Ms:F3} frame_interval_ms_max={frameIntervalMaxMs:F3} frame_intervals_lt_16_13ms={frameIntervalsBelowFastLimit} frame_intervals_gt_17_24ms={frameIntervalsAboveSlowLimit} frame_intervals_gt_33_33ms={frameIntervalsAboveLongStallLimit} render_call_avg_ms={renderCallAvgMs:F2} render_call_max_ms={renderCallMaxMs:F2} render_calls={_renderCallCount} draw_callback_avg_ms={drawCallbackAvgMs:F2} draw_callback_max_ms={drawCallbackMaxMs:F2} draw_callback_calls={_drawCallbackCount} render_health={_render?.Health} project_health={_project?.Health} project_roundtrip={_smokeProjectStatus ?? "na"} autosave={_smokeAutosaveStatus ?? "na"} media={_smokeMediaStatus ?? "na"} webcam={_smokeWebcamStatus ?? "na"} video={_smokeVideoStatus ?? "na"} gl={_render?.GlVersion}");
         _logger?.Info($"[SMOKE-CLIENT] size_px={GetClientSize()} viewport={_render?.ViewportWidth}x{_render?.ViewportHeight}");
+    }
+
+    private static double GetPercentile(double[] sortedValues, double percentile)
+    {
+        if (sortedValues.Length == 0) return 0;
+        var index = (int)Math.Ceiling(percentile * sortedValues.Length) - 1;
+        return sortedValues[Math.Clamp(index, 0, sortedValues.Length - 1)];
     }
 
     private void TryLoadDefaultMedia()
@@ -569,7 +589,9 @@ public partial class MainWindow : Window
         if (_renderLoopActive) return;
         _timer.Reset();
         _previousRenderingTimestamp = 0;
+        _lastFrameStartTimestamp = 0;
         _renderPhase = 0;
+        _frameIntervalsMs.Clear();
         _renderTimerTickCount = 0;
         _renderCallbackCount = 0;
         _renderCallDurationTicks = 0;
@@ -688,6 +710,11 @@ public partial class MainWindow : Window
     private void RenderModulesFrame()
     {
         if (!_initialized || _modules == null) return;
+
+        var frameStartTimestamp = Stopwatch.GetTimestamp();
+        if (_lastFrameStartTimestamp != 0)
+            _frameIntervalsMs.Add((frameStartTimestamp - _lastFrameStartTimestamp) * 1000.0 / Stopwatch.Frequency);
+        _lastFrameStartTimestamp = frameStartTimestamp;
 
         var report = _timer.Tick();
         var dt = _timer.DeltaTime;

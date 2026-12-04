@@ -10,8 +10,8 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 |-------|-------|
 | **Data/Sessao** | 2026-12-04 |
 | **Fase Atual** | Fase 1 — Motor Basico, Gate 1 aberto; Fase 0/Gate 0 concluidos |
-| **Branch** | `solemanuel-create-phase-1-runtime-checks` |
-| **Status** | Windows CI passou com setup-dotnet v6 no [run 47332746096](https://github.com/solemanuel-create/Vj_S0le/actions/runs/47332746096). Gate 1 permanece aberto: GLWpfControl passou na Intel e em uma de duas GTX em 2026-12-04, mas outra rodada GTX teve outliers; SharpGL/FBO ainda e o padrao e falha em 1920x1080 |
+| **Branch** | `solemanuel-create-gate-1-implementation` |
+| **Status** | Windows CI passou com setup-dotnet v6 no [run 47332746096](https://github.com/solemanuel-create/Vj_S0le/actions/runs/47332746096). Gate 1 permanece aberto: SharpGL/FBO ficou em 33,9 FPS Intel e 49,89 GTX; GLWpf passou buckets em duas runs Intel, mas falhou na GTX no smoke instrumentado mais recente (57,39–62,67). Preferencia temporaria foi restaurada ao estado ausente |
 
 ## Regras de acompanhamento
 
@@ -85,8 +85,9 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 **[NAO EXECUTADO / PENDENTE]**
 - Teste dedicado de autosave: perda maxima < 30s.
 - Teste UI/manual guiado: criar -> salvar -> fechar -> abrir = estado identico.
-- Corrigir ou substituir o gargalo do caminho FBO acelerado SharpGL em 1920x1080. Na Intel UHD houve 37,79 FPS; na GTX 1650 a media ficou em 57,36–59,66, mas com amostras ate 47,25. O `OpenGLDraw` da aplicacao levou 0,04 ms em media, frente a `DoRender` em 9,26 ms; avaliar uma apresentacao acelerada que evite readback, sem trocar para `GDI Generic` por software.
-- Repetir o smoke de 60 s na GTX sob carga melhor observada para entender a variacao (55,76–64,25 vs. 58,32–61,36); a Intel teve uma rodada dentro da faixa (59,12–60,67). Qualquer mudanca nas preferencias graficas do Windows deve ser limitada ao executavel de teste e restaurada ao valor anterior.
+- O gargalo do caminho FBO acelerado SharpGL continua sem correcao local segura: na Intel UHD dois runs de 60 s ficaram em ~33,9 FPS; na GTX o run instrumentado ficou em 49,89 FPS (buckets 35,46–62,92). Provider customizado/PBO exigiria controle SharpGL forkado. GLWpfControl nao foi promovido.
+- Das duas runs GTX anteriores, uma passou e uma falhou; a rodada instrumentada mais recente tambem falhou (57,39–62,67). Repeticoes adicionais requerem nova autorizacao para preferencia temporaria por app; sempre restaurar ao estado anterior, que foi verificado como ausente.
+- A instrumentacao do smoke registra agora percentis e cauda dos intervalos entre inicios de callbacks de frame. Isso mede temporizacao do loop, nao apresentacao fisica; usar em repeticoes comparaveis sem afirmar que distingue scheduler, compositor ou GPU.
 - Fazer soak adicional se for necessario comprovar estabilidade longa: o smoke de 90 s teve amostras marginais fora de 58–62, apesar da media de 59,99.
 - CI GitHub Actions.
 - Migrar do .NET 9 para .NET 10 LTS antes do release; a política Microsoft registra fim de suporte do .NET 9 em 2026-11-10: https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core.
@@ -110,6 +111,28 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - Smokes foram sequenciais, nao simultaneos. Preferencia de GPU de alto desempenho foi aplicada somente ao executavel deste worktree nos testes GTX e restaurada ao estado anterior (ausente). Os PIDs preexistentes 7268 e 9912 foram preservados; estavam sem janela, com ~0,21 MB de working set, mas a leitura de CPU estava indisponivel, portanto nao certificar ausencia total de carga.
 - Gate 1 continua aberto: SharpGL/FBO permanece padrao e falha a meta; o caminho alternativo ainda precisa de repetibilidade e decisao arquitetural.
 
+## Instrumentacao de intervalos de frame (2026-12-04)
+
+- Build Release passou com 0 avisos/erros. Smokes de 5 s foram publicados sob `%TEMP%\Vj_S0le_0-Gate1-frame-telemetry-20261204`, sem alterar preferencias de GPU; SharpGL e GLWpfControl encerraram exit 0 com viewport 1920×1080 e `shutdown clean`.
+- SharpGL: media 34,17 FPS, buckets 32,80–35,39; 166 intervalos entre callbacks, p50 30,584 ms, p95 35,877 ms, p99 38,454 ms e maximo 39,863 ms. GLWpfControl: media 59,86 FPS, buckets 59,66–60,20; 293 intervalos, min 7,350 ms, p50 14,063 ms, p95 27,543 ms, p99 28,296 ms e maximo 28,966 ms; 97 intervalos acima de 17,24 ms e 194 abaixo de 16,13 ms.
+- Isso confirma que buckets/medias proximos de 60 podem ocultar intervalos irregulares entre callbacks, mas o smoke e curto e nao foi executado na condicao de teste da GTX. A metrica registra inicios de callbacks de render, nao frames apresentados de forma independente, e nao identifica se scheduler, composicao WPF ou GPU causaram os intervalos.
+- Nenhuma correcao local segura do provider FBO foi encontrada: o controle SharpGL nao expoe injecao de provider; PBO exigiria controle customizado/fork. Manter SharpGL como padrao e GLWpfControl experimental ate validacao suficiente.
+
+## Repeticao instrumentada de 60 s em Intel (2026-12-04)
+
+- Sem alterar preferencia de GPU, smokes a 1920×1080 selecionaram OpenGL Intel UHD / driver 32.0.101.7088, cliente e viewport confirmados, exit 0 e `shutdown clean`. O primeiro par sem coleta simultanea de carga foi executado por PIDs SharpGL 29532 e GLWpf 23688; o par com amostragem de carga foi SharpGL PID 4500 e GLWpf PID 26872. Todos terminaram normalmente. PIDs preexistentes 7268 e 9912 foram preservados.
+- SharpGL log `%TEMP%\Vj_S0le_0-Gate1-frame-telemetry-20261204\logs\session-20261204-094247.log`: 60,8 s, 59 buckets, media 33,91 FPS, faixa 31,97–36,49; 2.058 intervalos, p50 30,428 ms, p95 36,271, p99 38,236, max 47,052; DoRender media 13,95 ms/max 28,30. GLWpf log `...\session-20261204-094350.log`: 61,0 s, 60 buckets, media 59,99 FPS, faixa 59,13–60,72 (todos passam); 3.654 intervalos, p50 14,122 ms, p95 26,106, p99 27,677, max 53,520; dois intervalos excederam 33,33 ms.
+- Carga amostrada por WMI em 26–27 pontos por run, cadencia media 2,38 s: CPU total 30,6% medio/max 43% no SharpGL e 35,6%/59% no GLWpf. GPU Engine 3D por PID: Intel LUID `0x00000000_0x00013ABF` medio/max 30,4%/36% e 45,2%/50%, respectivamente; NVIDIA LUID `0x00000000_0x00013EED` ficou em 0% nas amostras. As amostras sao esparsas, nao provam ambiente ocioso e nao substituem medicao de frames apresentados. CSVs: `%TEMP%\Vj_S0le_0-Gate1-frame-telemetry-20261204\load-sharpgl-4500.csv` e `load-glwpf-26872.csv`.
+- Conclusao: GLWpf passou esta repeticao de 60 s na Intel sob carga observada, mas os intervalos entre callbacks seguem irregulares. Esta rodada, isoladamente, nao aprova o Gate; resultados GTX atualizados estao na secao seguinte. Sem verificacao visual nesta rodada.
+
+## Repeticao instrumentada de 60 s na GTX 1650 (2026-12-04)
+
+- Preferencia `GpuPreference=2` aplicada somente a `%TEMP%\Vj_S0le_0-Gate1-frame-telemetry-20261204\Vj_S0le_0.exe`, sob autorizacao direta para estes dois smokes, e restaurada a ausente em `finally`; leitura posterior confirmou valor ausente. Nenhuma outra preferencia foi alterada. PIDs SharpGL 34432 e GLWpf 34260; ambos exit 0 e `shutdown clean`; preexistentes 7268/9912 preservados.
+- NVIDIA GTX 1650 / driver 621.14, viewport e cliente 1920×1080. SharpGL log `%TEMP%\Vj_S0le_0-Gate1-frame-telemetry-20261204\logs\session-20261204-101649.log`: 60,8 s, 59 buckets, media 49,89 FPS, faixa 35,46–62,92; 3.020 intervalos, p50 16,737 ms, p95 32,781, p99 35,950, max 42,587; `DoRender` media 10,14 ms/max 25,28. GLWpfControl log `...\session-20261204-101753.log`: 60,0 s, 59 buckets, media 59,96 FPS, faixa 57,39–62,67 (falhou 58–62); 3.595 intervalos, p50 14,165 ms, p95 28,072, p99 29,091, max 73,181; 3 intervalos >33,33 ms.
+- Carga WMI esparsa: 25 amostras SharpGL (periodo medio 2,55 s, maximo 5,13 s), 26 GLWpf (2,42 s); CPU total media/max 47,9%/72% e 48,9%/83%. GPU Engine 3D do processo no LUID NVIDIA `0x00000000_0x00013EED`: SharpGL 20,8% medio/38% max em 24 valores validos; GLWpf 27,2%/39% em 25 valores; Intel LUID `0x00000000_0x00013ABF` ficou em 0%. As amostras nao certificam carga ociosa nem frames efetivamente apresentados. CSVs: `%TEMP%\Vj_S0le_0-Gate1-frame-telemetry-20261204\gtx-verified-load-sharpgl-34432.csv` e `gtx-verified-load-glwpf-34260.csv`.
+- Conclusao: FBO falha claramente; GLWpf obteve media perto de 60, mas dois buckets sairam de 58–62. Gate 1 segue aberto; nova rodada GTX requer nova autorizacao para a preferencia temporaria.
+- Analise de buckets: `FrameTimer.Tick()` fecha o sample apos atingir 1 s e zera o acumulador, sem relogio fixo. No log GLWpf GTX os reports duraram 1,000–1,026 s (media 1,012). Os quatro valores fora de 58–62 foram pares 58 frames/1,011 s (57,4 arredondados) + 63/1,005 s (62,7), combinados 60,03 FPS, e 58/1,009 s (57,5) + 63/1,012 s (62,3), combinados 59,88 FPS. Isso mostra que fronteiras de sample contribuem aos outliers, sem provar temporizacao de frame uniforme. O controle recebeu 4.499 callbacks (~75/s) e processou 3.596 frames (~59,9/s); intervalos p95 28,072 ms, max 73,181 ms, tres >33,33 ms. Nao ha base para alterar pacing ainda; manter criterio 58–62 e Gate aberto. Diagnostico futuro: comparar com buckets fixos de parede como metrica adicional, sem substituir a atual.
+
 ## Criterios de Gate
 
 ### Gate 0
@@ -122,11 +145,11 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 ### Gate 1
 - [x] Loop compila/roda
 - [x] FPS dentro de 60±2 em 1280x720 por 60 s (media 59,96; faixa 58,12–61,75)
-- [ ] FPS dentro de 60±2 em 1920x1080 no renderer padrao (FBO Intel UHD: 37,79 FPS; GTX 1650: medias 57,36–59,66 e amostras 47,25–64,17). GLWpfControl integrado passou na Intel (59,12–60,67) e em uma repeticao GTX (58,32–61,36), mas a outra GTX teve outliers (55,76–64,25).
+- [ ] FPS dentro de 60±2 em 1920x1080 no renderer padrao (FBO Intel UHD: 37,79 historicos e 33,89–33,91 nos dois runs recentes; GTX 49,89 no ultimo, buckets 35,46–62,92). GLWpfControl passou nos buckets de duas rodadas Intel (59,12–60,67 e 59,13–60,72), mas callbacks tiveram caudas longas; na GTX uma repeticao passou (58,32–61,36) e duas falharam (55,76–64,25 e 57,39–62,67).
 - [x] Falha simulada isolada
 - [x] 10 open/close shutdown limpo (smoke direto, 5 s cada)
 - [x] Threads/handles observados por 90 s; contagens estaveis apos inicializacao
-- [ ] Atingir FPS-alvo em 1920x1080 no caminho padrao e demonstrar repetibilidade. A Intel passou numa rodada recente; na GTX, uma de duas repeticoes passou e outra teve outliers. SharpGL/FBO segue abaixo da meta.
+- [ ] Atingir FPS-alvo em 1920x1080 no caminho padrao e demonstrar repetibilidade. SharpGL/FBO falha na Intel e GTX; GLWpfControl passou os buckets em duas rodadas Intel, mas falhou em duas de tres rodadas GTX, e os intervalos entre callbacks permanecem irregulares.
 
 ### Gate 2
 - [x] JSON parse/serialize valido
@@ -161,8 +184,8 @@ dotnet run --project Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release -- --smoke-
 
 ## Proximo Passo
 
-1. Repetir `--renderer=glwpf` em smoke isolado de 60 s na GTX 1650 e na Intel UHD; a rodada GTX sob carga cruzada passou, mas o harness concorrente Intel teve outliers. O teste mais recente confirmou viewport, apresentacao visual e renderer GTX.
-2. Nao alterar o padrao do renderer com base em uma rodada. SharpGL/FBO ainda falha em 1920×1080; revisar ADR-001/ADR-005 depois que houver resultados repetidos e comparaveis. CUDA esta instalado (GTX 1650 CC 7.5), mas nao ha kernel no projeto nem evidencia de ganho para o caminho OpenGL.
-3. Qualquer nova alteracao temporaria das preferencias graficas do Windows precisa de autorizacao explicita e deve restaurar o estado anterior (que estava ausente para o executavel de teste).
+1. Avaliar o desenho de uma correcao do FBO (controle SharpGL customizado/fork) ou novos backends; os runs instrumentados demonstram que o caminho padrao falha em ambas as GPUs.
+2. Nao promover GLWpfControl: duas runs Intel passaram buckets, mas duas de tres runs GTX falharam; ha evidencias de aliasing dos buckets e de intervalos callback longos. Qualquer nova rodada GTX exige nova autorizacao explicita para preferencia temporaria e restauracao exata (ausente).
+3. Revisar ADR-001/ADR-005 somente depois de uma alternativa com repetibilidade documentada. CUDA esta instalado (GTX 1650 CC 7.5), mas nao ha kernel no projeto nem evidencia de ganho para o caminho OpenGL.
 4. Manter Gate 1 aberto ate o caminho aprovado atender 60±2 FPS por 60 s em Intel UHD e GTX 1650, com viewport exato, verificacao visual e condicoes de carga documentadas.
 5. Confirmar o resultado final de `phase2-project-tests.ps1`, o teste dedicado de autosave e o roundtrip manual guiado; seguir para Fase 3 apos os Gates correspondentes.
