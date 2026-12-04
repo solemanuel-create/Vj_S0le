@@ -24,3 +24,6 @@ Thumbs.db
 TestResults/
 
 tools/smoke-last.txt
+
+# Manual test build output
+dist/
