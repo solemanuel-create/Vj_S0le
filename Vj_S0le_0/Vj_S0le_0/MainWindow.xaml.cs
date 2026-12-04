@@ -2908,7 +2908,7 @@ void main()
             }
             ApplyWallConfig();
             ApplyOutputTransform();
-            GlText.Text = $"OpenGL: {_render.GlVersion} | {_render.GlRenderer}";
+            GlText.Text = $"OpenGL: {_render.GlVersion}{(_render.GlVersionOk ? "" : " (!<4.5)")} | {_render.GlRenderer}";
             StatusText.Text = "Status: rodando";
             _logger?.Info("Initialization complete");
             TryLoadDefaultMedia();

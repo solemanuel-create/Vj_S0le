@@ -319,6 +319,21 @@ void main()
     public int ViewportHeight { get; private set; }
     public string GlVersion { get; private set; } = "unknown";
     public string GlRenderer { get; private set; } = "unknown";
+    /// <summary>True when the context reports OpenGL >= 4.5.</summary>
+    public bool GlVersionOk { get; private set; } = true;
+
+    private static bool ParseGlVersionOk(string version)
+    {
+        // "4.6.0 - Build ..." / "3.3.0 ..." / "Compatibility Profile ..."
+        var span = version.AsSpan();
+        var dot = span.IndexOf('.');
+        if (dot <= 0) return true; // unparseable: don't penalize unknown drivers
+        if (!int.TryParse(span[..dot], out var major)) return true;
+        var rest = span[(dot + 1)..];
+        var end = rest.IndexOfAny(' ', '.');
+        var minorStr = end < 0 ? rest : rest[..end];
+        return !int.TryParse(minorStr, out var minor) || major > 4 || (major == 4 && minor >= 5);
+    }
 
     public RenderModule(OpenGLControl control, ILogger logger)
     {
@@ -347,6 +362,9 @@ void main()
             var gl = _control.OpenGL;
             GlVersion = gl.GetString(OpenGL.GL_VERSION) ?? "unknown";
             GlRenderer = gl.GetString(OpenGL.GL_RENDERER) ?? "unknown";
+            GlVersionOk = ParseGlVersionOk(GlVersion);
+            if (!GlVersionOk)
+                _logger.Warn($"[Render] OpenGL {GlVersion} below recommended 4.5 — some features may degrade");
             gl.ClearColor(0f, 0f, 0f, 1f);
             gl.Disable(OpenGL.GL_DEPTH_TEST);
             gl.Enable(OpenGL.GL_TEXTURE_2D);
