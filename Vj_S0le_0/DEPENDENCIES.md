@@ -15,6 +15,7 @@ Registro de todas as dependências diretas e suas licenças.
 |-----------|--------|---------|-------|
 | **.NET** | 9.0 LTS | MIT | Runtime e SDKs |
 | **Windows** | 11+ | Proprietária | SO alvo |
+| **winmm.dll** | API do SO | Proprietária (Windows) | MIDI in/out (Fase 7) e captura waveIn (Fase 9), via P/Invoke |
 | **Visual Studio** | 2026 | Proprietária | IDE desenvolvimento |
 
 ## Dependências de Desenvolvimento

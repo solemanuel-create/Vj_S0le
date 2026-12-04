@@ -200,9 +200,11 @@ public sealed class ProjectStore
             // deserializer, so nothing to backfill.
             // v4 -> v5: piano settings default through the deserializer
             // (disabled), so nothing to backfill.
+            // v5 -> v6: audio settings default through the deserializer
+            // (disabled), so nothing to backfill.
             doc.SchemaVersion++;
         }
-        doc.AppVersion = "0.8.0-phase8";
+        doc.AppVersion = "0.9.0-phase9";
         return doc;
     }
 }

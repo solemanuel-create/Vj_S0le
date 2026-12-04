@@ -2,7 +2,7 @@
 
 **Plataforma audiovisual modular profissional para VJ, videoarte, videodanca, performance, instalacoes interativas, iluminacao cenica, Video Mapping e cinema ao vivo.**
 
-**Status atual:** Fase 8 (Webcam Piano) implementada e validada por smoke local; Fases 1-7 validadas por smoke local (Gates 3/4/6/8 dependem de hardware fisico: projetor, webcam, controlador MIDI/teclado e sintetizador).  
+**Status atual:** Fase 9 (Audio Reativo) implementada e validada por smoke local; Fases 1-8 validadas por smoke local (Gates 3/4/6/7/8/9 dependem de hardware fisico: projetor, webcam, controlador MIDI/teclado, sintetizador/DAW e entrada de audio).  
 **Stack:** C# / .NET 9.0 / WPF / SharpGL 3.1.1 / OpenGL 4.5+ / Windows 11 / GPL-3.0.
 
 ## Estado por fase (roteiro)
@@ -18,6 +18,7 @@
 | 6 | Video Mapping | Smoke ok (fisico pendente) | Schema v3, homografia, mascaras rect/ellipse, editor `M`; 8 quads a 86,6 FPS |
 | 7 | MIDI | Smoke ok (fisico pendente) | winmm in/out, learn, MIDI MAP `Ctrl+M`, mapeamentos no schema v4, hot-plug; smoke com latencia fila->dispatch ~1,5ms; APC40: fader CC7 aplicando opacidade |
 | 8 | Webcam Piano | Smoke ok (fisico pendente) | Schema v5, frame differencing 15 Hz, grade 8x6, 7 escalas, note on/off + all-notes-off, overlay GL; smoke sintetico `piano=ok`; falta camera real + sintetizador |
+| 9 | Audio Reativo | Smoke ok (fisico pendente) | Schema v6, waveIn 48 kHz, FFT 2048 (Hann), bandas low/mid/high, onsets por spectral flux, BPM, overlay de espectro; smoke sintetico `audio=ok:onsets=8:bpm=120`; captura real abriu/fechou limpa |
 
 ## Fase 1 - base estavel
 
@@ -177,6 +178,22 @@ dotnet "$out\Vj_S0le_0.dll" --smoke-piano --smoke-seconds 10 --smoke-exit --no-d
 ```
 
 Medido nesta maquina: `piano=ok:grid=8x6:scale=pentatonic:note=36:on=ok:off=ok:retrigger=ok:alloff=ok:persist=ok:send=ok:on_count=4:off_count=4:decay_ticks=6`, `fps_avg=93,43`, `shutdown clean`. O smoke injeta quadros preto/branco sinteticos (o gate fisico continua sendo camera real + sintetizador/DAW); a regressao `--smoke-midi` em schema v5 segue `midi=ok:...:name=ok:send=ok`.
+
+## Fase 9 - Audio Reativo (smoke sintetico ok; entrada real pendente de sinal)
+
+- Projeto em **schema v6**: bloco `audio` com `enabled`, `input_device`, `gain`, `smoothing`, `fft_size` (2048) e `show_overlay`. Projetos v5 migram automaticamente.
+- `Audio/AudioInterop.cs` + `Audio/AudioModule.cs`: captura **winmm waveIn** (PCM 16-bit mono, 48 kHz com fallback para 44,1 kHz, 3 buffers de 1024 amostras ~21 ms). O callback so copia para um ring protegido; a analise roda na thread de UI.
+- FFT radix-2 propria (sem NuGet novo) com janela Hann; **bandas** low 20-250 Hz, mid 250-2000 Hz, high 2000-8000 Hz; nivel RMS; **onsets** por spectral flux com limiar adaptativo e cooldown de 150 ms; **BPM** pela mediana dos ultimos 8 intervalos.
+- Overlay GL: 64 barras log-espacadas no rodape (escala por `gain`), desenhado quando o audio esta ativo e `show_overlay` esta ligado. HUD ganha a linha Audio (taxa, fft, rms, bandas, onsets, BPM).
+- Teclado: `A` alterna a entrada de audio (persistido no projeto). Fechamento do dispositivo usa `_closing` + espera do callback em voo antes de `waveInReset` (re-adicionar buffer durante reset trava a winmm).
+- Args: `--audio` (liga na abertura), `--audio-in <indice|trecho>` (dispositivo; liga junto), `--list-audio` (lista entradas sem abrir), `--smoke-audio` (sinal sintetico, sem hardware).
+
+```powershell
+# smoke do audio: onsets/BPM e bandas com 120 BPM sintetico (80 Hz + acento 3 kHz)
+dotnet "$out\Vj_S0le_0.dll" --smoke-audio --smoke-seconds 12 --smoke-exit --no-dialog
+```
+
+Medido nesta maquina: `audio=ok:rate=48000:fft=2048:onsets=8:bpm=120,0:low=0,610:mid=0,003:high=0,000:rms=0,329:persist=ok:dev=synthetic`, `fps_avg=94,90`, `shutdown clean`. Abertura real da entrada `Linha (Studio 24c)` entregou 269 buffers em ~5,7 s e fechou limpa (linha sem sinal -> `onsets=0`, esperado). O gate fisico continua sendo musica de verdade entrando (bandas/onsets/BPM ao vivo). Regressoes `--smoke-midi` e `--smoke-piano` seguem `ok` em schema v6.
 
 ## Testes periodicos
 

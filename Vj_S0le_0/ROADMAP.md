@@ -260,7 +260,29 @@ Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 ## Bloco B — Expansão (Fases 9–20)
 
 ### Fase 9 — Áudio Reativo
-Entrada de áudio, FFT, BPM, beat/onset, bandas low/mid/high.
+
+**Status:** 🔄 Em andamento (schema v6, captura waveIn, FFT e bandas ok em smoke; falta sinal real/música)
+
+**Tarefas:**
+- [x] Entrada de áudio winmm waveIn (PCM 16-bit mono 48 kHz, fallback 44,1 kHz, 3 buffers de 1024)
+- [x] FFT radix-2 própria (Hann 2048) sem NuGet novo; espectro de 1024 bins
+- [x] Bandas low 20–250 Hz, mid 250–2000 Hz, high 2000–8000 Hz + RMS
+- [x] Beat/onset por spectral flux (limiar adaptativo, cooldown 150 ms) e BPM (mediana de 8 intervalos)
+- [x] Schema v6 (`audio`) + migração v5→v6
+- [x] Overlay GL de espectro (64 barras log) e linha `Audio` no HUD; tecla `A`; `--audio`, `--audio-in`, `--list-audio`
+- [x] `--smoke-audio` com sinal sintético (80 Hz + acento 3 kHz a 120 BPM)
+- [ ] Validação com música real entrando pela interface
+
+**Critério de Pronto:**
+- [x] Onsets e BPM corretos no smoke (`onsets=8`, `bpm=120,0` em 8 batidas)
+- [x] Bandas separam conteúdo (`low=0,610`, `mid=0,003`, `high=0,000`, `rms=0,329`)
+- [x] Projeto persiste `audio` em schema v6 (`persist=ok`)
+- [ ] Reação visual perceptível em tempo real (barras/bandas) com música
+
+**Gate de Fase 9:**
+- [ ] Música real: bandas, onsets e BPM coerentes ao vivo
+- [x] Captura real abre/fecha limpa (`Linha (Studio 24c)`, `blocks=269` em ~5,7 s, `shutdown clean`)
+- [x] Regressões MIDI e Piano ok em schema v6 (`midi=ok`, `piano=ok`)
 
 ### Fase 10 — Shaders
 Suporte GLSL/ISF, biblioteca, importação, validação.

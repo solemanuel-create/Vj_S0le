@@ -7,13 +7,13 @@ namespace Vj_S0le_0.Project;
 
 public sealed class ProjectDocument
 {
-    public const int CurrentSchemaVersion = 5;
+    public const int CurrentSchemaVersion = 6;
 
     [JsonPropertyName("schema_version")]
     public int SchemaVersion { get; set; } = CurrentSchemaVersion;
 
     [JsonPropertyName("app_version")]
-    public string AppVersion { get; set; } = "0.8.0-phase8";
+    public string AppVersion { get; set; } = "0.9.0-phase9";
 
     [JsonPropertyName("created_at")]
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
@@ -41,6 +41,9 @@ public sealed class ProjectDocument
 
     [JsonPropertyName("piano")]
     public PianoSettings Piano { get; set; } = new();
+
+    [JsonPropertyName("audio")]
+    public AudioSettings Audio { get; set; } = new();
 
     [JsonPropertyName("media_bank")]
     public List<MediaBankEntry> MediaBank { get; set; } = new();
@@ -258,6 +261,31 @@ public sealed class PianoSettings
 
     [JsonPropertyName("flip_horizontal")]
     public bool FlipHorizontal { get; set; } = true;
+}
+
+/// <summary>Reactive audio input: winmm capture + FFT band analysis.</summary>
+public sealed class AudioSettings
+{
+    [JsonPropertyName("enabled")]
+    public bool Enabled { get; set; }
+
+    /// <summary>Device name match (case-insensitive substring) or index.</summary>
+    [JsonPropertyName("input_device")]
+    public string InputDevice { get; set; } = "";
+
+    /// <summary>Display gain for spectrum bars.</summary>
+    [JsonPropertyName("gain")]
+    public double Gain { get; set; } = 1.0;
+
+    /// <summary>Per-frame band smoothing (0 = instant, 0.95 = heavy).</summary>
+    [JsonPropertyName("smoothing")]
+    public double Smoothing { get; set; } = 0.6;
+
+    [JsonPropertyName("fft_size")]
+    public int FftSize { get; set; } = 2048;
+
+    [JsonPropertyName("show_overlay")]
+    public bool ShowOverlay { get; set; } = true;
 }
 
 public sealed class MidiMappingData

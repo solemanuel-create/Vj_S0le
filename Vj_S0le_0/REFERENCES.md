@@ -371,6 +371,25 @@ Referência direta do **Modo Piano**: a obra e o código de Memo Akten, aplicado
 
 ---
 
+## 🎚️ Áudio Reativo (Fase 9)
+
+Captura e análise implementadas sem dependência nova; estas referências guiaram o interop, a FFT e os onsets.
+
+| Referência | Tipo | O que observar | Link |
+|-----------|------|----------------|------|
+| **waveInOpen / waveInAddBuffer (Win32)** | API oficial | Ciclo prepare→add→start→reset→unprepare; `CALLBACK_FUNCTION` e a regra de não re-adicionar buffer durante o reset | https://learn.microsoft.com/en-us/windows/win32/api/mmeapi/nf-mmeapi-waveinopen |
+| **NAudio** | Biblioteca .NET, MIT | Referência de captura winmm/WASAPI e de análise (não foi adicionada como dependência) | https://github.com/naudio/NAudio |
+| **The Scientist and Engineer's Guide — Cap. 12 (FFT)** | Livro online | Radix-2, bit-reversal e janela (Hann) usados em `AudioModule` | https://www.dspguide.com/ch12.htm |
+| **librosa — onset_strength** | Docs, BSD | Spectral flux como base para onset; limiar adaptativo e cooldown adotados | https://librosa.org/doc/latest/generated/librosa.onset.onset_strength.html |
+| **VB-Audio Virtual Cable** | Driver gratuito (doação) | Loopback virtual para reagir ao player sem microfone (fluxo de show) | https://vb-audio.com/Cable/ |
+
+**Notas para o Vj_S0le_0 (Fase 9):**
+- A FFT e o detector são próprios (sem NuGet): 2048 pontos Hann, 1024 bins, bandas fixas low 20–250 / mid 250–2000 / high 2000–8000 Hz.
+- O BPM usa a mediana dos últimos 8 intervalos entre onsets (janela de 100–2000 ms), não um autocorrelograma — suficiente para o smoke sintético e para o uso ao vivo inicial.
+- O gate físico é música real entrando pela interface; `--list-audio` mapeia as entradas e `--audio-in <indice|trecho>` escolhe a usada.
+
+---
+
 ## 🧰 Toolchain Microsoft (MSVC) e suporte
 
 O Vj_S0le_0 hoje é 100% gerenciado (.NET 9/WPF), então **não redistribui MSVC**. Estas referências entram no radar quando houver dependência nativa (Spout/NDI, addons C++ na interoperabilidade) e para diagnosticar máquinas de show.

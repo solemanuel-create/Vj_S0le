@@ -34,8 +34,10 @@ Requisitos de sistema operacional, GPU, drivers e dispositivos por fase.
 - **[NAO VERIFICADO]** Interfaces MIDI RJ-45 antigas
 
 ### Fase 9 (Áudio Reativo)
-- **Entrada de áudio:** Microfone, line-in ou loopback virtual
-- **[PENDENTE]** Verificação com múltiplas placas de som
+- **Entrada de áudio:** Microfone, line-in ou loopback virtual (winmm/waveIn, PCM 16-bit mono)
+- **Formato:** 48 kHz (fallback automático para 44,1 kHz pelo `dwFormats` do dispositivo)
+- **Testado:** 6 entradas enumeradas (`--list-audio`: line-in `Studio 24c`, microfone Realtek, 4 áudios NDI); captura na `Linha (Studio 24c)` abriu/fechou limpa (269 buffers em ~5,7 s)
+- **[PENDENTE]** Música real (bandas/onsets/BPM ao vivo) e verificação com múltiplas placas de som
 
 ## Matriz de Compatibilidade Conhecida
 

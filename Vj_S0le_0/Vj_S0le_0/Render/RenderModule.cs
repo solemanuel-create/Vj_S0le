@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Text;
 using SharpGL;
 using SharpGL.WPF;
+using Vj_S0le_0.Audio;
 using Vj_S0le_0.Core;
 using Vj_S0le_0.Mapping;
 using Vj_S0le_0.Media;
@@ -118,6 +119,7 @@ void main()
     private SceneModule? _scenes;
     private MappingModule? _mapping;
     private PianoModule? _piano;
+    private AudioModule? _audio;
     private readonly Dictionary<string, LayerTexture> _layerTex = new(StringComparer.OrdinalIgnoreCase);
     private readonly Stopwatch _uploadWatch = new();
 
@@ -234,6 +236,8 @@ void main()
 
     public void SetPianoModule(PianoModule piano) => _piano = piano;
 
+    public void SetAudioModule(AudioModule audio) => _audio = audio;
+
     public void Initialize()
     {
         try
@@ -317,6 +321,9 @@ void main()
             if (_piano is { Enabled: true } piano)
                 DrawPianoOverlay(gl, piano);
 
+            if (_audio is { Active: true } audio)
+                DrawAudioOverlay(gl, audio);
+
             gl.Flush();
             if (MeasureLatency)
             {
@@ -390,6 +397,47 @@ void main()
                 gl.Vertex(x1, y1);
                 gl.Vertex(x0, y1);
             }
+        }
+        gl.End();
+
+        gl.Enable(OpenGL.GL_TEXTURE_2D);
+    }
+
+    private void DrawAudioOverlay(OpenGL gl, AudioModule audio)
+    {
+        var spec = audio.Spectrum;
+        if (!audio.Settings.ShowOverlay || spec.Length < 8) return;
+
+        gl.UseProgram(0);
+        gl.Disable(OpenGL.GL_TEXTURE_2D);
+
+        const int bars = 64;
+        var gain = (float)Math.Clamp(audio.Settings.Gain, 0.1, 8.0);
+        var barW = 2f / bars;
+        var maxHeight = 0.34f;
+        var bottom = -0.98f;
+        var logMax = Math.Log(spec.Length - 1);
+
+        gl.Begin(OpenGL.GL_QUADS);
+        for (var i = 0; i < bars; i++)
+        {
+            var k0 = (int)Math.Exp(logMax * i / bars);
+            var k1 = Math.Max(k0 + 1, (int)Math.Exp(logMax * (i + 1) / bars));
+            var level = 0f;
+            for (var k = k0; k < k1 && k < spec.Length; k++)
+                if (spec[k] > level) level = spec[k];
+            level = Math.Clamp(level * gain, 0f, 1f);
+
+            var t = i / (float)(bars - 1);
+            var x0 = -1f + i * barW + barW * 0.12f;
+            var x1 = -1f + (i + 1) * barW - barW * 0.12f;
+            var y0 = bottom;
+            var y1 = bottom + 0.02f + level * maxHeight;
+            gl.Color(0.2f + 0.8f * t, 0.85f - 0.55f * t, 1f - 0.7f * t, 0.35f + 0.5f * level);
+            gl.Vertex(x0, y0);
+            gl.Vertex(x1, y0);
+            gl.Vertex(x1, y1);
+            gl.Vertex(x0, y1);
         }
         gl.End();
 

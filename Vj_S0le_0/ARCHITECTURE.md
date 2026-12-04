@@ -136,6 +136,18 @@ public interface IMIDIModule : IModule
 }
 ```
 
+### 6. **Audio Module** (Fase 9)
+- Captura winmm waveIn (PCM 16-bit mono 48 kHz)
+- FFT radix-2 + janela Hann (2048)
+- Bandas low/mid/high, RMS, onsets e BPM
+
+**Responsabilidades:**
+- Abrir/fechar a entrada em `A`/`--audio`, com fechamento seguro (`_closing` + callback em voo)
+- Copiar amostras no callback e analisar na thread de UI
+- Expor nível/espectro para o overlay GL e o HUD
+
+**Implementado em** `Audio/AudioInterop.cs` + `Audio/AudioModule.cs` (settings no schema v6, bloco `audio`).
+
 ## Fluxo de Inicialização
 
 ```

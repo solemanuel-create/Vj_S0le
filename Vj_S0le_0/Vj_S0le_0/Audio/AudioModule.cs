@@ -1,0 +1,494 @@
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using Vj_S0le_0.Core;
+using Vj_S0le_0.Project;
+
+namespace Vj_S0le_0.Audio;
+
+/// <summary>
+/// Reactive audio analysis: winmm waveIn capture, radix-2 FFT, three band
+/// levels, spectral-flux onsets and a BPM estimate. The callback only copies
+/// samples into a lock-protected ring; FFT work happens on the UI thread.
+/// </summary>
+public sealed class AudioModule : IModule
+{
+    public const int DefaultSampleRate = 48000;
+    public const int BufferSamples = 1024;
+    private const int BufferCount = 3;
+    private const int MaxPending = 32768;
+    private const int MinFftSize = 512;
+    private const int MaxFftSize = 8192;
+
+    private readonly ProjectModule _project;
+    private readonly ILogger _logger;
+    private readonly string? _inputMatch;
+    private readonly bool _forceEnable;
+
+    private readonly object _sync = new();
+    private readonly float[] _pending = new float[MaxPending];
+    private int _pendingCount;
+    private readonly short[] _scratch = new short[BufferSamples];
+
+    private volatile bool _closing;
+    private int _inCallback;
+    private long _blocksReceived;
+    private IntPtr _handle;
+    private IntPtr[] _dataPointers = Array.Empty<IntPtr>();
+    private IntPtr[] _headerPointers = Array.Empty<IntPtr>();
+    private AudioInterop.WaveInProc? _proc;
+    private int _sampleRate = DefaultSampleRate;
+
+    private int _fftSize = 2048;
+    private int _builtFftSize = -1;
+    private float[] _window = Array.Empty<float>();
+    private float[] _windowed = Array.Empty<float>();
+    private float[] _re = Array.Empty<float>();
+    private float[] _im = Array.Empty<float>();
+    private int[] _bitRev = Array.Empty<int>();
+    private float[] _cos = Array.Empty<float>();
+    private float[] _sin = Array.Empty<float>();
+    private float[] _analysis = Array.Empty<float>();
+    private float[] _prevMag = Array.Empty<float>();
+    private float[] _spectrum = Array.Empty<float>();
+
+    private readonly float[] _bands = new float[3];
+    private readonly float[] _rawBands = new float[3];
+    private float _rms;
+    private float _fluxAvg;
+    private double _lastOnsetMs = -1;
+    private readonly Queue<double> _intervals = new();
+    private double _bpm;
+    private double _clockMs;
+
+    private bool _smokeActive;
+    private bool _smokeSource;
+
+    public string Name => "Audio";
+    public ModuleHealth Health { get; private set; } = ModuleHealth.Healthy;
+    public string? LastError { get; private set; }
+
+    public bool Enabled => Settings.Enabled;
+    public bool Active => Enabled || _smokeActive;
+    public bool DeviceOpen => _handle != IntPtr.Zero;
+    public string SourceState => _smokeActive ? "synthetic" : DeviceOpen ? "device" : "none";
+    public string DeviceName { get; private set; } = "";
+    public int SampleRate => _sampleRate;
+    public int FftSize => _fftSize;
+    public float Rms => _rms;
+    public float[] Spectrum => _spectrum;
+    public float LowBand => _bands[0];
+    public float MidBand => _bands[1];
+    public float HighBand => _bands[2];
+    public long OnsetCount { get; private set; }
+    public double Bpm => _bpm;
+    public double LastOnsetMs => _lastOnsetMs;
+
+    public AudioSettings Settings => _project.Current.Audio;
+
+    public AudioModule(ProjectModule project, ILogger logger, string? inputMatch, bool forceEnable = false)
+    {
+        _project = project;
+        _logger = logger;
+        _inputMatch = inputMatch;
+        _forceEnable = forceEnable;
+    }
+
+    public void Initialize()
+    {
+        try
+        {
+            if (_forceEnable && !Settings.Enabled)
+            {
+                Settings.Enabled = true;
+                _project.MarkDirty("audio-arg");
+            }
+
+            EnsureFft();
+            if (Settings.Enabled) OpenDevice();
+            _logger.Info($"[Audio] Ready ({(Settings.Enabled ? "enabled" : "disabled")}) rate={_sampleRate} fft={_fftSize} dev={DeviceState}");
+        }
+        catch (Exception ex)
+        {
+            Health = ModuleHealth.Faulted;
+            LastError = ex.Message;
+            _logger.Error("[Audio] Initialize failed", ex);
+        }
+    }
+
+    public void Update(double deltaTime)
+    {
+        if (!Active) return;
+        if (Health == ModuleHealth.Degraded) Health = ModuleHealth.Healthy;
+
+        EnsureFft();
+        _clockMs += Math.Max(0, deltaTime) * 1000.0;
+
+        float[]? block = null;
+        int count = 0;
+        lock (_sync)
+        {
+            if (_pendingCount > 0)
+            {
+                count = _pendingCount;
+                block = new float[count];
+                Array.Copy(_pending, block, count);
+                _pendingCount = 0;
+            }
+        }
+
+        if (block != null)
+        {
+            AppendAnalysis(block, count);
+            Analyze();
+        }
+
+        var k = (float)Math.Clamp(Settings.Smoothing, 0.0, 0.95);
+        for (var i = 0; i < _bands.Length; i++)
+            _bands[i] = k * _bands[i] + (1f - k) * _rawBands[i];
+    }
+
+    public void Render() { }
+
+    public void Shutdown()
+    {
+        CloseDevice();
+        _logger.Info($"[Audio] Shutdown (onsets={OnsetCount} bpm={_bpm:F1} blocks={System.Threading.Interlocked.Read(ref _blocksReceived)})");
+    }
+
+    public bool Toggle()
+    {
+        SetEnabled(!Settings.Enabled);
+        return Settings.Enabled;
+    }
+
+    public void SetEnabled(bool enabled)
+    {
+        if (Settings.Enabled == enabled) return;
+        Settings.Enabled = enabled;
+        _project.MarkDirty("audio-toggle");
+        if (enabled) OpenDevice();
+        else CloseDevice();
+    }
+
+    /// <summary>Smoke path: no hardware; samples arrive through InjectSamplesForSmoke.</summary>
+    public void EnableForSmoke()
+    {
+        _smokeActive = true;
+        _smokeSource = true;
+        EnsureFft();
+    }
+
+    public void DisableForSmoke()
+    {
+        _smokeActive = false;
+        _smokeSource = false;
+    }
+
+    public void InjectSamplesForSmoke(float[] samples)
+    {
+        if (samples.Length == 0) return;
+        lock (_sync)
+        {
+            var space = MaxPending - _pendingCount;
+            var take = Math.Min(samples.Length, space);
+            if (take > 0)
+            {
+                Array.Copy(samples, 0, _pending, _pendingCount, take);
+                _pendingCount += take;
+            }
+        }
+    }
+
+    public string DeviceState => _smokeSource ? "synthetic" : DeviceOpen ? DeviceName : Health == ModuleHealth.Degraded ? "unavailable" : "closed";
+
+    private void OpenDevice()
+    {
+        if (_handle != IntPtr.Zero) return;
+        try
+        {
+            var devices = AudioInterop.ListDevices();
+            var index = AudioInterop.FindDeviceIndex(devices, string.IsNullOrWhiteSpace(_inputMatch) ? Settings.InputDevice : _inputMatch);
+            if (index < 0)
+            {
+                Health = ModuleHealth.Degraded;
+                LastError = "no audio input device";
+                _logger.Warn($"[Audio] No input device (spec='{_inputMatch ?? Settings.InputDevice}', count={devices.Count})");
+                return;
+            }
+
+            var caps = devices.Find(d => d.Index == index);
+            _sampleRate = (caps.Formats & AudioInterop.Format48M16) != 0
+                ? 48000
+                : (caps.Formats & AudioInterop.Format44M16) != 0 ? 44100 : 48000;
+            DeviceName = caps.Name;
+            _proc ??= OnWaveIn;
+
+            var format = new AudioInterop.WaveFormatEx
+            {
+                WFormatTag = AudioInterop.WaveFormatPcm,
+                NChannels = 1,
+                NSamplesPerSec = (uint)_sampleRate,
+                NAvgBytesPerSec = (uint)(_sampleRate * 2),
+                NBlockAlign = 2,
+                WBitsPerSample = 16,
+                CbSize = 0
+            };
+
+            var result = AudioInterop.waveInOpen(out var handle, (uint)index, ref format, _proc, IntPtr.Zero, AudioInterop.CallbackFunction);
+            if (result != AudioInterop.MmsyserrNoError)
+            {
+                Health = ModuleHealth.Degraded;
+                LastError = $"waveInOpen 0x{result:X}";
+                _logger.Warn($"[Audio] waveInOpen failed 0x{result:X} for '{DeviceName}'");
+                return;
+            }
+
+            _handle = handle;
+            var headerSize = (uint)Marshal.SizeOf<AudioInterop.WaveHdr>();
+            _dataPointers = new IntPtr[BufferCount];
+            _headerPointers = new IntPtr[BufferCount];
+            for (var i = 0; i < BufferCount; i++)
+            {
+                _dataPointers[i] = Marshal.AllocHGlobal(BufferSamples * 2);
+                _headerPointers[i] = Marshal.AllocHGlobal((int)headerSize);
+                var header = new AudioInterop.WaveHdr
+                {
+                    LpData = _dataPointers[i],
+                    DwBufferLength = BufferSamples * 2
+                };
+                Marshal.StructureToPtr(header, _headerPointers[i], false);
+                AudioInterop.waveInPrepareHeader(_handle, _headerPointers[i], headerSize);
+                AudioInterop.waveInAddBuffer(_handle, _headerPointers[i], headerSize);
+            }
+
+            AudioInterop.waveInStart(_handle);
+            Health = ModuleHealth.Healthy;
+            LastError = null;
+            _logger.Info($"[Audio] Input open '{DeviceName}' rate={_sampleRate} buffers={BufferCount}x{BufferSamples}");
+        }
+        catch (Exception ex)
+        {
+            Health = ModuleHealth.Degraded;
+            LastError = ex.Message;
+            _logger.Error("[Audio] Open failed", ex);
+        }
+    }
+
+    private void CloseDevice()
+    {
+        if (_handle == IntPtr.Zero) return;
+        try
+        {
+            // Re-adding a buffer from the callback while reset is running
+            // deadlocks inside winmm, so the callback goes quiet and any
+            // in-flight call must finish before reset.
+            _closing = true;
+            var deadline = Environment.TickCount + 200;
+            while (System.Threading.Volatile.Read(ref _inCallback) != 0 && Environment.TickCount < deadline)
+                System.Threading.Thread.Sleep(1);
+            AudioInterop.waveInStop(_handle);
+            AudioInterop.waveInReset(_handle);
+            var headerSize = (uint)Marshal.SizeOf<AudioInterop.WaveHdr>();
+            for (var i = 0; i < _headerPointers.Length; i++)
+            {
+                if (_headerPointers[i] == IntPtr.Zero) continue;
+                AudioInterop.waveInUnprepareHeader(_handle, _headerPointers[i], headerSize);
+                Marshal.FreeHGlobal(_headerPointers[i]);
+                _headerPointers[i] = IntPtr.Zero;
+            }
+            for (var i = 0; i < _dataPointers.Length; i++)
+            {
+                if (_dataPointers[i] == IntPtr.Zero) continue;
+                Marshal.FreeHGlobal(_dataPointers[i]);
+                _dataPointers[i] = IntPtr.Zero;
+            }
+            AudioInterop.waveInClose(_handle);
+            _handle = IntPtr.Zero;
+            lock (_sync) { _pendingCount = 0; }
+            _logger.Info("[Audio] Input closed");
+        }
+        catch (Exception ex)
+        {
+            _logger.Warn($"[Audio] Close failed: {ex.Message}");
+        }
+        finally
+        {
+            _closing = false;
+        }
+    }
+
+    private void OnWaveIn(IntPtr hwi, uint msg, IntPtr dwInstance, IntPtr dwParam1, IntPtr dwParam2)
+    {
+        if (msg != AudioInterop.WimData || _closing) return;
+        System.Threading.Interlocked.Increment(ref _inCallback);
+        try
+        {
+            if (_closing) return;
+            var header = Marshal.PtrToStructure<AudioInterop.WaveHdr>(dwParam1);
+            var samples = (int)(header.DwBytesRecorded / 2);
+            if (samples > 0)
+            {
+                var take = Math.Min(samples, _scratch.Length);
+                Marshal.Copy(header.LpData, _scratch, 0, take);
+                lock (_sync)
+                {
+                    var space = MaxPending - _pendingCount;
+                    var copy = Math.Min(take, space);
+                    for (var i = 0; i < copy; i++)
+                        _pending[_pendingCount + i] = _scratch[i] / 32768f;
+                    _pendingCount += copy;
+                }
+                if (System.Threading.Interlocked.Increment(ref _blocksReceived) == 1)
+                    _logger.Info("[Audio] First capture buffer received");
+            }
+            AudioInterop.waveInAddBuffer(hwi, dwParam1, (uint)Marshal.SizeOf<AudioInterop.WaveHdr>());
+        }
+        catch
+        {
+            // Never let an exception escape the winmm callback thread.
+        }
+        finally
+        {
+            System.Threading.Interlocked.Decrement(ref _inCallback);
+        }
+    }
+
+    private void EnsureFft()
+    {
+        _fftSize = Settings.FftSize < MinFftSize ? MinFftSize : Settings.FftSize > MaxFftSize ? MaxFftSize : Settings.FftSize;
+        if ((_fftSize & (_fftSize - 1)) != 0)
+            _fftSize = 2048;
+        if (_builtFftSize == _fftSize) return;
+
+        _builtFftSize = _fftSize;
+        _window = new float[_fftSize];
+        for (var i = 0; i < _fftSize; i++)
+            _window[i] = 0.5f - 0.5f * MathF.Cos(2f * MathF.PI * i / (_fftSize - 1));
+        _windowed = new float[_fftSize];
+        _re = new float[_fftSize];
+        _im = new float[_fftSize];
+        _bitRev = new int[_fftSize];
+        _cos = new float[_fftSize / 2];
+        _sin = new float[_fftSize / 2];
+        for (var i = 0; i < _fftSize / 2; i++)
+        {
+            _cos[i] = MathF.Cos(-2f * MathF.PI * i / _fftSize);
+            _sin[i] = MathF.Sin(-2f * MathF.PI * i / _fftSize);
+        }
+        var bits = (int)Math.Log2(_fftSize);
+        for (var i = 0; i < _fftSize; i++)
+        {
+            var r = 0;
+            for (var b = 0; b < bits; b++)
+                if ((i & (1 << b)) != 0) r |= 1 << (bits - 1 - b);
+            _bitRev[i] = r;
+        }
+        _analysis = new float[_fftSize];
+        _spectrum = new float[_fftSize / 2];
+        _prevMag = new float[_fftSize / 2];
+    }
+
+    private void AppendAnalysis(float[] block, int count)
+    {
+        if (count >= _fftSize)
+        {
+            Array.Copy(block, count - _fftSize, _analysis, 0, _fftSize);
+            return;
+        }
+        Array.Copy(_analysis, count, _analysis, 0, _fftSize - count);
+        Array.Copy(block, 0, _analysis, _fftSize - count, count);
+    }
+
+    private void Analyze()
+    {
+        var n = _fftSize;
+        var sumSq = 0f;
+        for (var i = 0; i < n; i++)
+        {
+            var s = _analysis[i];
+            sumSq += s * s;
+            _windowed[i] = s * _window[i];
+        }
+        _rms = MathF.Sqrt(sumSq / n);
+
+        for (var i = 0; i < n; i++)
+        {
+            var j = _bitRev[i];
+            _re[i] = _windowed[j];
+            _im[i] = 0;
+        }
+
+        for (var size = 2; size <= n; size <<= 1)
+        {
+            var half = size >> 1;
+            var step = n / size;
+            for (var start = 0; start < n; start += size)
+            {
+                for (var k = 0; k < half; k++)
+                {
+                    var tw = k * step;
+                    var c = _cos[tw];
+                    var s = _sin[tw];
+                    var a = start + k;
+                    var b = a + half;
+                    var tr = _re[b] * c - _im[b] * s;
+                    var ti = _re[b] * s + _im[b] * c;
+                    _re[b] = _re[a] - tr;
+                    _im[b] = _im[a] - ti;
+                    _re[a] += tr;
+                    _im[a] += ti;
+                }
+            }
+        }
+
+        const float norm = 4f;
+        for (var k = 0; k < n / 2; k++)
+        {
+            var mag = norm * MathF.Sqrt(_re[k] * _re[k] + _im[k] * _im[k]) / n;
+            _spectrum[k] = Math.Clamp(mag, 0f, 1f);
+        }
+
+        _rawBands[0] = BandLevel(20, 250);
+        _rawBands[1] = BandLevel(250, 2000);
+        _rawBands[2] = BandLevel(2000, 8000);
+
+        var flux = 0f;
+        for (var k = 0; k < _spectrum.Length; k++)
+        {
+            var diff = _spectrum[k] - _prevMag[k];
+            if (diff > 0) flux += diff;
+            _prevMag[k] = _spectrum[k];
+        }
+        flux /= _spectrum.Length;
+        _fluxAvg = 0.95f * _fluxAvg + 0.05f * flux;
+
+        var threshold = MathF.Max(_fluxAvg * 1.5f, 0.001f);
+        if (flux > threshold && (_lastOnsetMs < 0 || _clockMs - _lastOnsetMs > 150))
+        {
+            if (_lastOnsetMs >= 0)
+            {
+                _intervals.Enqueue(_clockMs - _lastOnsetMs);
+                while (_intervals.Count > 8) _intervals.Dequeue();
+                var sorted = _intervals.ToArray();
+                Array.Sort(sorted);
+                var median = sorted[sorted.Length / 2];
+                if (median > 100 && median < 2000)
+                    _bpm = 60000.0 / median;
+            }
+            _lastOnsetMs = _clockMs;
+            OnsetCount++;
+        }
+    }
+
+    private float BandLevel(double lowHz, double highHz)
+    {
+        var binHz = (double)_sampleRate / _fftSize;
+        var first = Math.Max(1, (int)(lowHz / binHz));
+        var last = Math.Min(_spectrum.Length - 1, (int)(highHz / binHz));
+        if (last < first) return 0;
+        var sum = 0f;
+        for (var k = first; k <= last; k++) sum += _spectrum[k] * _spectrum[k];
+        return MathF.Sqrt(sum);
+    }
+}

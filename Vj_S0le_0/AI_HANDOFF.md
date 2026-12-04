@@ -9,9 +9,9 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 | Campo | Valor |
 |-------|-------|
 | **Data/Sessao** | 2026-12-04 |
-| **Fase Atual** | 8 - Webcam Piano (implementada e validada por smoke sintetico; pendente camera real + sintetizador) |
-| **Branch/Commits locais** | `main` (0.7.2 em `6b7d2dc`; 0.8.0/Fase 8 commitado nesta sessao) |
-| **Status** | Gate 5 aprovado; Gate 6 parcial (8 quads e persistencia ok; falta teste fisico); Gate 7 parcial (APC40 fader ok via CC7; faltam pads, hot-plug e reabrir); Gate 8 smoke sintetico `piano=ok`, fisico pendente (camera + synth); Gates 3/4 aguardam hardware |
+| **Fase Atual** | 9 - Audio Reativo (implementada e validada por smoke sintetico + captura real abrindo/fechando; pendente musica real) |
+| **Branch/Commits locais** | `main` (0.8.0 em `9b50198`, push feito; 0.9.0/Fase 9 ainda sem commit) |
+| **Status** | Gate 5 aprovado; Gate 6 parcial (8 quads e persistencia ok; falta teste fisico); Gate 7 parcial (APC40 fader ok via CC7; faltam pads, hot-plug e reabrir); Gate 8 smoke sintetico `piano=ok`, fisico pendente (camera + synth); Gate 9 smoke `audio=ok:onsets=8:bpm=120` + captura real `blocks=269`, fisico pendente (musica real); Gates 3/4 aguardam hardware |
 
 ---
 
@@ -81,6 +81,17 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - `RenderModule.DrawPianoOverlay`: overlay GL instantaneo (sem shader) com a grade de pads, alpha pelo valor; `SetPianoModule` liga ao renderer.
 - UI: `P` alterna; com Piano ativo `[`/`]` ciclam escala e `-`/`+` deslocam a raiz (+-12, clamp 0..96), sem auto-repeat; HUD `PianoText`; args `--piano`, `--piano-webcam <spec>`, `--smoke-piano`.
 - `--smoke-piano`: frames sinteticos preto/branco (64x48, branco no canto inferior esquerdo, `flip_horizontal=false`); valida +1 note on (pad 0 = nota 36), off por decay em 6 ticks, retrigger, all-notes-off no disable, persistencia v5 (escala major apos `SaveNow`+`Reload`) e envio pela saida; restaura o snapshot do projeto ao final.
+
+### Fase 9 - Audio Reativo (implementada nesta sessao)
+- Schema JSON v6: bloco `audio` (`enabled`, `input_device`, `gain`, `smoothing`, `fft_size`, `show_overlay`); migracao automatica v5->v6 (`AppVersion=0.9.0-phase9`).
+- `Audio/AudioInterop.cs`: P/Invoke winmm `waveIn` (caps, open CALLBACK_FUNCTION, prepare/add/start/stop/reset/close; WAVEHDR/WAVEFORMATEX; `dwFormats` 48M16/44M16 para escolher a taxa).
+- `Audio/AudioModule.cs`: captura 16-bit mono 48 kHz (fallback 44,1 kHz), 3 buffers de 1024 amostras (~21 ms); o callback converte int16->float e copia para um ring protegido por lock, sem FFT na thread da winmm. Analise na thread de UI a cada Update.
+- FFT radix-2 propria (bit-reversal + twiddles pre-computados, Hann 2048) — sem dependencia nova. Espectro de 1024 bins com amplitude aproximada `4|X|/N`; bandas low 20–250, mid 250–2000, high 2000–8000; RMS do buffer; suavizacao por frame configuravel (`smoothing`).
+- Onsets por spectral flux (soma so das diferencas positivas / bins) com limiar `max(1,5*media, 0,001)` e cooldown 150 ms; BPM = 60000/mediana dos ultimos 8 intervalos (100–2000 ms).
+- Fechamento seguro: `_closing` + contador `_inCallback` com espera limitada (200 ms) antes de `waveInStop/Reset`; re-adicionar buffer dentro do callback durante reset travava a winmm (processo nao fechava).
+- `RenderModule.DrawAudioOverlay`: 64 barras log-espacadas no rodape, cor azul->vermelha, alpha/altura pelo nivel; escala por `gain`; `SetAudioModule`.
+- UI: `A` alterna (persistido); HUD `AudioText` (taxa, fft, dispositivo, rms, bandas, onsets, BPM); args `--audio`, `--audio-in <indice|trecho>`, `--list-audio`, `--smoke-audio`.
+- `--smoke-audio`: 8 batidas a 120 BPM (80 Hz 100 ms por batida, acento 3 kHz em batidas pares) alimentadas em blocos de 50 ms; valida onsets 6–12, BPM 100–140, bandas (`low>5*high`, `low>0,05`), RMS, espectro de 1024 e persistencia v6 (gain 2,5 + overlay off + Enabled inalterado); restaura o snapshot.
 
 ---
 
@@ -174,6 +185,15 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - `--smoke-midi --smoke-seconds 12` (regressao em schema v5) -> `midi=ok:in=3:out=4:maps=2:persist=ok:scene=ok:fader=ok:learn=ok:map=ok:name=ok:send=ok:lat_ms=1,921`, `piano=na`, `shutdown clean`.
 - Persistencia: arquivo final `schema_version=5`; smoke grava escala major, `SaveNow`+`Reload` confirma e o snapshot original e restaurado.
 - Pendente Gate 8: camera real + sintetizador/DAW (`--piano` ou `P`), confirmar notas/velocity, troca de escala e all-notes-off no desligamento.
+
+**[EXECUTADO]** Fase 9 - Audio Reativo (build isolada `%TEMP%\vjdiag13`, `session-20261204-13*`):
+- Primeira corrida sintetica -> `audio=fail:...:low=0,000:mid=0,000:high=0,000:rms=0,000` com `onsets=8:bpm=120,0`: o envelope do trecho final de graves usava `pos` absoluto e zerava 3 dos 4 blocos, entao a ultima janela era silencio. Corrigido para um tom continuo de 200 ms; tambem o check de persistencia passou a comparar `Enabled` com o valor anterior (nao exigir `false`).
+- `--smoke-audio --smoke-seconds 12` -> `audio=ok:rate=48000:fft=2048:onsets=8:bpm=120,0:low=0,610:mid=0,003:high=0,000:rms=0,329:persist=ok:dev=synthetic`, `fps_avg=94,90`, `shutdown clean`.
+- `--audio` com entrada real `Linha (Studio 24c)`: `Input open ... rate=48000 buffers=3x1024`, `First capture buffer received` (~14 ms), `blocks=269` em ~5,7 s, `Input closed`, `shutdown clean`. Linha sem sinal -> `onsets=0` (esperado).
+- Bug de fechamento encontrado no primeiro teste real: o processo travava apos `Piano shutdown` (Audio nunca fechava) porque o callback re-adicionava o buffer durante `waveInReset`. Correcao: `_closing` + contador `_inCallback` (espera limitada de 200 ms) + `waveInStop` antes do reset; reteste fechou em ~30 ms.
+- `--list-audio` -> 6 entradas: `0:Linha (Studio 24c)`, `1:Grupo de microfones (2- Realtek`, `2-5:Webcam N (NDI Webcam Audio)`.
+- Regressao `--smoke-midi` -> `midi=ok:in=3:out=4:maps=2:persist=ok:scene=ok:fader=ok:learn=ok:map=ok:name=ok:send=ok:lat_ms=2,430`; `--smoke-piano` -> `piano=ok:grid=8x6:...:decay_ticks=6`; ambos com `audio=na`, `shutdown clean`, schema v6.
+- Pendente Gate 9: musica real entrando pela interface, bandas/onsets/BPM coerentes ao vivo e overlay visivel.
 
 **[EXECUTADO]** Fase 3 smokes apos backend MF e refatoracao (sem `--media-file`):
 - `--smoke-media --smoke-video --smoke-webcam --smoke-seconds 15` -> `media=ok png=True jpg=True mp4=ok webm=n/a missing=True`, `video=ok:1114x598:MediaFoundationVideoSource`, `webcam=ok:1280x720`, `fps_avg=59,74`, `shutdown clean`.
@@ -315,4 +335,6 @@ dotnet run --project Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release -- --smoke-
 6. Investigar MPEG-4 Part 2 que derrubou o processo num arquivo reencodado.
 7. ~~Fase 6: video mapping~~ — implementada (schema v3, homografia, mascaras rect/ellipse, editor M, superficie NV12); smoke local ok. Resta validar alinhamento com projetor fisico (Gate 6).
 8. ~~Fase 7 (MIDI)~~ — implementada (winmm in/out, learn, schema v4, hot-plug); smoke local ok (`lat_ms=1,476`). MIDI MAP (`Ctrl+M`) implementado e smoke `map=ok`; teste fisico APC40 com fader ok (`Dirty: midi-fader`). Faltam pads (`Ctrl+2`+pad), hot-plug de cabo e reabrir com mapeamentos (Gate 7).
-9. ~~Fase 8 (Webcam Piano)~~ — implementada (schema v5, frame differencing 15 Hz, grade 8x6, all-notes-off); smoke sintetico `piano=ok`. Falta camera real + sintetizador (Gate 8). Bloco B (Fases 9-20) comecaria pela Fase 9 (audio reativo/FFT), se aprovado.
+9. ~~Fase 8 (Webcam Piano)~~ — implementada (schema v5, frame differencing 15 Hz, grade 8x6, all-notes-off); smoke sintetico `piano=ok`. Falta camera real + sintetizador (Gate 8).
+10. ~~Fase 9 (Audio Reativo)~~ — implementada (schema v6, waveIn 48 kHz, FFT 2048 Hann, bandas low/mid/high, onsets + BPM, overlay de espectro); smoke sintetico `audio=ok:onsets=8:bpm=120` e captura real `blocks=269` com fechamento limpo. Falta musica real (Gate 9).
+11. Proxima aprovavel: Fase 10 (Shaders GLSL/ISF), se o Gate 9 ficar para teste fisico.

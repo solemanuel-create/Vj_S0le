@@ -2,6 +2,26 @@
 
 Historico de mudancas no formato Keep a Changelog.
 
+## [0.9.0-phase9-audio] - 2026-12-04
+
+### Added
+- **Audio Reativo** (Fase 9): `Audio/AudioInterop.cs` (winmm waveIn: caps, open com CALLBACK_FUNCTION, prepare/add/start/stop/reset/close, WAVEHDR/WAVEFORMATEX) e `Audio/AudioModule.cs`.
+- Captura PCM 16-bit mono a **48 kHz** (fallback 44,1 kHz pelo `dwFormats`), 3 buffers de 1024 amostras; callback apenas converte/copia para um ring protegido e re-adiciona o buffer; analise na thread de UI.
+- FFT **radix-2 propria** (sem dependencia nova) com janela Hann 2048; espectro de 1024 bins; bandas low 20-250 Hz, mid 250-2000 Hz, high 2000-8000 Hz; RMS do buffer de analise.
+- **Onsets** por spectral flux com limiar adaptativo e cooldown de 150 ms; **BPM** pela mediana dos ultimos 8 intervalos de onset.
+- Overlay GL de 64 barras log-espacadas (escala por `gain`), desenhado pelo `RenderModule` quando o modulo esta ativo e `show_overlay` ligado.
+- Schema JSON **v6**: bloco `audio` (`enabled`, `input_device`, `gain`, `smoothing`, `fft_size`, `show_overlay`); migracao automatica v5->v6 (`AppVersion=0.9.0-phase9`).
+- Teclado: `A` alterna a entrada de audio (persistido). HUD: linha Audio (taxa, fft, rms, bandas, onsets, BPM, dispositivo).
+- Args: `--audio`, `--audio-in <indice|trecho>`, `--list-audio` e `--smoke-audio` (sinal sintetico sem hardware).
+- Fechamento seguro do dispositivo: flag `_closing` + espera limitada do callback em voo antes de `waveInStop/Reset` (re-adicionar buffer dentro do callback durante o reset travava a winmm).
+
+### Verified
+- Build isolada `%TEMP%\vjdiag13`: 0 avisos, 0 erros.
+- `--smoke-audio --smoke-seconds 12` -> `audio=ok:rate=48000:fft=2048:onsets=8:bpm=120,0:low=0,610:mid=0,003:high=0,000:rms=0,329:persist=ok:dev=synthetic`, `fps_avg=94,90`, `shutdown clean`.
+- `--audio` com `Linha (Studio 24c)`: `Input open ... rate=48000 buffers=3x1024`, primeiro buffer em ~14 ms, `blocks=269` em ~5,7 s, `Input closed`, `shutdown clean`.
+- Regressao `--smoke-midi` -> `midi=ok:...:lat_ms=2,430`; `--smoke-piano` -> `piano=ok:...`.
+- Gate fisico pendente: musica real (bandas/onsets/BPM ao vivo) e uso de `--audio-in` com a interface.
+
 ## [0.8.0-phase8-piano] - 2026-12-04
 
 ### Added

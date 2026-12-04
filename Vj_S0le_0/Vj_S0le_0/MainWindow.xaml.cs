@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Threading;
 using SharpGL.WPF;
+using Vj_S0le_0.Audio;
 using Vj_S0le_0.Core;
 using Vj_S0le_0.Mapping;
 using Vj_S0le_0.Media;
@@ -31,6 +32,12 @@ public partial class MainWindow : System.Windows.Window
     private MappingModule? _mapping;
     private MidiModule? _midi;
     private PianoModule? _piano;
+    private AudioModule? _audio;
+    private bool _smokeAudio;
+    private bool _smokeAudioDone;
+    private string? _smokeAudioStatus;
+    private string? _audioInSpec;
+    private bool _audioArg;
     private bool _smokePiano;
     private bool _smokePianoDone;
     private string? _smokePianoStatus;
@@ -109,6 +116,7 @@ public partial class MainWindow : System.Windows.Window
     private string? _midiOutSpec;
     private string _webcamUri = "webcam:default";
     private bool _listCameras;
+    private bool _listAudio;
     private Vj_S0le_0.Media.IMediaSource? _smokeVideoSource;
     private DateTimeOffset _smokeVideoDeadline;
     private Vj_S0le_0.Media.IMediaSource? _smokeWebcamSource;
@@ -207,6 +215,16 @@ public partial class MainWindow : System.Windows.Window
             StatusText.Text = on
                 ? $"Status: piano {_piano.GridX}x{_piano.GridY} {_piano.ScaleName} root {_piano.Settings.RootNote} ch{_piano.Settings.Channel + 1} (P sai)"
                 : "Status: piano off";
+            e.Handled = true;
+            return;
+        }
+
+        if (_audio != null && !ctrl && e.Key == System.Windows.Input.Key.A && !e.IsRepeat)
+        {
+            var on = _audio.Toggle();
+            StatusText.Text = on
+                ? $"Status: audio {_audio.SampleRate} Hz fft {_audio.FftSize} ({_audio.DeviceState}) (A sai)"
+                : "Status: audio off";
             e.Handled = true;
             return;
         }
@@ -632,6 +650,20 @@ public partial class MainWindow : System.Windows.Window
                 _smokeMidi = true;
             else if (a.Equals("--smoke-piano", StringComparison.OrdinalIgnoreCase))
                 _smokePiano = true;
+            else if (a.Equals("--smoke-audio", StringComparison.OrdinalIgnoreCase))
+                _smokeAudio = true;
+            else if (a.Equals("--audio", StringComparison.OrdinalIgnoreCase))
+                _audioArg = true;
+            else if (a.Equals("--audio-in", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+            {
+                _audioInSpec = args[++i];
+                _audioArg = true;
+            }
+            else if (a.StartsWith("--audio-in=", StringComparison.OrdinalIgnoreCase))
+            {
+                _audioInSpec = a.Split('=', 2)[1];
+                _audioArg = true;
+            }
             else if (a.Equals("--piano", StringComparison.OrdinalIgnoreCase))
                 _pianoArg = true;
             else if (a.Equals("--piano-webcam", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
@@ -652,6 +684,8 @@ public partial class MainWindow : System.Windows.Window
                 int.TryParse(a.Split('=', 2)[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out _soakSwitchSeconds);
             else if (a.Equals("--list-cameras", StringComparison.OrdinalIgnoreCase))
                 _listCameras = true;
+            else if (a.Equals("--list-audio", StringComparison.OrdinalIgnoreCase))
+                _listAudio = true;
             else if ((a.Equals("--webcam", StringComparison.OrdinalIgnoreCase)) && i + 1 < args.Length)
             {
                 var spec = args[++i];
@@ -684,7 +718,7 @@ public partial class MainWindow : System.Windows.Window
         var logDir = Path.Combine(AppContext.BaseDirectory, "logs");
         _logger = new FileLogger(logDir);
         _startedAt = DateTimeOffset.Now;
-        _logger.Info("=== Vj_S0le_0 Phase 8 startup ===");
+        _logger.Info("=== Vj_S0le_0 Phase 9 startup ===");
         _logger.Info($"OS: {Environment.OSVersion}");
         _logger.Info($".NET: {Environment.Version}");
         _logger.Info($"Args: {string.Join(' ', App.StartupArgs)}");
@@ -713,11 +747,13 @@ public partial class MainWindow : System.Windows.Window
         var pianoWebcam = string.IsNullOrWhiteSpace(_pianoWebcamSpec) ? _webcamUri : _pianoWebcamSpec;
         _piano = new PianoModule(_project, _media, _midi, _logger, pianoWebcam,
             autoEnable: !_smokePiano, forceEnable: _pianoArg);
+        _audio = new AudioModule(_project, _logger, _audioInSpec, forceEnable: _audioArg);
         _mapping = new MappingModule(_project, _media, _logger);
         _render.SetMediaModule(_media);
         _render.SetSceneModule(_scenes);
         _render.SetMappingModule(_mapping);
         _render.SetPianoModule(_piano);
+        _render.SetAudioModule(_audio);
         _modules.Add(_output);
         _modules.Add(_project);
         _modules.Add(_media);
@@ -727,11 +763,17 @@ public partial class MainWindow : System.Windows.Window
         _modules.Add(_render);
         _modules.Add(_scenes);
         _modules.Add(_midi);
+        _modules.Add(_audio);
         _modules.Add(_piano);
         _modules.Add(_mapping);
         BuildMappingOverlay();
         _logger.Info($"Startup screens={Forms.Screen.AllScreens.Length}");
         if (_listCameras) _ = LogCameraDevicesAsync();
+        if (_listAudio)
+        {
+            var devices = AudioInterop.ListDevices();
+            _logger.Info($"[Audio] Input devices ({devices.Count}): {(devices.Count == 0 ? "none" : string.Join(", ", devices.Select(d => $"{d.Index}:{d.Name}")))}");
+        }
 
         _smokeTimer.Tick += SmokeTimer_Tick;
         _smokeTimer.Start();
@@ -802,6 +844,11 @@ public partial class MainWindow : System.Windows.Window
         if (_smokePiano && !_smokePianoDone && elapsed >= 3)
         {
             RunPianoSmoke();
+        }
+
+        if (_smokeAudio && !_smokeAudioDone && elapsed >= 3)
+        {
+            RunAudioSmoke();
         }
 
         // Long-run soak: keep cycling scenes so transitions stay under load.
@@ -1400,6 +1447,119 @@ public partial class MainWindow : System.Windows.Window
         }
     }
 
+    private void RunAudioSmoke()
+    {
+        _smokeAudioDone = true;
+        if (_audio == null || _project == null)
+        {
+            _smokeAudioStatus = "no-audio-module";
+            return;
+        }
+
+        try
+        {
+            var doc = _project.Current;
+            var oldJson = System.Text.Json.JsonSerializer.Serialize(doc.Audio, ProjectDocument.JsonOptions);
+
+            var s = doc.Audio;
+            var enabledBefore = s.Enabled;
+            s.FftSize = 2048;
+            s.Gain = 1.0;
+            s.Smoothing = 0.0;
+            s.ShowOverlay = true;
+
+            _audio.EnableForSmoke();
+
+            // 120 BPM: 24 000 samples per beat at 48 kHz. Each beat has a
+            // 100 ms 80 Hz burst; even beats add a 40 ms 3 kHz accent.
+            const int rate = 48000;
+            const int beatSamples = rate / 2;
+            const int chunk = 2400;
+            var buffer = new float[chunk];
+            var beats = 8;
+            for (var beat = 0; beat < beats; beat++)
+            {
+                for (var offset = 0; offset < beatSamples; offset += chunk)
+                {
+                    Array.Clear(buffer, 0, chunk);
+                    for (var i = 0; i < chunk; i++)
+                    {
+                        var pos = offset + i;
+                        if (pos < 4800)
+                        {
+                            var env = Math.Min(1.0, Math.Min(pos / 480.0, (4800 - pos) / 480.0));
+                            buffer[i] += (float)(0.5 * env * Math.Sin(2 * Math.PI * 80.0 * pos / rate));
+                            if (beat % 2 == 0 && pos < 1920)
+                            {
+                                var env2 = Math.Min(1.0, Math.Min(pos / 240.0, (1920 - pos) / 240.0));
+                                buffer[i] += (float)(0.3 * env2 * Math.Sin(2 * Math.PI * 3000.0 * pos / rate));
+                            }
+                        }
+                    }
+                    _audio.InjectSamplesForSmoke(buffer);
+                    _audio.Update(chunk / (double)rate);
+                }
+            }
+
+            var onsets = _audio.OnsetCount;
+            var bpm = _audio.Bpm;
+            var beatOk = onsets >= 6 && onsets <= 12 && bpm >= 100 && bpm <= 140;
+
+            // End on a continuous 200 ms bass tone so the last FFT window is 80 Hz only.
+            var tailLength = 4 * chunk;
+            var tailPos = 0;
+            for (var c = 0; c < 4; c++)
+            {
+                for (var i = 0; i < chunk; i++)
+                {
+                    var pos = tailPos++;
+                    var env = Math.Min(1.0, Math.Min(pos / 480.0, (tailLength - pos) / 480.0));
+                    buffer[i] = (float)(0.5 * Math.Max(0, env) * Math.Sin(2 * Math.PI * 80.0 * pos / rate));
+                }
+                _audio.InjectSamplesForSmoke(buffer);
+                _audio.Update(chunk / (double)rate);
+            }
+
+            var low = _audio.LowBand;
+            var mid = _audio.MidBand;
+            var high = _audio.HighBand;
+            var rms = _audio.Rms;
+            var devState = _audio.SourceState;
+            var bandsOk = low > 0.05 && low > high * 5 && rms > 0.05;
+            var spectrumOk = _audio.Spectrum.Length == 1024 && low > 0;
+
+            _audio.DisableForSmoke();
+
+            s.Gain = 2.5;
+            s.ShowOverlay = false;
+            _project.SaveNow("audio-smoke");
+            _project.Reload();
+            var reloaded = _project.Current;
+            var persisted = Math.Abs(reloaded.Audio.Gain - 2.5) < 1e-9
+                && !reloaded.Audio.ShowOverlay
+                && reloaded.Audio.FftSize == 2048
+                && reloaded.Audio.Enabled == enabledBefore
+                && reloaded.SchemaVersion == ProjectDocument.CurrentSchemaVersion;
+
+            var restored = System.Text.Json.JsonSerializer.Deserialize<AudioSettings>(
+                oldJson, ProjectDocument.JsonOptions) ?? new AudioSettings();
+            _project.Current.Audio = restored;
+            _project.SaveNow("audio-smoke-restore");
+
+            var ok = beatOk && bandsOk && spectrumOk && persisted;
+            _smokeAudioStatus = $"{(ok ? "ok" : "fail")}:rate={_audio.SampleRate}"
+                + $":fft={_audio.FftSize}:onsets={onsets}:bpm={bpm:F1}"
+                + $":low={low:F3}:mid={mid:F3}:high={high:F3}:rms={rms:F3}"
+                + $":persist={(persisted ? "ok" : "fail")}:dev={devState}";
+            _logger?.Info($"[SMOKE] audio {_smokeAudioStatus}");
+        }
+        catch (Exception ex)
+        {
+            _smokeAudioStatus = "error:" + ex.GetType().Name;
+            _logger?.Error("[SMOKE] audio failed", ex);
+        }
+    }
+
     private void RunMappingSmoke()
     {
         if (_mapping == null)
@@ -1847,7 +2007,7 @@ public partial class MainWindow : System.Windows.Window
             _smokeLatencyStatus = samples > 0 ? $"p50_ms={p50:F2}:p95_ms={p95:F2}:samples={samples}" : "no-samples";
             _logger?.Info($"[SMOKE] gpu pipeline latency {_smokeLatencyStatus} (submit->glFinish, excludes present/scanout)");
         }
-        _logger?.Info($"[SMOKE-SUMMARY] elapsed_s={elapsed:F1} frames={_frameCount} fps_avg={avg:F2} fps_min={min:F2} fps_max={max:F2} samples={_fpsSamples} render_health={_render?.Health} project_health={_project?.Health} project_roundtrip={_smokeProjectStatus ?? "na"} autosave={_smokeAutosaveStatus ?? "na"} media={_smokeMediaStatus ?? "na"} webcam={_smokeWebcamStatus ?? "na"} video={_smokeVideoStatus ?? "na"} output={_smokeOutputStatus ?? "na"} latency={_smokeLatencyStatus ?? "na"} scenes={_smokeScenesStatus ?? "na"} mapping={_smokeMappingStatus ?? "na"} midi={_smokeMidiStatus ?? "na"} piano={_smokePianoStatus ?? "na"} gl={_render?.GlVersion}");
+        _logger?.Info($"[SMOKE-SUMMARY] elapsed_s={elapsed:F1} frames={_frameCount} fps_avg={avg:F2} fps_min={min:F2} fps_max={max:F2} samples={_fpsSamples} render_health={_render?.Health} project_health={_project?.Health} project_roundtrip={_smokeProjectStatus ?? "na"} autosave={_smokeAutosaveStatus ?? "na"} media={_smokeMediaStatus ?? "na"} webcam={_smokeWebcamStatus ?? "na"} video={_smokeVideoStatus ?? "na"} output={_smokeOutputStatus ?? "na"} latency={_smokeLatencyStatus ?? "na"} scenes={_smokeScenesStatus ?? "na"} mapping={_smokeMappingStatus ?? "na"} midi={_smokeMidiStatus ?? "na"} audio={_smokeAudioStatus ?? "na"} piano={_smokePianoStatus ?? "na"} gl={_render?.GlVersion}");
     }
 
     private void TryLoadDefaultMedia()
@@ -1970,6 +2130,21 @@ public partial class MainWindow : System.Windows.Window
                         PianoText.Text = $"PIANO: on {p.GridX}x{p.GridY} {p.ScaleName} root {p.Settings.RootNote}"
                             + $" ch{p.Settings.Channel + 1} | {p.SourceState} | on {p.NoteOnCount} off {p.NoteOffCount}"
                             + active + eventText;
+                    }
+                }
+                if (AudioText != null)
+                {
+                    var a = _audio;
+                    if (a == null)
+                        AudioText.Text = "AUDIO: --";
+                    else if (!a.Active)
+                        AudioText.Text = "AUDIO: off (A liga)";
+                    else
+                    {
+                        var bpmText = a.Bpm > 0 ? $"{a.Bpm:F0} BPM" : "-- BPM";
+                        AudioText.Text = $"AUDIO: on {a.SampleRate} Hz fft {a.FftSize} | {a.DeviceState}"
+                            + $" | rms {a.Rms:F3} low {a.LowBand:F2} mid {a.MidBand:F2} high {a.HighBand:F2}"
+                            + $" | onsets {a.OnsetCount} {bpmText}";
                     }
                 }
             });
