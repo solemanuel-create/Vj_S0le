@@ -552,3 +552,12 @@ Referências de iconografia pré-colombiana andina usadas para desenhar o 5º mo
 | Prática VJ de video wall 2x2 | Célula = tela física; quando as telas formam grid 2x2 físico, o mesmo mecanismo cobre. Modo `quadrants` cobre o caso de uma saída única dividida. |
 
 **Notas:** overlays globais (generative/shader/piano/audio/mapping) ficam no modo single-view por ora; edge blending/warp por célula é pendente.
+
+---
+
+## 🖥️ Varredura — Fases 21/22 candidatas (2026-12-04)
+
+| Referência | O que foi mapeado para o roteiro |
+|------------|--------------------------------|
+| [solemanuel-create/Circle-000](https://github.com/solemanuel-create/Circle-000) (Ctrl-v-0) | **Fase 21 — Instrumento Audiovisual:** frame→silhueta→feixe de sinais (energia, densidade, centro de massa, zonas 3x2, coerência, ambiente) movendo imagem+som por envelope único. Técnicas: máquina de rastreio em baixa resolução, barramento de sinais ~0,03 ms, troca de fonte por tecla, MIDI via cabo `Live TD` (presente no sistema), rota ASIO4ALL p/ síntese interna, baralho de retângulos com reseed. |
+| [sole87cv-coder/Rotroscop-Art](https://github.com/sole87cv-coder/Rotroscop-Art) | **Fase 22 — Rotoscopia/Aquarela:** linhas que respiram, borda fibrosa, gotas reativas ao áudio (grave=grande/calma, agudo=pequena/nervosa). Reusa `u_bands[12]`/`u_beat` do GenerativeModule — custo de 1 shader novo. |

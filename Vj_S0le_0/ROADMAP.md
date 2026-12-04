@@ -417,6 +417,22 @@ Saída em 3ª/4ª tela e muro de vídeo (ex.: 2x2).
 ### Fase 20 — Otimização Final
 Profiling, benchmarks, stress tests.
 
+### Fase 21 — Instrumento Audiovisual (silhueta → sinais) — candidata
+Inspirada no `solemanuel-create/Circle-000` (Ctrl-v-0, openFrameworks): um frame de câmera vira silhueta, a silhueta vira um **feixe de sinais** (energia, densidade, velocidade do centro de massa, atividade por zonas 3x2, coerência entre zonas, nível ambiente) que move imagem **e som no mesmo instante** via um motor de envelope único. Técnicas a aproveitar:
+
+- **Máquina de rastreio em baixa resolução** (160–1280 px, nunca na resolução da tela) — performance de tracking em CPU/GPU fraca.
+- **Barramento de sinais** (~0,03 ms por ciclo no Ctrl-v-0) alimentando generative/audio/MIDI simultaneamente.
+- **Multi-fonte de câmera com troca por tecla** (webcam integrada, EOS, NDI — nossas NDI Webcam já aparecem na lista).
+- **Motor de envelope único** imagem+som: mesma energia que infla o generativo também abre a banda de áudio correspondente — coerência audiovisual real.
+- **MIDI de controle pelo cabo `Live TD`** (já temos `Live TD` nas portas MIDI do sistema).
+- **Baralho de retângulos com reseed** (`r`/`a` no Ctrl-v-0) como preset generativo.
+- **Rota de áudio ASIO** para motor de síntese interno (resolve também a pendência de "audio output" — ver P2).
+
+Pré-requisito natural: consolidar `PianoModule` (blob→notas) em um `TrackingModule` de sinais contínuos (blob→envelope), pois notas discretas não cobrem movimento fluido. Casa com Fases 8 (piano), 9 (áudio reativo), 11 (generativo) e 14 (videodança).
+
+### Fase 22 — Modo estético Rotoscopia/Aquarela — candidata
+Inspirada no `sole87cv-coder/Rotroscop-Art`: 6º modo generativo (ou shader ISF autoral) com linhas que "respiram", borda de aquarela fibrosa e **gotas reativas ao áudio** (grave = gota grande e calma, agudo = pequena e nervosa — "temperamento" da gota). Usa o contrato `u_bands[12]`/`u_beat` já existente; custo = 1 shader GLSL novo no `GenerativeModule`, mesmo padrão do `precolombian`.
+
 ---
 
 ## Backlog
