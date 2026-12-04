@@ -2,6 +2,21 @@
 
 Historico de mudancas no formato Keep a Changelog.
 
+## [0.3.1-phase3-mf] - 2026-12-04
+
+### Added
+- Backend de video `MediaFoundationVideoSource` (MF SourceReader, RGB32, hardware transforms) com fallback automatico para `VideoMediaSource` (WPF).
+- Interop COM minimo em `Media/MediaFoundationInterop.cs` (interfaces achatadas em ordem de vtable).
+- `--media-file <caminho>` / `--media=<caminho>` para abrir um video especifico nos smokes/testes.
+- Diagnostico `mf_ms leitura/copia` e `up_ms upload` na linha de FPS.
+
+### Fixed
+- Smoke de video/midia/webcam nao bloqueia mais a UI (`DispatcherTimer` em prioridade Normal + polling no tick); antes a medicao de FPS ficava contaminada e o smoke levava ~50s.
+- SMOKE-SUMMARY volta a fechar no tempo pedido.
+
+### Changed
+- Gate 60 FPS 1080p: RGB32 fica em ~33 FPS (conversao YUV->RGB ~20 ms); sonda NV12 roda ~80 FPS. Proximo passo: conversao no shader.
+
 ## [0.3.0-phase3-wip] - 2026-12-03
 
 ### Added

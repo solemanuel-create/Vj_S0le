@@ -12,7 +12,7 @@
 | 0 | Fundacao | Concluida (base) | Build Release OK, docs base, `.gitignore`, `LICENSE`, SharpGL fixado em 3.1.1 |
 | 1 | Motor Basico | Concluida (smoke local) | WPF+OpenGL, loop manual, IModule/ModuleManager, logs, falha simulada isolada, 10x open/close OK |
 | 2 | Projetos | Concluida (smoke local) | `ProjectDocument` JSON schema v1, save/load atomico, backup rotativo, autosave 30s, recovery, roundtrip smoke |
-| 3 | Midia/Codecs | Em andamento | PNG/JPG/BMP, textura GL, webcam MediaCapture, video arquivo WPF, fallback placeholder; gargalo video CPU pendente |
+| 3 | Midia/Codecs | Em andamento | PNG/JPG/BMP, textura GL, webcam MediaCapture, video por **MF SourceReader** (fallback WPF); conversao de cor na GPU e proximo passo |
 | 4-7 | MVP restante | Pendente | Saidas, cenas/presets, mapping, MIDI |
 
 ## Fase 1 - base estavel
@@ -47,10 +47,21 @@ dotnet run --project Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release
 - `ImageMediaSource`: PNG/JPG/JPEG/BMP -> BGRA via WPF BitmapDecoder.
 - `RenderModule`: upload de textura GL e quad aspect-fit no viewport.
 - `WebcamMediaSource`: Windows MediaCapture/FrameReader (BGRA8) + retry 5s em falha.
-- `VideoMediaSource`: MP4/WebM via WPF MediaPlayer + RenderTargetBitmap (depende dos codecs do Windows).
+- `MediaFoundationVideoSource`: MP4/MOV/AVI via **MF SourceReader** (RGB32, hardware transforms), frame BGRA direto para a textura GL; `VideoMediaSource` (WPF MediaPlayer + RenderTargetBitmap) fica como fallback automatico.
 - Midia ausente/nao suportada -> `MissingMediaSource` (placeholder, sem crash).
-- Smoke estendido: PNG/JPG/MP4/WebM(n/a se sem codec)/ausente + webcam real + video local.
-- Gargalo conhecido: copia de frame de video via CPU/RTB derruba FPS (~40); proximo passo e avaliar MF SourceReader ou FFmpeg opcional.
+- Smokes nao bloqueiam mais a UI: o timer de smoke usa prioridade Normal e os checks de video/webcam/midia sao feitos em pool no tick. Antes disso o smoke esperava ~50s e derrubava o FPS medido.
+- `--media-file <caminho>` / `--media=<caminho>` abre um video especifico para teste (senao usa o sample padrao).
+- Diagnostico por frame no log: `mf_ms <leitura>/<copia>` e `up_ms <upload>`.
+
+### Video 1080p - diagnostico medido (Intel UHD, OpenGL 4.6)
+
+| Backend | 1080p | FPS medio | Leitura do frame |
+|---|---|---|---|
+| WPF/RTB (antigo) | 1080p | ~38-45 | copia CPU do bitmap |
+| MF RGB32 | 1920x1080 | ~33 | ~20 ms (conversao YUV->RGB em CPU) |
+| MF NV12 (sonda) | 1920x1080 | ~80 | ~0,07 ms (decode em hardware) |
+
+Conclusao: o decode ja e rapido; o custo esta na conversao de cor para RGB32. O proximo passo da Fase 3 e enviar NV12 e converter no shader (GPU), mantendo RGB32 como fallback.
 
 ### Teste visual em segunda tela
 
@@ -58,6 +69,12 @@ O app aceita `--screen <indice>` (0 = primeiro monitor, 1 = segundo). Exemplo:
 
 ```powershell
 dotnet run --project Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release -- --smoke-seconds 20 --smoke-media --screen 1 --no-dialog
+```
+
+Para testar um video especifico ja decodificando no monitor 1:
+
+```powershell
+dotnet run --project Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release -- --smoke-seconds 30 --smoke-video --media-file "C:\caminho\video.mp4" --screen 1 --no-dialog
 ```
 
 Sem `--smoke-exit`, a janela permanece aberta no monitor escolhido para inspecao visual; use `--smoke-exit` para smoke automatico.

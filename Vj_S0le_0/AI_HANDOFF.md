@@ -8,10 +8,10 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 
 | Campo | Valor |
 |-------|-------|
-| **Data/Sessao** | 2026-12-03 |
-| **Fase Atual** | 3 - Midia/Codecs (smokes formatos ok); otimizacao video/validacao manual pendentes |
+| **Data/Sessao** | 2026-12-04 |
+| **Fase Atual** | 3 - Midia/Codecs (3.5a/b/c concluidas; 3.6 conversao GPU pendente) |
 | **Branch/Commits locais** | `main` sincronizado com `origin/main` |
-| **Status** | Em progresso - Fase 3 funcional em smoke; Gate 3 parcial |
+| **Status** | Em progresso - backend MF SourceReader ativo; Gate 60 FPS 1080p aberto |
 
 ---
 
@@ -33,6 +33,13 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - `MainWindow` integra ProjectModule, botoes Marcar/Salvar projeto, smoke arg `--smoke-project-roundtrip`.
 - `tools/phase2-project-tests.ps1`: roundtrip + corrupcao/recovery.
 
+### Fase 3 - Midia/Codecs (em andamento)
+- `ImageMediaSource`, `WebcamMediaSource` (MediaCapture/FrameReader), `MissingMediaSource`.
+- `MediaFoundationVideoSource`: SourceReader com RGB32 + hardware transforms, stride/orientacao normalizados, copia unica quando empacotado, alpha vetorizado; fallback WPF automatico.
+- `MediaFoundationInterop`: interfaces COM achatadas; runtime MFStartup/MFShutdown com contador.
+- Loop de render: upload GL + quad aspect-fit; timestamp de decode/copia/upload no log de FPS.
+- Smokes nao bloqueantes (timer Normal + polling), `--media-file`, `--screen`.
+
 ---
 
 ## Evidencias de Verificacao
@@ -46,19 +53,27 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 
 **[EXECUTADO]** Smoke Fase 2 autosave: `--smoke-seconds 50 --smoke-autosave` -> `autosave=ok`, shutdown clean. Project roundtrip smoke ok.
 
-**[EXECUTADO]** Fase 3 smokes:
-- `--smoke-media` (estendido) -> `media=ok png=True jpg=True mp4=ok webm=n/a missing=True` (webm n/a por codec ausente no host), shutdown clean.
-- `--smoke-webcam` -> `webcam=ok:1280x720` (EOS Webcam Utility), `fps_avg=94,66`, shutdown clean.
-- `--smoke-video` -> `video=ok:1114x598`, `fps_avg~41` apos micro-otimizacao (reuso buffer, sem unpremultiply opaco); gargalo RTB/CPU permanece.
+**[EXECUTADO]** Fase 3 smokes apos backend MF e refatoracao (sem `--media-file`):
+- `--smoke-media --smoke-video --smoke-webcam --smoke-seconds 15` -> `media=ok png=True jpg=True mp4=ok webm=n/a missing=True`, `video=ok:1114x598:MediaFoundationVideoSource`, `webcam=ok:1280x720`, `fps_avg=59,74`, `shutdown clean`.
+- `--smoke-video --media-file <1080p h264> --smoke-seconds 12` -> `video=ok:1920x1080:MediaFoundationVideoSource`, `fps_avg=32,41`, `mf_ms ~21/3`, `up_ms ~1,5`, `shutdown clean`.
+- Sonda NV12 (temporaria, revertida) no mesmo 1080p -> `fps_avg=79,87`, `ReadSample ~0,07 ms`, `mf_ms ~2-3`; prova que o custo e a conversao YUV->RGB32 em CPU.
+- `smoke-phase1.ps1` equivalente com DLL isolada: 3 iteracoes/5s -> exit 0, `shutdown clean`, `fps_avg 84,92 / 80,46 / 80,54`.
+
+**[EXECUTADO]** Build Release: 0 erros, 0 avisos (saida isolada em `%TEMP%\opencode\vjbuild-*`).
+
+**[BLOQUEIO OPERACIONAL]** Dois processos `Vj_S0le_0.exe` antigos (PIDs 7268 e 9912) seguem vivos sem permissao de encerramento e travam a escrita no `bin\Release` padrao; por isso os smokes usam `dotnet <dll>` de uma saida isolada. Nao ha bloqueio de codigo.
 
 **[EXECUTADO]** Diagnostico visual em segunda tela: `--screen 1` -> `[UI] Window moved to screen 1 bounds={X=-1920,Y=0,Width=1920,Height=1080}`, `SMOKE-SUMMARY` limpo, shutdown clean.
 
 **[CORRIGIDO]** Durante diagnostico, `Window_Loaded` criava dois `FileLogger` no mesmo segundo (mesmo arquivo) e travava a inicializacao; agora ha um unico logger. Smoke 3x/5s ALL OK apos correcao.
 
+**[CORRIGIDO]** Smoke de video/midia/webcam bloqueava a UI com `Dispatcher.Invoke(Background)` + `Thread.Sleep`; o `DispatcherTimer` tambem era Background. Agora o timer e Normal e os checks sao assincronos por tick. Smoke de 10s volta a fechar em ~10s.
+
 **[EXECUTADO]** Diagnostico periodico: `smoke-phase1.ps1 -Iterations 10 -SmokeSeconds 5 -Configuration Release` -> ALL OK.
 
 **[NAO EXECUTADO / PENDENTE]**
-- Otimizacao forte video 1080p (MF SourceReader/D3D11 ou FFmpeg opcional) para Gate 60 FPS com video.
+- 3.6: conversao NV12->RGB no shader para fechar 60 FPS com video 1080p.
+- MPEG-4 Part 2 1080p reencodado derrubou o processo dentro do ReadSample (acesso invalido); H.264 1080p e o screen recording 1894x996 funcionam. Investigar decoder antes de aceitar esse formato como suportado.
 - Validacao fisica desconexao/reconexao webcam.
 - WebM: validar em host com codec (atualmente n/a, sem crash).
 - Validacao handles/threads externa; maquina alvo/GPU alvo; CI GitHub Actions.

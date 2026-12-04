@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -21,7 +21,7 @@ public partial class MainWindow : System.Windows.Window
     private ProjectModule? _project;
     private MediaModule? _media;
     private readonly FrameTimer _timer = new(1.0);
-    private readonly DispatcherTimer _smokeTimer = new() { Interval = TimeSpan.FromSeconds(1) };
+    private readonly DispatcherTimer _smokeTimer = new(DispatcherPriority.Normal) { Interval = TimeSpan.FromSeconds(1) };
     private bool _initialized;
     private bool _renderLoopActive;
     private long _frameCount;
@@ -51,6 +51,19 @@ public partial class MainWindow : System.Windows.Window
     private string? _smokeMediaStatus;
     private string? _smokeWebcamStatus;
     private string? _smokeVideoStatus;
+    private string? _mediaFile;
+    private Vj_S0le_0.Media.IMediaSource? _smokeVideoSource;
+    private DateTimeOffset _smokeVideoDeadline;
+    private Vj_S0le_0.Media.IMediaSource? _smokeWebcamSource;
+    private DateTimeOffset _smokeWebcamDeadline;
+    private Vj_S0le_0.Media.IMediaSource? _smokeMediaVideo;
+    private Vj_S0le_0.Media.IMediaSource? _smokeMediaWebmSource;
+    private DateTimeOffset _smokeMediaDeadline;
+    private bool _smokeMediaMissingOk;
+    private bool _smokeMediaPngOk;
+    private bool _smokeMediaJpgOk;
+    private string _smokeMediaMp4 = "no-sample";
+    private string _smokeMediaWebm = "n/a";
 
     public MainWindow()
     {
@@ -89,6 +102,12 @@ public partial class MainWindow : System.Windows.Window
                 int.TryParse(args[++i], NumberStyles.Integer, CultureInfo.InvariantCulture, out _screenIndex);
             else if (a.StartsWith("--screen=", StringComparison.OrdinalIgnoreCase))
                 int.TryParse(a.Split('=', 2)[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out _screenIndex);
+            else if ((a.Equals("--media", StringComparison.OrdinalIgnoreCase) || a.Equals("--media-file", StringComparison.OrdinalIgnoreCase)) && i + 1 < args.Length)
+                _mediaFile = args[++i];
+            else if (a.StartsWith("--media=", StringComparison.OrdinalIgnoreCase))
+                _mediaFile = a.Split('=', 2)[1];
+            else if (a.StartsWith("--media-file=", StringComparison.OrdinalIgnoreCase))
+                _mediaFile = a.Split('=', 2)[1];
             else if (a.Equals("--no-dialog", StringComparison.OrdinalIgnoreCase))
             { /* handled in App */ }
         }
@@ -158,6 +177,11 @@ public partial class MainWindow : System.Windows.Window
             RunVideoSmoke();
         }
 
+        // Finish deferred media smoke checks without blocking the render loop.
+        PollVideoSmoke();
+        PollWebcamSmoke();
+        PollMediaSmoke();
+
         if (_smokeSeconds > 0 && elapsed >= _smokeSeconds)
         {
             _logger?.Info($"[SMOKE] reached {elapsed}s; finishing smoke run");
@@ -205,39 +229,58 @@ public partial class MainWindow : System.Windows.Window
         if (_media == null) { _smokeVideoStatus = "no-media-module"; return; }
         try
         {
-            var video = FindSmokeVideo();
+            var video = _mediaFile ?? FindSmokeVideo();
             if (video == null)
             {
                 _smokeVideoStatus = "no-sample";
                 _logger?.Warn("[SMOKE] video: no local mp4/webm sample found");
                 return;
             }
-            var src = _media.Resolve(video);
-            var deadline = DateTimeOffset.UtcNow.AddSeconds(12);
-            while (DateTimeOffset.UtcNow < deadline)
-            {
-                Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
-                System.Threading.Thread.Sleep(250);
-                if (src.State == Vj_S0le_0.Media.MediaSourceState.Ready && src.PixelsBgra != null)
-                {
-                    _smokeVideoStatus = $"ok:{src.Width}x{src.Height}";
-                    _logger?.Info($"[SMOKE] video ok {src.Width}x{src.Height} uri={src.Uri}");
-                    return;
-                }
-                if (src.State == Vj_S0le_0.Media.MediaSourceState.Faulted || src.State == Vj_S0le_0.Media.MediaSourceState.Missing)
-                {
-                    _smokeVideoStatus = $"unavailable:{src.State}:{src.LastError}";
-                    _logger?.Warn($"[SMOKE] video unavailable {src.State} {src.LastError}");
-                    return;
-                }
-            }
-            _smokeVideoStatus = $"timeout:{src.State}:{src.LastError}";
-            _logger?.Warn($"[SMOKE] video timeout state={src.State} err={src.LastError}");
+            // Never block the UI thread: the render loop feeds Media Foundation.
+            _smokeVideoSource = _media.Resolve(video);
+            _smokeVideoDeadline = DateTimeOffset.UtcNow.AddSeconds(12);
+            PollVideoSmoke();
         }
         catch (Exception ex)
         {
             _smokeVideoStatus = "error:" + ex.GetType().Name;
             _logger?.Error("[SMOKE] video smoke failed", ex);
+        }
+    }
+
+    private void PollVideoSmoke()
+    {
+        var src = _smokeVideoSource;
+        if (src == null) return;
+        try
+        {
+            if (src.State == Vj_S0le_0.Media.MediaSourceState.Ready && src.PixelsBgra != null)
+            {
+                var backend = src.GetType().Name;
+                _smokeVideoStatus = $"ok:{src.Width}x{src.Height}:{backend}";
+                _logger?.Info($"[SMOKE] video ok {src.Width}x{src.Height} backend={backend} uri={src.Uri}");
+                _smokeVideoSource = null;
+                return;
+            }
+            if (src.State == Vj_S0le_0.Media.MediaSourceState.Faulted || src.State == Vj_S0le_0.Media.MediaSourceState.Missing)
+            {
+                _smokeVideoStatus = $"unavailable:{src.State}:{src.LastError}";
+                _logger?.Warn($"[SMOKE] video unavailable {src.State} {src.LastError}");
+                _smokeVideoSource = null;
+                return;
+            }
+            if (DateTimeOffset.UtcNow >= _smokeVideoDeadline)
+            {
+                _smokeVideoStatus = $"timeout:{src.State}:{src.LastError}";
+                _logger?.Warn($"[SMOKE] video timeout state={src.State} err={src.LastError}");
+                _smokeVideoSource = null;
+            }
+        }
+        catch (Exception ex)
+        {
+            _smokeVideoStatus = "error:" + ex.GetType().Name;
+            _logger?.Error("[SMOKE] video smoke failed", ex);
+            _smokeVideoSource = null;
         }
     }
 
@@ -268,32 +311,51 @@ public partial class MainWindow : System.Windows.Window
         }
         try
         {
-            var src = _media.Resolve("webcam:default");
-            var deadline = DateTimeOffset.UtcNow.AddSeconds(10);
-            while (DateTimeOffset.UtcNow < deadline)
-            {
-                Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
-                System.Threading.Thread.Sleep(250);
-                if (src.State == Vj_S0le_0.Media.MediaSourceState.Ready && src.Width > 0 && src.Height > 0 && src.PixelsBgra != null)
-                {
-                    _smokeWebcamStatus = $"ok:{src.Width}x{src.Height}";
-                    _logger?.Info($"[SMOKE] webcam ok {src.Width}x{src.Height}");
-                    return;
-                }
-                if (src.State == Vj_S0le_0.Media.MediaSourceState.Faulted || src.State == Vj_S0le_0.Media.MediaSourceState.Missing)
-                {
-                    _smokeWebcamStatus = $"unavailable:{src.State}:{src.LastError}";
-                    _logger?.Warn($"[SMOKE] webcam unavailable {src.State} {src.LastError}");
-                    return;
-                }
-            }
-            _smokeWebcamStatus = $"timeout:{src.State}";
-            _logger?.Warn($"[SMOKE] webcam timeout state={src.State} err={src.LastError}");
+            // Never block the UI thread here: the render loop is what advances
+            // MediaCapture. The smoke timer polls PollWebcamSmoke() every tick.
+            _smokeWebcamSource = _media.Resolve("webcam:default");
+            _smokeWebcamDeadline = DateTimeOffset.UtcNow.AddSeconds(10);
+            PollWebcamSmoke();
         }
         catch (Exception ex)
         {
             _smokeWebcamStatus = "error:" + ex.GetType().Name;
             _logger?.Error("[SMOKE] webcam smoke failed", ex);
+        }
+    }
+
+    private void PollWebcamSmoke()
+    {
+        var src = _smokeWebcamSource;
+        if (src == null) return;
+        try
+        {
+            if (src.State == Vj_S0le_0.Media.MediaSourceState.Ready && src.Width > 0 && src.Height > 0 && src.PixelsBgra != null)
+            {
+                _smokeWebcamStatus = $"ok:{src.Width}x{src.Height}";
+                _logger?.Info($"[SMOKE] webcam ok {src.Width}x{src.Height}");
+                _smokeWebcamSource = null;
+                return;
+            }
+            if (src.State == Vj_S0le_0.Media.MediaSourceState.Faulted || src.State == Vj_S0le_0.Media.MediaSourceState.Missing)
+            {
+                _smokeWebcamStatus = $"unavailable:{src.State}:{src.LastError}";
+                _logger?.Warn($"[SMOKE] webcam unavailable {src.State} {src.LastError}");
+                _smokeWebcamSource = null;
+                return;
+            }
+            if (DateTimeOffset.UtcNow >= _smokeWebcamDeadline)
+            {
+                _smokeWebcamStatus = $"timeout:{src.State}";
+                _logger?.Warn($"[SMOKE] webcam timeout state={src.State} err={src.LastError}");
+                _smokeWebcamSource = null;
+            }
+        }
+        catch (Exception ex)
+        {
+            _smokeWebcamStatus = "error:" + ex.GetType().Name;
+            _logger?.Error("[SMOKE] webcam smoke failed", ex);
+            _smokeWebcamSource = null;
         }
     }
 
@@ -312,60 +374,88 @@ public partial class MainWindow : System.Windows.Window
             Directory.CreateDirectory(baseDir);
 
             var missing = _media.Resolve(Path.Combine(baseDir, "missing.png"));
-            var okMissing = missing.State == Vj_S0le_0.Media.MediaSourceState.Missing;
+            _smokeMediaMissingOk = missing.State == Vj_S0le_0.Media.MediaSourceState.Missing;
 
             var pngPath = Path.Combine(baseDir, "smoke-test.png");
             CreateSmokePng(pngPath, 64, 64);
             var png = _media.Resolve(pngPath);
-            var okPng = png.State == Vj_S0le_0.Media.MediaSourceState.Ready && png.PixelsBgra != null;
+            _smokeMediaPngOk = png.State == Vj_S0le_0.Media.MediaSourceState.Ready && png.PixelsBgra != null;
 
             var jpgPath = Path.Combine(baseDir, "smoke-test.jpg");
             CreateSmokeJpeg(jpgPath, 64, 64);
             var jpg = _media.Resolve(jpgPath);
-            var okJpg = jpg.State == Vj_S0le_0.Media.MediaSourceState.Ready && jpg.PixelsBgra != null;
+            _smokeMediaJpgOk = jpg.State == Vj_S0le_0.Media.MediaSourceState.Ready && jpg.PixelsBgra != null;
 
-            var mp4 = FindSmokeVideo();
-            var okMp4 = "no-sample";
-            if (mp4 != null)
-            {
-                var v = _media.Resolve(mp4);
-                var deadline = DateTimeOffset.UtcNow.AddSeconds(12);
-                while (DateTimeOffset.UtcNow < deadline)
-                {
-                    Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
-                    System.Threading.Thread.Sleep(250);
-                    if (v.State == Vj_S0le_0.Media.MediaSourceState.Ready && v.PixelsBgra != null) { okMp4 = "ok"; break; }
-                    if (v.State == Vj_S0le_0.Media.MediaSourceState.Faulted || v.State == Vj_S0le_0.Media.MediaSourceState.Missing) { okMp4 = v.State.ToString(); break; }
-                }
-                if (okMp4 == "no-sample") okMp4 = v.State.ToString();
-            }
+            // Video and WebM need the render loop to pump frames, so check them
+            // from the smoke timer instead of blocking the UI thread here.
+            var mp4 = _mediaFile ?? FindSmokeVideo();
+            _smokeMediaMp4 = mp4 == null ? "no-sample" : "pending";
+            _smokeMediaVideo = mp4 == null ? null : _media.Resolve(mp4);
 
-            // WebM: accept ready, faulted, or missing - depends on system codecs; must not crash.
             var webmPath = Path.Combine(baseDir, "sample.webm");
-            var okWebm = "n/a";
+            _smokeMediaWebm = "n/a";
+            _smokeMediaWebmSource = null;
             if (File.Exists(webmPath))
             {
-                var wv = _media.Resolve(webmPath);
-                var deadline = DateTimeOffset.UtcNow.AddSeconds(8);
-                while (DateTimeOffset.UtcNow < deadline)
-                {
-                    Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
-                    System.Threading.Thread.Sleep(250);
-                    if (wv.State == Vj_S0le_0.Media.MediaSourceState.Ready && wv.PixelsBgra != null) { okWebm = "ok"; break; }
-                    if (wv.State == Vj_S0le_0.Media.MediaSourceState.Faulted || wv.State == Vj_S0le_0.Media.MediaSourceState.Missing) { okWebm = wv.State.ToString(); break; }
-                }
-                if (okWebm == "n/a") okWebm = wv.State.ToString();
+                _smokeMediaWebm = "pending";
+                _smokeMediaWebmSource = _media.Resolve(webmPath);
             }
 
-            var ok = okMissing && okPng && okJpg && (okMp4 == "ok" || okMp4 == "no-sample");
-            _smokeMediaStatus = ok ? $"ok png={okPng} jpg={okJpg} mp4={okMp4} webm={okWebm} missing={okMissing}" : $"fail png={okPng} jpg={okJpg} mp4={okMp4} webm={okWebm} missing={okMissing}";
-            _logger?.Info($"[SMOKE] media {_smokeMediaStatus}");
+            _smokeMediaDeadline = DateTimeOffset.UtcNow.AddSeconds(12);
+            PollMediaSmoke();
         }
         catch (Exception ex)
         {
             _smokeMediaStatus = "error:" + ex.GetType().Name;
             _logger?.Error("[SMOKE] media smoke failed", ex);
         }
+    }
+
+    private void PollMediaSmoke()
+    {
+        if (_smokeMediaVideo == null && _smokeMediaWebmSource == null) return;
+        try
+        {
+            if (_smokeMediaVideo != null && _smokeMediaMp4 == "pending")
+            {
+                _smokeMediaMp4 = EvaluateVideoSource(_smokeMediaVideo);
+                if (_smokeMediaMp4 != "pending") _smokeMediaVideo = null;
+            }
+            if (_smokeMediaWebmSource != null && _smokeMediaWebm == "pending")
+            {
+                _smokeMediaWebm = EvaluateVideoSource(_smokeMediaWebmSource);
+                if (_smokeMediaWebm != "pending") _smokeMediaWebmSource = null;
+            }
+
+            if (_smokeMediaMp4 == "pending" || _smokeMediaWebm == "pending")
+            {
+                if (DateTimeOffset.UtcNow < _smokeMediaDeadline) return;
+                if (_smokeMediaMp4 == "pending") _smokeMediaMp4 = "timeout";
+                if (_smokeMediaWebm == "pending") _smokeMediaWebm = "timeout";
+            }
+
+            var ok = _smokeMediaMissingOk && _smokeMediaPngOk && _smokeMediaJpgOk &&
+                     (_smokeMediaMp4 == "ok" || _smokeMediaMp4 == "no-sample");
+            _smokeMediaStatus = ok
+                ? $"ok png={_smokeMediaPngOk} jpg={_smokeMediaJpgOk} mp4={_smokeMediaMp4} webm={_smokeMediaWebm} missing={_smokeMediaMissingOk}"
+                : $"fail png={_smokeMediaPngOk} jpg={_smokeMediaJpgOk} mp4={_smokeMediaMp4} webm={_smokeMediaWebm} missing={_smokeMediaMissingOk}";
+            _logger?.Info($"[SMOKE] media {_smokeMediaStatus}");
+        }
+        catch (Exception ex)
+        {
+            _smokeMediaStatus = "error:" + ex.GetType().Name;
+            _logger?.Error("[SMOKE] media smoke failed", ex);
+            _smokeMediaVideo = null;
+            _smokeMediaWebmSource = null;
+        }
+    }
+
+    private static string EvaluateVideoSource(Vj_S0le_0.Media.IMediaSource src)
+    {
+        if (src.State == Vj_S0le_0.Media.MediaSourceState.Ready && src.PixelsBgra != null) return "ok";
+        if (src.State == Vj_S0le_0.Media.MediaSourceState.Faulted || src.State == Vj_S0le_0.Media.MediaSourceState.Missing)
+            return src.State.ToString();
+        return "pending";
     }
 
     private static void CreateSmokePng(string path, int w, int h) => CreateSmokeImage(path, w, h, new System.Windows.Media.Imaging.PngBitmapEncoder());
@@ -409,7 +499,7 @@ public partial class MainWindow : System.Windows.Window
             var deadline = DateTimeOffset.UtcNow.AddSeconds(45);
             while (DateTimeOffset.UtcNow < deadline)
             {
-                Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
+                Dispatcher.Invoke(() => { }, DispatcherPriority.Normal);
                 System.Threading.Thread.Sleep(250);
                 var onDisk = File.ReadAllText(_project.ProjectPath);
                 if (onDisk.Contains(marker, StringComparison.Ordinal))
@@ -447,8 +537,8 @@ public partial class MainWindow : System.Windows.Window
         {
             var mediaDir = Path.Combine(AppContext.BaseDirectory, "media");
             Directory.CreateDirectory(mediaDir);
-            var sample = Path.Combine(mediaDir, "sample.png");
-            if (!File.Exists(sample)) CreateSmokePng(sample, 320, 180);
+            var sample = _mediaFile ?? Path.Combine(mediaDir, "sample.png");
+            if (_mediaFile == null && !File.Exists(sample)) CreateSmokePng(sample, 320, 180);
             _media.SetPrimary(sample);
             _logger?.Info($"[Media] Default sample loaded: {sample}");
         }
@@ -561,7 +651,11 @@ public partial class MainWindow : System.Windows.Window
                 var proj = _project != null ? $" | proj {(_project.IsDirty ? "dirty" : "saved")}" : "";
                 StatusText.Text = (_render?.Health == ModuleHealth.Healthy ? "Status: rodando" : $"Status: {_render?.Health} {_render?.LastError}") + smoke + proj;
             });
-            _logger?.Debug($"FPS {_lastFpsLog:F1} dt_ms {(dt * 1000.0):F2} frames {_frameCount} health {_render?.Health} proj {_project?.Health}/{_project?.IsDirty}");
+            var prof = "";
+            if (_media?.PrimarySource is MediaFoundationVideoSource mf)
+                prof = $" mf_ms {mf.LastReadMs:F2}/{mf.LastCopyMs:F2}";
+            if (_render != null) prof += $" up_ms {_render.LastUploadMs:F2}";
+            _logger?.Debug($"FPS {_lastFpsLog:F1} dt_ms {(dt * 1000.0):F2} frames {_frameCount} health {_render?.Health} proj {_project?.Health}/{_project?.IsDirty}{prof}");
         }
     }
 

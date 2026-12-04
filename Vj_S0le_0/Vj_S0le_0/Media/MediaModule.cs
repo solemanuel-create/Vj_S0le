@@ -29,7 +29,7 @@ public sealed class MediaModule : IModule
         try
         {
             Health = ModuleHealth.Healthy;
-            _logger.Info("[Media] Ready. Images: png/jpg/jpeg/bmp. Video: WPF/MediaPlayer. Webcam: MediaCapture FrameReader.");
+            _logger.Info("[Media] Ready. Images: png/jpg/jpeg/bmp. Video: MF SourceReader (WPF fallback). Webcam: MediaCapture FrameReader.");
         }
         catch (Exception ex)
         {
@@ -90,6 +90,33 @@ public sealed class MediaModule : IModule
                 try { source.Open(); } catch { }
             }
 
+            // MF is the fast path for video. If this file cannot be decoded through
+            // SourceReader, try the old WPF MediaPlayer path before giving up.
+            if (source is MediaFoundationVideoSource && source.State == MediaSourceState.Faulted)
+            {
+                _logger.Warn($"[Media] MF video failed, trying WPF fallback: {uri}");
+                var fallback = new VideoMediaSource(key, uri, _logger);
+                try
+                {
+                    fallback.Open();
+                    if (fallback.State != MediaSourceState.Faulted && fallback.State != MediaSourceState.Missing)
+                    {
+                        source.Dispose();
+                        source = fallback;
+                    }
+                    else
+                    {
+                        _logger.Warn($"[Media] WPF video fallback unavailable: {fallback.LastError}");
+                        fallback.Dispose();
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger.Warn($"[Media] WPF video fallback failed: {ex.Message}");
+                    fallback.Dispose();
+                }
+            }
+
             _sources[key] = source;
             PrimarySource ??= source;
             return source;
@@ -123,7 +150,7 @@ public sealed class MediaModule : IModule
 
         if (VideoExts.Contains(ext))
         {
-            return new VideoMediaSource(key, uri, _logger);
+            return new MediaFoundationVideoSource(key, uri, _logger);
         }
 
         if (isFile)

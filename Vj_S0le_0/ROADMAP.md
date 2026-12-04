@@ -89,15 +89,19 @@ Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 
 ### Fase 3 - Midia/Codecs
 
-**Status:** Em andamento (smokes de formatos/webcam ok; validacao visual em 2a tela habilitada; falta otimizacao video)
+**Status:** Em andamento (smokes de formatos/webcam ok; backend MF SourceReader integrado; conversao GPU NV12 e gate 60 FPS pendentes)
 
 **Tarefas:**
 - [x] Estrutura base MediaModule + contratos (IMediaSource, registry)
-- [ ] Carregamento de PNG, JPG, MP4, WebM
+- [x] Carregamento de PNG, JPG, MP4, WebM (WebM depende de codec)
 - [x] Integracao webcam (Windows MediaCapture FrameReader, BGRA)
 - [x] Fallback para midia ausente (placeholder)
 - [x] Desconexao/reconexao de webcam tratada (retry 5s com backoff simples)
 - [x] Smoke formatos: PNG/JPG/MP4/ausente ok; WebM depende de codec (n/a neste host); webcam ok (dispositivo real)
+- [x] 3.5a Interop COM do Media Foundation (IMFSourceReader/IMFSample/IMFMediaType) compilando sem avisos
+- [x] 3.5b Backend MF SourceReader RGB32 + fallback WPF e smokes sem bloquear a UI
+- [x] 3.5c Diagnostico 1080p (RGB32 ~33 FPS / leitura ~20 ms; NV12 ~80 FPS / leitura ~0,07 ms)
+- [ ] 3.6 Conversao de cor NV12->RGB na GPU (shader) e medicao do gate 60 FPS
 
 **Criterio de Pronto:**
 - [ ] Imagem renderiza > 60 FPS
@@ -108,7 +112,7 @@ Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 **Gate de Fase 3:**
 - [ ] Teste de midia reference concluido
 - [ ] Zero crash em desconexao/reconexao webcam
-- [ ] FPS drop < 10% com video 1080p
+- [ ] FPS drop < 10% com video 1080p (medido 33 FPS em RGB32; alvo ~80 com NV12+shader; queda de 1/3 para ~11% ainda a fechar)
 
 **Proxima:** Fase 4
 

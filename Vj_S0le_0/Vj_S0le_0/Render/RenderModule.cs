@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Diagnostics;
 using SharpGL;
 using SharpGL.WPF;
 using Vj_S0le_0.Core;
@@ -15,6 +16,9 @@ public sealed class RenderModule : IModule
     private int _texW;
     private int _texH;
     private string? _boundSourceId;
+    private readonly Stopwatch _uploadWatch = new();
+
+    public double LastUploadMs { get; private set; }
 
     public string Name => "Render";
     public ModuleHealth Health { get; private set; } = ModuleHealth.Healthy;
@@ -136,8 +140,11 @@ public sealed class RenderModule : IModule
         if (pixels.Length < expected) { gl.BindTexture(OpenGL.GL_TEXTURE_2D, 0); return; }
 
         // SharpGL 3.1.1 TexSubImage2D(byte[]) overload is not available; TexImage2D(byte[]) is.
+        _uploadWatch.Restart();
         gl.TexImage2D(OpenGL.GL_TEXTURE_2D, 0, OpenGL.GL_RGBA, src.Width, src.Height, 0,
             OpenGL.GL_BGRA, OpenGL.GL_UNSIGNED_BYTE, pixels);
+        _uploadWatch.Stop();
+        LastUploadMs = _uploadWatch.Elapsed.TotalMilliseconds;
         if (_boundSourceId != src.Id || _texW != src.Width || _texH != src.Height)
         {
             _texW = src.Width;
