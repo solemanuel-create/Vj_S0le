@@ -6,7 +6,7 @@ Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 
 ### Fase 0 - Fundacao
 
-**Status:** Base implementada; Gate de Fase 0 aberto (workflow CI configurado; primeira execucao pendente)
+**Status:** Fase 0 concluida; Gate 0 aprovado (Windows CI passou no run [47332116128](https://github.com/solemanuel-create/Vj_S0le/actions/runs/47332116128))
 
 **Tarefas:**
 - [x] Criar estrutura de repositorio
@@ -17,16 +17,16 @@ Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 - [x] .gitignore e LICENSE (GPL-3.0)
 - [x] Configurar CI basico (GitHub Actions, Windows, .NET 9)
 - [ ] Primeira execucao do CI passa
-- [ ] Riscos iniciais consolidados em RISKS.md
+- [x] Riscos iniciais consolidados e atualizados em RISKS.md
 
 **Gate de Fase 0:**
 - [x] README.md atualizado e plausivel
 - [x] DECISIONS.md com stack confirmada
 - [x] dotnet build -c Release compila sem erro
 - [x] Clone limpo + build validado no workspace
-- [ ] CI passa primeira vez no GitHub Actions
+- [x] CI passa primeira vez no GitHub Actions ([run 47332116128](https://github.com/solemanuel-create/Vj_S0le/actions/runs/47332116128))
 
-**Proxima:** Fechar CI do Gate 0 e Gate 1 da Fase 1; manter os Gates abertos ate haver evidencia
+**Proxima:** Continuar a Fase 1 e fechar o Gate 1 com validacao repetivel de 1920x1080 na Intel UHD e GTX 1650
 
 ---
 

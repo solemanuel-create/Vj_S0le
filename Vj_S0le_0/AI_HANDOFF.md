@@ -9,23 +9,23 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 | Campo | Valor |
 |-------|-------|
 | **Data/Sessao** | 2026-12-04 |
-| **Fase Atual** | Fase 1 — Motor Basico, Gate 1 aberto; Gate 0 aguarda primeira execucao bem-sucedida do workflow CI |
-| **Branch/Commits locais** | `solemanuel-create-phase-1-runtime-checks`; inclui renderer GLWpfControl, selecao de webcam por dispositivo e resultados de testes |
-| **Status** | Workflow Windows CI configurado; primeira execucao pendente. Gate 1 permanece aberto: SharpGL padrao falha em 1920x1080 e o caminho GLWpfControl precisa de repeticoes controladas na Intel e GTX |
+| **Fase Atual** | Fase 1 — Motor Basico, Gate 1 aberto; Fase 0/Gate 0 concluidos |
+| **Branch/Commit** | `solemanuel-create-phase-1-runtime-checks`, `cb2e9ba` |
+| **Status** | Windows CI passou no [run 47332116128](https://github.com/solemanuel-create/Vj_S0le/actions/runs/47332116128). Gate 1 permanece aberto: SharpGL padrao falha em 1920x1080 e o caminho GLWpfControl precisa de repeticoes controladas na Intel e GTX |
 
 ## Regras de acompanhamento
 
 - Informar a fase atual e o estado do Gate em cada atualizacao de progresso.
 - Marcar fases como **Concluidas** somente quando todos os criterios e Gates tiverem evidencia verificavel; atualizar a tabela do README, o plano da fase e este handoff.
-- Fase atual de trabalho: Fase 1 — Motor Basico, Gate 1 aberto. O workflow Windows CI foi configurado, mas Gate 0 aguarda a primeira execucao bem-sucedida; Fase 2 tambem tem roundtrip UI/manual pendente. Codigo de fases seguintes pode existir, mas nao declarar conclusao nem avancar formalmente enquanto Gates anteriores estiverem abertos.
-- Pesquisa CI (2026-12-04): guia oficial do GitHub recomenda workflow em `.github/workflows` e `actions/setup-dotnet` para selecionar SDK; `.github/workflows/ci.yml` agora restaura e compila o projeto no Windows. Primeira execucao remota ainda pendente. Fontes: [GitHub: Building and testing .NET](https://docs.github.com/en/actions/tutorials/build-and-test-code/net) e [Microsoft .NET support policy](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core).
+- Fase atual de trabalho: Fase 1 — Motor Basico, Gate 1 aberto. Fase 0/Gate 0 foram concluidos; Fase 2 tambem tem roundtrip UI/manual pendente. Codigo de fases seguintes pode existir, mas nao declarar conclusao nem avancar formalmente enquanto o Gate 1 estiver aberto.
+- CI (2026-12-04): workflow Windows/.NET 9 passou no [run 47332116128](https://github.com/solemanuel-create/Vj_S0le/actions/runs/47332116128), com restore e build Release. O log reporta aviso nao fatal de deprecacao do Node 20 em `actions/setup-dotnet@v4`; workflow atualizado para `actions/setup-dotnet@v6` para a proxima execucao. Fontes: [GitHub: Building and testing .NET](https://docs.github.com/en/actions/tutorials/build-and-test-code/net) e [Microsoft .NET support policy](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core).
 - O projeto ainda tem target `net9.0-windows10.0.22621`; .NET 9 saiu de suporte em 2026-11-10. Migrar para .NET 10 LTS antes do release; o workflow atual usa SDK 9 para corresponder ao target existente.
 
 ---
 
 ## O Que Foi Feito
 
-### Fase 0 - Fundacao (base implementada; Gate 0 com CI pendente)
+### Fase 0 - Fundacao (concluida; Gate 0 aprovado)
 - Estrutura, docs, `.gitignore`, `LICENSE`, stack C#/.NET9/WPF/SharpGL.
 
 ### Fase 1 - Motor Basico (implementada; Gate 1 parcialmente validado)
@@ -109,7 +109,7 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - [x] DECISIONS stack confirmada
 - [x] Build Release OK
 - [x] Clone limpo + build (workspace)
-- [ ] CI passa
+- [x] CI passa ([run 47332116128](https://github.com/solemanuel-create/Vj_S0le/actions/runs/47332116128))
 
 ### Gate 1
 - [x] Loop compila/roda

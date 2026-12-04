@@ -6,7 +6,7 @@ Registro de riscos, probabilidade, impacto, mitigação, responsável e revisão
 
 ### R-001: SharpGL Comunidade-Mantida
 
-**Descrição:**  
+**Descrição:**
 SharpGL é mantida pela comunidade, não por empresa. Pode haver abandono ou falta de suporte futuro.
 
 **Probabilidade:** 🟡 MÉDIA (20%)  
@@ -91,11 +91,10 @@ SharpGL.WPF RenderControl pode ter issues de threading, eventos ou cleanup.
 ### R-005: Performance Insufficient for 60 FPS
 
 **Descrição:**  
-Renderização não consegue manter 60 FPS em máquina de referência (GTX 1650).
+O renderer SharpGL/FBO padrão não mantém 60 FPS em 1920×1080 nas GPUs de referência. Os smokes registrados mediram 37,79 FPS na Intel UHD e médias de 57,36–59,66 FPS na GTX 1650, com outliers abaixo de 58. O caminho opt-in GLWpfControl teve uma rodada positiva na GTX sob carga cruzada, mas ainda não foi promovido nem passou por repetição isolada comparável.
 
 **Mitigação:**  
-Testar com 1920x1080, múltiplos quads, vídeo 1080p.  
-Se < 60 FPS: profile + otimizar render loop, shaders ou batch rendering.
+Repetir smokes de 60 s a 1920×1080 em Intel UHD e GTX 1650, registrar cada bucket e condição de carga; comparar o caminho padrão com GLWpfControl opt-in. Manter Gate 1 aberto até o caminho escolhido passar os critérios de forma repetível.
 
 ---
 
@@ -106,6 +105,23 @@ Se autosave falhar (disco cheio, permissões), projeto pode ficar corrompido.
 
 **Mitigação:**  
 Implementar gravação atômica (atomic write) + backup antes de salvar.
+
+---
+
+### R-007: .NET 9 fora de suporte
+
+**Descrição:**
+O projeto ainda usa `net9.0-windows10.0.22621`; o suporte ao .NET 9 terminou em 2026-11-10.
+
+**Probabilidade:** 🔴 ALTA
+**Impacto:** 🟠 ALTO (risco de segurança e manutenção antes do release)
+**Criticidade:** 🟠 ALTA
+
+**Mitigação:**
+Migrar para .NET 10 LTS antes do release e validar restore, build, CI e execução WPF nas máquinas de referência.
+
+**Responsável:** @sole87
+**Revisão:** Antes do release
 
 ---
 
@@ -134,5 +150,5 @@ O que é o risco? Qual cenário?
 
 ---
 
-**Última atualização:** 2026-12-03  
+**Última atualização:** 2026-12-04
 **Responsável:** @sole87

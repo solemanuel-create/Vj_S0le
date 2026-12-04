@@ -2,7 +2,7 @@
 
 **Data:** 2026-12-03  
 **Responsável:** @Copilot  
-**Status:** Base da Fase 0 implementada; Gate 0 aberto ate a primeira execucao bem-sucedida do CI
+**Status:** Fase 0 concluida; Gate 0 aprovado apos o Windows CI passar no [run 47332116128](https://github.com/solemanuel-create/Vj_S0le/actions/runs/47332116128)
 
 ---
 
@@ -14,9 +14,9 @@
 | **2. DECISIONS.md aprovado (stack confirmada)** | ✅ CONCLUÍDO | 4 ADRs registradas: Stack, Formato JSON, Arquitetura, Licença GPL v3 |
 | **3. dotnet build -c Release sem erro** | ✅ CONCLUÍDO | Build bem-sucedido em VS2026, 0 warnings |
 | **4. Máquina limpa consegue clonar + build** | ✅ CONCLUÍDO | .csproj configurado corretamente, SharpGL + SharpGL.WPF integrados |
-| **5. CI passa primeira vez** | ⏳ **PENDENTE** | Workflow Windows/.NET 9 configurado em `.github/workflows/ci.yml`; primeira execucao no GitHub pendente |
+| **5. CI passa primeira vez** | ✅ **CONCLUÍDO** | Windows CI passou no [run 47332116128](https://github.com/solemanuel-create/Vj_S0le/actions/runs/47332116128) |
 
-**Gate Status: 🟡 ABERTO (4 de 5 criterios validados; CI ainda precisa passar no GitHub)**
+**Gate Status: ✅ APROVADO (5 de 5 criterios validados)**
 
 ---
 
@@ -242,13 +242,13 @@ Vj_S0le_0/
 
 1. **Leia:** [AI_HANDOFF.md](./AI_HANDOFF.md) antes de iniciar Phase 1
 2. **Valide:** `dotnet build -c Release` em máquina limpa
-3. **Proximo:** executar o workflow CI configurado e manter os Gates abertos ate haver evidencia
+3. **Proximo:** continuar a Fase 1; Gate 1 permanece aberto ate validacao repetivel do renderer em 1920x1080
 
 ---
 
-**Phase 0 — Base implementada; Gate 0 aberto até o primeiro CI passar**
+**Phase 0 — Concluida; Gate 0 aprovado**
 
-Proximo: **primeira execucao do CI**, mantendo a Fase 1 como foco e Gate 1 aberto
+Proximo: **Fase 1, Gate 1** — repetir smokes isolados de 60 s em Intel UHD e GTX 1650
 
 ---
 
