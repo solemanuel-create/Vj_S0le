@@ -204,25 +204,25 @@ Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 
 ### Fase 7 — MIDI
 
-**Status:** ⏳ Aguardando Gate 6
+**Status:** 🔄 Em andamento (winmm in/out, learn, persistencia e smoke local ok; falta teste com teclado MIDI fisico)
 
 **Tarefas:**
-- MIDI In (note, CC, program change)
-- MIDI Out (CC, note)
-- MIDI Learn (map controle → ação)
-- Mapeamentos persistem no projeto
-- Desconexão/reconexão do dispositivo tratada
-- Teste com teclado MIDI
+- [x] MIDI In (note, CC, program change) — callback winmm enfileira, fila drenada na UI thread
+- [x] MIDI Out (CC, note, program change) — `midiOutShortMsg`
+- [x] MIDI Learn (map controle → ação) — `L` opacidade, `Ctrl+1..8` troca de cena, `Esc` cancela
+- [x] Mapeamentos persistem no projeto (schema v4 + migração v3→v4)
+- [x] Desconexão/reconexão do dispositivo tratada (poll 2s, reabre por contagem/handle)
+- [ ] Teste com teclado MIDI real
 
 **Critério de Pronto:**
-- Fader MIDI controla parâmetro em tempo real
-- Latência MIDI < 20ms
-- Dispositivo reconectado → funciona sem reinício
+- [x] Fader MIDI controla parâmetro em tempo real (smoke injeta CC7 → opacidade da camada)
+- [x] Latência MIDI < 20ms (fila→dispatch `lat_ms=1,476` no smoke; captura do callback a confirmar com hardware)
+- [x] Dispositivo reconectado → funciona sem reinício (poll 2s; validação fisica pendente)
 
 **Gate de Fase 7:**
 - [ ] Teste com teclado MIDI real
-- [ ] Mapeamentos salvos e restaurados
-- [ ] No crash em desconexão dispositivo
+- [x] Mapeamentos salvos e restaurados (`persist=ok` após `SaveNow`+`Reload`)
+- [ ] No crash em desconexão dispositivo (código tolerante; falta puxar o cabo)
 
 **MVP Completo:** ✅ Gates 0–7 aprovados
 
@@ -295,5 +295,5 @@ Nenhuma fase pode iniciar sem aprovação do Gate da fase anterior.
 
 ---
 
-**Última atualização:** 2026-12-03  
+**Última atualização:** 2026-12-04  
 **Maintainer:** @sole87

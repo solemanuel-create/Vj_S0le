@@ -2,6 +2,23 @@
 
 Historico de mudancas no formato Keep a Changelog.
 
+## [0.7.0-phase7-midi] - 2026-12-04
+
+### Added
+- Schema de projeto v4: `midi.input_device`, `midi.output_device` e `midi.mappings` (id, controle `cc`/`note`/`pc`, numero, canal, acao `scene.switch`/`layer.opacity`, alvo); migracao v3->v4 automatica.
+- `MidiInterop`: P/Invoke winmm (enumeracao, `midiInOpen` com callback, `midiInStart/Stop/Reset/Close`, `midiOutOpen`, `midiOutShortMsg`, reset/close).
+- `MidiModule`: callback apenas enfileira (`MIM_DATA`), fila drenada no `Update` da UI thread; aplica mapeamentos (troca de cena por note/PC/CC>=64, opacidade por CC com dirty throttled de 500ms); MIDI Learn captura a proxima mensagem e persiste; hot-plug por poll de 2s reabrindo entrada/saida quando a contagem muda ou o handle cai; envio de CC/note/PC pela saida; contadores e latencia fila->dispatch.
+- `SceneModule.SetLayerOpacity` para fader ao vivo.
+- UI: tecla `L` arma learn de opacidade, `Ctrl+1..8` arma learn de troca de cena, `Esc` cancela; HUD mostra dispositivos, mapeamentos e estado LEARN.
+- `--smoke-midi`: grava dois mapeamentos, valida persistencia, injeta note-on/CC na mesma fila do callback, confere troca de cena e opacidade, captura um learn, envia pela saida (se existir) e limpa tudo ao final.
+
+### Verified
+- `--smoke-midi --smoke-seconds 12`: `midi=ok:in=3:out=4:maps=2:persist=ok:scene=ok:fader=ok:learn=ok:send=ok:lat_ms=1,476`, `shutdown clean`.
+- Dispositivos reais detectados: `LoopBe Internal MIDI` (entrada), `Microsoft GS Wavetable Synth` (saida); `SendControlChange` retornou sucesso.
+- Cleanup: projeto final com `mappings: []`, `active_scene=0`, opacidades restauradas, `schema_version=4`.
+- Migracao v3->v4: projeto schema 3 escrito a mao abriu (`Migrated ... to schema 4`) e persistiu `midi` com defaults.
+- Regressao: `--smoke-scenes` -> `scenes=ok:switch_ms=1,6:preset=ok:bank=1:crossfade=px=143,0,112:t=0,44`; `--smoke-mapping` -> `fps8=86,7:nv12=px=6,44,228`; roundtrip ok.
+
 ## [0.6.0-phase6-mapping] - 2026-12-04
 
 ### Added

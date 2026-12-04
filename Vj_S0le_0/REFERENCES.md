@@ -295,6 +295,22 @@ Levantamento em GitHub e comunidades para a Fase 5 (cenas/presets/transições).
 - Calibração assistida por câmera (ProCamToolkit/Mapamok) é referência forte, mas fora do MVP.
 - ofxPiMapper e Ghost Arcade dão o vocabulário de UX (superfícies numeradas, mapear teclas, slicing).
 
+### Terceira varredura — 2026-12-04 (Fase 7: MIDI)
+
+| Referência | Tipo | O que observar | Link |
+|-----------|------|----------------|------|
+| **Windows MIDI Services** | API oficial Microsoft | API de próxima geração (MIDI 1.0/CI/2.0) com compatibilidade WinMM; caminho de migração futura | https://github.com/Knochenschall/MIDI---Windows |
+| **PadForge MIDI Runtime** | C#/.NET | Runtime de MIDI para Windows 11 (chega no update 25H2); referência de empacotamento | https://github.com/hifihedgehog/PadForge-MIDI-Runtime |
+| **openVJ (openwave-studio)** | Rust, open source | Ouve todos os MIDI inputs, detecta controlador plugado em runtime; UX de learn | https://github.com/openwave-studio/openvj |
+| **Varda** | C++/Linux-Mac-Win | Roteamento broadcast-style; como MIDI entra no modelo de camadas/saídas | https://github.com/im-knots/varda |
+| **Ghost Arcade (community)** | Svelte/Three.js/Electron, AGPL-3.0 | Mapping + shaders + MIDI control no mesmo app; vocabulário de UX | https://github.com/riskcapital/ghost-arcade-community |
+| **VJ-LINK** | Open source (EPL-2.0) | MIDI + Art-Net/sACN/OSC juntos; ponte entre mesa de luz e visuals | https://github.com/skyplayser/VJ-LINK |
+
+**Notas para o Vj_S0le_0 (Fase 7):**
+- MVP com winmm direto (P/Invoke) foi suficiente para in/out short messages, learn e hot-plug por poll; sem dependência externa.
+- Windows MIDI Services é a evolução natural (MIDI 2.0/CI, descoberta de dispositivos), mas exige Windows 11 atualizado — fica no backlog quando o host alvo suportar.
+- Padrão de UX observado (openVJ, Ghost Arcade): learn por "toque o controle", mapeamentos persistidos junto do projeto e feedback visual do dispositivo — já adotado (`L`, `Ctrl+1..8`, HUD).
+
 ---
 
 ## 🤝 Contribuindo Referências
@@ -303,5 +319,5 @@ Encontrou novo recurso/comunidade? Abra PR em [REFERENCES.md](./REFERENCES.md).
 
 ---
 
-**Última atualização:** 2026-12-03  
+**Última atualização:** 2026-12-04  
 **Responsável:** @sole87

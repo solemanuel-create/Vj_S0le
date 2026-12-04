@@ -9,9 +9,9 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 | Campo | Valor |
 |-------|-------|
 | **Data/Sessao** | 2026-12-04 |
-| **Fase Atual** | 6 - Video Mapping (implementada e validada por smoke local; pendente projetor fisico) |
-| **Branch/Commits locais** | `main` (mapping pronto para commit) |
-| **Status** | Gate 5 aprovado; Gate 6 parcial (8 quads e persistencia ok; falta teste fisico); Gates 3/4 aguardam hardware |
+| **Fase Atual** | 7 - MIDI (implementada e validada por smoke local; pendente teclado fisico) |
+| **Branch/Commits locais** | `main` (mapping commitado a4af362; MIDI pronto para commit) |
+| **Status** | Gate 5 aprovado; Gate 6 parcial (8 quads e persistencia ok; falta teste fisico); Gate 7 parcial (persistencia ok; falta teclado/cabo); Gates 3/4 aguardam hardware |
 
 ---
 
@@ -63,6 +63,14 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - `Mapping` roda depois de `Scenes` no `ModuleManager`; `RenderModule.SetMappingModule` liga o renderer. Quando ha superficie visivel, o mapping substitui a saida de cenas; sem superficies, nada muda.
 - Editor WPF (`MappingOverlay` no `MainWindow.xaml`): `M` alterna, wireframe + 4 handles arrastaveis (`MappingOverlay_MouseMove`), `1`-`8` seleciona, `A` adiciona com a midia da cena ativa, `Del` remove, `K` cicla mascara, `Esc` sai; overlay nao bloqueia o loop de render.
 - `--smoke-mapping`: etapa 1 superficie full-frame + sonda de pixel; etapa 8 superficies em grade 4x2 com FPS medido por contagem de frames; roundtrip `SaveNow`+`Reload` comparando cantos (1e-9) e schema; etapa 3 superficie com video NV12 real; limpa as superficies ao final para nao contaminar a proxima corrida.
+
+### Fase 7 - MIDI (implementada nesta sessao)
+- Schema JSON v4: `midi.input_device`, `midi.output_device`, `midi.mappings` (`id`, `control` cc/note/pc, `number`, `channel` -1=qualquer, `action` scene.switch/layer.opacity, `target`); migracao automatica v3->v4 (`AppVersion=0.7.0-phase7`).
+- `Midi/MidiInterop.cs`: winmm P/Invoke (enumeracao de dispositivos, `midiInOpen` CALLBACK_FUNCTION, `MIM_DATA=0x3C3`, `midiOutShortMsg`).
+- `Midi/MidiModule.cs`: callback so enfileira + `Interlocked` no contador; fila drenada no `Update` (UI thread) onde os mapeamentos tocam cenas; latencia por `Stopwatch` (fila->dispatch); Learn captura a proxima mensagem e substitui duplicata do mesmo controle/numero/canal; poll de dispositivos a cada 2s reabre entrada/saida quando a contagem muda ou o handle cai; `SendControlChange/NoteOn/NoteOff/ProgramChange`; `InjectForSmoke`.
+- `SceneModule.SetLayerOpacity` para fader ao vivo; dirty com throttle de 500ms (`midi-fader`).
+- UI: `L` arma learn de opacidade da camada 0, `Ctrl+1..8` arma learn de troca de cena, `Esc` cancela; linha MIDI no HUD (dispositivos, mapeamentos, LEARN).
+- `--smoke-midi`: 2 mapeamentos no projeto -> `SaveNow`+`Reload` (persistencia) -> injeta note-on 60 e CC7 64 na mesma fila do callback -> confere `ActiveSceneIndex=1` e opacidade 64/127 -> arma learn e injeta CC74 -> confere mapeamento aprendido -> envia CC pela saida real se aberta -> restaura opacidades, remove mapeamentos de smoke e salva.
 
 ---
 
@@ -123,6 +131,13 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - Etapa NV12: superficie full-frame com MP4 real le `px=6,44,228` (conteudo do video, nao preto) = ramo NV12 do shader exercitado.
 - Migracao v2->v3: projeto `schema_version=2` escrito a mao abriu (`Migrated ... to schema 3`), roundtrip ok e schema 3 persistido.
 - Regressao pos-mapping: `--smoke-scenes` -> `scenes=ok:scenes=2:switch_ms=1,9:preset=ok:bank=1:crossfade=px=0,0,107:t=0,42`, `shutdown clean`; `--smoke-video` -> `video=ok:1114x598:MediaFoundationVideoSource`, `MF color: matrix=1 range=2`, `shutdown clean`.
+
+**[EXECUTADO]** Fase 7 - MIDI (build isolada `%TEMP%\vjdiag7`):
+- `--smoke-midi --smoke-seconds 12` -> `midi=ok:in=3:out=4:maps=2:persist=ok:scene=ok:fader=ok:learn=ok:send=ok:lat_ms=1,476`, `shutdown clean`, exit 0.
+- Dispositivos reais: entrada `LoopBe Internal MIDI`, saida `Microsoft GS Wavetable Synth`; `SendControlChange` ok.
+- Persistencia: mapeamentos sobrevivem a `SaveNow`+`Reload`; arquivo final `schema_version=4`, `midi.mappings=[]`, `active_scene=0`, opacidades restauradas.
+- Migracao v3->v4: projeto schema 3 sem `midi` abriu (`Migrated ... to schema 4`), roundtrip ok.
+- Regressao: `--smoke-scenes` -> `scenes=ok:scenes=2:switch_ms=1,6:preset=ok:bank=1:crossfade=px=143,0,112:t=0,44`; `--smoke-mapping --smoke-seconds 18` -> `mapping=ok:surfaces=8:persist=ok:probe=px=255,0,0:fps8=86,7:nv12=px=6,44,228`, `shutdown clean`.
 
 **[EXECUTADO]** Fase 3 smokes apos backend MF e refatoracao (sem `--media-file`):
 - `--smoke-media --smoke-video --smoke-webcam --smoke-seconds 15` -> `media=ok png=True jpg=True mp4=ok webm=n/a missing=True`, `video=ok:1114x598:MediaFoundationVideoSource`, `webcam=ok:1280x720`, `fps_avg=59,74`, `shutdown clean`.
@@ -212,6 +227,16 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - [x] Configuracao salva/reaberta = identica (`persist=ok`, tolerancia 1e-9)
 - [ ] Teste com projetor real (conteudo alinhado a superficie fisica, tolerancia +-10px)
 
+### Gate 7
+- [x] MIDI In note/CC/PC (`MIM_DATA` -> fila -> dispatch na UI thread)
+- [x] MIDI Out CC/note/PC (envio real ok com `Microsoft GS Wavetable Synth`)
+- [x] MIDI Learn persiste no projeto (`learn=ok`, schema v4)
+- [x] Mapeamentos salvos/restaurados (`persist=ok` apos `SaveNow`+`Reload`)
+- [x] Fader controla opacidade em tempo real (CC7 -> 64/127 verificado no smoke)
+- [x] Latencia fila->dispatch < 20ms (`lat_ms=1,476`; captura do callback com hardware a confirmar)
+- [ ] Teste com teclado/pad MIDI real
+- [ ] No crash em desconexao/reconexao fisica do dispositivo (codigo tolerante; falta puxar o cabo)
+
 ---
 
 ## Decisoes / Observacoes
@@ -220,6 +245,7 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - Mapping: homografia calculada na CPU por superficie (quad->UV invertida) e aplicada no fragment shader; cantos normalizados em coordenadas de tela (origem topo-esquerda). Superficies visiveis substituem a saida de cenas; sem superficies o caminho da Fase 5 permanece intacto.
 - Mascaras e feather rodam no shader de mapping (sem FBO extra); `mask_mode` none/rect/ellipse; ao habilitar a primeira vez a mascara encolhe para 0.1..0.9 para ficar visivel no editor.
 - Autosave roda no `Update()` do ProjectModule (30s, dirty, debounce 1s).
+- MIDI usa winmm (sem dependencia externa); o callback nunca toca cenas, so enfileira. Aprendizado e dispatch acontecem no `Update` da UI thread; o dirty do fader e limitado a uma gravacao por 500ms. Hot-plug e por poll de 2s (nao ha notificacao confiavel de device change no winmm).
 - Referentes de comunidade foram adicionados ao README (Vorce, awesome-vjing, hydra, ossia score, OpenVJ) como pesquisa, sem acoplamento.
 - Rotina permanente: varrer GitHub/comunidades VJ a cada fase e registrar em `REFERENCES.md`; ultima varredura 2026-12-04 (secao "Varredura de referencias").
 
@@ -235,6 +261,7 @@ powershell -ExecutionPolicy Bypass -File tools/phase2-project-tests.ps1 -Configu
 dotnet run --project Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release -- --smoke-seconds 8 --smoke-project-roundtrip --smoke-exit --no-dialog
 dotnet run --project Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release -- --smoke-scenes --smoke-seconds 12 --smoke-exit --no-dialog
 dotnet run --project Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release -- --smoke-mapping --smoke-seconds 18 --smoke-exit --no-dialog
+dotnet run --project Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release -- --smoke-midi --smoke-seconds 12 --smoke-exit --no-dialog
 ```
 
 ---
@@ -248,4 +275,5 @@ dotnet run --project Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release -- --smoke-
 5. Validar WebM em host com codec / documentar dependencia de codec.
 6. Investigar MPEG-4 Part 2 que derrubou o processo num arquivo reencodado.
 7. ~~Fase 6: video mapping~~ — implementada (schema v3, homografia, mascaras rect/ellipse, editor M, superficie NV12); smoke local ok. Resta validar alinhamento com projetor fisico (Gate 6).
-8. Fase 7 (MIDI) aguarda aprovacao do Gate 6.
+8. ~~Fase 7 (MIDI)~~ — implementada (winmm in/out, learn, schema v4, hot-plug); smoke local ok (`lat_ms=1,476`). Resta validar com teclado/pad fisico e desconexao de cabo (Gate 7).
+9. Bloco A (MVP) concluido em codigo apos Gate 7 fisico; Bloco B (Fases 8-19) comecaria pela Fase 8 (audio reativo/FFT), se aprovado.

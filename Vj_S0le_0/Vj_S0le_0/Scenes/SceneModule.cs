@@ -213,6 +213,21 @@ public sealed class SceneModule : IModule
         return true;
     }
 
+    /// <summary>Live layer opacity (MIDI faders). Caller decides when to mark the project dirty.</summary>
+    public bool SetLayerOpacity(int layerIndex, double opacity)
+    {
+        lock (_gate)
+        {
+            var scenes = _project.Current.Scenes;
+            if (ActiveSceneIndex < 0 || ActiveSceneIndex >= scenes.Count) return false;
+            var layers = scenes[ActiveSceneIndex].Layers;
+            if (layerIndex < 0 || layerIndex >= layers.Count) return false;
+            layers[layerIndex].Opacity = Math.Clamp(opacity, 0.0, 1.0);
+            RebuildLayers(ActiveSceneIndex);
+            return true;
+        }
+    }
+
     /// <summary>Index media files under the bank directory into the project.</summary>
     public int ScanMediaBank(string? directory = null)
     {

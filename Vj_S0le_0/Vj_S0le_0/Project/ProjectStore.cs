@@ -196,9 +196,11 @@ public sealed class ProjectStore
             // lists through the deserializer, so nothing to backfill.
             // v2 -> v3: surfaces default to empty (mapping off) through the
             // deserializer, so nothing to backfill.
+            // v3 -> v4: midi settings/mappings default to empty through the
+            // deserializer, so nothing to backfill.
             doc.SchemaVersion++;
         }
-        doc.AppVersion = "0.6.0-phase6";
+        doc.AppVersion = "0.7.0-phase7";
         return doc;
     }
 }

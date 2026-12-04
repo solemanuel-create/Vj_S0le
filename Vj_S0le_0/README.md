@@ -2,7 +2,7 @@
 
 **Plataforma audiovisual modular profissional para VJ, videoarte, videodanca, performance, instalacoes interativas, iluminacao cenica, Video Mapping e cinema ao vivo.**
 
-**Status atual:** Fase 3 (Midia/Codecs) em andamento; Fases 1-2 validadas por smoke local; video 1080p com conversao de cor na GPU medido acima do gate.  
+**Status atual:** Fase 7 (MIDI) implementada e validada por smoke local; Fases 1-6 validadas (Gates 3/4/6 dependem de hardware fisico: projetor, webcam, teclado MIDI).  
 **Stack:** C# / .NET 9.0 / WPF / SharpGL 3.1.1 / OpenGL 4.5+ / Windows 11 / GPL-3.0.
 
 ## Estado por fase (roteiro)
@@ -12,8 +12,11 @@
 | 0 | Fundacao | Concluida (base) | Build Release OK, docs base, `.gitignore`, `LICENSE`, SharpGL fixado em 3.1.1 |
 | 1 | Motor Basico | Concluida (smoke local) | WPF+OpenGL, loop manual, IModule/ModuleManager, logs, falha simulada isolada, 10x open/close OK |
 | 2 | Projetos | Concluida (smoke local) | `ProjectDocument` JSON schema v1, save/load atomico, backup rotativo, autosave 30s, recovery, roundtrip smoke |
-| 3 | Midia/Codecs | Em andamento | PNG/JPG/BMP, textura GL, webcam MediaCapture, video por **MF SourceReader + NV12 na GPU** (fallback WPF); Gate 1080p medido a ~91 FPS |
-| 4-7 | MVP restante | Pendente | Saidas, cenas/presets, mapping, MIDI |
+| 3 | Midia/Codecs | Smoke ok (fisico pendente) | PNG/JPG/BMP, textura GL, webcam MediaCapture, video por **MF SourceReader + NV12 na GPU** (fallback WPF); Gate 1080p medido a ~91 FPS |
+| 4 | Saidas | Smoke ok (fisico pendente) | Preview/fullscreen/segunda tela, hot-plug com fallback, `F11`, latencia GPU p95 ~2,2ms |
+| 5 | Performance VJ | Concluida | Cenas com layers, crossfade em FBOs (sonda de pixel), presets, banco; soak 1h `fps_avg=110,10` |
+| 6 | Video Mapping | Smoke ok (fisico pendente) | Schema v3, homografia, mascaras rect/ellipse, editor `M`; 8 quads a 86,6 FPS |
+| 7 | MIDI | Smoke ok (fisico pendente) | winmm in/out, learn, mapeamentos no schema v4, hot-plug; smoke com latencia fila->dispatch ~1,5ms |
 
 ## Fase 1 - base estavel
 
@@ -138,6 +141,21 @@ dotnet "$out\Vj_S0le_0.dll" --smoke-mapping --smoke-seconds 18 --smoke-exit --no
 ```
 
 Medido nesta maquina: `mapping=ok:surfaces=8:persist=ok:probe=px=255,0,0:fps8=86,6:nv12=px=6,44,228`, `fps_avg=84,33`, `shutdown clean`, zero warnings. A troca de canto e persistida em JSON e comparada apos `SaveNow`+`Reload` (igualdade exata); o ramo NV12 do shader de mapping foi exercitado com um MP4 real.
+
+## Fase 7 - MIDI (smoke local ok; teclado fisico pendente)
+
+- Projeto em **schema v4**: `midi.input_device`, `midi.output_device` e `midi.mappings` (id, controle cc/note/pc, numero, canal, acao `scene.switch`/`layer.opacity`, alvo). Projetos v3 migram automaticamente.
+- `MidiModule` usa **winmm** (P/Invoke): `midiInOpen` com callback que apenas enfileira (`MIM_DATA`), fila drenada no `Update` da UI thread; `midiOutShortMsg` para CC/note/program change. Hot-plug: poll de 2s por `midiInGetNumDevs`/`midiOutGetNumDevs`, reabre quando a contagem muda ou o handle cai.
+- MIDI Learn: `L` arma aprendizado de opacidade da camada 0 da cena ativa; `Ctrl+1`-`Ctrl+8` arma aprendizado de troca de cena; `Esc` cancela. A proxima mensagem vira um mapeamento persistido (substitui duplicata do mesmo controle/numero/canal).
+- Fader CC aplica opacidade em tempo real via `SceneModule.SetLayerOpacity` (dirty com throttle de 500ms para nao inundar o autosave).
+- HUD mostra dispositivos, quantidade de mapeamentos e estado LEARN.
+
+```powershell
+# smoke MIDI: persistencia, troca de cena, fader, learn, envio de saida e latencia
+dotnet "$out\Vj_S0le_0.dll" --smoke-midi --smoke-seconds 12 --smoke-exit --no-dialog
+```
+
+Medido nesta maquina: `midi=ok:in=3:out=4:maps=2:persist=ok:scene=ok:fader=ok:learn=ok:send=ok:lat_ms=1,476`, `shutdown clean`. O smoke injeta as mensagens na mesma fila que o callback usa (o teclado/pad fisico continua sendo o gate). Dispositivos reais detectados: `LoopBe Internal MIDI` (entrada) e `Microsoft GS Wavetable Synth` (saida).
 
 ## Testes periodicos
 

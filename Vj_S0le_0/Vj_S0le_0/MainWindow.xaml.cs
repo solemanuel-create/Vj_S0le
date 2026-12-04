@@ -9,6 +9,7 @@ using SharpGL.WPF;
 using Vj_S0le_0.Core;
 using Vj_S0le_0.Mapping;
 using Vj_S0le_0.Media;
+using Vj_S0le_0.Midi;
 using Vj_S0le_0.Output;
 using Vj_S0le_0.Project;
 using Vj_S0le_0.Render;
@@ -27,6 +28,17 @@ public partial class MainWindow : System.Windows.Window
     private OutputModule? _output;
     private SceneModule? _scenes;
     private MappingModule? _mapping;
+    private MidiModule? _midi;
+    private bool _smokeMidi;
+    private bool _smokeMidiDone;
+    private int _midiSmokeStage;
+    private DateTimeOffset _midiSmokeDeadline;
+    private string? _smokeMidiStatus;
+    private readonly System.Collections.Generic.List<string> _midiSmokeMappingIds = new();
+    private double _midiSmokeOpacity0;
+    private double _midiSmokeOpacity1;
+    private long _midiSmokeDispatchedStart;
+    private long _midiSmokeLearnStart;
     private readonly System.Collections.Generic.List<System.Windows.Shapes.Ellipse> _mappingHandles = new();
     private bool _mappingOverlayBuilt;
     private int _dragCorner = -1;
@@ -110,6 +122,33 @@ public partial class MainWindow : System.Windows.Window
         if (e.Key == System.Windows.Input.Key.F11 && _output != null)
         {
             _output.ToggleFullscreen();
+            e.Handled = true;
+            return;
+        }
+
+        var ctrl = (System.Windows.Input.Keyboard.Modifiers & System.Windows.Input.ModifierKeys.Control) != 0;
+        if (_midi != null && ctrl
+            && e.Key >= System.Windows.Input.Key.D1 && e.Key <= System.Windows.Input.Key.D8)
+        {
+            var scene = (int)e.Key - (int)System.Windows.Input.Key.D1;
+            _midi.ArmLearnSceneSwitch(scene);
+            StatusText.Text = _midi.LearnHint;
+            e.Handled = true;
+            return;
+        }
+
+        if (_midi != null && e.Key == System.Windows.Input.Key.L && !ctrl)
+        {
+            _midi.ArmLearnLayerOpacity(0);
+            StatusText.Text = _midi.LearnHint;
+            e.Handled = true;
+            return;
+        }
+
+        if (_midi is { Learn: not MidiLearnTarget.None } && e.Key == System.Windows.Input.Key.Escape)
+        {
+            _midi.CancelLearn();
+            StatusText.Text = "Status: MIDI learn cancelado";
             e.Handled = true;
             return;
         }
@@ -352,6 +391,8 @@ public partial class MainWindow : System.Windows.Window
                 _smokeScenes = true;
             else if (a.Equals("--smoke-mapping", StringComparison.OrdinalIgnoreCase))
                 _smokeMapping = true;
+            else if (a.Equals("--smoke-midi", StringComparison.OrdinalIgnoreCase))
+                _smokeMidi = true;
             else if (a.Equals("--soak-switch-seconds", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
                 int.TryParse(args[++i], NumberStyles.Integer, CultureInfo.InvariantCulture, out _soakSwitchSeconds);
             else if (a.StartsWith("--soak-switch-seconds=", StringComparison.OrdinalIgnoreCase))
@@ -390,7 +431,7 @@ public partial class MainWindow : System.Windows.Window
         var logDir = Path.Combine(AppContext.BaseDirectory, "logs");
         _logger = new FileLogger(logDir);
         _startedAt = DateTimeOffset.Now;
-        _logger.Info("=== Vj_S0le_0 Phase 5 startup ===");
+        _logger.Info("=== Vj_S0le_0 Phase 7 startup ===");
         _logger.Info($"OS: {Environment.OSVersion}");
         _logger.Info($".NET: {Environment.Version}");
         _logger.Info($"Args: {string.Join(' ', App.StartupArgs)}");
@@ -414,6 +455,7 @@ public partial class MainWindow : System.Windows.Window
             DebugPanel.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
         });
         _scenes = new SceneModule(_project, _media, _logger);
+        _midi = new MidiModule(_project, _scenes, _logger);
         _mapping = new MappingModule(_project, _media, _logger);
         _render.SetMediaModule(_media);
         _render.SetSceneModule(_scenes);
@@ -422,9 +464,11 @@ public partial class MainWindow : System.Windows.Window
         _modules.Add(_project);
         _modules.Add(_media);
         // Render initializes before Scenes so PreferNv12 is set before any
-        // persisted scene opens a video file.
+        // persisted scene opens a video file. MIDI runs on the UI thread and
+        // dispatches into Scenes.
         _modules.Add(_render);
         _modules.Add(_scenes);
+        _modules.Add(_midi);
         _modules.Add(_mapping);
         BuildMappingOverlay();
         _logger.Info($"Startup screens={Forms.Screen.AllScreens.Length}");
@@ -489,6 +533,12 @@ public partial class MainWindow : System.Windows.Window
             RunMappingSmoke();
         }
         PollMappingSmoke();
+
+        if (_smokeMidi && !_smokeMidiDone && _midiSmokeStage == 0 && elapsed >= 3)
+        {
+            RunMidiSmoke();
+        }
+        PollMidiSmoke();
 
         // Long-run soak: keep cycling scenes so transitions stay under load.
         if (_soakSwitchSeconds > 0 && _scenes != null && elapsed >= _nextSoakSwitch)
@@ -789,6 +839,165 @@ public partial class MainWindow : System.Windows.Window
             _smokeScenesStatus = "error:" + ex.GetType().Name;
             _scenesSmokeStage = 0;
             _logger?.Error("[SMOKE] scenes poll failed", ex);
+        }
+    }
+
+    /// <summary>
+    /// MIDI smoke: persists two mappings, validates scene switch + fader
+    /// through the same queue the winmm callback feeds, captures a learn
+    /// mapping, sends on the output device when one exists, then cleans up.
+    /// Physical keys/pads are still a hardware gate.
+    /// </summary>
+    private void RunMidiSmoke()
+    {
+        if (_midi == null || _scenes == null || _project == null)
+        {
+            _smokeMidiDone = true;
+            _smokeMidiStatus = "no-midi-module";
+            return;
+        }
+
+        try
+        {
+            EnsureSmokeSceneAssets(out var png, out var jpg);
+            var doc = _project.Current;
+            _scenes.EnsureScenes(2);
+            if (doc.Scenes[0].Layers.Count == 0)
+                doc.Scenes[0].Layers.Add(new LayerData { Name = "Layer A", MediaUri = png, Opacity = 1 });
+            else
+                doc.Scenes[0].Layers[0].MediaUri = png;
+            if (doc.Scenes[1].Layers.Count == 0)
+                doc.Scenes[1].Layers.Add(new LayerData { Name = "Layer B", MediaUri = jpg, Opacity = 1 });
+            else
+                doc.Scenes[1].Layers[0].MediaUri = jpg;
+
+            _scenes.SwitchTo(0);
+            _midiSmokeOpacity0 = doc.Scenes[0].Layers[0].Opacity;
+            _midiSmokeOpacity1 = doc.Scenes[1].Layers[0].Opacity;
+
+            _midiSmokeMappingIds.Clear();
+            var sceneMap = new MidiMappingData
+            {
+                Control = "note", Number = 60, Channel = 0, Action = "scene.switch", Target = "1"
+            };
+            var faderMap = new MidiMappingData
+            {
+                Control = "cc", Number = 7, Channel = 0, Action = "layer.opacity", Target = "0"
+            };
+            doc.Midi.Mappings.Add(sceneMap);
+            doc.Midi.Mappings.Add(faderMap);
+            _midiSmokeMappingIds.Add(sceneMap.Id);
+            _midiSmokeMappingIds.Add(faderMap.Id);
+
+            _project.MarkDirty("midi-smoke");
+            _project.SaveNow("midi-smoke");
+            _project.Reload();
+
+            _midiSmokeDispatchedStart = _midi.DispatchedCount;
+            _midi.InjectForSmoke(0x90, 60, 100); // note-on 60 -> scene 1
+            _midi.InjectForSmoke(0xB0, 7, 64);   // CC7 -> layer opacity 64/127
+
+            _midiSmokeStage = 1;
+            _midiSmokeDeadline = DateTimeOffset.UtcNow.AddSeconds(3);
+            _smokeMidiStatus = "pending";
+            _logger?.Info($"[SMOKE] midi: mappings persisted and injected in={_midi.InputDevices.Count} out={_midi.OutputDevices.Count}");
+        }
+        catch (Exception ex)
+        {
+            _smokeMidiDone = true;
+            _smokeMidiStatus = "error:" + ex.GetType().Name;
+            _logger?.Error("[SMOKE] midi smoke failed", ex);
+        }
+    }
+
+    private void PollMidiSmoke()
+    {
+        if (_midiSmokeStage <= 0 || _midi == null || _scenes == null || _project == null) return;
+
+        try
+        {
+            var dispatched = _midi.DispatchedCount - _midiSmokeDispatchedStart;
+
+            if (_midiSmokeStage == 1)
+            {
+                if (dispatched < 2)
+                {
+                    if (DateTimeOffset.UtcNow >= _midiSmokeDeadline)
+                    {
+                        _smokeMidiStatus = $"timeout:dispatch:{dispatched}";
+                        _smokeMidiDone = true;
+                        _midiSmokeStage = 0;
+                        _logger?.Warn($"[SMOKE] midi {_smokeMidiStatus}");
+                    }
+                    return;
+                }
+
+                var doc = _project.Current;
+                var persisted = doc.Midi.Mappings.Count(m => _midiSmokeMappingIds.Contains(m.Id));
+                var sceneOk = _scenes.ActiveSceneIndex == 1;
+                var faderOk = doc.Scenes.Count > 1 && doc.Scenes[1].Layers.Count > 0
+                    && Math.Abs(doc.Scenes[1].Layers[0].Opacity - 64 / 127.0) < 0.01;
+
+                _midiSmokeLearnStart = _midi.DispatchedCount;
+                _midi.ArmLearnLayerOpacity(0);
+                _midi.InjectForSmoke(0xB0, 74, 100);
+                _midiSmokeStage = 2;
+                _midiSmokeDeadline = DateTimeOffset.UtcNow.AddSeconds(2);
+                _logger?.Info($"[SMOKE] midi: dispatch ok persisted={persisted} scene={sceneOk} fader={faderOk}; learn armed");
+                return;
+            }
+
+            if (_midiSmokeStage == 2)
+            {
+                var learned = _midi.Settings.Mappings.FirstOrDefault(
+                    m => m.Control == "cc" && m.Number == 74 && m.Action == "layer.opacity");
+                if (_midi.DispatchedCount - _midiSmokeLearnStart < 1 || learned == null)
+                {
+                    if (DateTimeOffset.UtcNow >= _midiSmokeDeadline)
+                    {
+                        _smokeMidiStatus = "timeout:learn";
+                        _smokeMidiDone = true;
+                        _midiSmokeStage = 0;
+                        _logger?.Warn($"[SMOKE] midi {_smokeMidiStatus}");
+                    }
+                    return;
+                }
+
+                var doc = _project.Current;
+                var persisted = doc.Midi.Mappings.Count(m => _midiSmokeMappingIds.Contains(m.Id));
+                var sceneOk = _scenes.ActiveSceneIndex == 1;
+                var faderOk = doc.Scenes.Count > 1 && doc.Scenes[1].Layers.Count > 0
+                    && Math.Abs(doc.Scenes[1].Layers[0].Opacity - 64 / 127.0) < 0.01;
+
+                string send = "na";
+                if (_midi.OutputOpen) send = _midi.SendControlChange(0, 20, 64) ? "ok" : "fail";
+
+                var ok = persisted == 2 && sceneOk && faderOk && send != "fail";
+                _smokeMidiStatus = $"{(ok ? "ok" : "fail")}:in={_midi.InputDevices.Count}:out={_midi.OutputDevices.Count}"
+                    + $":maps=2:persist={(persisted == 2 ? "ok" : "fail")}:scene={(sceneOk ? "ok" : "fail")}"
+                    + $":fader={(faderOk ? "ok" : "fail")}:learn=ok:send={send}:lat_ms={_midi.AverageDispatchLatencyMs:F3}";
+
+                // Cleanup: drop the smoke mappings and restore opacities.
+                doc.Midi.Mappings.RemoveAll(m => _midiSmokeMappingIds.Contains(m.Id)
+                    || (m.Control == "cc" && m.Number == 74));
+                if (doc.Scenes[0].Layers.Count > 0) doc.Scenes[0].Layers[0].Opacity = _midiSmokeOpacity0;
+                if (doc.Scenes[1].Layers.Count > 0) doc.Scenes[1].Layers[0].Opacity = _midiSmokeOpacity1;
+                _scenes.SwitchTo(0);
+                _scenes.SetLayerOpacity(0, _midiSmokeOpacity0);
+                _project.MarkDirty("midi-smoke-cleanup");
+                _project.SaveNow("midi-smoke-cleanup");
+
+                _smokeMidiDone = true;
+                _midiSmokeStage = 0;
+                _logger?.Info($"[SMOKE] midi {_smokeMidiStatus}");
+            }
+        }
+        catch (Exception ex)
+        {
+            _smokeMidiStatus = "error:" + ex.GetType().Name;
+            _smokeMidiDone = true;
+            _midiSmokeStage = 0;
+            _logger?.Error("[SMOKE] midi poll failed", ex);
         }
     }
 
@@ -1239,7 +1448,7 @@ public partial class MainWindow : System.Windows.Window
             _smokeLatencyStatus = samples > 0 ? $"p50_ms={p50:F2}:p95_ms={p95:F2}:samples={samples}" : "no-samples";
             _logger?.Info($"[SMOKE] gpu pipeline latency {_smokeLatencyStatus} (submit->glFinish, excludes present/scanout)");
         }
-        _logger?.Info($"[SMOKE-SUMMARY] elapsed_s={elapsed:F1} frames={_frameCount} fps_avg={avg:F2} fps_min={min:F2} fps_max={max:F2} samples={_fpsSamples} render_health={_render?.Health} project_health={_project?.Health} project_roundtrip={_smokeProjectStatus ?? "na"} autosave={_smokeAutosaveStatus ?? "na"} media={_smokeMediaStatus ?? "na"} webcam={_smokeWebcamStatus ?? "na"} video={_smokeVideoStatus ?? "na"} output={_smokeOutputStatus ?? "na"} latency={_smokeLatencyStatus ?? "na"} scenes={_smokeScenesStatus ?? "na"} mapping={_smokeMappingStatus ?? "na"} gl={_render?.GlVersion}");
+        _logger?.Info($"[SMOKE-SUMMARY] elapsed_s={elapsed:F1} frames={_frameCount} fps_avg={avg:F2} fps_min={min:F2} fps_max={max:F2} samples={_fpsSamples} render_health={_render?.Health} project_health={_project?.Health} project_roundtrip={_smokeProjectStatus ?? "na"} autosave={_smokeAutosaveStatus ?? "na"} media={_smokeMediaStatus ?? "na"} webcam={_smokeWebcamStatus ?? "na"} video={_smokeVideoStatus ?? "na"} output={_smokeOutputStatus ?? "na"} latency={_smokeLatencyStatus ?? "na"} scenes={_smokeScenesStatus ?? "na"} mapping={_smokeMappingStatus ?? "na"} midi={_smokeMidiStatus ?? "na"} gl={_render?.GlVersion}");
     }
 
     private void TryLoadDefaultMedia()
@@ -1339,6 +1548,13 @@ public partial class MainWindow : System.Windows.Window
                 var smoke = _smokeSeconds > 0 ? $" | smoke {elapsed}/{_smokeSeconds}s" : "";
                 var proj = _project != null ? $" | proj {(_project.IsDirty ? "dirty" : "saved")}" : "";
                 StatusText.Text = (_render?.Health == ModuleHealth.Healthy ? "Status: rodando" : $"Status: {_render?.Health} {_render?.LastError}") + smoke + proj;
+                if (MidiText != null)
+                {
+                    var learn = _midi is { Learn: not MidiLearnTarget.None } ? " | LEARN" : "";
+                    MidiText.Text = _midi != null
+                        ? $"MIDI: in {_midi.InputDevices.Count} out {_midi.OutputDevices.Count} | maps {_midi.Settings.Mappings.Count}{learn}"
+                        : "MIDI: --";
+                }
             });
             var prof = "";
             if (_media?.PrimarySource is MediaFoundationVideoSource mf)

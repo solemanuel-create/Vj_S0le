@@ -7,13 +7,13 @@ namespace Vj_S0le_0.Project;
 
 public sealed class ProjectDocument
 {
-    public const int CurrentSchemaVersion = 3;
+    public const int CurrentSchemaVersion = 4;
 
     [JsonPropertyName("schema_version")]
     public int SchemaVersion { get; set; } = CurrentSchemaVersion;
 
     [JsonPropertyName("app_version")]
-    public string AppVersion { get; set; } = "0.6.0-phase6";
+    public string AppVersion { get; set; } = "0.7.0-phase7";
 
     [JsonPropertyName("created_at")]
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
@@ -35,6 +35,9 @@ public sealed class ProjectDocument
 
     [JsonPropertyName("surfaces")]
     public List<SurfaceData> Surfaces { get; set; } = new();
+
+    [JsonPropertyName("midi")]
+    public MidiSettings Midi { get; set; } = new();
 
     [JsonPropertyName("media_bank")]
     public List<MediaBankEntry> MediaBank { get; set; } = new();
@@ -197,6 +200,44 @@ public sealed class SurfaceData
         }
         return true;
     }
+}
+
+public sealed class MidiSettings
+{
+    /// <summary>Device name match (case-insensitive substring). Empty = first available.</summary>
+    [JsonPropertyName("input_device")]
+    public string InputDevice { get; set; } = "";
+
+    [JsonPropertyName("output_device")]
+    public string OutputDevice { get; set; } = "";
+
+    [JsonPropertyName("mappings")]
+    public List<MidiMappingData> Mappings { get; set; } = new();
+}
+
+public sealed class MidiMappingData
+{
+    [JsonPropertyName("id")]
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+
+    /// <summary>"cc", "note" or "pc".</summary>
+    [JsonPropertyName("control")]
+    public string Control { get; set; } = "cc";
+
+    [JsonPropertyName("number")]
+    public int Number { get; set; }
+
+    /// <summary>0-15, or -1 for any channel.</summary>
+    [JsonPropertyName("channel")]
+    public int Channel { get; set; } = -1;
+
+    /// <summary>"scene.switch" or "layer.opacity".</summary>
+    [JsonPropertyName("action")]
+    public string Action { get; set; } = "scene.switch";
+
+    /// <summary>Scene index for scene.switch; layer index for layer.opacity.</summary>
+    [JsonPropertyName("target")]
+    public string Target { get; set; } = "0";
 }
 
 public sealed class SurfaceCorner
