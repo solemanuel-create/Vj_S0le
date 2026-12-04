@@ -2,6 +2,23 @@
 
 Historico de mudancas no formato Keep a Changelog.
 
+## [0.3.2-phase3-gpu-color] - 2026-12-04
+
+### Added
+- `INv12Source` + caminho NV12 no `MediaFoundationVideoSource`: duas texturas (`Y` luminance, `UV` luminance/alpha) entregues ao renderer.
+- Shader GLSL (`#version 120`) no `RenderModule` para converter YUV->RGB na GPU, com matriz/offset para BT.601/BT.709 e range limitado/full.
+- Deteccao de cor lida do media type nativo e do negociado; sem tag -> BT.601 + limited (corrige cores de MPEG-4).
+- Log `[Media] MF color: matrix=... range=...` e `[Render] NV12 GPU color conversion ready`.
+
+### Changed
+- `MediaFoundationVideoSource` prefere NV12 quando o shader esta pronto e mantem RGB32 como fallback.
+- Gate 1080p: 1920x1080 H.264 passa de ~33 FPS (RGB32) para **~91 FPS**, queda de ~8% contra o motor vazio (~100).
+- Cores validadas no framebuffer: `#FE0000 / #00FF00 / #0000FF / #FFFF00`.
+
+### Fixed
+- Video de quadrantes em MPEG-4 sem tag de cor saia esverdeado/escuro; agora o padrao e BT.601 limited.
+- Smoke de video/midia usa `HasFrame` (funciona com NV12, que nao tem `PixelsBgra`).
+
 ## [0.3.1-phase3-mf] - 2026-12-04
 
 ### Added

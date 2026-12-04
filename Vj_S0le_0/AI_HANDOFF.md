@@ -9,9 +9,9 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 | Campo | Valor |
 |-------|-------|
 | **Data/Sessao** | 2026-12-04 |
-| **Fase Atual** | 3 - Midia/Codecs (3.5a/b/c concluidas; 3.6 conversao GPU pendente) |
+| **Fase Atual** | 3 - Midia/Codecs (3.6 concluida: NV12 + shader na GPU) |
 | **Branch/Commits locais** | `main` sincronizado com `origin/main` |
-| **Status** | Em progresso - backend MF SourceReader ativo; Gate 60 FPS 1080p aberto |
+| **Status** | Em progresso - Gate 1080p fechado (~91 FPS); falta validacao fisica de webcam e WebM |
 
 ---
 
@@ -35,8 +35,10 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 
 ### Fase 3 - Midia/Codecs (em andamento)
 - `ImageMediaSource`, `WebcamMediaSource` (MediaCapture/FrameReader), `MissingMediaSource`.
-- `MediaFoundationVideoSource`: SourceReader com RGB32 + hardware transforms, stride/orientacao normalizados, copia unica quando empacotado, alpha vetorizado; fallback WPF automatico.
-- `MediaFoundationInterop`: interfaces COM achatadas; runtime MFStartup/MFShutdown com contador.
+- `MediaFoundationVideoSource`: SourceReader com NV12 preferido (planos Y/UV) + RGB32 como fallback; le matriz/range do media type nativo/negociado; stride/orientacao normalizados; fallback WPF automatico.
+- `INv12Source`: contrato `TryConsumeNv12`/`UsesBt709`/`UsesFullRange`; `IMediaSource.HasFrame` para fontes sem BGRA.
+- `RenderModule`: shader GLSL `#version 120` converte NV12->RGB na GPU; texturas Y (luminance) e UV (luminance/alpha); matriz BT.601/BT.709 com range limited/full; caminho BGRA mantido.
+- `MediaFoundationInterop`: interfaces COM achatadas; runtime MFStartup/MFShutdown com contador; GUIDs NV12/matriz/range.
 - Loop de render: upload GL + quad aspect-fit; timestamp de decode/copia/upload no log de FPS.
 - Smokes nao bloqueantes (timer Normal + polling), `--media-file`, `--screen`.
 
@@ -52,6 +54,15 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 **[EXECUTADO]** `tools/smoke-phase1.ps1 -Iterations 3 -SmokeSeconds 5 -Configuration Release` -> **ALL OK**.
 
 **[EXECUTADO]** Smoke Fase 2 autosave: `--smoke-seconds 50 --smoke-autosave` -> `autosave=ok`, shutdown clean. Project roundtrip smoke ok.
+
+**[EXECUTADO]** Fase 3.6 - NV12 + shader na GPU (build `vjbuild-final`):
+- `--smoke-video --media-file <1080p h264> --smoke-seconds 15` -> `video=ok:1920x1080:MediaFoundationVideoSource`, `MF color: matrix=1 range=2`, `fps_avg=91,64` (`fps_min=69,72`), `mf_ms ~2-3/2`, `up_ms ~0,6`, `shutdown clean`.
+- `--smoke-video --media-file <1080p png> --smoke-seconds 8` -> `video=ok:1920x1080:ImageMediaSource`, `fps_avg=98,35`, `shutdown clean`.
+- Cores no framebuffer (video de quadrantes, MPEG-4 sem tag -> BT.601): `TL=#FE0000 TR=#00FF00 BL=#0000FF BR=#FFFF00`.
+- H.264 taggeado BT.709: `MF color: matrix=1 range=2` (respeitado).
+- `--smoke-media --smoke-video --smoke-webcam --smoke-seconds 15` -> `media=ok`, `video=ok`, `webcam=ok:1280x720`, `fps_avg=96,09`, `shutdown clean`.
+- Stress 3x/5s: exit 0, `shutdown clean`, `fps_avg 99,79 / 100,76 / 100,38`.
+- Gate 1080p: queda de ~100 (motor) para ~91,6 (video) = ~8% (< 10%).
 
 **[EXECUTADO]** Fase 3 smokes apos backend MF e refatoracao (sem `--media-file`):
 - `--smoke-media --smoke-video --smoke-webcam --smoke-seconds 15` -> `media=ok png=True jpg=True mp4=ok webm=n/a missing=True`, `video=ok:1114x598:MediaFoundationVideoSource`, `webcam=ok:1280x720`, `fps_avg=59,74`, `shutdown clean`.
@@ -72,10 +83,10 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 **[EXECUTADO]** Diagnostico periodico: `smoke-phase1.ps1 -Iterations 10 -SmokeSeconds 5 -Configuration Release` -> ALL OK.
 
 **[NAO EXECUTADO / PENDENTE]**
-- 3.6: conversao NV12->RGB no shader para fechar 60 FPS com video 1080p.
-- MPEG-4 Part 2 1080p reencodado derrubou o processo dentro do ReadSample (acesso invalido); H.264 1080p e o screen recording 1894x996 funcionam. Investigar decoder antes de aceitar esse formato como suportado.
+- MPEG-4 Part 2: um 1080p reencodado derrubou o processo dentro do ReadSample (acesso invalido); outro MPEG-4 de quadrantes decodificou normal. Investigar decoder antes de declarar o formato suportado.
 - Validacao fisica desconexao/reconexao webcam.
 - WebM: validar em host com codec (atualmente n/a, sem crash).
+- Instrumentar latencia real de webcam (< 100 ms) e sincronia de video com audio (Fase 8).
 - Validacao handles/threads externa; maquina alvo/GPU alvo; CI GitHub Actions.
 
 ---
@@ -112,7 +123,8 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - [x] Webcam integra (MediaCapture) e smoke real ok
 - [x] Fallback midia ausente (placeholder)
 - [x] Retry/reconexao webcam implementado (validacao fisica pendente)
-- [ ] Gate 60 FPS com video 1080p (gargalo RTB/CPU)
+- [x] Gate 60 FPS com video 1080p (NV12 + shader GL: ~91 FPS; queda ~8%)
+- [x] Cores de video conferidas no framebuffer (BT.601/BT.709)
 
 ---
 

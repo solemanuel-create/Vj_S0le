@@ -2,7 +2,7 @@
 
 **Plataforma audiovisual modular profissional para VJ, videoarte, videodanca, performance, instalacoes interativas, iluminacao cenica, Video Mapping e cinema ao vivo.**
 
-**Status atual:** Fase 3 (Midia/Codecs) em andamento; Fases 1-2 validadas por smoke local.  
+**Status atual:** Fase 3 (Midia/Codecs) em andamento; Fases 1-2 validadas por smoke local; video 1080p com conversao de cor na GPU medido acima do gate.  
 **Stack:** C# / .NET 9.0 / WPF / SharpGL 3.1.1 / OpenGL 4.5+ / Windows 11 / GPL-3.0.
 
 ## Estado por fase (roteiro)
@@ -12,7 +12,7 @@
 | 0 | Fundacao | Concluida (base) | Build Release OK, docs base, `.gitignore`, `LICENSE`, SharpGL fixado em 3.1.1 |
 | 1 | Motor Basico | Concluida (smoke local) | WPF+OpenGL, loop manual, IModule/ModuleManager, logs, falha simulada isolada, 10x open/close OK |
 | 2 | Projetos | Concluida (smoke local) | `ProjectDocument` JSON schema v1, save/load atomico, backup rotativo, autosave 30s, recovery, roundtrip smoke |
-| 3 | Midia/Codecs | Em andamento | PNG/JPG/BMP, textura GL, webcam MediaCapture, video por **MF SourceReader** (fallback WPF); conversao de cor na GPU e proximo passo |
+| 3 | Midia/Codecs | Em andamento | PNG/JPG/BMP, textura GL, webcam MediaCapture, video por **MF SourceReader + NV12 na GPU** (fallback WPF); Gate 1080p medido a ~91 FPS |
 | 4-7 | MVP restante | Pendente | Saidas, cenas/presets, mapping, MIDI |
 
 ## Fase 1 - base estavel
@@ -47,11 +47,12 @@ dotnet run --project Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release
 - `ImageMediaSource`: PNG/JPG/JPEG/BMP -> BGRA via WPF BitmapDecoder.
 - `RenderModule`: upload de textura GL e quad aspect-fit no viewport.
 - `WebcamMediaSource`: Windows MediaCapture/FrameReader (BGRA8) + retry 5s em falha.
-- `MediaFoundationVideoSource`: MP4/MOV/AVI via **MF SourceReader** (RGB32, hardware transforms), frame BGRA direto para a textura GL; `VideoMediaSource` (WPF MediaPlayer + RenderTargetBitmap) fica como fallback automatico.
+- `MediaFoundationVideoSource`: MP4/MOV/AVI via **MF SourceReader**, negocia **NV12** e envia os planos Y/UV como duas texturas GL; um shader GLSL converte YUV->RGB na GPU (BT.601/BT.709 e range limitado/full detectados no media type). Se o shader nao compilar ou o arquivo nao aceitar NV12, cai para RGB32; `VideoMediaSource` (WPF MediaPlayer + RenderTargetBitmap) continua como fallback final.
+- Cores verificadas com um video de quadrantes: vermelho/verde/azul/amarelo saem `#FE0000 / #00FF00 / #0000FF / #FFFF00` no framebuffer. Arquivos sem tag de cor usam BT.601+limited por padrao (caso do MPEG-4), e arquivos taggeados como BT.709 sao respeitados.
 - Midia ausente/nao suportada -> `MissingMediaSource` (placeholder, sem crash).
 - Smokes nao bloqueiam mais a UI: o timer de smoke usa prioridade Normal e os checks de video/webcam/midia sao feitos em pool no tick. Antes disso o smoke esperava ~50s e derrubava o FPS medido.
 - `--media-file <caminho>` / `--media=<caminho>` abre um video especifico para teste (senao usa o sample padrao).
-- Diagnostico por frame no log: `mf_ms <leitura>/<copia>` e `up_ms <upload>`.
+- Diagnostico por frame no log: `mf_ms <leitura>/<copia>`, `up_ms <upload>` e `MF color: matrix=... range=...`.
 
 ### Video 1080p - diagnostico medido (Intel UHD, OpenGL 4.6)
 
@@ -59,9 +60,9 @@ dotnet run --project Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release
 |---|---|---|---|
 | WPF/RTB (antigo) | 1080p | ~38-45 | copia CPU do bitmap |
 | MF RGB32 | 1920x1080 | ~33 | ~20 ms (conversao YUV->RGB em CPU) |
-| MF NV12 (sonda) | 1920x1080 | ~80 | ~0,07 ms (decode em hardware) |
+| MF NV12 + shader (atual) | 1920x1080 | **~91** | ~2-3 ms (decode + copia dos planos) |
 
-Conclusao: o decode ja e rapido; o custo esta na conversao de cor para RGB32. O proximo passo da Fase 3 e enviar NV12 e converter no shader (GPU), mantendo RGB32 como fallback.
+Conclusao: o decode ja era rapido; o custo era a conversao de cor em CPU. Com NV12 e conversao na GPU o video 1080p roda em ~91 FPS contra ~100 FPS do motor vazio, queda de ~8% (dentro do gate de 10%).
 
 ### Teste visual em segunda tela
 

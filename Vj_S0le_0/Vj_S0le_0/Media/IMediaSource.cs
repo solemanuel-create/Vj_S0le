@@ -32,8 +32,23 @@ public interface IMediaSource : IDisposable
     int Height { get; }
     byte[]? PixelsBgra { get; }
     bool HasNewFrame { get; }
+    // True when a frame is available in whatever format this source produces.
+    // NV12 sources have no PixelsBgra, so callers should use this for readiness.
+    bool HasFrame => PixelsBgra != null;
     void Open();
     void Update(double deltaTime);
     byte[]? ConsumeFrame();
     void Close();
+}
+
+/// <summary>
+/// Optional path for sources that can hand out NV12 planes so the renderer
+/// can convert color on the GPU instead of the CPU.
+/// </summary>
+public interface INv12Source
+{
+    bool IsNv12 { get; }
+    bool TryConsumeNv12(out byte[] y, out byte[] uv);
+    bool UsesBt709 { get; }
+    bool UsesFullRange { get; }
 }

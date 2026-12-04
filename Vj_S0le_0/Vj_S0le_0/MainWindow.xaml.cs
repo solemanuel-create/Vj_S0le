@@ -254,7 +254,7 @@ public partial class MainWindow : System.Windows.Window
         if (src == null) return;
         try
         {
-            if (src.State == Vj_S0le_0.Media.MediaSourceState.Ready && src.PixelsBgra != null)
+            if (src.State == Vj_S0le_0.Media.MediaSourceState.Ready && src.HasFrame)
             {
                 var backend = src.GetType().Name;
                 _smokeVideoStatus = $"ok:{src.Width}x{src.Height}:{backend}";
@@ -452,7 +452,7 @@ public partial class MainWindow : System.Windows.Window
 
     private static string EvaluateVideoSource(Vj_S0le_0.Media.IMediaSource src)
     {
-        if (src.State == Vj_S0le_0.Media.MediaSourceState.Ready && src.PixelsBgra != null) return "ok";
+        if (src.State == Vj_S0le_0.Media.MediaSourceState.Ready && src.HasFrame) return "ok";
         if (src.State == Vj_S0le_0.Media.MediaSourceState.Faulted || src.State == Vj_S0le_0.Media.MediaSourceState.Missing)
             return src.State.ToString();
         return "pending";

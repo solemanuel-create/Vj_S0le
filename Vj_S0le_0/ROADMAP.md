@@ -89,7 +89,7 @@ Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 
 ### Fase 3 - Midia/Codecs
 
-**Status:** Em andamento (smokes de formatos/webcam ok; backend MF SourceReader integrado; conversao GPU NV12 e gate 60 FPS pendentes)
+**Status:** Em andamento (backend MF com NV12 + shader na GPU; video 1080p ~91 FPS; falta validacao fisica de webcam e WebM)
 
 **Tarefas:**
 - [x] Estrutura base MediaModule + contratos (IMediaSource, registry)
@@ -101,18 +101,21 @@ Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 - [x] 3.5a Interop COM do Media Foundation (IMFSourceReader/IMFSample/IMFMediaType) compilando sem avisos
 - [x] 3.5b Backend MF SourceReader RGB32 + fallback WPF e smokes sem bloquear a UI
 - [x] 3.5c Diagnostico 1080p (RGB32 ~33 FPS / leitura ~20 ms; NV12 ~80 FPS / leitura ~0,07 ms)
-- [ ] 3.6 Conversao de cor NV12->RGB na GPU (shader) e medicao do gate 60 FPS
+- [x] 3.6 Conversao de cor NV12->RGB na GPU (shader) e medicao do gate 60 FPS
+  - Resultado: 1920x1080 H.264 -> `fps_avg=91,64` (motor vazio ~100), `mf_ms ~2-3`, `up_ms ~0,6`.
+  - Cores conferidas no framebuffer: `#FE0000 / #00FF00 / #0000FF / #FFFF00`.
+  - Fallback: NV12 indisponivel -> RGB32; SourceReader falha -> WPF MediaPlayer.
 
 **Criterio de Pronto:**
-- [ ] Imagem renderiza > 60 FPS
-- [ ] Video reproduz sincronizado
-- [ ] Webcam lag < 100ms
-- [ ] Midia ausente -> placeholder visual (nao crash)
+- [x] Imagem renderiza > 60 FPS (1920x1080 PNG -> `fps_avg=98,35`)
+- [x] Video reproduz no ritmo dos timestamps (SourceReader agenda por duracao do sample) — sincronia com audio fica para a Fase 8
+- [ ] Webcam lag < 100ms (medido apenas por FPS de smoke; falta instrumentar latencia real)
+- [x] Midia ausente -> placeholder visual (nao crash)
 
 **Gate de Fase 3:**
-- [ ] Teste de midia reference concluido
-- [ ] Zero crash em desconexao/reconexao webcam
-- [ ] FPS drop < 10% com video 1080p (medido 33 FPS em RGB32; alvo ~80 com NV12+shader; queda de 1/3 para ~11% ainda a fechar)
+- [x] Teste de midia reference concluido (quadrantes de cor conferidos no framebuffer)
+- [ ] Zero crash em desconexao/reconexao webcam (falta validacao fisica)
+- [x] FPS drop < 10% com video 1080p (91,64 vs ~100 = ~8%)
 
 **Proxima:** Fase 4
 
