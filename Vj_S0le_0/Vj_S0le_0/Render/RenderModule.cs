@@ -787,6 +787,9 @@ void main()
         SetGenUniform(gl, "u_audio_mid", mid);
         SetGenUniform(gl, "u_audio_high", high);
         SetGenUniform(gl, "u_beat", _beatPulse);
+        var logBands = _audio?.LogBands;
+        for (var i = 0; i < AudioModule.LogBandCount; i++)
+            SetGenUniform(gl, $"u_bands[{i}]", logBands != null && i < logBands.Length ? logBands[i] : 0f);
         SetGenUniform(gl, "u_seed", (float)settings.Seed);
         SetGenUniform(gl, "u_scale", (float)Math.Clamp(settings.Scale, 0.1, 16.0));
         SetGenUniform(gl, "u_speed", (float)Math.Clamp(settings.Speed, 0.05, 8.0));
@@ -850,12 +853,15 @@ void main()
             }
 
             _genProgram = program;
-            foreach (var name in new[]
+            var names = new List<string>
             {
                 "u_time", "u_delta", "u_alpha", "u_resolution",
-                "u_audio_low", "u_audio_mid", "u_audio_high",
+                "u_audio_low", "u_audio_mid", "u_audio_high", "u_beat",
                 "u_seed", "u_scale", "u_speed", "u_trail", "u_prev"
-            })
+            };
+            for (var i = 0; i < AudioModule.LogBandCount; i++)
+                names.Add($"u_bands[{i}]");
+            foreach (var name in names)
                 _genUniforms[name] = gl.GetUniformLocation(program, name);
             gen.SetCompileResult(true, "");
         }

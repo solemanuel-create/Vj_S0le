@@ -168,6 +168,7 @@ uniform float u_audio_low;
 uniform float u_audio_mid;
 uniform float u_audio_high;
 uniform float u_beat;
+uniform float u_bands[12];
 uniform float u_seed;
 uniform float u_scale;
 uniform float u_speed;
@@ -436,6 +437,12 @@ void main()
     vec3 col = andean(slot) * glow;
     col = mix(col * 0.22, col, clamp(m * 1.7, 0.0, 1.0));
     col += u_audio_high * 0.12 * andean(slot + 0.62);
+
+    // Full-range bands: each fret register resonates with its frequency band
+    // (low registers = bass strings, high = treble) — guitar/mic coherent.
+    float bandE = u_bands[int(mod(stepId, 12.0))];
+    col *= 0.75 + bandE * 1.8;
+    col += bandE * 0.35 * andean(slot + 0.5);
     gl_FragColor = vec4(clamp(col, 0.0, 1.0), u_alpha);
 }";
 }

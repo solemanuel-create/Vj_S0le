@@ -54,6 +54,10 @@ public sealed class AudioModule : IModule
 
     private readonly float[] _bands = new float[3];
     private readonly float[] _rawBands = new float[3];
+    // Log-spaced bands 30 Hz..20 kHz for full-range sources (guitar, mic).
+    public const int LogBandCount = 12;
+    private readonly float[] _logBands = new float[LogBandCount];
+    private readonly float[] _rawLogBands = new float[LogBandCount];
     private float _rms;
     private float _fluxAvg;
     private double _lastOnsetMs = -1;
@@ -80,6 +84,8 @@ public sealed class AudioModule : IModule
     public float LowBand => _bands[0];
     public float MidBand => _bands[1];
     public float HighBand => _bands[2];
+    /// <summary>Log-spaced band energies 30 Hz..20 kHz, smoothed like Low/Mid/High.</summary>
+    public float[] LogBands => _logBands;
     public long OnsetCount { get; private set; }
     public double Bpm => _bpm;
     public double LastOnsetMs => _lastOnsetMs;
@@ -146,6 +152,8 @@ public sealed class AudioModule : IModule
         var k = (float)Math.Clamp(Settings.Smoothing, 0.0, 0.95);
         for (var i = 0; i < _bands.Length; i++)
             _bands[i] = k * _bands[i] + (1f - k) * _rawBands[i];
+        for (var i = 0; i < LogBandCount; i++)
+            _logBands[i] = k * _logBands[i] + (1f - k) * _rawLogBands[i];
     }
 
     public void Render() { }
@@ -452,6 +460,14 @@ public sealed class AudioModule : IModule
         _rawBands[0] = BandLevel(20, 250);
         _rawBands[1] = BandLevel(250, 2000);
         _rawBands[2] = BandLevel(2000, 8000);
+
+        const double bandLo = 30.0, bandHi = 20000.0;
+        for (var i = 0; i < LogBandCount; i++)
+        {
+            var lo = bandLo * Math.Pow(bandHi / bandLo, i / (double)LogBandCount);
+            var hi = bandLo * Math.Pow(bandHi / bandLo, (i + 1) / (double)LogBandCount);
+            _rawLogBands[i] = BandLevel(lo, hi);
+        }
 
         var flux = 0f;
         for (var k = 0; k < _spectrum.Length; k++)
