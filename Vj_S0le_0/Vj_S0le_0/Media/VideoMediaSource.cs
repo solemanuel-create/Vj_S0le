@@ -7,7 +7,7 @@ using Vj_S0le_0.Core;
 
 namespace Vj_S0le_0.Media;
 
-public sealed class VideoMediaSource : IMediaSource
+public sealed class VideoMediaSource : IMediaSource, IVideoTransport
 {
     private readonly ILogger _logger;
     private readonly object _gate = new();
@@ -19,6 +19,14 @@ public sealed class VideoMediaSource : IMediaSource
     private bool _newFrame;
     private TimeSpan _lastPos = TimeSpan.MinValue;
     private DateTimeOffset _openedAt;
+
+    private VideoLoopMode _loopMode = VideoLoopMode.Loop;
+    private double _inPoint;
+    private double _outPoint = -1;
+    private double _speed = 1.0;
+    private int _direction = 1;
+    private bool _finished;
+    private double _frameStep = 1.0 / 30.0;
 
     public VideoMediaSource(string id, string uri, ILogger logger)
     {
@@ -37,6 +45,35 @@ public sealed class VideoMediaSource : IMediaSource
     public byte[]? PixelsBgra { get { lock (_gate) return _latest; } }
     public bool HasNewFrame { get { lock (_gate) return _newFrame; } }
 
+    public double PositionSeconds
+    {
+        get { var p = _player; return p == null ? 0 : p.Position.TotalSeconds; }
+    }
+
+    public void SetTransport(VideoLoopMode mode, double inPoint, double outPoint, double speed)
+    {
+        _loopMode = mode;
+        _inPoint = Math.Max(0, inPoint);
+        _outPoint = outPoint > _inPoint ? outPoint : -1;
+        _speed = Math.Clamp(speed, 0.25, 4.0);
+        _finished = false;
+    }
+
+    public bool SeekTo(double seconds)
+    {
+        var p = _player;
+        if (p == null || State != MediaSourceState.Ready) return false;
+        try
+        {
+            p.Position = TimeSpan.FromSeconds(Math.Max(0, seconds));
+            _lastPos = TimeSpan.MinValue;
+            _finished = false;
+            _direction = 1;
+            return true;
+        }
+        catch { return false; }
+    }
+
     public void Open()
     {
         try
@@ -50,7 +87,11 @@ public sealed class VideoMediaSource : IMediaSource
 
             var player = new MediaPlayer { ScrubbingEnabled = true, Volume = 0 };
             player.MediaFailed += (_, e) => { State = MediaSourceState.Faulted; LastError = e.ErrorException?.Message; _logger.Error($"[Media] Video failed: {Uri}", e.ErrorException); };
-            player.MediaEnded += (_, __) => { try { player.Position = TimeSpan.Zero; player.Play(); } catch { } };
+            player.MediaEnded += (_, __) =>
+            {
+                if (_loopMode == VideoLoopMode.Once) { _finished = true; return; }
+                try { player.Position = TimeSpan.FromSeconds(_inPoint); player.Play(); } catch { }
+            };
             player.MediaOpened += (_, __) =>
             {
                 lock (_gate)
@@ -92,9 +133,31 @@ public sealed class VideoMediaSource : IMediaSource
             return;
         }
 
-        if (State != MediaSourceState.Ready) return;
+        if (State != MediaSourceState.Ready || _finished) return;
         try
         {
+            var pos = p.Position.TotalSeconds;
+            var end = _outPoint > 0 ? _outPoint : double.MaxValue;
+
+            if (_direction > 0 && pos >= end)
+            {
+                if (_loopMode == VideoLoopMode.Once) { _finished = true; return; }
+                if (_loopMode == VideoLoopMode.PingPong) { _direction = -1; }
+                else { SeekTo(_inPoint); return; }
+            }
+            else if (_direction < 0 && pos <= _inPoint)
+            {
+                _direction = 1;
+                SeekTo(_inPoint);
+                return;
+            }
+            else if (_direction < 0)
+            {
+                // Reverse playback by stepping the position back each tick.
+                SeekTo(Math.Max(_inPoint, pos - _frameStep / Math.Max(_speed, 0.01)));
+                return;
+            }
+
             if (p.Position == _lastPos) return; // no new frame
             _lastPos = p.Position;
 

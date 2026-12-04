@@ -33,6 +33,32 @@ Testar em máquina com driver atualizado; documentar versão mínima.
 
 ---
 
+## Fase 13 — Videoarte
+
+### [RESOLVIDO] NV12 crashava com access violation por GL_UNPACK_ALIGNMENT
+
+**Problema:**  
+`MediaFoundationVideoSource` em modo NV12 crashava com `0xC0000005` dentro de
+`RenderModule.UploadNv12` no `TexImage2D` do plano UV (`GL_LUMINANCE_ALPHA`)
+quando o vídeo era layer de cena. A causa raiz era o
+`GL_UNPACK_ALIGNMENT` default (4): o plano UV tem linhas byte-packed de
+`width` bytes (ex.: 557 texels × 2 = 1114 bytes, não múltiplo de 4), então o
+driver lia além do fim do array durante o upload.
+
+**Correção:**  
+`gl.PixelStore(GL_UNPACK_ALIGNMENT, 1)` antes dos uploads NV12 em
+`UploadNv12`, e `TryConsumeNv12` passou a devolver clones dos planos para a
+thread GL (a thread de decode continua dona de `_yPlane`/`_uvPlane`).
+
+**Validação:**  
+`--smoke-videoart` passou em 2026-12-04:
+`videoart=ok:pos=0,8..2,0s:reverse=True:persist=ok` com vídeo NV12
+1114x598 como layer de cena em ping-pong A-B.
+
+**Status:** ✅ RESOLVIDO
+
+---
+
 ## Como Reportar
 
 Encontrou um issue? Adicione aqui com:

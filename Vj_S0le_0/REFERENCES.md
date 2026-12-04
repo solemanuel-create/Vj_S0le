@@ -504,3 +504,21 @@ Referências de cue lists, timecode chase e transporte usadas para desenhar o `C
 - O clock atual é o `Update(dt)` do módulo — suficiente para cues em segundos; o gate é timecode externo (MTC/LTC) e BPM real do `AudioModule`.
 - `FireTime(cue) = cue.Time - cue.Lead` é o único ponto de verdade temporal; HUD e `NextCue` usam o mesmo cálculo.
 - Ações de cue são deliberadamente poucas (`scene.switch`, `layer.opacity`, `generative.mode`) para cobrir o show sem acoplar a timeline a módulos de saída.
+
+---
+
+## 🎬 Varredura — Fase 13: Videoarte, transporte e estruturas não lineares (2026-12-04)
+
+Referências de transporte de vídeo (A-B loop, ping-pong, velocidade) consultadas antes de implementar o `IVideoTransport`.
+
+| Referência | O que foi reaproveitado |
+|------------|------------------------|
+| Resolume Avenue/Alley | In/out points por clip, ping-pong como alternativa barata a corte visível em loops, direction/speed no transport — modelo do `IVideoTransport` (loop `once`/`loop`/`pingpong`, `in_point`/`out_point`, `speed` 0.25–4x). |
+| Resolume Forum | Ping-pong deve resetar a direção ao re-disparar o clip; seek reverso por frame é o fallback quando o decoder não tem reverse nativo. |
+| AUTOVJCLUB (comunidade VJ) | Ping-pong evita seam em footage sem loop natural — valida a escolha do modo `pingpong` para layers de cena. |
+| Microsoft Learn — Media Foundation Source Reader | `SetCurrentPosition` para seek; SourceReader não tem rate control nativo → velocidade implementada por pacing do clock de leitura. |
+| VJ loop guidance (comunidades VJ) | Loops seamless não devem duplicar o último frame; in/out points resolvem na camada de transporte sem re-encode. |
+
+**Notas para o Vj_S0le_0:**
+- O ping-pong usa seek reverso por frame (o decoder MF não expõe reverse); é funcional mas pesado — ring buffer de frames (como Resolume faz internamente) ficou como pendente de performance.
+- **Bug encontrado e corrigido na varredura:** o crash `0xC0000005` em `UploadNv12` era `GL_UNPACK_ALIGNMENT=4` default vs. plano UV byte-packed — `PixelStore(UNPACK_ALIGNMENT,1)` resolveu (KNOWN_ISSUES).

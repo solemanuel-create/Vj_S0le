@@ -7,13 +7,13 @@ namespace Vj_S0le_0.Project;
 
 public sealed class ProjectDocument
 {
-    public const int CurrentSchemaVersion = 9;
+    public const int CurrentSchemaVersion = 10;
 
     [JsonPropertyName("schema_version")]
     public int SchemaVersion { get; set; } = CurrentSchemaVersion;
 
     [JsonPropertyName("app_version")]
-    public string AppVersion { get; set; } = "0.12.0-phase12";
+    public string AppVersion { get; set; } = "0.13.0-phase13";
 
     [JsonPropertyName("created_at")]
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
@@ -130,6 +130,22 @@ public sealed class LayerData
 
     [JsonPropertyName("visible")]
     public bool Visible { get; set; } = true;
+
+    /// <summary>"once", "loop" or "pingpong" (video layers only).</summary>
+    [JsonPropertyName("loop")]
+    public string Loop { get; set; } = "loop";
+
+    /// <summary>Region start in seconds (0 = file start).</summary>
+    [JsonPropertyName("in_point")]
+    public double InPoint { get; set; }
+
+    /// <summary>Region end in seconds; <= 0 means end of file.</summary>
+    [JsonPropertyName("out_point")]
+    public double OutPoint { get; set; } = -1;
+
+    /// <summary>Playback speed multiplier, clamped 0.25..4.</summary>
+    [JsonPropertyName("speed")]
+    public double Speed { get; set; } = 1.0;
 }
 
 public sealed class PresetData

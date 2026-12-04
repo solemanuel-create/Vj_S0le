@@ -48,6 +48,16 @@ public partial class MainWindow : System.Windows.Window
     private string? _smokeGenerativeStatus;
     private bool _generativeArg;
     private bool _cinemaArg;
+    private bool _smokeVideoArt;
+    private bool _smokeVideoArtDone;
+    private string? _smokeVideoArtStatus;
+    private bool _videoArtSmokeStarted;
+    private double _videoArtMinPos = double.MaxValue;
+    private double _videoArtMaxPos;
+    private bool _videoArtSawReverse;
+    private double _videoArtPrevPos = -1;
+    private string _videoArtSmokeOldJson = "";
+    private int _videoArtSmokeScene = -1;
     private bool _smokeShader;
     private bool _smokeShaderDone;
     private int _shaderSmokeStage;
@@ -726,6 +736,8 @@ public partial class MainWindow : System.Windows.Window
                 _generativeArg = true;
             else if (a.Equals("--smoke-cinema", StringComparison.OrdinalIgnoreCase))
                 _smokeCinema = true;
+            else if (a.Equals("--smoke-videoart", StringComparison.OrdinalIgnoreCase))
+                _smokeVideoArt = true;
             else if (a.Equals("--cinema", StringComparison.OrdinalIgnoreCase))
                 _cinemaArg = true;
             else if (a.Equals("--shader", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
@@ -966,6 +978,11 @@ public partial class MainWindow : System.Windows.Window
         if (_smokeCinema && !_smokeCinemaDone)
         {
             PollCinemaSmoke(elapsed);
+        }
+
+        if (_smokeVideoArt && !_smokeVideoArtDone)
+        {
+            PollVideoArtSmoke(elapsed);
         }
 
         // Long-run soak: keep cycling scenes so transitions stay under load.
@@ -2025,6 +2042,120 @@ void main()
         _smokeCinemaDone = true;
     }
 
+    private void PollVideoArtSmoke(int elapsed)
+    {
+        if (_media == null || _project == null || _scenes == null) return;
+
+        if (!_videoArtSmokeStarted)
+        {
+            if (elapsed < 3) return;
+            _videoArtSmokeStarted = true;
+            var video = FindSmokeVideo();
+            if (video == null)
+            {
+                _smokeVideoArtStatus = "no-sample";
+                _smokeVideoArtDone = true;
+                _logger?.Warn("[SMOKE] videoart: no local mp4 sample found");
+                return;
+            }
+            try
+            {
+                _videoArtSmokeOldJson = System.Text.Json.JsonSerializer.Serialize(
+                    _project.Current.Scenes, ProjectDocument.JsonOptions);
+
+                _scenes.EnsureScenes(2);
+                var active = _scenes.ActiveSceneIndex;
+                _videoArtSmokeScene = active;
+                var scene = _project.Current.Scenes[active];
+                scene.Layers.Clear();
+                var layer = new LayerData
+                {
+                    Name = "videoart-smoke",
+                    MediaUri = video,
+                    Opacity = 1.0,
+                    Visible = true,
+                    Loop = "pingpong",
+                    InPoint = 0.0,
+                    OutPoint = 2.0,
+                    Speed = 1.0
+                };
+                scene.Layers.Add(layer);
+                // Rebuild the active scene in place (no crossfade) to isolate
+                // whether NV12-in-scene crashes outside transitions.
+                _scenes.SetLayerOpacity(0, 1.0);
+                _videoArtMinPos = double.MaxValue;
+                _videoArtMaxPos = 0;
+                _videoArtSawReverse = false;
+                _videoArtPrevPos = -1;
+                _logger?.Info($"[SMOKE] videoart stage=pingpong in=0 out=2 uri={Path.GetFileName(video)}");
+            }
+            catch (Exception ex)
+            {
+                _smokeVideoArtStatus = "error:" + ex.GetType().Name;
+                _smokeVideoArtDone = true;
+                _logger?.Error("[SMOKE] videoart failed", ex);
+            }
+            return;
+        }
+
+        // Track position bounds and direction reversals while the clip runs.
+        var transport = _scenes.Layers
+            .Select(l => l.Source)
+            .OfType<IVideoTransport>()
+            .FirstOrDefault();
+        if (transport != null)
+        {
+            var pos = transport.PositionSeconds;
+            if (pos > 0)
+            {
+                if (pos < _videoArtMinPos) _videoArtMinPos = pos;
+                if (pos > _videoArtMaxPos) _videoArtMaxPos = pos;
+                if (_videoArtPrevPos >= 0 && pos < _videoArtPrevPos - 0.15) _videoArtSawReverse = true;
+                _videoArtPrevPos = pos;
+            }
+        }
+
+        if (elapsed < 12) return;
+
+        try
+        {
+            var scenesJson = System.Text.Json.JsonSerializer.Serialize(
+                _project.Current.Scenes, ProjectDocument.JsonOptions);
+            var si = _videoArtSmokeScene >= 0 ? _videoArtSmokeScene : 0;
+            var persisted = _project.Current.Scenes[si].Layers.Any(l => l.Loop == "pingpong" && l.OutPoint == 2.0);
+            _project.SaveNow("videoart-smoke");
+            _project.Reload();
+            persisted = persisted && _project.Current.Scenes[si].Layers.Any(l => l.Loop == "pingpong" && l.OutPoint == 2.0);
+
+            var old = System.Text.Json.JsonSerializer.Deserialize<List<SceneData>>(
+                _videoArtSmokeOldJson, ProjectDocument.JsonOptions);
+            if (old != null) _project.Current.Scenes = old;
+            _project.SaveNow("videoart-smoke-restore");
+
+            if (transport == null)
+            {
+                _smokeVideoArtStatus = "fail:no-transport";
+                _smokeVideoArtDone = true;
+                _logger?.Info("[SMOKE] videoart fail:no-transport");
+                return;
+            }
+            var minPos = _videoArtMinPos == double.MaxValue ? 0 : _videoArtMinPos;
+            var regionOk = _videoArtSawReverse
+                && _videoArtMaxPos <= 2.6
+                && minPos <= 1.2;
+            var ok = persisted && regionOk;
+            _smokeVideoArtStatus = $"{(ok ? "ok" : "fail")}:pos={minPos:F1}..{_videoArtMaxPos:F1}s"
+                + $":reverse={_videoArtSawReverse}:persist={(persisted ? "ok" : "fail")}";
+            _logger?.Info($"[SMOKE] videoart {_smokeVideoArtStatus}");
+        }
+        catch (Exception ex)
+        {
+            _smokeVideoArtStatus = "error:" + ex.GetType().Name;
+            _logger?.Error("[SMOKE] videoart failed", ex);
+        }
+        _smokeVideoArtDone = true;
+    }
+
     private static bool ProbeNonBlack(string probe)
     {
         if (!probe.StartsWith("px=", StringComparison.Ordinal)) return false;
@@ -2483,7 +2614,7 @@ void main()
             _smokeLatencyStatus = samples > 0 ? $"p50_ms={p50:F2}:p95_ms={p95:F2}:samples={samples}" : "no-samples";
             _logger?.Info($"[SMOKE] gpu pipeline latency {_smokeLatencyStatus} (submit->glFinish, excludes present/scanout)");
         }
-        _logger?.Info($"[SMOKE-SUMMARY] elapsed_s={elapsed:F1} frames={_frameCount} fps_avg={avg:F2} fps_min={min:F2} fps_max={max:F2} samples={_fpsSamples} render_health={_render?.Health} project_health={_project?.Health} project_roundtrip={_smokeProjectStatus ?? "na"} autosave={_smokeAutosaveStatus ?? "na"} media={_smokeMediaStatus ?? "na"} webcam={_smokeWebcamStatus ?? "na"} video={_smokeVideoStatus ?? "na"} output={_smokeOutputStatus ?? "na"} latency={_smokeLatencyStatus ?? "na"} scenes={_smokeScenesStatus ?? "na"} mapping={_smokeMappingStatus ?? "na"} midi={_smokeMidiStatus ?? "na"} audio={_smokeAudioStatus ?? "na"} shader={_smokeShaderStatus ?? "na"} generative={_smokeGenerativeStatus ?? "na"} cinema={_smokeCinemaStatus ?? "na"} piano={_smokePianoStatus ?? "na"} gl={_render?.GlVersion}");
+        _logger?.Info($"[SMOKE-SUMMARY] elapsed_s={elapsed:F1} frames={_frameCount} fps_avg={avg:F2} fps_min={min:F2} fps_max={max:F2} samples={_fpsSamples} render_health={_render?.Health} project_health={_project?.Health} project_roundtrip={_smokeProjectStatus ?? "na"} autosave={_smokeAutosaveStatus ?? "na"} media={_smokeMediaStatus ?? "na"} webcam={_smokeWebcamStatus ?? "na"} video={_smokeVideoStatus ?? "na"} output={_smokeOutputStatus ?? "na"} latency={_smokeLatencyStatus ?? "na"} scenes={_smokeScenesStatus ?? "na"} mapping={_smokeMappingStatus ?? "na"} midi={_smokeMidiStatus ?? "na"} audio={_smokeAudioStatus ?? "na"} shader={_smokeShaderStatus ?? "na"} generative={_smokeGenerativeStatus ?? "na"} cinema={_smokeCinemaStatus ?? "na"} videoart={_smokeVideoArtStatus ?? "na"} piano={_smokePianoStatus ?? "na"} gl={_render?.GlVersion}");
     }
 
     private void TryLoadDefaultMedia()

@@ -13,7 +13,7 @@ namespace Vj_S0le_0.Media;
 /// works. WPF MediaPlayer remains the fallback when SourceReader cannot open
 /// the file at all.
 /// </summary>
-public sealed class MediaFoundationVideoSource : IMediaSource, INv12Source
+public sealed class MediaFoundationVideoSource : IMediaSource, INv12Source, IVideoTransport
 {
     // RenderModule turns this on once its color-conversion shader compiles.
     public static bool PreferNv12 { get; set; }
@@ -39,6 +39,15 @@ public sealed class MediaFoundationVideoSource : IMediaSource, INv12Source
     private double _frameDuration = 1.0 / 30.0;
     private long _lastSampleTimestamp = long.MinValue;
 
+    // IVideoTransport state. _direction is +1 forward / -1 ping-pong reverse.
+    private VideoLoopMode _loopMode = VideoLoopMode.Loop;
+    private double _inPoint;
+    private double _outPoint = -1; // <= 0 means "to end of stream"
+    private double _speed = 1.0;
+    private int _direction = 1;
+    private bool _finished;
+    private bool _transportDirty;
+
     public MediaFoundationVideoSource(string id, string uri, ILogger logger)
     {
         Id = id;
@@ -63,6 +72,92 @@ public sealed class MediaFoundationVideoSource : IMediaSource, INv12Source
     public bool IsNv12 => _isNv12;
     public bool UsesBt709 => _usesBt709;
     public bool UsesFullRange => _usesFullRange;
+
+    public double PositionSeconds => _lastSampleTimestamp == long.MinValue
+        ? 0
+        : _lastSampleTimestamp / 10_000_000.0;
+
+    public void SetTransport(VideoLoopMode mode, double inPoint, double outPoint, double speed)
+    {
+        var clampedIn = Math.Max(0, inPoint);
+        var clampedOut = outPoint > clampedIn ? outPoint : -1;
+        var clampedSpeed = Math.Clamp(speed, 0.25, 4.0);
+        if (_loopMode == mode && _inPoint == clampedIn && _outPoint == clampedOut && _speed == clampedSpeed)
+            return;
+        _loopMode = mode;
+        _inPoint = clampedIn;
+        _outPoint = clampedOut;
+        _speed = clampedSpeed;
+        _transportDirty = true;
+    }
+
+    public bool SeekTo(double seconds)
+    {
+        var reader = _reader;
+        if (reader == null || State != MediaSourceState.Ready) return false;
+        try
+        {
+            SeekAbsolute(Math.Max(0, seconds));
+            _nextReadAt = _clock;
+            _restartPending = false;
+            _finished = false;
+            _direction = 1;
+            _transportDirty = false;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _logger.Warn($"[Media] MF seek failed: {ex.Message}");
+            return false;
+        }
+    }
+
+    private void SeekAbsolute(double seconds)
+    {
+        var reader = _reader;
+        if (reader == null) return;
+        var position = new PropVariant { vt = 20 }; // VT_I8, 100ns units
+        position.hVal = (long)(seconds * 10_000_000.0);
+        var hr = reader.SetCurrentPosition(Guid.Empty, ref position);
+        if (hr < 0) throw new COMException("SetCurrentPosition failed", hr);
+        _lastSampleTimestamp = long.MinValue;
+    }
+
+    // Region/loop handling after a frame's timestamp is known.
+    private void ApplyTransportBoundary()
+    {
+        if (_finished || _lastSampleTimestamp == long.MinValue) return;
+        var pos = PositionSeconds;
+        var end = _outPoint > 0 ? _outPoint : double.MaxValue;
+
+        if (_direction > 0)
+        {
+            if (pos >= end)
+            {
+                switch (_loopMode)
+                {
+                    case VideoLoopMode.Once:
+                        _finished = true;
+                        break;
+                    case VideoLoopMode.Loop:
+                        SeekAbsolute(_inPoint);
+                        _nextReadAt = _clock;
+                        break;
+                    case VideoLoopMode.PingPong:
+                        _direction = -1;
+                        SeekAbsolute(Math.Max(_inPoint, pos - _frameDuration));
+                        _nextReadAt = _clock;
+                        break;
+                }
+            }
+        }
+        else if (pos <= _inPoint)
+        {
+            _direction = 1;
+            SeekAbsolute(_inPoint);
+            _nextReadAt = _clock;
+        }
+    }
 
     public void Open()
     {
@@ -263,9 +358,17 @@ public sealed class MediaFoundationVideoSource : IMediaSource, INv12Source
 
     public void Update(double deltaTime)
     {
-        if (State != MediaSourceState.Ready) return;
+        if (State != MediaSourceState.Ready || _finished) return;
         var reader = _reader;
         if (reader == null) return;
+
+        if (_transportDirty && _lastSampleTimestamp != long.MinValue)
+        {
+            // Region changed mid-playback: restart inside the new region.
+            _transportDirty = false;
+            SeekAbsolute(_inPoint);
+            _nextReadAt = _clock;
+        }
 
         _clock += Math.Max(0, deltaTime);
         if (_clock < _nextReadAt) return;
@@ -273,6 +376,13 @@ public sealed class MediaFoundationVideoSource : IMediaSource, INv12Source
         try
         {
             _readWatch.Restart();
+            if (_direction < 0)
+            {
+                // Ping-pong reverse: step back one frame, then read forward.
+                var back = PositionSeconds - _frameDuration;
+                SeekAbsolute(Math.Max(_inPoint, back));
+                _nextReadAt = _clock + _frameDuration / _speed;
+            }
             ReadFrame(reader);
             _readWatch.Stop();
             LastReadMs = _readWatch.Elapsed.TotalMilliseconds;
@@ -290,8 +400,15 @@ public sealed class MediaFoundationVideoSource : IMediaSource, INv12Source
         if (_restartPending)
         {
             _restartPending = false;
-            var position = new PropVariant { vt = 20 }; // VT_I8, zero = beginning
-            reader.SetCurrentPosition(Guid.Empty, ref position);
+            if (_loopMode == VideoLoopMode.PingPong && _lastSampleTimestamp != long.MinValue)
+            {
+                _direction = -1;
+                SeekAbsolute(Math.Max(_inPoint, PositionSeconds - _frameDuration));
+            }
+            else
+            {
+                SeekAbsolute(_inPoint);
+            }
             _nextReadAt = _clock;
         }
 
@@ -310,7 +427,17 @@ public sealed class MediaFoundationVideoSource : IMediaSource, INv12Source
         if (sample == null)
         {
             if ((flags & MediaFoundationInterop.MF_SOURCE_READERF_STREAMTICK) != 0) return;
-            if ((flags & MediaFoundationInterop.MF_SOURCE_READERF_ENDOFSTREAM) != 0) _restartPending = true;
+            if ((flags & MediaFoundationInterop.MF_SOURCE_READERF_ENDOFSTREAM) != 0)
+            {
+                if (_loopMode == VideoLoopMode.Once)
+                {
+                    _finished = true;
+                }
+                else
+                {
+                    _restartPending = true;
+                }
+            }
             return;
         }
 
@@ -341,9 +468,15 @@ public sealed class MediaFoundationVideoSource : IMediaSource, INv12Source
             }
 
             _lastSampleTimestamp = timestamp;
-            _nextReadAt = Math.Max(_nextReadAt + duration, _clock);
+            _nextReadAt = Math.Max(_nextReadAt + duration / _speed, _clock);
             if ((flags & MediaFoundationInterop.MF_SOURCE_READERF_ENDOFSTREAM) != 0)
-                _restartPending = true;
+            {
+                if (_loopMode == VideoLoopMode.Once)
+                    _finished = true;
+                else
+                    _restartPending = true;
+            }
+            ApplyTransportBoundary();
         }
         finally
         {
@@ -478,9 +611,12 @@ public sealed class MediaFoundationVideoSource : IMediaSource, INv12Source
                 return false;
             }
 
+            // Hand the renderer a private copy: the decode thread keeps
+            // ownership of _yPlane/_uvPlane and may overwrite them while the
+            // GL thread is still uploading the previous frame.
             _newFrame = false;
-            y = _yPlane;
-            uv = _uvPlane;
+            y = (byte[])_yPlane.Clone();
+            uv = (byte[])_uvPlane.Clone();
             return true;
         }
     }

@@ -208,9 +208,11 @@ public sealed class ProjectStore
             // (disabled), so nothing to backfill.
             // v8 -> v9: cinema settings/cues default through the deserializer
             // (disabled, empty cue list), so nothing to backfill.
+            // v9 -> v10: layer transport fields (loop/in_point/out_point/speed)
+            // default through the deserializer, so nothing to backfill.
             doc.SchemaVersion++;
         }
-        doc.AppVersion = "0.12.0-phase12";
+        doc.AppVersion = "0.13.0-phase13";
         return doc;
     }
 }

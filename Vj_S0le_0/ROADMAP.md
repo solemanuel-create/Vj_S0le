@@ -2,6 +2,18 @@
 
 Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 
+## Pendências consolidadas para fechar fases
+
+Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das fases:
+
+- [ ] **Gates de hardware (fases 6–9):** projetor físico + mapping real; webcam + sintetizador para piano; entrada de áudio real para bandas/BPM; controlador/teclado MIDI físico.
+- [ ] **Fase 10/11:** curadoria de shaders ISF de terceiros e validação visual com projetor.
+- [ ] **Fase 12:** timecode externo (MTC/LTC), setlist real, speed multiplier, UI de edição de cues.
+- [ ] **Fase 13:** ping-pong com vídeo real em hardware; UI de in/out points; atalho de teclado para transport. (Smoke `--smoke-videoart` verde; bug NV12 resolvido — ver KNOWN_ISSUES.)
+- [ ] **Geral:** CI (GitHub Actions), suíte `dotnet test` para lógica pura (ProjectStore, parsing ISF, homografia), detecção de OpenGL < 4.5 no startup, `ProjectValidator`, packaging/instalador, dados do app em `%LOCALAPPDATA%` (hoje grava no diretório de saída).
+
+---
+
 ## Bloco A — MVP (Fases 0–7)
 
 ### Fase 0 - Fundacao
@@ -332,6 +344,20 @@ Timeline, cues, controle temporal.
 
 ### Fase 13 — Videoarte
 Loops complexos, composição, estruturas não lineares.
+
+**Implementado (schema v10):** `IVideoTransport` com modos `once`/`loop`/`pingpong`, região in/out (A-B loop), velocidade 0.25–4x e `SeekTo`. Implementado em `MediaFoundationVideoSource` (seek via `SetCurrentPosition`, ping-pong por passo reverso, pacing por velocidade) e no fallback WPF `VideoMediaSource`. `LayerData` ganhou `loop`/`in_point`/`out_point`/`speed`; `SceneModule.ApplyTransport` aplica por frame (no-op quando nada muda). Smoke `--smoke-videoart` + campo `videoart=` no summary.
+
+**Referências aplicadas:** Resolume (in/out points, ping-pong como alternativa barata a corte visível, direction/speed no transport), AUTOVJCLUB (ping-pong evita seam em footage sem loop natural), Microsoft Learn (seek/fast-forward/reverse no Media Foundation — SourceReader não tem rate control, logo seek por frame).
+
+**Smoke:** `--smoke-videoart` verde em 2026-12-04 — `videoart=ok:pos=0,8..2,0s:reverse=True:persist=ok` (NV12 1114x598, ping-pong 0–2s, schema v10 roundtrip).
+
+**Bug corrigido:** crash `0xC0000005` em `UploadNv12` era `GL_UNPACK_ALIGNMENT=4` default vs. plano UV byte-packed de largura ímpar — resolvido com `PixelStore(UNPACK_ALIGNMENT,1)` + clones no consume (KNOWN_ISSUES).
+
+**Pendente (gates):**
+- [ ] Validação de ping-pong com vídeo real (o seek reverso por frame é pesado; avaliar ring buffer de frames como Resolume faz no decoder)
+- [ ] Edição visual de in/out points na UI (hoje via JSON)
+- [ ] Speed >1x em fontes MF consome frames mais rápido (funciona por pacing; validar em hardware)
+- [ ] Atalho de teclado para transport (play/pause/seek)
 
 ### Fase 14 — Videodança
 Tracking de corpo, rosto, mãos.

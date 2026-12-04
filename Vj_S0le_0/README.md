@@ -2,7 +2,7 @@
 
 **Plataforma audiovisual modular profissional para VJ, videoarte, videodanca, performance, instalacoes interativas, iluminacao cenica, Video Mapping e cinema ao vivo.**
 
-**Status atual:** Fase 12 (Live Cinema) implementada com smoke local; Fases 1-11 validadas por smoke local (Gates 3/4/6/7/8/9 dependem de hardware fisico: projetor, webcam, controlador MIDI/teclado, sintetizador/DAW e entrada de audio).  
+**Status atual:** Fase 13 (Videoarte) implementada; smoke bloqueado por bug NV12 em layer de cena (ver KNOWN_ISSUES). Fases 1-12 validadas por smoke local (Gates 3/4/6/7/8/9 dependem de hardware fisico: projetor, webcam, controlador MIDI/teclado, sintetizador/DAW e entrada de audio).  
 **Stack:** C# / .NET 9.0 / WPF / SharpGL 3.1.1 / OpenGL 4.5+ / Windows 11 / GPL-3.0.
 
 ## Estado por fase (roteiro)
@@ -22,6 +22,7 @@
 | 10 | Shaders GLSL/ISF | Smoke ok (fisico pendente) | Schema v7, biblioteca em `shaders/`, ISF Generator, `u_time/u_resolution/u_alpha` + bandas de audio, tecla `S`; smoke `shader=ok:lib=3:pass=ok:isf=ok:fail=ok:persist=ok` com sonda de pixel |
 | 11 | Arte Generativa | Smoke ok (fisico pendente) | Schema v8, 4 modos GLSL embutidos (noise/geometry/particles/feedback), FBO ping-pong para feedback, bandas de audio, tecla `G`; smoke `--smoke-generative` cobre os 4 modos + persistencia |
 | 12 | Live Cinema | Smoke ok (timecode externo pendente) | Schema v9, timeline com cues (`scene.switch`, `layer.opacity`, `generative.mode`), lead/lookahead por cue, modo BPM, loop, GO manual (`N`), teclas `C`/`N`; smoke `--smoke-cinema` dispara 4 cues reais |
+| 13 | Videoarte | Implementado (smoke pendente: bug NV12 em cena) | Schema v10, `IVideoTransport` (once/loop/pingpong, regiao A-B, velocidade, seek) nas fontes MF e WPF; `loop`/`in_point`/`out_point`/`speed` por layer; smoke `--smoke-videoart` |
 
 ## Fase 1 - base estavel
 

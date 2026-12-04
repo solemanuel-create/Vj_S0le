@@ -1417,6 +1417,10 @@ void main()
         if (yTex == 0 || uvTex == 0) return;
 
         _uploadWatch.Restart();
+        // NV12 planes are byte-packed; rows are not 4-byte aligned (odd widths
+        // like 557 UV texels), so the default UNPACK_ALIGNMENT=4 makes the
+        // driver read past the buffer end -> access violation.
+        gl.PixelStore(OpenGL.GL_UNPACK_ALIGNMENT, 1);
         gl.ActiveTexture(OpenGL.GL_TEXTURE0);
         gl.BindTexture(OpenGL.GL_TEXTURE_2D, yTex);
         gl.TexImage2D(OpenGL.GL_TEXTURE_2D, 0, OpenGL.GL_LUMINANCE, w, h, 0,

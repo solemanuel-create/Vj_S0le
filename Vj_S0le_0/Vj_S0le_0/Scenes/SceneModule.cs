@@ -14,7 +14,7 @@ public enum TransitionPhase
     Crossfade
 }
 
-public sealed record SceneLayer(IMediaSource Source, double Opacity);
+public sealed record SceneLayer(IMediaSource Source, double Opacity, LayerData? Data = null);
 
 /// <summary>
 /// Owns the active scene: resolves its layers into media sources, runs the
@@ -90,6 +90,7 @@ public sealed class SceneModule : IModule
 
     public void Update(double deltaTime)
     {
+        ApplyTransport();
         lock (_gate)
         {
             if (Phase == TransitionPhase.None)
@@ -280,6 +281,21 @@ public sealed class SceneModule : IModule
         _logger.Info($"[Scenes] committed index={index} name={scenes[index].Name} layers={_layers.Count} switch_ms={LastSwitchMs:F1}");
     }
 
+    // Push per-layer transport (loop region, ping-pong, speed) into video
+    // sources. SetTransport is a cheap no-op when nothing changed.
+    private void ApplyTransport()
+    {
+        foreach (var layer in _layers)
+        {
+            var data = layer.Data;
+            if (data == null || layer.Source is not IVideoTransport transport) continue;
+            var mode = data.Loop.Equals("once", StringComparison.OrdinalIgnoreCase) ? VideoLoopMode.Once
+                : data.Loop.Equals("pingpong", StringComparison.OrdinalIgnoreCase) ? VideoLoopMode.PingPong
+                : VideoLoopMode.Loop;
+            transport.SetTransport(mode, data.InPoint, data.OutPoint, data.Speed);
+        }
+    }
+
     private void RebuildLayers(int index)
     {
         _layers.Clear();
@@ -290,7 +306,7 @@ public sealed class SceneModule : IModule
         {
             if (!layer.Visible || string.IsNullOrWhiteSpace(layer.MediaUri)) continue;
             var source = _media.Resolve(layer.MediaUri);
-            _layers.Add(new SceneLayer(source, Math.Clamp(layer.Opacity, 0.0, 1.0)));
+            _layers.Add(new SceneLayer(source, Math.Clamp(layer.Opacity, 0.0, 1.0), layer));
         }
     }
 

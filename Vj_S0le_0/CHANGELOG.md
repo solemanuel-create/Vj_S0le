@@ -2,6 +2,22 @@
 
 Historico de mudancas no formato Keep a Changelog.
 
+## [0.13.0-phase13-videoart] - 2026-12-04
+
+### Added
+- **Videoarte** (Fase 13): `Media/IVideoTransport.cs` — transporte por layer com modos `once`/`loop`/`pingpong`, regiao in/out (A-B loop), velocidade 0.25–4x, `SeekTo` e `PositionSeconds`.
+- `MediaFoundationVideoSource`: seek via `IMFSourceReader.SetCurrentPosition`, ping-pong por passo reverso por frame, pacing por velocidade, restart no EOF conforme modo. Fallback WPF `VideoMediaSource` implementa o mesmo contrato (position/seek/loop/speed).
+- `LayerData` ganhou `loop`/`in_point`/`out_point`/`speed`; schema JSON **v10** com migracao v9->v10.
+- `SceneModule.ApplyTransport` aplica o transporte por frame nas layers de video (no-op quando nada muda).
+- Smoke `--smoke-videoart` + campo `videoart=` no `[SMOKE-SUMMARY]`: adiciona layer de video com ping-pong 0–2s, mede posicao/reversao e faz round-trip save/reload.
+
+### Fixed
+- **Crash NV12 em layer de cena** (`0xC0000005` em `UploadNv12`): causa raiz era `GL_UNPACK_ALIGNMENT=4` (default) com plano UV byte-packed de largura impar — o driver lia alem do buffer. Correcao: `PixelStore(UNPACK_ALIGNMENT,1)` antes dos uploads NV12 e `TryConsumeNv12` devolvendo clones dos planos (a thread de decode mantem ownership de `_yPlane`/`_uvPlane`).
+
+### Verified
+- Build Debug: 0 erros (Release bloqueado por exe em uso).
+- `--smoke-videoart --smoke-seconds 14` -> `videoart=ok:pos=0,8..2,0s:reverse=True:persist=ok`, `fps_avg=88,92`, `shutdown clean`, NV12 1114x598.
+
 ## [0.12.0-phase12-cinema] - 2026-12
 
 ### Added
