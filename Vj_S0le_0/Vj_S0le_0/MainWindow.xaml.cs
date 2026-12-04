@@ -220,6 +220,12 @@ public partial class MainWindow : System.Windows.Window
         }
 
         var ctrl = (System.Windows.Input.Keyboard.Modifiers & System.Windows.Input.ModifierKeys.Control) != 0;
+        if (_scenes != null && _mapping is not { Editing: true } && !ctrl && !e.IsRepeat && HandleVideoTransportKey(e.Key))
+        {
+            e.Handled = true;
+            return;
+        }
+
         if (_midi != null && ctrl && e.Key == System.Windows.Input.Key.M)
         {
             ToggleMidiMap();
@@ -417,6 +423,41 @@ public partial class MainWindow : System.Windows.Window
             return true;
         }
         return false;
+    }
+
+    private bool HandleVideoTransportKey(System.Windows.Input.Key key)
+    {
+        var found = FindVideoLayer();
+        if (found == null || found.Value.Layer.Source is not IVideoTransport transport) return false;
+        var (_, data, _) = found.Value;
+        var position = transport.PositionSeconds;
+        switch (key)
+        {
+            case System.Windows.Input.Key.Left:
+                transport.SeekTo(Math.Max(data.InPoint, position - 1.0));
+                break;
+            case System.Windows.Input.Key.Right:
+                transport.SeekTo(data.OutPoint > 0 ? Math.Min(data.OutPoint, position + 1.0) : position + 1.0);
+                break;
+            case System.Windows.Input.Key.Home:
+                transport.SeekTo(data.InPoint);
+                break;
+            case System.Windows.Input.Key.End:
+                if (data.OutPoint > 0) transport.SeekTo(data.OutPoint);
+                else return false;
+                break;
+            case System.Windows.Input.Key.I:
+                _scenes!.SetLayerTransport(found.Value.DataIndex, data.Loop, position, data.OutPoint, data.Speed);
+                break;
+            case System.Windows.Input.Key.O:
+                _scenes!.SetLayerTransport(found.Value.DataIndex, data.Loop, data.InPoint, position, data.Speed);
+                break;
+            default:
+                return false;
+        }
+        StatusText.Text = $"Status: video {FmtTc(transport.PositionSeconds)} (←/→ ±1s, I/O in/out)";
+        RefreshTransport();
+        return true;
     }
 
     private void AddSurfaceFromContext(MappingModule mapping)

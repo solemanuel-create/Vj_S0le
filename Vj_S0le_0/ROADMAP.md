@@ -421,7 +421,7 @@ Loops complexos, composição, estruturas não lineares.
 - [ ] Validação de ping-pong com vídeo real (o seek reverso por frame é pesado; avaliar ring buffer de frames como Resolume faz no decoder)
 - [ ] Edição visual de in/out points na UI (hoje via JSON)
 - [ ] Speed >1x em fontes MF consome frames mais rápido (funciona por pacing; validar em hardware)
-- [ ] Atalho de teclado para transport (play/pause/seek)
+- [x] Atalho de teclado para transport (←/→ ±1s, Home/End, I/O para in/out)
 
 ### Fase 14 — Videodança
 Tracking de corpo, rosto, mãos.
