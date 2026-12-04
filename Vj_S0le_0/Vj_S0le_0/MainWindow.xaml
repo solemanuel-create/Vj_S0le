@@ -2,20 +2,527 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:gl="clr-namespace:SharpGL.WPF;assembly=SharpGL.WPF"
-        Title="Vj_S0le_0 - Phase 10 Shaders" Width="1280" Height="720"
-        MinWidth="960" MinHeight="540"
-        Background="#111111" Foreground="#EEEEEE"
+        Title="Vj_S0le_0" Width="1440" Height="810"
+        MinWidth="1180" MinHeight="680"
+        Icon="pack://application:,,,/Assets/VjS0le.ico"
+        Background="#FF07090C" Foreground="#FFDFE8F2"
+        FontFamily="Segoe UI" FontSize="12"
         WindowStartupLocation="CenterScreen"
         Loaded="Window_Loaded" Closed="Window_Closed">
+    <Window.Resources>
+        <SolidColorBrush x:Key="Bg" Color="#07090C"/>
+        <SolidColorBrush x:Key="Panel" Color="#0E1218"/>
+        <SolidColorBrush x:Key="Raised" Color="#141A22"/>
+        <SolidColorBrush x:Key="Hairline" Color="#242E3D"/>
+        <SolidColorBrush x:Key="Text" Color="#DFE8F2"/>
+        <SolidColorBrush x:Key="Muted" Color="#6D7F92"/>
+        <SolidColorBrush x:Key="Faint" Color="#45546A"/>
+        <SolidColorBrush x:Key="Acc" Color="#45C8F0"/>
+        <SolidColorBrush x:Key="AccDim" Color="#1F5E7A"/>
+        <SolidColorBrush x:Key="Green" Color="#3DDC97"/>
+        <SolidColorBrush x:Key="Red" Color="#D84F3D"/>
+        <SolidColorBrush x:Key="Amber" Color="#FFB347"/>
+
+        <Style x:Key="Mono" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="Consolas"/>
+            <Setter Property="FontSize" Value="11"/>
+        </Style>
+        <Style x:Key="Lbl" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="10"/>
+            <Setter Property="Foreground" Value="{StaticResource Muted}"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+        <Style x:Key="Kbd" TargetType="Border">
+            <Setter Property="BorderBrush" Value="{StaticResource Hairline}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="2"/>
+            <Setter Property="Background" Value="{StaticResource Raised}"/>
+            <Setter Property="Padding" Value="4,0"/>
+            <Setter Property="Margin" Value="1,0"/>
+        </Style>
+        <Style x:Key="PanelBtn" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{StaticResource Muted}"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="8,4"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="b" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="3" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Background" Value="#1A8FB4D9"/>
+                                <Setter Property="Foreground" Value="{StaticResource Text}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter Property="Background" Value="#2A8FB4D9"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="SegBtn" TargetType="Button" BasedOn="{StaticResource PanelBtn}">
+            <Setter Property="Padding" Value="10,3"/>
+            <Setter Property="FontFamily" Value="Consolas"/>
+            <Setter Property="FontSize" Value="10"/>
+        </Style>
+        <Style x:Key="SegBtnOn" TargetType="Button" BasedOn="{StaticResource SegBtn}">
+            <Setter Property="Background" Value="#2645C8F0"/>
+            <Setter Property="Foreground" Value="{StaticResource Acc}"/>
+        </Style>
+        <Style x:Key="SceneBtn" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="b" Background="{TemplateBinding Background}" CornerRadius="3"
+                                Padding="10,7" BorderThickness="0,0,0,0">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Background" Value="#0A8FB4D9"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="ThinSlider" TargetType="Slider">
+            <Setter Property="Height" Value="14"/>
+            <Setter Property="Minimum" Value="0"/>
+            <Setter Property="Maximum" Value="1"/>
+        </Style>
+    </Window.Resources>
+
     <Grid>
-        <gl:OpenGLControl x:Name="GlControl"
-                          OpenGLInitialized="GlControl_OpenGLInitialized"
-                          OpenGLDraw="GlControl_OpenGLDraw"
-                          Resized="GlControl_Resized"
-                          RenderContextType="FBO"
-                          RenderTrigger="Manual"
-                          DrawFPS="False" />
-        <Canvas x:Name="MappingOverlay" Visibility="Collapsed" Background="#01000000"
+        <Grid.RowDefinitions>
+            <RowDefinition Height="44"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="20"/>
+        </Grid.RowDefinitions>
+
+        <!-- ================= OUTPUT LAYER (GL cobre a janela inteira) ================= -->
+        <Grid x:Name="OutputLayer" Grid.Row="0" Grid.RowSpan="3">
+            <gl:OpenGLControl x:Name="GlControl"
+                              OpenGLInitialized="GlControl_OpenGLInitialized"
+                              OpenGLDraw="GlControl_OpenGLDraw"
+                              Resized="GlControl_Resized"
+                              RenderContextType="FBO"
+                              RenderTrigger="Manual"
+                              DrawFPS="False"/>
+            <Grid x:Name="ChromeVf" IsHitTestVisible="False">
+                <Border x:Name="VfTl" Width="14" Height="14" HorizontalAlignment="Left" VerticalAlignment="Top"
+                        Margin="10,8,0,0" BorderBrush="{StaticResource Acc}" BorderThickness="1,0,0,1"/>
+                <Border x:Name="VfTr" Width="14" Height="14" HorizontalAlignment="Right" VerticalAlignment="Top"
+                        Margin="0,8,10,0" BorderBrush="{StaticResource Acc}" BorderThickness="0,0,1,1"/>
+                <Border x:Name="VfBl" Width="14" Height="14" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                        Margin="10,0,0,8" BorderBrush="{StaticResource Acc}" BorderThickness="1,0,0,0"/>
+                <Border x:Name="VfBr" Width="14" Height="14" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                        Margin="0,0,10,8" BorderBrush="{StaticResource Acc}" BorderThickness="0,0,1,0"/>
+                <TextBlock x:Name="VpTagText" Style="{StaticResource Mono}" FontSize="10"
+                           Foreground="{StaticResource Muted}" Margin="18,34,0,0"
+                           HorizontalAlignment="Left" VerticalAlignment="Top">
+                    <Run Text="SCENE --"/><Run Text=" · standby" Foreground="{StaticResource Faint}"/>
+                </TextBlock>
+                <TextBlock x:Name="VpHudText" Style="{StaticResource Mono}" FontSize="9"
+                           Foreground="{StaticResource Acc}" Opacity="0.6" Margin="0,0,18,26"
+                           HorizontalAlignment="Right" VerticalAlignment="Bottom" Text="OUT·AUX1"/>
+                <TextBlock x:Name="VpResText" Style="{StaticResource Mono}" FontSize="9"
+                           Foreground="{StaticResource Faint}" Margin="0,34,18,0"
+                           HorizontalAlignment="Right" VerticalAlignment="Top" Text=""/>
+            </Grid>
+        </Grid>
+
+        <!-- ================= TOP BAR ================= -->
+        <Border x:Name="ChromeTop" Grid.Row="0" Background="#E60E1218" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,10,0">
+                    <TextBlock FontSize="14" FontWeight="Bold">
+                        <Run Text="VJ_"/><Run Text="S0LE" Foreground="{StaticResource Acc}"/>
+                    </TextBlock>
+                    <Border Style="{StaticResource Kbd}" Margin="10,0,0,0" VerticalAlignment="Center">
+                        <TextBlock x:Name="ProjectNameText" Text="untitled" Style="{StaticResource Mono}" FontSize="10"
+                                   Foreground="{StaticResource Muted}"/>
+                    </Border>
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="PrevSceneBtn" Style="{StaticResource PanelBtn}" Padding="6,2" Click="PrevSceneBtn_Click" ToolTip="Cena anterior [ / ]">
+                        <TextBlock FontFamily="Consolas" FontSize="12" Foreground="{StaticResource Muted}">|&lt;</TextBlock>
+                    </Button>
+                    <Button x:Name="CinemaPlayBtn" Style="{StaticResource PanelBtn}" Padding="8,2" Click="CinemaPlayBtn_Click" ToolTip="Cinema play/pause [C]">
+                        <TextBlock x:Name="CinemaPlayGlyph" FontFamily="Consolas" FontSize="11" Foreground="{StaticResource Acc}">&#10074;&#10074;</TextBlock>
+                    </Button>
+                    <Button x:Name="CinemaStopBtn" Style="{StaticResource PanelBtn}" Padding="8,2" Click="CinemaStopBtn_Click" ToolTip="Cinema stop">
+                        <TextBlock FontFamily="Consolas" FontSize="11" Foreground="{StaticResource Muted}">&#9632;</TextBlock>
+                    </Button>
+                    <Button x:Name="NextCueBtn" Style="{StaticResource PanelBtn}" Padding="6,2" Click="NextCueBtn_Click" ToolTip="Proximo cue / cena [N]">
+                        <TextBlock FontFamily="Consolas" FontSize="12" Foreground="{StaticResource Muted}">&gt;|</TextBlock>
+                    </Button>
+                </StackPanel>
+
+                <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="14,0">
+                    <TextBlock x:Name="TcText" Style="{StaticResource Mono}" FontSize="15" FontWeight="SemiBold"
+                               Text="00:00:00:00"/>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="POS " Style="{StaticResource Mono}" FontSize="9" Foreground="{StaticResource Faint}"/>
+                        <TextBlock x:Name="TcPosText" Text="0%" Style="{StaticResource Mono}" FontSize="9" Foreground="{StaticResource Acc}"/>
+                    </StackPanel>
+                </StackPanel>
+
+                <StackPanel Grid.Column="3" VerticalAlignment="Center" Margin="0,0,10,0">
+                    <TextBlock x:Name="BpmText" Style="{StaticResource Mono}" FontSize="13">--</TextBlock>
+                    <TextBlock Text="BPM" Style="{StaticResource Mono}" FontSize="9" Foreground="{StaticResource Faint}"/>
+                </StackPanel>
+
+                <StackPanel Grid.Column="4" VerticalAlignment="Center" Margin="0,0,10,0">
+                    <TextBlock x:Name="FpsText" Style="{StaticResource Mono}" FontSize="12">-- fps</TextBlock>
+                    <TextBlock x:Name="FrameText" Style="{StaticResource Mono}" FontSize="9"
+                               Foreground="{StaticResource Faint}" Text="dt: -- ms"/>
+                    <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                        <Ellipse x:Name="LedGl" Width="5" Height="5" Fill="{StaticResource Faint}" Margin="0,0,3,0"/>
+                        <Ellipse x:Name="LedProj" Width="5" Height="5" Fill="{StaticResource Faint}" Margin="0,0,3,0"/>
+                        <Ellipse x:Name="LedWall" Width="5" Height="5" Fill="{StaticResource Faint}" Margin="0,0,3,0"/>
+                        <Ellipse x:Name="LedMid" Width="5" Height="5" Fill="{StaticResource Faint}"/>
+                    </StackPanel>
+                </StackPanel>
+
+                <Button x:Name="WallBtn" Grid.Column="5" Style="{StaticResource PanelBtn}" Margin="0,0,6,0"
+                        Click="WallBtn_Click" ToolTip="Video wall / multi-screen [W]">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="WALL" FontFamily="Consolas" FontSize="10" FontWeight="Bold"
+                                   Foreground="{StaticResource Muted}"/>
+                        <Border x:Name="WallLed" Width="5" Height="5" CornerRadius="2"
+                                Background="{StaticResource Faint}" Margin="5,0,0,0" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+
+                <Button x:Name="PanicBtn" Grid.Column="6" Click="PanicBtn_Click"
+                        Background="{StaticResource Red}" Foreground="White" BorderThickness="0"
+                        Padding="18,0" Margin="0,0,10,0" Cursor="Hand" ToolTip="Panic: desliga overlays">
+                    <StackPanel Orientation="Horizontal">
+                        <Ellipse Width="5" Height="5" Fill="White" Margin="0,0,6,0"/>
+                        <TextBlock Text="PANIC" FontWeight="Bold" FontSize="11"/>
+                    </StackPanel>
+                </Button>
+            </Grid>
+        </Border>
+
+        <!-- ================= APP ================= -->
+        <Grid x:Name="ChromeApp" Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="232"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="252"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- LEFT: SCENES -->
+            <Border x:Name="ChromeLeft" Grid.Column="0" Background="{StaticResource Panel}" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,1,0">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <Border Padding="12,9" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1">
+                        <DockPanel>
+                            <TextBlock Text="// SCENES" Style="{StaticResource Lbl}" VerticalAlignment="Center"/>
+                            <TextBlock Text="[1-9]" Style="{StaticResource Mono}" FontSize="9"
+                                       Foreground="{StaticResource Faint}" HorizontalAlignment="Right"/>
+                        </DockPanel>
+                    </Border>
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                        <StackPanel x:Name="SceneListPanel" Margin="6"/>
+                    </ScrollViewer>
+                    <Border Grid.Row="2" Padding="12,8" BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,0">
+                        <TextBlock x:Name="SceneBankText" Style="{StaticResource Mono}" FontSize="9"
+                                   Foreground="{StaticResource Faint}" Text="0 scenes"/>
+                    </Border>
+                </Grid>
+            </Border>
+
+            <!-- CENTER -->
+            <Grid Grid.Column="1">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <!-- video vem do OutputLayer atras; aqui fica so o header flutuante -->
+                <Border VerticalAlignment="Top" Background="#B30E1218" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1">
+                    <DockPanel Margin="12,7">
+                        <TextBlock Text="PROGRAM" FontSize="10" FontWeight="Bold"
+                                   Foreground="{StaticResource Acc}" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="OutInfoText" Style="{StaticResource Mono}" FontSize="9"
+                                   Foreground="{StaticResource Muted}" HorizontalAlignment="Right"
+                                   Text="OUT → preview"/>
+                    </DockPanel>
+                </Border>
+
+                <!-- VIDEO TRANSPORT STRIP -->
+                <Border x:Name="ChromeVt" Grid.Row="1" Background="{StaticResource Panel}" BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,0">
+                    <Grid Margin="12,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="VtLabel" Text="L? · MEDIA" Style="{StaticResource Mono}" FontSize="9"
+                                   Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button x:Name="VtOnceBtn" Style="{StaticResource SegBtn}" Click="VtModeBtn_Click" Tag="once"><Button.Content><TextBlock Text="ONCE"/></Button.Content></Button>
+                            <Button x:Name="VtLoopBtn" Style="{StaticResource SegBtnOn}" Click="VtModeBtn_Click" Tag="loop"><Button.Content><TextBlock Text="LOOP"/></Button.Content></Button>
+                            <Button x:Name="VtPingBtn" Style="{StaticResource SegBtn}" Click="VtModeBtn_Click" Tag="pingpong"><Button.Content><TextBlock Text="PING-PONG"/></Button.Content></Button>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="14,0,0,0">
+                            <TextBlock Text="IN" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/>
+                            <TextBlock x:Name="VtInText" Text="--:--" Style="{StaticResource Mono}" FontSize="10"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="3" VerticalAlignment="Center" Margin="10,0,0,0">
+                            <TextBlock Text="OUT" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/>
+                            <TextBlock x:Name="VtOutText" Text="--:--" Style="{StaticResource Mono}" FontSize="10" Foreground="{StaticResource Acc}"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="4" VerticalAlignment="Center" Margin="14,0,0,0" Width="90">
+                            <DockPanel>
+                                <TextBlock Text="SPD" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/>
+                                <TextBlock x:Name="VtSpeedText" Text="1.00x" Style="{StaticResource Mono}" FontSize="10"
+                                           HorizontalAlignment="Right"/>
+                            </DockPanel>
+                            <Slider x:Name="VtSpeedSlider" Style="{StaticResource ThinSlider}" Minimum="0.25" Maximum="4"
+                                    Value="1" ValueChanged="VtSpeedSlider_ValueChanged"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="5" VerticalAlignment="Center" Margin="14,0">
+                            <DockPanel>
+                                <TextBlock x:Name="VtPosText" Text="00:00.0" Style="{StaticResource Mono}" FontSize="10"/>
+                                <TextBlock x:Name="VtNameText" Text="" Style="{StaticResource Mono}" FontSize="9"
+                                           Foreground="{StaticResource Faint}" HorizontalAlignment="Right"
+                                           TextTrimming="CharacterEllipsis"/>
+                            </DockPanel>
+                            <Border Height="4" Background="#14202C" CornerRadius="1" Margin="0,3,0,0">
+                                <Border x:Name="VtFill" HorizontalAlignment="Left" Width="0"
+                                        Background="{StaticResource Acc}" CornerRadius="1"/>
+                            </Border>
+                        </StackPanel>
+                        <TextBlock Grid.Column="6" x:Name="VtStateText" Text="sem video" Style="{StaticResource Mono}" FontSize="9"
+                                   Foreground="{StaticResource Faint}" VerticalAlignment="Center"/>
+                    </Grid>
+                </Border>
+
+                <!-- GEN + CINEMA STRIPS -->
+                <Grid x:Name="ChromeStrips" Grid.Row="2">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <Border Background="{StaticResource Panel}" BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,1,0">
+                        <StackPanel Margin="12,8">
+                            <DockPanel Margin="0,0,0,6">
+                                <TextBlock Text="// GENERATIVE" Style="{StaticResource Lbl}" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="GenStateText" Text="off" Style="{StaticResource Mono}" FontSize="9"
+                                           Foreground="{StaticResource Faint}" HorizontalAlignment="Right"/>
+                            </DockPanel>
+                            <StackPanel x:Name="GenModePanel" Orientation="Horizontal"/>
+                            <Grid Margin="0,6,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                                    <DockPanel><TextBlock Text="SPEED" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/><TextBlock x:Name="GenSpeedVal" Text="1.00" Style="{StaticResource Mono}" FontSize="9" HorizontalAlignment="Right"/></DockPanel>
+                                    <Slider x:Name="GenSpeedSlider" Style="{StaticResource ThinSlider}" Minimum="0" Maximum="4" Value="1" ValueChanged="GenParamSlider_ValueChanged" Tag="speed"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Margin="0,0,8,0">
+                                    <DockPanel><TextBlock Text="SCALE" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/><TextBlock x:Name="GenScaleVal" Text="1.00" Style="{StaticResource Mono}" FontSize="9" HorizontalAlignment="Right"/></DockPanel>
+                                    <Slider x:Name="GenScaleSlider" Style="{StaticResource ThinSlider}" Minimum="0.1" Maximum="4" Value="1" ValueChanged="GenParamSlider_ValueChanged" Tag="scale"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="2" Margin="0,0,8,0">
+                                    <DockPanel><TextBlock Text="TRAIL" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/><TextBlock x:Name="GenTrailVal" Text="0.92" Style="{StaticResource Mono}" FontSize="9" HorizontalAlignment="Right"/></DockPanel>
+                                    <Slider x:Name="GenTrailSlider" Style="{StaticResource ThinSlider}" Minimum="0.5" Maximum="0.99" Value="0.92" ValueChanged="GenParamSlider_ValueChanged" Tag="trail"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="3">
+                                    <DockPanel><TextBlock Text="SEED" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/><TextBlock x:Name="GenSeedVal" Text="0" Style="{StaticResource Mono}" FontSize="9" HorizontalAlignment="Right"/></DockPanel>
+                                    <Slider x:Name="GenSeedSlider" Style="{StaticResource ThinSlider}" Minimum="0" Maximum="999" Value="0" ValueChanged="GenParamSlider_ValueChanged" Tag="seed"/>
+                                </StackPanel>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Grid.Column="1" Background="{StaticResource Panel}" BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,0">
+                        <StackPanel Margin="12,8">
+                            <DockPanel Margin="0,0,0,6">
+                                <TextBlock Text="// CINEMA" Style="{StaticResource Lbl}" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="CinemaInfoText" Text="sem cues" Style="{StaticResource Mono}" FontSize="9"
+                                           Foreground="{StaticResource Faint}" HorizontalAlignment="Right"/>
+                            </DockPanel>
+                            <DockPanel>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button x:Name="CinemaGoBtn" Style="{StaticResource SegBtn}" Padding="8,2" Click="NextCueBtn_Click" ToolTip="GO proximo cue [N]">
+                                        <TextBlock Text="GO" FontWeight="Bold"/>
+                                    </Button>
+                                    <Border Style="{StaticResource Kbd}" Margin="8,0,0,0" VerticalAlignment="Center">
+                                        <TextBlock Text="C = play/pause" Style="{StaticResource Mono}" FontSize="9"
+                                                   Foreground="{StaticResource Muted}"/>
+                                    </Border>
+                                </StackPanel>
+                                <StackPanel HorizontalAlignment="Right" VerticalAlignment="Center">
+                                    <TextBlock x:Name="CinemaNextText" Text="—" Style="{StaticResource Mono}" FontSize="10"
+                                               Foreground="{StaticResource Muted}" TextAlignment="Right"/>
+                                    <TextBlock x:Name="CinemaPosText" Text="0.0 / 0.0s" Style="{StaticResource Mono}" FontSize="9"
+                                               Foreground="{StaticResource Faint}" TextAlignment="Right"/>
+                                </StackPanel>
+                            </DockPanel>
+                            <Border Height="6" Background="#14202C" CornerRadius="1" Margin="0,6,0,0">
+                                <Border x:Name="CinemaFill" HorizontalAlignment="Left" Width="0"
+                                        Background="{StaticResource AccDim}" CornerRadius="1"/>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </Grid>
+
+            <!-- RIGHT: INSPECTOR -->
+            <Border x:Name="ChromeRight" Grid.Column="2" Background="{StaticResource Panel}" BorderBrush="{StaticResource Hairline}" BorderThickness="1,0,0,0">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+                            <Border Padding="12,8" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1">
+                                <DockPanel>
+                                    <TextBlock Text="// LAYERS" Style="{StaticResource Lbl}"/>
+                                    <TextBlock x:Name="LayerSceneText" Text="scene --" Style="{StaticResource Mono}" FontSize="9"
+                                               Foreground="{StaticResource Faint}" HorizontalAlignment="Right"/>
+                                </DockPanel>
+                            </Border>
+                            <StackPanel x:Name="LayerListPanel" Margin="6,4"/>
+
+                            <Border Padding="12,8" BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,1">
+                                <DockPanel>
+                                    <TextBlock Text="// AUDIO REACTIVE" Style="{StaticResource Lbl}"/>
+                                    <Ellipse x:Name="AudioLed" Width="5" Height="5" Fill="{StaticResource Faint}"/>
+                                </DockPanel>
+                            </Border>
+                            <StackPanel Margin="12,8">
+                                <DockPanel Margin="0,0,0,3">
+                                    <TextBlock Text="LOW" FontSize="9" FontWeight="SemiBold" Foreground="{StaticResource Muted}"/>
+                                    <TextBlock x:Name="BandLowVal" Text="-" Style="{StaticResource Mono}" FontSize="9" HorizontalAlignment="Right"/>
+                                </DockPanel>
+                                <Border Height="6" Background="#14202C" CornerRadius="1" Margin="0,0,0,8">
+                                    <Border x:Name="BandLowFill" HorizontalAlignment="Left" Width="0" Background="{StaticResource Acc}" CornerRadius="1"/>
+                                </Border>
+                                <DockPanel Margin="0,0,0,3">
+                                    <TextBlock Text="MID" FontSize="9" FontWeight="SemiBold" Foreground="{StaticResource Muted}"/>
+                                    <TextBlock x:Name="BandMidVal" Text="-" Style="{StaticResource Mono}" FontSize="9" HorizontalAlignment="Right"/>
+                                </DockPanel>
+                                <Border Height="6" Background="#14202C" CornerRadius="1" Margin="0,0,0,8">
+                                    <Border x:Name="BandMidFill" HorizontalAlignment="Left" Width="0" Background="{StaticResource Acc}" CornerRadius="1"/>
+                                </Border>
+                                <DockPanel Margin="0,0,0,3">
+                                    <TextBlock Text="HIGH" FontSize="9" FontWeight="SemiBold" Foreground="{StaticResource Muted}"/>
+                                    <TextBlock x:Name="BandHighVal" Text="-" Style="{StaticResource Mono}" FontSize="9" HorizontalAlignment="Right"/>
+                                </DockPanel>
+                                <Border Height="6" Background="#14202C" CornerRadius="1">
+                                    <Border x:Name="BandHighFill" HorizontalAlignment="Left" Width="0" Background="{StaticResource Acc}" CornerRadius="1"/>
+                                </Border>
+                                <Grid Margin="0,8,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Margin="0,0,4,0">
+                                        <TextBlock Text="BPM" FontSize="8" Foreground="{StaticResource Faint}"/>
+                                        <TextBlock x:Name="AudioBpmText" Text="-" Style="{StaticResource Mono}" FontSize="11"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Margin="4,0">
+                                        <TextBlock Text="ONSET" FontSize="8" Foreground="{StaticResource Faint}"/>
+                                        <TextBlock x:Name="AudioOnsetText" Text="-" Style="{StaticResource Mono}" FontSize="11"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Margin="4,0,0,0">
+                                        <TextBlock Text="RMS" FontSize="8" Foreground="{StaticResource Faint}"/>
+                                        <TextBlock x:Name="AudioRmsText" Text="-" Style="{StaticResource Mono}" FontSize="11"/>
+                                    </StackPanel>
+                                </Grid>
+                            </StackPanel>
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <!-- module status block (mantem os TextBlocks usados pelo code-behind) -->
+                    <Border Grid.Row="1" Padding="10,8" BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,0">
+                        <StackPanel>
+                            <TextBlock x:Name="GlText" Text="OpenGL: --" Style="{StaticResource Mono}" FontSize="9"
+                                       Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="MidiText" Text="MIDI: --" Style="{StaticResource Mono}" FontSize="9"
+                                       Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                            <TextBlock x:Name="PianoText" Text="PIANO: off (P liga)" Style="{StaticResource Mono}" FontSize="9"
+                                       Foreground="{StaticResource Amber}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                            <TextBlock x:Name="AudioText" Text="AUDIO: off (A liga)" Style="{StaticResource Mono}" FontSize="9"
+                                       Foreground="{StaticResource Acc}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                            <TextBlock x:Name="ShaderText" Text="SHADER: off (S liga)" Style="{StaticResource Mono}" FontSize="9"
+                                       Foreground="{StaticResource Green}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                            <TextBlock x:Name="GenerativeText" Text="GENERATIVE: off (G liga)" Style="{StaticResource Mono}" FontSize="9"
+                                       Foreground="{StaticResource Green}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                            <TextBlock x:Name="CinemaText" Text="CINEMA: off" Style="{StaticResource Mono}" FontSize="9"
+                                       Foreground="{StaticResource Amber}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Grid.Row="2" Padding="10,6" BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,0">
+                        <DockPanel>
+                            <Ellipse x:Name="StatusLed" Width="5" Height="5" Fill="{StaticResource Green}" Margin="0,0,6,0"/>
+                            <TextBlock x:Name="StatusText" Text="Status: inicializando..." Style="{StaticResource Mono}" FontSize="9"
+                                       Foreground="{StaticResource Muted}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"/>
+                        </DockPanel>
+                    </Border>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- ================= FOOTER ================= -->
+        <Border x:Name="ChromeFooter" Grid.Row="2" Background="{StaticResource Panel}" BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,0">
+            <DockPanel Margin="12,0">
+                <TextBlock x:Name="FooterText" Text="Vj_S0le_0 — console" Style="{StaticResource Mono}" FontSize="9"
+                           Foreground="{StaticResource Faint}" VerticalAlignment="Center"/>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <Button x:Name="TouchProjectBtn" Content="Marcar projeto" Style="{StaticResource PanelBtn}" Padding="6,1" FontSize="9" Margin="0,0,4,0" Click="TouchProjectBtn_Click"/>
+                    <Button x:Name="SaveProjectBtn" Content="Salvar" Style="{StaticResource PanelBtn}" Padding="6,1" FontSize="9" Margin="0,0,4,0" Click="SaveProjectBtn_Click"/>
+                    <Button x:Name="SimFailBtn" Content="Simular falha" Style="{StaticResource PanelBtn}" Padding="6,1" FontSize="9" Click="SimFailBtn_Click"/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- ================= OVERLAYS (fullscreen, por cima de tudo) ================= -->
+        <Canvas x:Name="MappingOverlay" Grid.Row="0" Grid.RowSpan="3" Visibility="Collapsed" Background="#01000000"
                 SizeChanged="MappingOverlay_SizeChanged"
                 MouseMove="MappingOverlay_MouseMove"
                 MouseLeftButtonUp="MappingOverlay_MouseLeftButtonUp">
@@ -29,7 +536,7 @@
                 </StackPanel>
             </Border>
         </Canvas>
-        <Grid x:Name="MidiMapOverlay" Visibility="Collapsed" Background="#01000000">
+        <Grid x:Name="MidiMapOverlay" Grid.Row="0" Grid.RowSpan="3" Visibility="Collapsed" Background="#01000000">
             <Border Background="#CC000000" BorderBrush="#FFEB3B" BorderThickness="1" CornerRadius="4"
                     Padding="10" Margin="10" HorizontalAlignment="Right" VerticalAlignment="Top"
                     Width="500" MaxHeight="640">
@@ -48,29 +555,5 @@
                 </StackPanel>
             </Border>
         </Grid>
-        <Border x:Name="HudPanel" Background="#AA000000" CornerRadius="4" Padding="10" Margin="10"
-                HorizontalAlignment="Left" VerticalAlignment="Top" IsHitTestVisible="False">
-            <StackPanel>
-                <TextBlock Text="Vj_S0le_0  |  Phase 12 - Live Cinema" FontWeight="Bold" FontSize="14"/>
-                <TextBlock x:Name="FpsText" Text="FPS: --" FontFamily="Consolas" FontSize="16" Foreground="#7CFC00" Margin="0,4,0,0"/>
-                <TextBlock x:Name="FrameText" Text="dt: -- ms" FontFamily="Consolas"/>
-                <TextBlock x:Name="GlText" Text="OpenGL: --" FontFamily="Consolas" TextWrapping="Wrap" MaxWidth="520"/>
-                <TextBlock x:Name="MidiText" Text="MIDI: --" FontFamily="Consolas" TextWrapping="Wrap" MaxWidth="520"/>
-                <TextBlock x:Name="PianoText" Text="PIANO: off (P liga)" FontFamily="Consolas" TextWrapping="Wrap" MaxWidth="520" Foreground="#FFD966"/>
-                <TextBlock x:Name="AudioText" Text="AUDIO: off (A liga)" FontFamily="Consolas" TextWrapping="Wrap" MaxWidth="520" Foreground="#7FE7FF"/>
-                <TextBlock x:Name="ShaderText" Text="SHADER: off (S liga)" FontFamily="Consolas" TextWrapping="Wrap" MaxWidth="520" Foreground="#C792EA"/>
-                <TextBlock x:Name="GenerativeText" Text="GENERATIVE: off (G liga)" FontFamily="Consolas" TextWrapping="Wrap" MaxWidth="520" Foreground="#7CFC00"/>
-                <TextBlock x:Name="CinemaText" Text="CINEMA: off (C play/pause, N = GO)" FontFamily="Consolas" TextWrapping="Wrap" MaxWidth="520" Foreground="#FFB347"/>
-                <TextBlock x:Name="StatusText" Text="Status: inicializando..." FontFamily="Consolas" Foreground="#FFD966" TextWrapping="Wrap" MaxWidth="520"/>
-            </StackPanel>
-        </Border>
-        <Border x:Name="DebugPanel" Background="#AA000000" CornerRadius="4" Padding="8" Margin="10"
-                HorizontalAlignment="Right" VerticalAlignment="Bottom">
-            <StackPanel Orientation="Horizontal">
-                <Button x:Name="TouchProjectBtn" Content="Marcar projeto" Padding="8,4" Margin="0,0,8,0" Click="TouchProjectBtn_Click"/>
-                <Button x:Name="SaveProjectBtn" Content="Salvar projeto" Padding="8,4" Margin="0,0,8,0" Click="SaveProjectBtn_Click"/>
-                <Button x:Name="SimFailBtn" Content="Simular falha de modulo" Padding="8,4" Click="SimFailBtn_Click"/>
-            </StackPanel>
-        </Border>
     </Grid>
 </Window>

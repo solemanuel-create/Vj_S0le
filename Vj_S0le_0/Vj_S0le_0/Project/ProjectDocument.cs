@@ -437,6 +437,15 @@ public sealed class WallSettings
     /// </summary>
     [JsonPropertyName("quadrants")]
     public bool Quadrants { get; set; }
+
+    /// <summary>
+    /// Screen index reserved for the console chrome (Resolume-style advanced
+    /// output): the window still spans all wall screens and video renders on
+    /// every cell, but the UI panels are confined to this screen's rect —
+    /// the other screens show clean fullscreen output. -1 = chrome everywhere.
+    /// </summary>
+    [JsonPropertyName("console_screen")]
+    public int ConsoleScreen { get; set; } = -1;
 }
 
 public sealed class MidiMappingData

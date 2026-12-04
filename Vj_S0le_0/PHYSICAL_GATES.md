@@ -1,0 +1,94 @@
+# PHYSICAL_GATES.md — checklist de validação em hardware real
+
+ gates que só fecham com dispositivo físico na mesa. Software-side já foi
+ verificado onde possível (ver "Verificado em 2026-12-04" no fim).
+
+## Como rodar
+
+Todos os comandos a partir de `Vj_S0le_0/bin/Debug/net9.0-windows10.0.22621/`
+(ou `dotnet run --project ... -c Release -- --args`).
+
+---
+
+## Gate A — Projetor 1920x1080@60Hz + Video Mapping
+
+Hardware necessário: projetor/TV 1080p ligada como 3ª saída (ou 2ª tela).
+
+1. `Vj_S0le_0.exe --screen 1 --fullscreen --no-dialog`
+   - [ ] Imagem limpa no projetor, sem HUD/bordas, 60Hz sem flicker
+   - [ ] Trocar de cena com `1`-`9`: crossfade suave, sem tearing
+2. Mapping físico: `M` abre editor → posicionar 4 cantos do quad sobre a
+   área de projeção real → salvar projeto → reabrir e conferir cantos.
+   - [ ] Tolerância visual ±10px entre preview e projeção
+3. `--smoke-latency --smoke-seconds 15` com `--screen 1 --fullscreen`
+   - [ ] Anotar `p95` do SMOKE-SUMMARY; medir lag perceptível projétil→tela
+     (metade do budget de 50ms é GPU; o resto é cabo+projetor)
+
+## Gate B — Controlador MIDI físico
+
+Hardware: APC40 / APC Key 25 / APC MINI / qualquer controlador.
+
+1. Conectar e abrir: `Vj_S0le_0.exe --no-dialog`
+   - [ ] HUD `MIDI:` mostra o dispositivo certo (não LoopBe/virtual)
+   - [ ] Mover fader → opacidade da layer muda em tempo real
+   - [ ] `Ctrl+M` → clicar parâmetro → mexer no controle → vira mapping
+   - [ ] Desconectar o cabo no meio do set → log mostra reabertura, sem crash
+2. `Vj_S0le_0.exe --smoke-midi --smoke-seconds 12 --smoke-exit --no-dialog`
+   - [ ] `midi=ok` com o dispositivo real enumerado
+
+## Gate C — Entrada de áudio real (bandas/BPM)
+
+Hardware:interface com sinal (Studio 24c já detectada).
+
+1. Tocar música na entrada e abrir:
+   `Vj_S0le_0.exe --audio --audio-in "Studio 24c" --no-dialog`
+   - [ ] Barras LOW/MID/HIGH no inspector reagem à música
+   - [ ] BPM estimado fica perto do BPM real da faixa (±3)
+   - [ ] Onsets disparam nos kicks
+2. `Vj_S0le_0.exe --audio --audio-in "Studio 24c" --smoke-seconds 15 --smoke-exit --no-dialog`
+   - [ ] `blocks>0` no log de shutdown; anotar RMS/bandas com música
+
+## Gate D — Webcam + síntese (piano)
+
+Hardware: câmera real (EOS já detectada) + synth/DAW ou GS Wavetable.
+
+1. `Vj_S0le_0.exe --piano --piano-webcam EOS --no-dialog`
+   - [ ] Mão na frente da câmera acende pads na grade 8x6
+   - [ ] Notas saem no sintetizador (ouve o som)
+   - [ ] `P` desliga → all-notes-off (nenhuma nota fica pendurada)
+   - [ ] `[`/`]` ciclam escala, `-`/`+` mudam oitava
+2. Latência percebida mão→som: anotar (alvo <100ms; análise a 15Hz = ~66ms/tick)
+
+## Gate E — Video wall 3ª/4ª tela (2x2)
+
+Hardware: +2 monitores/projetores (hoje só 2 telas: DISPLAY1 + DISPLAY5).
+
+1. Com 4 telas: `Vj_S0le_0.exe --wall --wall-screens=0,1,2,3 --no-dialog`
+   - [ ] Janela cobre as 4 telas em grid, uma cena por célula
+   - [ ] `W` desliga o wall sem crash
+2. Sem 4 telas, validar o que existe:
+   `Vj_S0le_0.exe --wall --wall-screens=0,1 --no-dialog`
+   - [ ] 1x2 real: cada monitor mostra sua cena (verificado em log:
+     `union={X=-1920,Y=0,Width=3840,Height=1080} cells=2`)
+   - [ ] `--wall-quads` divide a tela atual em 4 células (preview/teste)
+
+---
+
+## Verificado em 2026-12-04 (software-side, sem ação física)
+
+| Item | Resultado |
+|---|---|
+| Câmeras | 6 detectadas; `EOS Webcam Utility` abriu 1280x720 real (`webcam=ok`) |
+| Áudio | `Linha (Studio 24c)` abriu 48kHz/FFT2048; 369 buffers em 8s, clean |
+| MIDI | 3 entradas / 4 saídas enumeradas; piano smoke enviou notas reais (`send=ok`) |
+| Wall 1x2 | `screens=[0,1]` → união 3840x1080, `cells=2`, fps ~24 |
+| Wall quads | `--smoke-wall` → `wall=ok:cells=4:health=Healthy` |
+| Ícone | `Assets/VjS0le.ico` no exe e na janela |
+
+## Pendências que NÃO fechei (precisam de você)
+
+- Luz real no projetor + mapping físico (Gate A)
+- Controle físico do MIDI (faders/knobs com a mão — Gate B)
+- Música de verdade entrando no áudio (Gate C — device abre, falta o som)
+- Câmera real apontada + som do synth audível (Gate D)
+- 2 monitores/projetores extras para o 2x2 (Gate E)

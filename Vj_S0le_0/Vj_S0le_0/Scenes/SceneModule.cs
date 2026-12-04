@@ -262,6 +262,25 @@ public sealed class SceneModule : IModule
         }
     }
 
+    /// <summary>Update video transport (loop mode, in/out points, speed) for a layer of the active scene.</summary>
+    public bool SetLayerTransport(int layerIndex, string loop, double inPoint, double outPoint, double speed)
+    {
+        lock (_gate)
+        {
+            var scenes = _project.Current.Scenes;
+            if (ActiveSceneIndex < 0 || ActiveSceneIndex >= scenes.Count) return false;
+            var layers = scenes[ActiveSceneIndex].Layers;
+            if (layerIndex < 0 || layerIndex >= layers.Count) return false;
+            var data = layers[layerIndex];
+            data.Loop = loop;
+            data.InPoint = Math.Max(0, inPoint);
+            data.OutPoint = outPoint;
+            data.Speed = Math.Clamp(speed, 0.1, 8.0);
+            ApplyTransport();
+            return true;
+        }
+    }
+
     /// <summary>Index media files under the bank directory into the project.</summary>
     public int ScanMediaBank(string? directory = null)
     {

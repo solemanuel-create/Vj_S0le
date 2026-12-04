@@ -8,8 +8,13 @@
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
     <LangVersion>latest</LangVersion>
+    <ApplicationIcon>Assets\VjS0le.ico</ApplicationIcon>
     <Configurations>Debug;Release</Configurations>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\VjS0le.ico" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="SharpGL" Version="3.1.1" />

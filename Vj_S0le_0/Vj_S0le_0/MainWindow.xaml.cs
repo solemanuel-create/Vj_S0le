@@ -3,6 +3,13 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Windows;
+using System.Windows.Controls;
+using Button = System.Windows.Controls.Button;
+using Brush = System.Windows.Media.Brush;
+using Brushes = System.Windows.Media.Brushes;
+using Color = System.Windows.Media.Color;
+using FontFamily = System.Windows.Media.FontFamily;
+using Orientation = System.Windows.Controls.Orientation;
 using System.Windows.Media;
 using System.Windows.Threading;
 using SharpGL.WPF;
@@ -105,6 +112,12 @@ public partial class MainWindow : System.Windows.Window
     private int _dragCorner = -1;
     private readonly FrameTimer _timer = new(1.0);
     private readonly DispatcherTimer _smokeTimer = new(DispatcherPriority.Normal) { Interval = TimeSpan.FromSeconds(1) };
+    private readonly DispatcherTimer _uiTimer = new(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(120) };
+    private bool _genModesBuilt;
+    private readonly List<Button> _genModeButtons = new();
+    private string _sceneSig = "";
+    private string _layerSig = "";
+    private bool _uiSync;
     private bool _initialized;
     private bool _renderLoopActive;
     private long _frameCount;
@@ -538,7 +551,7 @@ public partial class MainWindow : System.Windows.Window
         var nameText = new System.Windows.Controls.TextBlock
         {
             Text = (selected ? "> " : "  ") + item.Label,
-            VerticalAlignment = VerticalAlignment.Center,
+            VerticalAlignment = System.Windows.VerticalAlignment.Center,
             Foreground = System.Windows.Media.Brushes.White
         };
         System.Windows.Controls.Grid.SetColumn(nameText, 0);
@@ -548,7 +561,7 @@ public partial class MainWindow : System.Windows.Window
         {
             Text = mappings.Count == 0 ? "—" : string.Join(" / ", mappings.Select(m => _midi?.DescribeMapping(m) ?? MidiModule.DescribeControl(m))),
             FontFamily = new System.Windows.Media.FontFamily("Consolas"),
-            VerticalAlignment = VerticalAlignment.Center,
+            VerticalAlignment = System.Windows.VerticalAlignment.Center,
             Foreground = mappings.Count == 0
                 ? System.Windows.Media.Brushes.Gray
                 : new SolidColorBrush(System.Windows.Media.Color.FromRgb(124, 252, 0)),
@@ -698,6 +711,7 @@ public partial class MainWindow : System.Windows.Window
     private bool _wallRequested;
     private bool _wallQuadsRequested;
     private List<int>? _wallScreensArg;
+    private int? _wallConsoleArg;
     private List<int>? _wallScenesArg;
     private bool _smokeWall;
     private bool _smokeWallDone;
@@ -828,6 +842,14 @@ public partial class MainWindow : System.Windows.Window
                 _wallScenesArg = ParseIntList(args[++i]);
             else if (a.StartsWith("--wall-scenes=", StringComparison.OrdinalIgnoreCase))
                 _wallScenesArg = ParseIntList(a.Split('=', 2)[1]);
+            else if (a.Equals("--wall-console", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+            {
+                if (int.TryParse(args[++i], NumberStyles.Integer, CultureInfo.InvariantCulture, out var wc)) _wallConsoleArg = wc;
+            }
+            else if (a.StartsWith("--wall-console=", StringComparison.OrdinalIgnoreCase))
+            {
+                if (int.TryParse(a.Split('=', 2)[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var wc)) _wallConsoleArg = wc;
+            }
             else if (a.Equals("--smoke-wall", StringComparison.OrdinalIgnoreCase))
             {
                 _smokeWall = true;
@@ -903,6 +925,7 @@ public partial class MainWindow : System.Windows.Window
             if (_wallScreensArg is { Count: > 0 }) wall.Screens = _wallScreensArg;
             else if (wall.Screens.Count == 0) wall.Screens = DefaultWallScreens();
             if (_wallScenesArg is { Count: > 0 }) wall.Scenes = _wallScenesArg;
+            if (_wallConsoleArg is { } wc) wall.ConsoleScreen = wc;
             _project.MarkDirty("wall");
         }
         if (!wall.Enabled) return;
@@ -931,6 +954,14 @@ public partial class MainWindow : System.Windows.Window
         }
 
         var wall = _project.Current.Wall;
+        // Console-screen mode (Resolume/MadMapper style): one program across
+        // the whole window union — no per-screen cells — with chrome confined
+        // to the console screen. Mapping and overlays work across both screens.
+        if (wall.ConsoleScreen >= 0)
+        {
+            _render.SetWallCells(null);
+            return;
+        }
         var sceneCount = Math.Max(1, _project.Current.Scenes.Count);
         var list = new List<RenderModule.WallCell>();
 
@@ -944,22 +975,28 @@ public partial class MainWindow : System.Windows.Window
                 var hh = h / 2;
                 for (var i = 0; i < 4; i++)
                 {
-                    var sx = i % 2 == 0 ? 0 : hw;
-                    var sy = i < 2 ? 0 : hh;
-                    var sw = i % 2 == 0 ? hw : w - hw;
-                    var sh = i < 2 ? hh : h - hh;
+                    // cell coords are top-down (window space); GL viewport is bottom-up
+                    var tx = i % 2 == 0 ? 0 : hw;
+                    var ty = i < 2 ? 0 : hh;
+                    var tw = i % 2 == 0 ? hw : w - hw;
+                    var th = i < 2 ? hh : h - hh;
+                    var gx = tx;
+                    var gy = h - ty - th;
                     var scene = wall.Scenes.Count > i ? wall.Scenes[i] : i;
-                    list.Add(new RenderModule.WallCell(sx, sy, sw, sh, NormSceneIndex(scene, sceneCount)));
+                    list.Add(new RenderModule.WallCell(gx, gy, tw, th, NormSceneIndex(scene, sceneCount)));
                 }
             }
         }
         else if (_output.WallActive)
         {
+            var vh = _render.ViewportHeight;
             var i = 0;
             foreach (var c in _output.WallCells)
             {
                 var scene = wall.Scenes.Count > i ? wall.Scenes[i] : i;
-                list.Add(new RenderModule.WallCell(c.X, c.Y, c.Width, c.Height, NormSceneIndex(scene, sceneCount)));
+                // WallCellRect is top-down relative to the union; flip to GL bottom-up
+                list.Add(new RenderModule.WallCell(c.X, vh - c.Y - c.Height, c.Width, c.Height,
+                    NormSceneIndex(scene, sceneCount)));
                 i++;
             }
         }
@@ -990,11 +1027,7 @@ public partial class MainWindow : System.Windows.Window
         // glFinish-based: measures submit->GPU-complete, stalls the pipeline,
         // so it only runs for the dedicated latency smoke.
         _render.MeasureLatency = _smokeLatency;
-        _output = new OutputModule(this, _logger, visible =>
-        {
-            HudPanel.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
-            DebugPanel.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
-        });
+        _output = new OutputModule(this, _logger, _ => UpdateChromeVisibility());
         _scenes = new SceneModule(_project, _media, _logger);
         _midi = new MidiModule(_project, _scenes, _logger, _midiInSpec, _midiOutSpec);
         _midi.MappingsChanged += OnMidiMappingsChanged;
@@ -2865,6 +2898,8 @@ void main()
             _logger?.Info("Initialization complete");
             TryLoadDefaultMedia();
             StartRenderLoop();
+            _uiTimer.Tick += (_, _) => RefreshConsoleUi();
+            _uiTimer.Start();
         }
         catch (Exception ex)
         {
@@ -3047,6 +3082,511 @@ void main()
         _project.Current.Metadata["last_touch"] = DateTimeOffset.UtcNow.ToString("O");
         _project.MarkDirty("ui-touch");
         StatusText.Text = "Status: projeto modificado (autosave pendente)";
+    }
+
+    // ================= Console UI (mockup vj-console-ui) =================
+
+    private void UpdateChromeVisibility()
+    {
+        var show = _output?.IsFullscreen != true;
+        var v = show ? Visibility.Visible : Visibility.Collapsed;
+        ChromeTop.Visibility = v;
+        ChromeLeft.Visibility = v;
+        ChromeRight.Visibility = v;
+        ChromeVt.Visibility = v;
+        ChromeStrips.Visibility = v;
+        ChromeFooter.Visibility = v;
+        ChromeVf.Visibility = v;
+    }
+
+    private void RefreshConsoleUi()
+    {
+        UpdateChromeVisibility();
+        if (_project?.Current != null)
+            ProjectNameText.Text = _project.Current.Name;
+
+        RefreshSceneList();
+        RefreshLayers();
+        RefreshTransport();
+        RefreshGenerativePanel();
+        RefreshCinemaPanel();
+        RefreshAudioPanel();
+        RefreshTopReadouts();
+        SyncChromeBounds();
+    }
+
+    /// <summary>
+    /// Resolume-style console screen: when wall.ConsoleScreen is set, the
+    /// chrome (top bar, scene/inspector columns, strips, footer) is confined
+    /// to that screen's rect inside the window — the other wall screens show
+    /// clean fullscreen output while the operator keeps full control.
+    /// </summary>
+    private void SyncChromeBounds()
+    {
+        var wall = _project?.Current.Wall;
+        OutputModule.WallCellRect? rect = null;
+        if (wall != null && wall.ConsoleScreen >= 0 && _output?.WallCells != null)
+            foreach (var c in _output.WallCells)
+                if (c.ScreenIndex == wall.ConsoleScreen) { rect = c; break; }
+        var has = rect != null;
+        var x = has ? rect!.X : 0;
+        var w = has ? (double)rect!.Width : double.NaN;
+
+        foreach (var el in new FrameworkElement?[] { ChromeTop, ChromeApp, ChromeFooter })
+        {
+            if (el == null) continue;
+            el.Margin = has ? new Thickness(x, 0, 0, 0) : new Thickness(0);
+            el.Width = has ? w : double.NaN;
+            el.HorizontalAlignment = has ? System.Windows.HorizontalAlignment.Left : System.Windows.HorizontalAlignment.Stretch;
+        }
+    }
+
+    private void RefreshSceneList()
+    {
+        if (_scenes == null || _project == null) return;
+        var scenes = _project.Current.Scenes;
+        var sig = $"{scenes.Count}|{_scenes.ActiveSceneIndex}|{(int)_scenes.Phase}|"
+            + string.Join(',', scenes.Select(s => s.Name + ":" + s.Layers.Count));
+        if (sig == _sceneSig) return;
+        _sceneSig = sig;
+        SceneListPanel.Children.Clear();
+        for (var i = 0; i < scenes.Count && i < 9; i++)
+        {
+            var idx = i;
+            var scene = scenes[i];
+            var active = idx == _scenes.ActiveSceneIndex;
+            var xf = _scenes.Transitioning;
+            var bar = new Border
+            {
+                Width = 2,
+                Background = active ? (Brush)FindResource("Acc") : Brushes.Transparent,
+                CornerRadius = new CornerRadius(1),
+                Margin = new Thickness(0, 0, 8, 0),
+                VerticalAlignment = System.Windows.VerticalAlignment.Stretch
+            };
+            var nameBlock = new TextBlock
+            {
+                Text = scene.Name,
+                FontSize = 12,
+                FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal,
+                Foreground = active ? (Brush)FindResource("Acc") : (Brush)FindResource("Text"),
+                TextTrimming = TextTrimming.CharacterEllipsis
+            };
+            var countBlock = new TextBlock
+            {
+                Text = $"{scene.Layers.Count}L" + (xf && active ? " · xf" : ""),
+                Style = (Style)FindResource("Mono"),
+                FontSize = 9,
+                Foreground = (Brush)FindResource("Faint"),
+                HorizontalAlignment = System.Windows.HorizontalAlignment.Right
+            };
+            var grid = new Grid();
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            bar.SetValue(Grid.RowSpanProperty, 1);
+            Grid.SetColumn(bar, 0);
+            var idxText = new TextBlock
+            {
+                Text = (idx + 1).ToString("D2"),
+                Style = (Style)FindResource("Mono"),
+                FontSize = 10,
+                Foreground = (Brush)FindResource("Muted"),
+                VerticalAlignment = System.Windows.VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 8, 0)
+            };
+            Grid.SetColumn(idxText, 1);
+            Grid.SetColumn(nameBlock, 2);
+            Grid.SetColumn(countBlock, 3);
+            grid.Children.Add(bar);
+            grid.Children.Add(idxText);
+            grid.Children.Add(nameBlock);
+            grid.Children.Add(countBlock);
+            var btn = new Button { Style = (Style)FindResource("SceneBtn"), Content = grid, Tag = idx };
+            btn.Click += SceneBtn_Click;
+            SceneListPanel.Children.Add(btn);
+        }
+        SceneBankText.Text = $"{scenes.Count} scenes · bank {_project.Current.MediaBank.Count}";
+        if (_scenes.ActiveSceneIndex >= 0 && _scenes.ActiveSceneIndex < scenes.Count)
+        {
+            var sc = scenes[_scenes.ActiveSceneIndex];
+            VpTagText.Text = $"SCENE {_scenes.ActiveSceneIndex + 1:D2} · {sc.Name.ToUpperInvariant()}";
+        }
+    }
+
+    private void SceneBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: int idx } && _scenes != null)
+        {
+            _scenes.SwitchTo(idx);
+            _sceneSig = "";
+        }
+    }
+
+    private void RefreshLayers()
+    {
+        if (_scenes == null || _project == null) return;
+        var scenes = _project.Current.Scenes;
+        var active = _scenes.ActiveSceneIndex;
+        var sig = $"{active}|" + string.Join(',', _scenes.Layers.Select(l =>
+            (l.Data?.Name ?? l.Source.Uri) + ":" + l.Opacity.ToString("F2")));
+        LayerSceneText.Text = active >= 0 && active < scenes.Count ? $"scene {active + 1:D2}" : "scene --";
+        if (sig == _layerSig) return;
+        _layerSig = sig;
+        LayerListPanel.Children.Clear();
+        var i = 0;
+        foreach (var layer in _scenes.Layers)
+        {
+            var data = layer.Data;
+            var uri = data?.MediaUri ?? layer.Source.Uri;
+            var name = data?.Name ?? Path.GetFileName(uri);
+            var tag = UriPrefix(uri);
+            var row = new Grid { Margin = new Thickness(0, 3, 0, 3) };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(34) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(52) });
+            var tagBlock = new Border
+            {
+                BorderBrush = (Brush)FindResource("Hairline"),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(2),
+                Padding = new Thickness(0, 1, 0, 1),
+                Child = new TextBlock
+                {
+                    Text = tag,
+                    FontFamily = new FontFamily("Consolas"),
+                    FontSize = 8,
+                    Foreground = (Brush)FindResource("AccDim"),
+                    HorizontalAlignment = System.Windows.HorizontalAlignment.Center
+                }
+            };
+            var nameText = new TextBlock
+            {
+                Text = name,
+                FontSize = 11,
+                Foreground = (Brush)FindResource("Text"),
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                VerticalAlignment = System.Windows.VerticalAlignment.Center
+            };
+            var opPanel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = System.Windows.VerticalAlignment.Center };
+            var opBar = new Border
+            {
+                Height = 3,
+                Background = new SolidColorBrush(Color.FromRgb(0x24, 0x2E, 0x3D)),
+                CornerRadius = new CornerRadius(1),
+                VerticalAlignment = System.Windows.VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 5, 0),
+                Child = new Border
+                {
+                    HorizontalAlignment = System.Windows.HorizontalAlignment.Left,
+                    Width = 40 * layer.Opacity,
+                    Background = (Brush)FindResource("AccDim"),
+                    CornerRadius = new CornerRadius(1)
+                }
+            };
+            var opVal = new TextBlock
+            {
+                Text = ((int)Math.Round(layer.Opacity * 100)).ToString(),
+                FontFamily = new FontFamily("Consolas"),
+                FontSize = 9,
+                Foreground = (Brush)FindResource("Muted")
+            };
+            opPanel.Children.Add(opBar);
+            opPanel.Children.Add(opVal);
+            Grid.SetColumn(tagBlock, 0);
+            Grid.SetColumn(nameText, 1);
+            Grid.SetColumn(opPanel, 2);
+            row.Children.Add(tagBlock);
+            row.Children.Add(nameText);
+            row.Children.Add(opPanel);
+            LayerListPanel.Children.Add(row);
+            i++;
+        }
+        if (i == 0)
+        {
+            LayerListPanel.Children.Add(new TextBlock
+            {
+                Text = "sem layers — cena vazia",
+                Style = (Style)FindResource("Mono"),
+                FontSize = 9,
+                Foreground = (Brush)FindResource("Faint"),
+                Margin = new Thickness(0, 4, 0, 4)
+            });
+        }
+    }
+
+    private static string UriPrefix(string uri)
+    {
+        if (uri.StartsWith("webcam:", StringComparison.OrdinalIgnoreCase)) return "CAM";
+        var ext = Path.GetExtension(uri).ToLowerInvariant();
+        return ext is ".mp4" or ".mov" or ".avi" or ".webm" or ".mkv" or ".m4v" ? "VID"
+            : ext is ".png" or ".jpg" or ".jpeg" or ".bmp" or ".gif" or ".webp" ? "IMG"
+            : "GEN";
+    }
+
+    // Finds the first video-transport layer of the active scene.
+    private (int DataIndex, LayerData Data, SceneLayer Layer)? FindVideoLayer()
+    {
+        if (_scenes == null || _project == null) return null;
+        var scenes = _project.Current.Scenes;
+        var active = _scenes.ActiveSceneIndex;
+        if (active < 0 || active >= scenes.Count) return null;
+        var dataLayers = scenes[active].Layers;
+        foreach (var sl in _scenes.Layers)
+        {
+            if (sl.Source is not IVideoTransport || sl.Data == null) continue;
+            var di = dataLayers.IndexOf(sl.Data);
+            if (di >= 0) return (di, sl.Data, sl);
+        }
+        return null;
+    }
+
+    private void RefreshTransport()
+    {
+        var found = FindVideoLayer();
+        if (found == null)
+        {
+            VtStateText.Text = "sem video";
+            VtLabel.Text = "L? · MEDIA";
+            return;
+        }
+        var (di, data, sl) = found.Value;
+        VtStateText.Text = sl.Source.State.ToString();
+        VtLabel.Text = $"L{di + 1} · {data.Name}";
+        VtNameText.Text = Path.GetFileName(data.MediaUri);
+        VtInText.Text = FmtTc(data.InPoint);
+        VtOutText.Text = data.OutPoint > 0 ? FmtTc(data.OutPoint) : "--:--";
+        var pos = sl.Source is IVideoTransport t ? t.PositionSeconds : 0;
+        VtPosText.Text = FmtTc(pos);
+        SetSegMode(VtOnceBtn, VtLoopBtn, VtPingBtn, data.Loop);
+        _uiSync = true;
+        VtSpeedSlider.Value = Math.Clamp(data.Speed, 0.25, 4);
+        VtSpeedText.Text = $"{data.Speed:F2}x";
+        _uiSync = false;
+    }
+
+    private static void SetSegMode(params object[] args)
+    {
+        // args: btnOnce, btnLoop, btnPing, currentMode
+        var once = (Button)args[0]; var loop = (Button)args[1]; var ping = (Button)args[2];
+        var mode = (string)args[3];
+        once.Style = (Style)once.FindResource(mode.Equals("once", StringComparison.OrdinalIgnoreCase) ? "SegBtnOn" : "SegBtn");
+        loop.Style = (Style)loop.FindResource(mode.Equals("loop", StringComparison.OrdinalIgnoreCase) || mode.Length == 0 ? "SegBtnOn" : "SegBtn");
+        ping.Style = (Style)ping.FindResource(mode.Equals("pingpong", StringComparison.OrdinalIgnoreCase) ? "SegBtnOn" : "SegBtn");
+    }
+
+    private void RefreshGenerativePanel()
+    {
+        var g = _generative;
+        if (g == null) { GenStateText.Text = "--"; return; }
+        var s = g.Settings;
+        GenStateText.Text = g.Enabled ? $"{g.Mode} · {(g.ActiveCompiled ? "ok" : "...")}" : "off";
+        if (!_genModesBuilt)
+        {
+            _genModesBuilt = true;
+            GenModePanel.Children.Clear();
+            _genModeButtons.Clear();
+            foreach (var mode in GenerativeModule.Modes)
+            {
+                var m = mode;
+                var btn = new Button
+                {
+                    Content = new TextBlock { Text = mode.ToUpperInvariant(), FontSize = 9, FontWeight = FontWeights.SemiBold },
+                    Style = (Style)FindResource("SegBtn"),
+                    Margin = new Thickness(0, 0, 3, 0),
+                    Tag = m,
+                    ToolTip = mode
+                };
+                btn.Click += GenModeBtn_Click;
+                GenModePanel.Children.Add(btn);
+                _genModeButtons.Add(btn);
+            }
+        }
+        foreach (var b in _genModeButtons)
+        {
+            var on = g.Enabled && string.Equals((string)b.Tag!, g.Mode, StringComparison.OrdinalIgnoreCase);
+            b.Style = (Style)FindResource(on ? "SegBtnOn" : "SegBtn");
+        }
+        _uiSync = true;
+        GenSpeedSlider.Value = Math.Clamp(s.Speed, 0, 4);
+        GenScaleSlider.Value = Math.Clamp(s.Scale, 0.1, 4);
+        GenTrailSlider.Value = Math.Clamp(s.Trail, 0.5, 0.99);
+        GenSeedSlider.Value = Math.Clamp(s.Seed, 0, 999);
+        GenSpeedVal.Text = $"{s.Speed:F2}";
+        GenScaleVal.Text = $"{s.Scale:F2}";
+        GenTrailVal.Text = $"{s.Trail:F2}";
+        GenSeedVal.Text = s.Seed.ToString();
+        _uiSync = false;
+    }
+
+    private void RefreshCinemaPanel()
+    {
+        var c = _cinema;
+        if (c == null) return;
+        var cues = c.Settings.Cues;
+        CinemaInfoText.Text = cues.Count == 0 ? "sem cues" : $"{cues.Count} cues · fired {c.FiredCount}";
+        var next = c.NextCue();
+        CinemaNextText.Text = next != null
+            ? $"{next.Action}:{next.Target} @{CinemaModule.FireTime(next):F1}s"
+            : "—";
+        CinemaPosText.Text = $"{c.Position:F1} / {c.Duration:F1}s";
+        var pct = c.Duration > 0 ? Math.Clamp(c.Position / c.Duration, 0, 1) : 0;
+        var trackW = (CinemaFill.Parent as FrameworkElement)?.ActualWidth ?? 0;
+        CinemaFill.Width = Math.Max(0, trackW * pct);
+        var playing = c.Playing;
+        CinemaPlayGlyph.Text = playing ? "❚❚" : "▶";
+        CinemaPlayBtn.ToolTip = playing ? "Pause [C]" : "Play [C]";
+    }
+
+    private void RefreshAudioPanel()
+    {
+        var a = _audio;
+        if (a == null || !a.Active)
+        {
+            AudioLed.Fill = (Brush)FindResource("Faint");
+            return;
+        }
+        AudioLed.Fill = (Brush)FindResource(a.Enabled ? "Green" : "Acc");
+        SetBand(BandLowFill, BandLowVal, a.LowBand);
+        SetBand(BandMidFill, BandMidVal, a.MidBand);
+        SetBand(BandHighFill, BandHighVal, a.HighBand);
+        AudioBpmText.Text = a.Bpm > 0 ? a.Bpm.ToString("F1") : "-";
+        AudioOnsetText.Text = a.OnsetCount.ToString();
+        AudioRmsText.Text = a.Rms.ToString("F2");
+    }
+
+    private void SetBand(Border fill, TextBlock val, float v)
+    {
+        var level = Math.Clamp(v * 1.6f, 0f, 1f);
+        var w = (fill.Parent as FrameworkElement)?.ActualWidth ?? 0;
+        fill.Width = Math.Max(0, w * level);
+        val.Text = $"{v * 100:F0}";
+    }
+
+    private void RefreshTopReadouts()
+    {
+        var c = _cinema;
+        if (c != null)
+        {
+            TcText.Text = FmtTc(c.Position);
+            var pct = c.Duration > 0 ? Math.Clamp(c.Position / c.Duration * 100, 0, 100) : 0;
+            TcPosText.Text = $"{pct:F1}%";
+            BpmText.Text = c.Settings.Bpm > 0 ? c.Settings.Bpm.ToString("F1") : "--";
+        }
+        VpHudText.Text = $"OUT·AUX1  {_lastFpsLog:F0}FPS";
+        VpResText.Text = $"{_project?.Current.Settings.OutputWidth ?? 0}x{_project?.Current.Settings.OutputHeight ?? 0}";
+
+        var wall = _output?.WallActive == true;
+        WallLed.Background = (Brush)FindResource(wall ? "Green" : "Faint");
+        OutInfoText.Text = wall
+            ? $"OUT → wall {_output!.WallCells.Count} cells"
+            : _output?.IsFullscreen == true
+                ? $"OUT → {_output.CurrentScreen} fullscreen"
+                : $"OUT → {_output?.CurrentScreen ?? "preview"}";
+
+        LedGl.Fill = (Brush)FindResource(_render?.Health == ModuleHealth.Healthy ? "Green" : "Red");
+        LedProj.Fill = (Brush)FindResource(_output?.Health == ModuleHealth.Healthy ? "Green" : "Red");
+        LedWall.Fill = WallLed.Background;
+        var anyBad = _modules?.Modules.Any(m => m.Health != ModuleHealth.Healthy) == true;
+        LedMid.Fill = (Brush)FindResource(anyBad ? "Amber" : "Green");
+        StatusLed.Fill = LedMid.Fill;
+    }
+
+    private static string FmtTc(double seconds)
+    {
+        if (seconds < 0 || double.IsNaN(seconds) || double.IsInfinity(seconds)) seconds = 0;
+        var t = TimeSpan.FromSeconds(seconds);
+        var frames = (int)Math.Round((seconds - t.TotalSeconds) * 25.0);
+        if (frames >= 25) { t = t.Add(TimeSpan.FromSeconds(1)); frames -= 25; }
+        return $"{(int)t.TotalHours:D2}:{t.Minutes:D2}:{t.Seconds:D2}:{frames:D2}";
+    }
+
+    // ---- handlers ----
+
+    private void PrevSceneBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_scenes == null || _project == null) return;
+        var n = _project.Current.Scenes.Count;
+        if (n == 0) return;
+        _scenes.SwitchTo((_scenes.ActiveSceneIndex - 1 + n) % n);
+        _sceneSig = ""; _layerSig = "";
+    }
+
+    private void CinemaPlayBtn_Click(object sender, RoutedEventArgs e) => _cinema?.TogglePlay();
+    private void CinemaStopBtn_Click(object sender, RoutedEventArgs e) => _cinema?.Stop();
+
+    private void NextCueBtn_Click(object sender, RoutedEventArgs e)
+    {
+        var fired = _cinema?.FireNextCue();
+        if (fired == null) StatusText.Text = "Status: cinema sem cue pendente";
+    }
+
+    private void WallBtn_Click(object sender, RoutedEventArgs e) => ToggleWall();
+
+    private void PanicBtn_Click(object sender, RoutedEventArgs e) => PanicAll();
+
+    private void PanicAll()
+    {
+        _shader?.SetEnabled(false);
+        _generative?.SetEnabled(false);
+        _piano?.SetEnabled(false);
+        _cinema?.Pause();
+        StatusText.Text = "Status: PANIC — overlays desligados";
+        _logger?.Warn("[PANIC] shader/generative/piano off, cinema paused");
+    }
+
+    private void VtModeBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string mode } || _scenes == null || _project == null) return;
+        var found = FindVideoLayer();
+        if (found == null) return;
+        var (_, data, _) = found.Value;
+        _scenes.SetLayerTransport(found.Value.DataIndex, mode, data.InPoint, data.OutPoint, data.Speed);
+        _project.MarkDirty("ui-transport");
+        _layerSig = "";
+    }
+
+    private void VtSpeedSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_uiSync) return;
+        VtSpeedText.Text = $"{e.NewValue:F2}x";
+        var found = FindVideoLayer();
+        if (found == null || _scenes == null || _project == null) return;
+        var (_, data, _) = found.Value;
+        _scenes.SetLayerTransport(found.Value.DataIndex, data.Loop, data.InPoint, data.OutPoint, e.NewValue);
+        _project.MarkDirty("ui-transport");
+    }
+
+    private void GenModeBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string mode } || _generative == null) return;
+        if (_generative.Enabled
+            && string.Equals(_generative.Mode, mode, StringComparison.OrdinalIgnoreCase))
+        {
+            _generative.SetEnabled(false);
+            StatusText.Text = "Status: generative off";
+        }
+        else
+        {
+            _generative.SelectMode(mode);
+            StatusText.Text = $"Status: generative {mode}";
+        }
+    }
+
+    private void GenParamSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_uiSync || _generative == null || _project == null) return;
+        var s = _generative.Settings;
+        var tag = (sender as FrameworkElement)?.Tag as string;
+        switch (tag)
+        {
+            case "speed": s.Speed = e.NewValue; GenSpeedVal.Text = $"{e.NewValue:F2}"; break;
+            case "scale": s.Scale = e.NewValue; GenScaleVal.Text = $"{e.NewValue:F2}"; break;
+            case "trail": s.Trail = e.NewValue; GenTrailVal.Text = $"{e.NewValue:F2}"; break;
+            case "seed": s.Seed = (int)Math.Round(e.NewValue); GenSeedVal.Text = s.Seed.ToString(); break;
+        }
+        _project.MarkDirty("ui-generative");
     }
 
     private void Window_Closed(object sender, EventArgs e)
