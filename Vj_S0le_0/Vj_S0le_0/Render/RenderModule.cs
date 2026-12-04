@@ -155,6 +155,9 @@ void main()
     private float _genLastTime = -1f;
     private float _beatPulse;
     private long _lastOnsetCount = -1;
+    private double _outScale = 1.0;
+    private double _outOffX;
+    private double _outOffY;
     private readonly uint[] _genFboIds = new uint[2];
     private readonly uint[] _genFboTexIds = new uint[2];
     private int _genFboW;
@@ -287,6 +290,31 @@ void main()
         _wallCells = arr;
     }
 
+    /// <summary>
+    /// Global output transform (Resolume Output Transformation): uniform scale
+    /// plus fractional offsets applied to the composed program on the
+    /// single-view path. Identity values disable the transform.
+    /// </summary>
+    public void SetOutputTransform(double scale, double offsetX, double offsetY)
+    {
+        _outScale = Math.Clamp(scale, 0.05, 8.0);
+        _outOffX = Math.Clamp(offsetX, -1.0, 1.0);
+        _outOffY = Math.Clamp(offsetY, -1.0, 1.0);
+    }
+
+    /// <summary>Program rect in GL bottom-up coords, or null when identity.</summary>
+    private (int X, int Y, int Width, int Height)? OutputRect()
+    {
+        if (ViewportWidth <= 0 || ViewportHeight <= 0) return null;
+        if (Math.Abs(_outScale - 1.0) < 0.001 && Math.Abs(_outOffX) < 0.001 && Math.Abs(_outOffY) < 0.001)
+            return null;
+        var w = Math.Max(1, (int)Math.Round(ViewportWidth * _outScale));
+        var h = Math.Max(1, (int)Math.Round(ViewportHeight * _outScale));
+        var x = (int)Math.Round((ViewportWidth - w) / 2.0 + _outOffX * ViewportWidth);
+        var yTop = (int)Math.Round((ViewportHeight - h) / 2.0 + _outOffY * ViewportHeight);
+        return (x, ViewportHeight - yTop - h, w, h);
+    }
+
     public int ViewportWidth { get; private set; }
     public int ViewportHeight { get; private set; }
     public string GlVersion { get; private set; } = "unknown";
@@ -400,6 +428,16 @@ void main()
             }
             else
             {
+                var t = OutputRect();
+                var transformed = t.HasValue;
+                if (transformed)
+                {
+                    var r = t!.Value;
+                    gl.Enable(OpenGL.GL_SCISSOR_TEST);
+                    gl.Scissor(r.X, r.Y, r.Width, r.Height);
+                    gl.Viewport(r.X, r.Y, r.Width, r.Height);
+                }
+
                 DrawMedia(gl);
 
                 if (_generative is { Enabled: true } generative)
@@ -407,6 +445,16 @@ void main()
 
                 if (_shader is { Enabled: true } shader)
                     DrawShader(gl, shader);
+
+                if (transformed)
+                {
+                    gl.Disable(OpenGL.GL_SCISSOR_TEST);
+                    gl.Viewport(0, 0, ViewportWidth, ViewportHeight);
+                    gl.MatrixMode(OpenGL.GL_PROJECTION);
+                    gl.LoadIdentity();
+                    gl.MatrixMode(OpenGL.GL_MODELVIEW);
+                    gl.LoadIdentity();
+                }
 
                 if (_piano is { Enabled: true } piano)
                     DrawPianoOverlay(gl, piano);

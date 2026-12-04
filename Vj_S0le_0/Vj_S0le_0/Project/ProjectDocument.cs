@@ -7,7 +7,7 @@ namespace Vj_S0le_0.Project;
 
 public sealed class ProjectDocument
 {
-    public const int CurrentSchemaVersion = 11;
+    public const int CurrentSchemaVersion = 12;
 
     [JsonPropertyName("schema_version")]
     public int SchemaVersion { get; set; } = CurrentSchemaVersion;
@@ -56,6 +56,9 @@ public sealed class ProjectDocument
 
     [JsonPropertyName("wall")]
     public WallSettings Wall { get; set; } = new();
+
+    [JsonPropertyName("output_transform")]
+    public OutputTransformSettings OutputTransform { get; set; } = new();
 
     [JsonPropertyName("media_bank")]
     public List<MediaBankEntry> MediaBank { get; set; } = new();
@@ -446,6 +449,28 @@ public sealed class WallSettings
     /// </summary>
     [JsonPropertyName("console_screen")]
     public int ConsoleScreen { get; set; } = -1;
+}
+
+/// <summary>
+/// Global output transform (Resolume Output Transformation style): scales and
+/// repositions the whole composed program inside the viewport — used to fit
+/// content to a projector/screen of a different aspect or to push part of the
+/// canvas off-edge. Applied to media+generative+shader; mapping surfaces stay
+/// in absolute window space.
+/// </summary>
+public sealed class OutputTransformSettings
+{
+    /// <summary>Uniform scale of the program, 0.05..8 (1 = fill viewport).</summary>
+    [JsonPropertyName("scale")]
+    public double Scale { get; set; } = 1.0;
+
+    /// <summary>Horizontal offset as a fraction of viewport width (-1..1).</summary>
+    [JsonPropertyName("offset_x")]
+    public double OffsetX { get; set; }
+
+    /// <summary>Vertical offset as a fraction of viewport height (-1..1).</summary>
+    [JsonPropertyName("offset_y")]
+    public double OffsetY { get; set; }
 }
 
 public sealed class MidiMappingData

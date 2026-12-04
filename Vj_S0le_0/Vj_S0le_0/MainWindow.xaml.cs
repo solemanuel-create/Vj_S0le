@@ -2907,6 +2907,7 @@ void main()
                 else if (_fullscreenRequested) _output.Apply(0, fullscreen: true);
             }
             ApplyWallConfig();
+            ApplyOutputTransform();
             GlText.Text = $"OpenGL: {_render.GlVersion} | {_render.GlRenderer}";
             StatusText.Text = "Status: rodando";
             _logger?.Info("Initialization complete");
@@ -3127,6 +3128,7 @@ void main()
         RefreshAudioPanel();
         RefreshTopReadouts();
         SyncChromeBounds();
+        SyncOutputTransformUi();
     }
 
     /// <summary>
@@ -3601,6 +3603,70 @@ void main()
             case "seed": s.Seed = (int)Math.Round(e.NewValue); GenSeedVal.Text = s.Seed.ToString(); break;
         }
         _project.MarkDirty("ui-generative");
+    }
+
+    // ================= Output transform (scale/pos) =================
+
+    private void ApplyOutputTransform()
+    {
+        var t = _project?.Current.OutputTransform;
+        if (t == null || _render == null) return;
+        _render.SetOutputTransform(t.Scale, t.OffsetX, t.OffsetY);
+    }
+
+    private void SyncOutputTransformUi()
+    {
+        var t = _project?.Current.OutputTransform;
+        if (t == null) return;
+        _uiSync = true;
+        try
+        {
+            OutScaleSlider.Value = Math.Clamp(t.Scale, 0.25, 3.0);
+            OutPosXSlider.Value = Math.Clamp(t.OffsetX, -1.0, 1.0);
+            OutPosYSlider.Value = Math.Clamp(t.OffsetY, -1.0, 1.0);
+            OutScaleText.Text = $"{t.Scale:F2}";
+            OutPosXText.Text = $"{t.OffsetX:+0.00;-0.00;0.00}";
+            OutPosYText.Text = $"{t.OffsetY:+0.00;-0.00;0.00}";
+        }
+        finally { _uiSync = false; }
+    }
+
+    private void OutScaleSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_uiSync || _project == null) return;
+        _project.Current.OutputTransform.Scale = e.NewValue;
+        OutScaleText.Text = $"{e.NewValue:F2}";
+        ApplyOutputTransform();
+        _project.MarkDirty("ui-output");
+    }
+
+    private void OutPosXSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_uiSync || _project == null) return;
+        _project.Current.OutputTransform.OffsetX = e.NewValue;
+        OutPosXText.Text = $"{e.NewValue:+0.00;-0.00;0.00}";
+        ApplyOutputTransform();
+        _project.MarkDirty("ui-output");
+    }
+
+    private void OutPosYSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_uiSync || _project == null) return;
+        _project.Current.OutputTransform.OffsetY = e.NewValue;
+        OutPosYText.Text = $"{e.NewValue:+0.00;-0.00;0.00}";
+        ApplyOutputTransform();
+        _project.MarkDirty("ui-output");
+    }
+
+    private void OutResetBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_project == null) return;
+        _project.Current.OutputTransform.Scale = 1.0;
+        _project.Current.OutputTransform.OffsetX = 0;
+        _project.Current.OutputTransform.OffsetY = 0;
+        SyncOutputTransformUi();
+        ApplyOutputTransform();
+        _project.MarkDirty("ui-output");
     }
 
     private void Window_Closed(object sender, EventArgs e)

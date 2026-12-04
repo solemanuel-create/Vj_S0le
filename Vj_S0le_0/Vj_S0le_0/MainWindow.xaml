@@ -474,6 +474,39 @@
                                     </StackPanel>
                                 </Grid>
                             </StackPanel>
+
+                            <Border Padding="12,8" BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,1">
+                                <DockPanel>
+                                    <TextBlock Text="// OUTPUT TRANSFORM" Style="{StaticResource Lbl}"/>
+                                    <TextBlock x:Name="OutTransformHint" Text="scale/pos" Style="{StaticResource Mono}"
+                                               FontSize="8" Foreground="{StaticResource Faint}" HorizontalAlignment="Right"/>
+                                </DockPanel>
+                            </Border>
+                            <StackPanel Margin="12,8">
+                                <DockPanel Margin="0,0,0,2">
+                                    <TextBlock Text="SCALE" FontSize="9" FontWeight="SemiBold" Foreground="{StaticResource Muted}"/>
+                                    <TextBlock x:Name="OutScaleText" Text="1.00" Style="{StaticResource Mono}" FontSize="9" HorizontalAlignment="Right"/>
+                                </DockPanel>
+                                <Slider x:Name="OutScaleSlider" Style="{StaticResource ThinSlider}" Minimum="0.25" Maximum="3"
+                                        Value="1" ValueChanged="OutScaleSlider_ValueChanged"/>
+                                <DockPanel Margin="0,6,0,2">
+                                    <TextBlock Text="POS X" FontSize="9" FontWeight="SemiBold" Foreground="{StaticResource Muted}"/>
+                                    <TextBlock x:Name="OutPosXText" Text="0" Style="{StaticResource Mono}" FontSize="9" HorizontalAlignment="Right"/>
+                                </DockPanel>
+                                <Slider x:Name="OutPosXSlider" Style="{StaticResource ThinSlider}" Minimum="-1" Maximum="1"
+                                        Value="0" ValueChanged="OutPosXSlider_ValueChanged"/>
+                                <DockPanel Margin="0,6,0,2">
+                                    <TextBlock Text="POS Y" FontSize="9" FontWeight="SemiBold" Foreground="{StaticResource Muted}"/>
+                                    <TextBlock x:Name="OutPosYText" Text="0" Style="{StaticResource Mono}" FontSize="9" HorizontalAlignment="Right"/>
+                                </DockPanel>
+                                <Slider x:Name="OutPosYSlider" Style="{StaticResource ThinSlider}" Minimum="-1" Maximum="1"
+                                        Value="0" ValueChanged="OutPosYSlider_ValueChanged"/>
+                                <Button Style="{StaticResource PanelBtn}" Margin="0,8,0,0" Click="OutResetBtn_Click"
+                                        ToolTip="Volta scale=1 pos=0">
+                                    <TextBlock Text="RESET" FontFamily="Consolas" FontSize="9" FontWeight="Bold"
+                                               Foreground="{StaticResource Muted}"/>
+                                </Button>
+                            </StackPanel>
                         </StackPanel>
                     </ScrollViewer>
 
