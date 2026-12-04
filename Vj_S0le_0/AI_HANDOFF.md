@@ -9,9 +9,9 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 | Campo | Valor |
 |-------|-------|
 | **Data/Sessao** | 2026-12-04 |
-| **Fase Atual** | 11 - Arte Generativa (implementada; smoke local pendente de execucao completa; validacao artistica/projetor pendente) |
-| **Branch/Commits locais** | `main` (0.8.0 `9b50198` e 0.9.0 `eb317ba` com push; 0.10.0/Fase 10 e 0.11.0/Fase 11 em working tree) |
-| **Status** | Gate 5 aprovado; Gate 6 parcial (8 quads e persistencia ok; falta teste fisico); Gate 7 parcial (APC40 fader ok via CC7; faltam pads, hot-plug e reabrir); Gate 8 smoke sintetico `piano=ok`, fisico pendente (camera + synth); Gate 9 smoke `audio=ok:onsets=8:bpm=120` + captura real `blocks=269`, fisico pendente (musica real); Gate 10 smoke `shader=ok:lib=3:pass=ok:isf=ok:fail=ok:persist=ok`, fisico pendente (projetor/saida + shaders autorais); Gate 11 novo: schema v8, 4 modos GLSL embutidos + feedback FBO ping-pong, tecla `G`, smoke `--smoke-generative` |
+| **Fase Atual** | 12 - Live Cinema (implementada; smoke local ok; timecode externo/setlist/edicao visual pendentes) |
+| **Branch/Commits locais** | `main` (0.8.0 `9b50198`, 0.9.0 `eb317ba`, 0.10-0.11 `1275bed` com push; 0.12.0/Fase 12 em working tree) |
+| **Status** | Gate 5 aprovado; Gate 6 parcial (8 quads e persistencia ok; falta teste fisico); Gate 7 parcial (APC40 fader ok via CC7; faltam pads, hot-plug e reabrir); Gate 8 smoke sintetico `piano=ok`, fisico pendente (camera + synth); Gate 9 smoke `audio=ok:onsets=8:bpm=120` + captura real `blocks=269`, fisico pendente (musica real); Gate 10 smoke `shader=ok:lib=3:pass=ok:isf=ok:fail=ok:persist=ok`, fisico pendente (projetor/saida + shaders autorais); Gate 11 smoke `generative=ok` nos 4 modos + persist=ok (schema v8), fisico/artistico pendente; Gate 12 smoke `cinema=ok:fired=4:persist=ok` (schema v9), pendente timecode externo/setlist/edicao visual |
 
 ---
 

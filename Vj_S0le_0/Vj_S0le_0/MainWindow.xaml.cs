@@ -7,6 +7,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using SharpGL.WPF;
 using Vj_S0le_0.Audio;
+using Vj_S0le_0.Cinema;
 using Vj_S0le_0.Core;
 using Vj_S0le_0.Generative;
 using Vj_S0le_0.Mapping;
@@ -37,10 +38,16 @@ public partial class MainWindow : System.Windows.Window
     private AudioModule? _audio;
     private ShaderModule? _shader;
     private GenerativeModule? _generative;
+    private CinemaModule? _cinema;
+    private bool _smokeCinema;
+    private bool _smokeCinemaDone;
+    private string? _smokeCinemaStatus;
+    private string _cinemaSmokeOldJson = "";
     private bool _smokeGenerative;
     private bool _smokeGenerativeDone;
     private string? _smokeGenerativeStatus;
     private bool _generativeArg;
+    private bool _cinemaArg;
     private bool _smokeShader;
     private bool _smokeShaderDone;
     private int _shaderSmokeStage;
@@ -266,6 +273,24 @@ public partial class MainWindow : System.Windows.Window
         if (_generative != null && !ctrl && e.Key == System.Windows.Input.Key.G && !e.IsRepeat)
         {
             StatusText.Text = "Status: " + _generative.Cycle();
+            e.Handled = true;
+            return;
+        }
+
+        if (_cinema != null && !ctrl && e.Key == System.Windows.Input.Key.C && !e.IsRepeat)
+        {
+            _cinema.TogglePlay();
+            StatusText.Text = $"Status: cinema {(_cinema.Playing ? "play" : "pause")} @{_cinema.Position:F1}s";
+            e.Handled = true;
+            return;
+        }
+
+        if (_cinema != null && !ctrl && e.Key == System.Windows.Input.Key.N && !e.IsRepeat)
+        {
+            var fired = _cinema.FireNextCue();
+            StatusText.Text = fired != null
+                ? $"Status: cinema GO -> {fired.Action}:{fired.Target}"
+                : "Status: cinema sem cue pendente";
             e.Handled = true;
             return;
         }
@@ -699,6 +724,10 @@ public partial class MainWindow : System.Windows.Window
                 _smokeGenerative = true;
             else if (a.Equals("--generative", StringComparison.OrdinalIgnoreCase))
                 _generativeArg = true;
+            else if (a.Equals("--smoke-cinema", StringComparison.OrdinalIgnoreCase))
+                _smokeCinema = true;
+            else if (a.Equals("--cinema", StringComparison.OrdinalIgnoreCase))
+                _cinemaArg = true;
             else if (a.Equals("--shader", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
                 _shaderArg = args[++i];
             else if (a.StartsWith("--shader=", StringComparison.OrdinalIgnoreCase))
@@ -773,7 +802,7 @@ public partial class MainWindow : System.Windows.Window
         var logDir = Path.Combine(AppContext.BaseDirectory, "logs");
         _logger = new FileLogger(logDir);
         _startedAt = DateTimeOffset.Now;
-        _logger.Info("=== Vj_S0le_0 Phase 11 startup ===");
+        _logger.Info("=== Vj_S0le_0 Phase 12 startup ===");
         _logger.Info($"OS: {Environment.OSVersion}");
         _logger.Info($".NET: {Environment.Version}");
         _logger.Info($"Args: {string.Join(' ', App.StartupArgs)}");
@@ -808,6 +837,13 @@ public partial class MainWindow : System.Windows.Window
             : _shaderDirArg;
         _shader = new ShaderModule(_project, _logger, shaderDir, _shaderArg, forceEnable: _shaderArg != null);
         _generative = new GenerativeModule(_project, _logger, forceEnable: _generativeArg || _smokeGenerative);
+        _cinema = new CinemaModule(_project, _scenes, _generative, _logger);
+        if (_cinemaArg && !_smokeCinema)
+        {
+            _project.Current.Cinema.Enabled = true;
+            _project.Current.Cinema.Playing = true;
+            _project.MarkDirty("cinema-arg");
+        }
         _mapping = new MappingModule(_project, _media, _logger);
         _render.SetMediaModule(_media);
         _render.SetSceneModule(_scenes);
@@ -828,6 +864,7 @@ public partial class MainWindow : System.Windows.Window
         _modules.Add(_audio);
         _modules.Add(_shader);
         _modules.Add(_generative);
+        _modules.Add(_cinema);
         _modules.Add(_piano);
         _modules.Add(_mapping);
         BuildMappingOverlay();
@@ -924,6 +961,11 @@ public partial class MainWindow : System.Windows.Window
         if (_smokeGenerative && !_smokeGenerativeDone)
         {
             PollGenerativeSmoke(elapsed);
+        }
+
+        if (_smokeCinema && !_smokeCinemaDone)
+        {
+            PollCinemaSmoke(elapsed);
         }
 
         // Long-run soak: keep cycling scenes so transitions stay under load.
@@ -1906,6 +1948,83 @@ void main()
         _smokeGenerativeDone = true;
     }
 
+    private bool _cinemaSmokeStarted;
+
+    private void PollCinemaSmoke(int elapsed)
+    {
+        if (_cinema == null || _project == null || _scenes == null) return;
+
+        if (!_cinemaSmokeStarted)
+        {
+            if (elapsed < 3) return;
+            _cinemaSmokeStarted = true;
+            _cinemaSmokeOldJson = System.Text.Json.JsonSerializer.Serialize(
+                _project.Current.Cinema, ProjectDocument.JsonOptions);
+            try
+            {
+                _scenes.EnsureScenes(2);
+                var c = _project.Current.Cinema;
+                c.Cues.Clear();
+                c.Position = 0;
+                c.Playing = false;
+                c.Loop = false;
+                c.Bpm = 0;
+                _cinema.AddCue(1.0, "scene.switch", "1");
+                _cinema.AddCue(2.0, "generative.mode", "particles");
+                _cinema.AddCue(3.0, "scene.switch", "0");
+                _cinema.AddCue(3.5, "generative.mode", "off");
+                _cinema.Play();
+                _logger?.Info("[SMOKE] cinema stage=play cues=4");
+            }
+            catch (Exception ex)
+            {
+                _smokeCinemaStatus = "error:" + ex.GetType().Name;
+                _smokeCinemaDone = true;
+                _logger?.Error("[SMOKE] cinema failed", ex);
+            }
+            return;
+        }
+
+        if (elapsed < 9) return;
+
+        try
+        {
+            var firedOk = _cinema.FiredCount >= 3
+                && _cinema.LastFired != null
+                && _scenes.ActiveSceneIndex == 0; // cue 3 voltou para a cena 0
+            var genOk = _generative != null && !_generative.Enabled; // cue 4 desligou
+            var posOk = _cinema.Position > 3.0;
+
+            // Persist check: cues + transport round-trip through schema v9.
+            _project.SaveNow("cinema-smoke");
+            _project.Reload();
+            var reloaded = _project.Current;
+            var persisted = reloaded.SchemaVersion == ProjectDocument.CurrentSchemaVersion
+                && reloaded.Cinema.Cues.Count == 4
+                && reloaded.Cinema.Cues.Any(c => c.Action == "generative.mode" && c.Target == "particles")
+                && reloaded.Cinema.Cues.Any(c => c.Action == "scene.switch" && c.Target == "1");
+
+            var restored = System.Text.Json.JsonSerializer.Deserialize<CinemaSettings>(
+                _cinemaSmokeOldJson, ProjectDocument.JsonOptions) ?? new CinemaSettings();
+            _project.Current.Cinema = restored;
+            _project.SaveNow("cinema-smoke-restore");
+            _cinema.Stop();
+
+            var ok = firedOk && genOk && posOk && persisted;
+            _smokeCinemaStatus = $"{(ok ? "ok" : "fail")}:pos={_cinema.Position:F1}s"
+                + $":fired={_cinema.FiredCount}:last={_cinema.LastFired}"
+                + $":scene={_scenes.ActiveSceneIndex}:gen={(_generative?.Enabled == true)}"
+                + $":persist={(persisted ? "ok" : "fail")}";
+            _logger?.Info($"[SMOKE] cinema {_smokeCinemaStatus}");
+        }
+        catch (Exception ex)
+        {
+            _smokeCinemaStatus = "error:" + ex.GetType().Name;
+            _logger?.Error("[SMOKE] cinema failed", ex);
+        }
+        _smokeCinemaDone = true;
+    }
+
     private static bool ProbeNonBlack(string probe)
     {
         if (!probe.StartsWith("px=", StringComparison.Ordinal)) return false;
@@ -2364,7 +2483,7 @@ void main()
             _smokeLatencyStatus = samples > 0 ? $"p50_ms={p50:F2}:p95_ms={p95:F2}:samples={samples}" : "no-samples";
             _logger?.Info($"[SMOKE] gpu pipeline latency {_smokeLatencyStatus} (submit->glFinish, excludes present/scanout)");
         }
-        _logger?.Info($"[SMOKE-SUMMARY] elapsed_s={elapsed:F1} frames={_frameCount} fps_avg={avg:F2} fps_min={min:F2} fps_max={max:F2} samples={_fpsSamples} render_health={_render?.Health} project_health={_project?.Health} project_roundtrip={_smokeProjectStatus ?? "na"} autosave={_smokeAutosaveStatus ?? "na"} media={_smokeMediaStatus ?? "na"} webcam={_smokeWebcamStatus ?? "na"} video={_smokeVideoStatus ?? "na"} output={_smokeOutputStatus ?? "na"} latency={_smokeLatencyStatus ?? "na"} scenes={_smokeScenesStatus ?? "na"} mapping={_smokeMappingStatus ?? "na"} midi={_smokeMidiStatus ?? "na"} audio={_smokeAudioStatus ?? "na"} shader={_smokeShaderStatus ?? "na"} generative={_smokeGenerativeStatus ?? "na"} piano={_smokePianoStatus ?? "na"} gl={_render?.GlVersion}");
+        _logger?.Info($"[SMOKE-SUMMARY] elapsed_s={elapsed:F1} frames={_frameCount} fps_avg={avg:F2} fps_min={min:F2} fps_max={max:F2} samples={_fpsSamples} render_health={_render?.Health} project_health={_project?.Health} project_roundtrip={_smokeProjectStatus ?? "na"} autosave={_smokeAutosaveStatus ?? "na"} media={_smokeMediaStatus ?? "na"} webcam={_smokeWebcamStatus ?? "na"} video={_smokeVideoStatus ?? "na"} output={_smokeOutputStatus ?? "na"} latency={_smokeLatencyStatus ?? "na"} scenes={_smokeScenesStatus ?? "na"} mapping={_smokeMappingStatus ?? "na"} midi={_smokeMidiStatus ?? "na"} audio={_smokeAudioStatus ?? "na"} shader={_smokeShaderStatus ?? "na"} generative={_smokeGenerativeStatus ?? "na"} cinema={_smokeCinemaStatus ?? "na"} piano={_smokePianoStatus ?? "na"} gl={_render?.GlVersion}");
     }
 
     private void TryLoadDefaultMedia()
@@ -2531,6 +2650,22 @@ void main()
                         var state = g.ActiveCompiled ? "ok" : g.ActiveLog.Length > 0 ? "erro" : "compilando";
                         GenerativeText.Text = $"GENERATIVE: {g.Mode}{(g.RequiresFeedback ? " (feedback)" : "")}"
                             + $" | {state} | alpha {g.Settings.Alpha:F2} | speed {g.Settings.Speed:F2}";
+                    }
+                }
+                if (CinemaText != null)
+                {
+                    var c = _cinema;
+                    if (c == null)
+                        CinemaText.Text = "CINEMA: --";
+                    else if (c.Settings.Cues.Count == 0)
+                        CinemaText.Text = "CINEMA: sem cues (C play/pause, N = GO)";
+                    else
+                    {
+                        var next = c.NextCue();
+                        var nextText = next != null ? $"prox {next.Action}:{next.Target}@{CinemaModule.FireTime(next):F1}s" : "fim";
+                        CinemaText.Text = $"CINEMA: {(c.Playing ? "play" : c.Settings.Enabled ? "pause" : "off")}"
+                            + $" @{c.Position:F1}/{c.Duration:F1}s | cues {c.Settings.Cues.Count} fired {c.FiredCount}"
+                            + $" | {nextText}";
                     }
                 }
             });

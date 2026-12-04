@@ -2,6 +2,20 @@
 
 Historico de mudancas no formato Keep a Changelog.
 
+## [0.12.0-phase12-cinema] - 2026-12
+
+### Added
+- **Live Cinema** (Fase 12): `Cinema/CinemaModule.cs` — playhead persistido que dispara cues no cruzamento do tempo (`time - lead`, lookahead estilo LTCue).
+- Acoes de cue: `scene.switch` (indice), `layer.opacity` (indice + `value` 0..1), `generative.mode` (modo ou `off`). `AddCue`/`AddCueAtBeat` (BPM), `RemoveCue`, `NextCue`, `FireNextCue` (GO manual), `Play/Pause/Stop/TogglePlay/Seek`.
+- Transporte: `C` play/pause, `N` = GO do proximo cue; `loop` reinicia; fim pausa e marca dirty; estado `playing`/`position` persistido (retoma a sessao como 404 TimeCode).
+- Schema JSON **v9**: bloco `cinema` (`enabled`, `playing`, `position`, `loop`, `bpm`, `cues[]` com `id/time/action/target/value/lead`); migracao v8->v9 (`AppVersion=0.12.0-phase12`).
+- HUD ganha linha Cinema (estado, pos/duracao, cues, disparados, proximo cue); arg `--cinema`; smoke `--smoke-cinema`.
+- `REFERENCES.md`: secao "Fase 12" com 404TimeCode, LTCue, OSC See, TAS Timeline, VJ-Link, Visualz, CueSync, Millumin, Cuely e TouchDesigner Timeline.
+
+### Verified
+- Build Release: 0 avisos, 0 erros.
+- `--smoke-cinema --smoke-seconds 14` -> `cinema=ok:pos=0,0s:fired=4:last=generative.mode:off@3,5s=ok:scene=0:gen=False:persist=ok`, `fps_avg=106,81`, `shutdown clean`. Log mostra os 4 cues disparando nos tempos certos (`[Cinema] cue ...=ok`) e `end of timeline`.
+
 ## [0.11.0-phase11-generative] - 2026-12
 
 ### Added

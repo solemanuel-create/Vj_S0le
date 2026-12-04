@@ -324,6 +324,12 @@ Noise, geometria procedural, feedback, partículas.
 ### Fase 12 — Live Cinema
 Timeline, cues, controle temporal.
 
+**Implementado (schema v9):** `CinemaModule` com playhead persistido (`playing`/`position`/`loop`/`bpm`), cue list ordenada com ações `scene.switch`, `layer.opacity` e `generative.mode`, lookahead por cue (`lead`), GO manual (`N`), teclas `C`/`N`, HUD com pos/duração/próximo cue. Smoke `--smoke-cinema` dispara 4 cues reais + round-trip do schema.
+
+**Referências aplicadas:** LTCue/Visualz (disparo no cruzamento do relógio + re-arm no seek), VJ-Link/CueSync (GO manual no modo SHOW), TAS Timeline (modo BPM), 404 TimeCode (estado persistido), TouchDesigner Timeline (transporte/reset/speed — speed ainda não implementado).
+
+**Pendente (gates):** timecode externo (MTC/LTC via winmm/ASIO), setlist com múltiplas músicas/offsets, speed multiplier, edição visual da timeline (hoje via JSON/API), validação com operador real.
+
 ### Fase 13 — Videoarte
 Loops complexos, composição, estruturas não lineares.
 

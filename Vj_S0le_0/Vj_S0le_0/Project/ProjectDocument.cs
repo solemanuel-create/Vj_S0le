@@ -7,13 +7,13 @@ namespace Vj_S0le_0.Project;
 
 public sealed class ProjectDocument
 {
-    public const int CurrentSchemaVersion = 8;
+    public const int CurrentSchemaVersion = 9;
 
     [JsonPropertyName("schema_version")]
     public int SchemaVersion { get; set; } = CurrentSchemaVersion;
 
     [JsonPropertyName("app_version")]
-    public string AppVersion { get; set; } = "0.11.0-phase11";
+    public string AppVersion { get; set; } = "0.12.0-phase12";
 
     [JsonPropertyName("created_at")]
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
@@ -50,6 +50,9 @@ public sealed class ProjectDocument
 
     [JsonPropertyName("generative")]
     public GenerativeSettings Generative { get; set; } = new();
+
+    [JsonPropertyName("cinema")]
+    public CinemaSettings Cinema { get; set; } = new();
 
     [JsonPropertyName("media_bank")]
     public List<MediaBankEntry> MediaBank { get; set; } = new();
@@ -334,6 +337,62 @@ public sealed class GenerativeSettings
 
     [JsonPropertyName("alpha")]
     public double Alpha { get; set; } = 1.0;
+}
+
+/// <summary>Live cinema timeline: transport + ordered cue list.</summary>
+public sealed class CinemaSettings
+{
+    [JsonPropertyName("enabled")]
+    public bool Enabled { get; set; }
+
+    /// <summary>Transport state persisted so a show resumes where it stopped.</summary>
+    [JsonPropertyName("playing")]
+    public bool Playing { get; set; }
+
+    /// <summary>Playhead position in seconds.</summary>
+    [JsonPropertyName("position")]
+    public double Position { get; set; }
+
+    /// <summary>Restart from zero when the last cue fires.</summary>
+    [JsonPropertyName("loop")]
+    public bool Loop { get; set; }
+
+    /// <summary>Tempo for beat-based cue scheduling; 0 = free-running seconds.</summary>
+    [JsonPropertyName("bpm")]
+    public double Bpm { get; set; }
+
+    [JsonPropertyName("cues")]
+    public List<CinemaCueData> Cues { get; set; } = new();
+}
+
+/// <summary>One timed action fired by the cinema timeline.</summary>
+public sealed class CinemaCueData
+{
+    [JsonPropertyName("id")]
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+
+    /// <summary>Trigger time in seconds from timeline start.</summary>
+    [JsonPropertyName("time")]
+    public double Time { get; set; }
+
+    /// <summary>"scene.switch", "layer.opacity" or "generative.mode".</summary>
+    [JsonPropertyName("action")]
+    public string Action { get; set; } = "scene.switch";
+
+    /// <summary>Scene index / layer index / generative mode name ("off" disables).</summary>
+    [JsonPropertyName("target")]
+    public string Target { get; set; } = "0";
+
+    /// <summary>Opacity for layer.opacity cues (0..1).</summary>
+    [JsonPropertyName("value")]
+    public double? Value { get; set; }
+
+    /// <summary>
+    /// Lookahead in seconds: the cue fires this early so the visible result
+    /// lands on the beat (LTCue-style lead compensation for our own clock).
+    /// </summary>
+    [JsonPropertyName("lead")]
+    public double Lead { get; set; }
 }
 
 public sealed class MidiMappingData

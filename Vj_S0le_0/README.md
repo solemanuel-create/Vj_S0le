@@ -2,7 +2,7 @@
 
 **Plataforma audiovisual modular profissional para VJ, videoarte, videodanca, performance, instalacoes interativas, iluminacao cenica, Video Mapping e cinema ao vivo.**
 
-**Status atual:** Fase 11 (Arte Generativa) implementada com smoke local; Fases 1-10 validadas por smoke local (Gates 3/4/6/7/8/9 dependem de hardware fisico: projetor, webcam, controlador MIDI/teclado, sintetizador/DAW e entrada de audio).  
+**Status atual:** Fase 12 (Live Cinema) implementada com smoke local; Fases 1-11 validadas por smoke local (Gates 3/4/6/7/8/9 dependem de hardware fisico: projetor, webcam, controlador MIDI/teclado, sintetizador/DAW e entrada de audio).  
 **Stack:** C# / .NET 9.0 / WPF / SharpGL 3.1.1 / OpenGL 4.5+ / Windows 11 / GPL-3.0.
 
 ## Estado por fase (roteiro)
@@ -20,7 +20,8 @@
 | 8 | Webcam Piano | Smoke ok (fisico pendente) | Schema v5, frame differencing 15 Hz, grade 8x6, 7 escalas, note on/off + all-notes-off, overlay GL; smoke sintetico `piano=ok`; falta camera real + sintetizador |
 | 9 | Audio Reativo | Smoke ok (fisico pendente) | Schema v6, waveIn 48 kHz, FFT 2048 (Hann), bandas low/mid/high, onsets por spectral flux, BPM, overlay de espectro; smoke sintetico `audio=ok:onsets=8:bpm=120`; captura real abriu/fechou limpa |
 | 10 | Shaders GLSL/ISF | Smoke ok (fisico pendente) | Schema v7, biblioteca em `shaders/`, ISF Generator, `u_time/u_resolution/u_alpha` + bandas de audio, tecla `S`; smoke `shader=ok:lib=3:pass=ok:isf=ok:fail=ok:persist=ok` com sonda de pixel |
-| 11 | Arte Generativa | Smoke ok (fisico pendente) | Schema v8, 4 modos GLSL embutidos (noise/geometry/particles/feedback), FBO ping-pong para feedback, bandas de audio modulando parametros, tecla `G`; smoke `--smoke-generative` cobre os 4 modos + persistencia |
+| 11 | Arte Generativa | Smoke ok (fisico pendente) | Schema v8, 4 modos GLSL embutidos (noise/geometry/particles/feedback), FBO ping-pong para feedback, bandas de audio, tecla `G`; smoke `--smoke-generative` cobre os 4 modos + persistencia |
+| 12 | Live Cinema | Smoke ok (timecode externo pendente) | Schema v9, timeline com cues (`scene.switch`, `layer.opacity`, `generative.mode`), lead/lookahead por cue, modo BPM, loop, GO manual (`N`), teclas `C`/`N`; smoke `--smoke-cinema` dispara 4 cues reais |
 
 ## Fase 1 - base estavel
 
@@ -234,6 +235,21 @@ dotnet "$out\Vj_S0le_0.dll" --smoke-generative --smoke-seconds 15 --smoke-exit -
 ```
 
 Smoke cobre compilacao real na GPU dos quatro fragment shaders, sonda de pixel central nao-preta em cada modo e persistencia `mode/speed/alpha` apos `SaveNow`+`Reload` (`generative=ok:modes=noise,geometry,particles,feedback:persist=ok`). O gate artistico e a curadoria dos presets e a validacao com projetor/saida real.
+
+## Fase 12 - Live Cinema (smoke ok; timecode externo pendente)
+
+- Projeto em **schema v9**: bloco `cinema` com `enabled`, `playing`, `position`, `loop`, `bpm` e `cues[]` (`time`, `action`, `target`, `value`, `lead`). Projetos v8 migram automaticamente.
+- `Cinema/CinemaModule.cs`: playhead que avanca no `Update` e dispara cues quando o tempo cruza `time - lead` (lookahead estilo LTCue). Acoes: `scene.switch` (indice), `layer.opacity` (indice + valor 0..1) e `generative.mode` (modo ou `off`).
+- **Referencias aplicadas** (ver `REFERENCES.md`, secao Fase 12): LTCue/Visualz (cue no cruzamento do relogio, re-arm ao seek), VJ-Link/CueSync (modo SHOW com GO manual — tecla `N` dispara o proximo cue na hora), TAS Timeline (timeline em segundos ou BPM — `bpm` converte batidas em segundos), 404 TimeCode (estado `playing`/`position` persistido para retomar a sessao).
+- Transporte: `C` play/pause, `N` = GO manual do proximo cue, `loop` reinicia ao fim, fim de timeline pausa e marca dirty. HUD mostra pos/duracao, total de cues, cues disparados e proximo cue.
+- Arg: `--cinema` (ativa e da play na timeline persistida) e `--smoke-cinema`.
+
+```powershell
+# smoke: 4 cues reais (2x scene.switch, generative.mode particles, generative off) + persistencia v9
+dotnet "$out\Vj_S0le_0.dll" --smoke-cinema --smoke-seconds 14 --smoke-exit --no-dialog
+```
+
+Medido nesta maquina: `cinema=ok:pos=0,0s:fired=4:last=generative.mode:off@3,5s=ok:scene=0:gen=False:persist=ok`, `fps_avg=106,81`, `shutdown clean`. Os 4 cues dispararam nos tempos certos (log `[Cinema] cue ...=ok`), a cena voltou para 0 e o generativo desligou; round-trip do schema v9 confirmado. O gate e a validacao com timecode externo (MTC/LTC), setlist real e sincronismo com o operador.
 
 ## Testes periodicos
 

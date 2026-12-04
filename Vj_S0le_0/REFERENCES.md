@@ -480,3 +480,27 @@ Referências usadas para desenhar o `GenerativeModule` (noise/geometry/particles
 - O modo `feedback` usa FBO ping-pong RGBA8 dedicado (`_genFboIds`), separado dos FBOs de crossfade, com decay `u_trail` (0.80–0.985) e injeção de ruído/áudio por frame.
 - Nenhuma alocação por frame: programas, uniforms e FBOs são reutilizados; troca de modo só recompila o fragment shader.
 - As bandas `u_audio_low/mid/high` vêm do `AudioModule` (Fase 9) e modulam cor/intensidade nos quatro modos.
+
+---
+
+## 🎬 Varredura — Fase 12: Live Cinema, timeline, cues e controle temporal (2026-12)
+
+Referências de cue lists, timecode chase e transporte usadas para desenhar o `CinemaModule`.
+
+| Referência | O que foi reaproveitado |
+|------------|------------------------|
+| [404 TimeCode](https://404vj.com/software/404-timecode) | Persistência de estado da sessão (`playing`/`position`), autosave contra crash, um folder por música com offset próprio — base para o bloco `cinema` do schema v9 e para setlists futuras. |
+| [LTCue](https://ltcue.app) | Cue dispara quando o relógio cruza o tempo do cue; lookahead compensa o disparo para cair no frame certo — virou o campo `lead` por cue. Modo "re-arm" ao fazer seek para trás sem re-disparar. |
+| [OSC See](https://www.oscsee.com) | Timeline com Command Markers nomeados, fontes de tempo alternativas (SMPTE/áudio/free-run) e sync por label — referência para a futura edição visual da timeline e para cues nomeados. |
+| [TAS Timeline](https://www.tasvisuals.com/TASTimeline/) | Três modos de tempo (Audio/BPM/Time) e "Mapping Mode" que silencia a timeline durante o patch — o modo BPM virou `cinema.bpm` + `AddCueAtBeat`. |
+| [VJ-Link (Link-Suite)](https://link-suite.de/en/vj-link/) | Modo SHOW: running order com cues disparados por GO na barra de espaço — virou `FireNextCue()` + tecla `N`. |
+| [Visualz — Show Control](https://visualzstudio.com/features/show-control) | Chase de timecode externo (MTC/LTC) com re-arm ao rebobinar — modelo para a futura entrada MTC/LTC via winmm. |
+| [CueSync Theatre](https://www.cuesync.live/for/theatre) | CueStack com follow/autocontinue, Goto cues e timeline embutida no Show Editor — referência para navegação de cues e autocontinue futuro. |
+| [Millumin](https://millumin.com/v5/) | Sequencer + Timeline misturando cues e animação; confirma que cue list e timeline podem coexistir no mesmo documento de projeto. |
+| [Cuely](https://cuely.link/docs/) | Cue sheet editável com colunas (tempo, nome, token, fade, off) — referência de UX para a futura grade de cues na UI. |
+| [TouchDesigner Timeline](https://derivative.ca/UserGuide/Timeline) | Transporte padrão (reset/pause/reverse/play/step), timecode vs beats e speed multiplier — speed ainda pendente no Vj_S0le_0. |
+
+**Notas para o Vj_S0le_0:**
+- O clock atual é o `Update(dt)` do módulo — suficiente para cues em segundos; o gate é timecode externo (MTC/LTC) e BPM real do `AudioModule`.
+- `FireTime(cue) = cue.Time - cue.Lead` é o único ponto de verdade temporal; HUD e `NextCue` usam o mesmo cálculo.
+- Ações de cue são deliberadamente poucas (`scene.switch`, `layer.opacity`, `generative.mode`) para cobrir o show sem acoplar a timeline a módulos de saída.

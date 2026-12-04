@@ -206,9 +206,11 @@ public sealed class ProjectStore
             // (disabled), so nothing to backfill.
             // v7 -> v8: generative settings default through the deserializer
             // (disabled), so nothing to backfill.
+            // v8 -> v9: cinema settings/cues default through the deserializer
+            // (disabled, empty cue list), so nothing to backfill.
             doc.SchemaVersion++;
         }
-        doc.AppVersion = "0.11.0-phase11";
+        doc.AppVersion = "0.12.0-phase12";
         return doc;
     }
 }

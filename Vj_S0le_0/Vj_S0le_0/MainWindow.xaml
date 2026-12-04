@@ -51,7 +51,7 @@
         <Border x:Name="HudPanel" Background="#AA000000" CornerRadius="4" Padding="10" Margin="10"
                 HorizontalAlignment="Left" VerticalAlignment="Top" IsHitTestVisible="False">
             <StackPanel>
-                <TextBlock Text="Vj_S0le_0  |  Phase 11 - Arte Generativa" FontWeight="Bold" FontSize="14"/>
+                <TextBlock Text="Vj_S0le_0  |  Phase 12 - Live Cinema" FontWeight="Bold" FontSize="14"/>
                 <TextBlock x:Name="FpsText" Text="FPS: --" FontFamily="Consolas" FontSize="16" Foreground="#7CFC00" Margin="0,4,0,0"/>
                 <TextBlock x:Name="FrameText" Text="dt: -- ms" FontFamily="Consolas"/>
                 <TextBlock x:Name="GlText" Text="OpenGL: --" FontFamily="Consolas" TextWrapping="Wrap" MaxWidth="520"/>
@@ -60,6 +60,7 @@
                 <TextBlock x:Name="AudioText" Text="AUDIO: off (A liga)" FontFamily="Consolas" TextWrapping="Wrap" MaxWidth="520" Foreground="#7FE7FF"/>
                 <TextBlock x:Name="ShaderText" Text="SHADER: off (S liga)" FontFamily="Consolas" TextWrapping="Wrap" MaxWidth="520" Foreground="#C792EA"/>
                 <TextBlock x:Name="GenerativeText" Text="GENERATIVE: off (G liga)" FontFamily="Consolas" TextWrapping="Wrap" MaxWidth="520" Foreground="#7CFC00"/>
+                <TextBlock x:Name="CinemaText" Text="CINEMA: off (C play/pause, N = GO)" FontFamily="Consolas" TextWrapping="Wrap" MaxWidth="520" Foreground="#FFB347"/>
                 <TextBlock x:Name="StatusText" Text="Status: inicializando..." FontFamily="Consolas" Foreground="#FFD966" TextWrapping="Wrap" MaxWidth="520"/>
             </StackPanel>
         </Border>
