@@ -11,7 +11,7 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 | **Data/Sessao** | 2026-12-04 |
 | **Fase Atual** | Fase 1 — Motor Basico, Gate 1 aberto; Fase 0/Gate 0 concluidos |
 | **Branch** | `solemanuel-create-phase-1-runtime-checks` |
-| **Status** | Windows CI passou, mais recentemente no [run 47332746096](https://github.com/solemanuel-create/Vj_S0le/actions/runs/47332746096). Gate 1 permanece aberto: GLWpfControl passou na Intel e em uma de duas GTX em 2026-12-04, mas outra rodada GTX teve outliers; SharpGL/FBO ainda e o padrao e falha em 1920x1080 |
+| **Status** | Windows CI passou com setup-dotnet v6 no [run 47332746096](https://github.com/solemanuel-create/Vj_S0le/actions/runs/47332746096). Gate 1 permanece aberto: GLWpfControl passou na Intel e em uma de duas GTX em 2026-12-04, mas outra rodada GTX teve outliers; SharpGL/FBO ainda e o padrao e falha em 1920x1080 |
 
 ## Regras de acompanhamento
 
