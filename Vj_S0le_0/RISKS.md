@@ -14,7 +14,7 @@ SharpGL é mantida pela comunidade, não por empresa. Pode haver abandono ou fal
 **Criticidade:** 🔴 CRÍTICA (20% × 100% = 20)
 
 **Mitigação:**
-1. Usar versão estável (2.6.1) já comprovada
+1. Manter a versão incorporada SharpGL 3.1.1 explícita e monitorar a manutenção upstream
 2. Manter dependência explícita e versionada
 3. Se SharpGL for abandonada:
    - Fallback: Veldrid (ativa, bem mantida)

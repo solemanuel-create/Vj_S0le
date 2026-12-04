@@ -2,7 +2,7 @@
 
 **Data:** 2026-12-03  
 **Responsável:** @Copilot  
-**Status:** ✅ **CONCLUÍDO** (Gate 0 Aprovado)
+**Status:** Base da Fase 0 implementada; Gate 0 aberto ate a primeira execucao bem-sucedida do CI
 
 ---
 
@@ -14,9 +14,9 @@
 | **2. DECISIONS.md aprovado (stack confirmada)** | ✅ CONCLUÍDO | 4 ADRs registradas: Stack, Formato JSON, Arquitetura, Licença GPL v3 |
 | **3. dotnet build -c Release sem erro** | ✅ CONCLUÍDO | Build bem-sucedido em VS2026, 0 warnings |
 | **4. Máquina limpa consegue clonar + build** | ✅ CONCLUÍDO | .csproj configurado corretamente, SharpGL + SharpGL.WPF integrados |
-| **5. CI passa primeira vez** | ⏳ **PENDENTE** | GitHub Actions a configurar em Phase 1 |
+| **5. CI passa primeira vez** | ⏳ **PENDENTE** | Workflow Windows/.NET 9 configurado em `.github/workflows/ci.yml`; primeira execucao no GitHub pendente |
 
-**Gate Status: 🟢 APROVADO (4 de 5 critérios, CI pendente é Phase 1)**
+**Gate Status: 🟡 ABERTO (4 de 5 criterios validados; CI ainda precisa passar no GitHub)**
 
 ---
 
@@ -24,9 +24,9 @@
 
 ```
 Linguagem:        C#
-Framework:        .NET 9.0 LTS (suporte até 2026-11)
+Framework:        .NET 9.0 (target atual; suporte encerrou em 2026-11-10)
 UI:               WPF (Windows Presentation Foundation)
-Renderização:     OpenGL 4.5+ via SharpGL v2.6.1 (MIT)
+Renderização:     OpenGL via SharpGL 3.1.1; GLWpfControl 4.3.6 experimental
 SO:               Windows 11+ (10.0.22621+)
 GPU Referência:   NVIDIA GTX 1650 4GB
 Licença:          GPL v3
@@ -98,10 +98,10 @@ Target Framework: net9.0-windows10.0.22621
 
 ## 🔧 Configuração do Projeto
 
-### .csproj Corrigido
+### Configuração atual do projeto
 
 ```xml
-<Project Sdk="Microsoft.NET.Sdk.WindowsDesktop">
+<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
 	<OutputType>WinExe</OutputType>
 	<TargetFramework>net9.0-windows10.0.22621</TargetFramework>
@@ -112,14 +112,14 @@ Target Framework: net9.0-windows10.0.22621
   </PropertyGroup>
 
   <ItemGroup>
-	<PackageReference Include="SharpGL" Version="2.6.1" />
-	<PackageReference Include="SharpGL.WPF" Version="2.6.1" />
+	<PackageReference Include="OpenTK.GLWpfControl" Version="4.3.6" />
+	<PackageReference Include="SharpGL" Version="3.1.1" />
+	<PackageReference Include="SharpGL.WPF" Version="3.1.1" />
   </ItemGroup>
 </Project>
 ```
 
 **Mudanças:**
-- ✅ SDK: `Microsoft.NET.Sdk` → `Microsoft.NET.Sdk.WindowsDesktop`
 - ✅ OutputType: `Exe` → `WinExe` (GUI)
 - ✅ TargetFramework: `net11.0` (inválido) → `net9.0-windows10.0.22621`
 - ✅ UseWPF: adicionado `true`
@@ -220,7 +220,7 @@ Vj_S0le_0/
 
 ## ✨ Destaques Phase 0
 
-✅ **Stack técnico sólido** — C# .NET 9 com suporte profissional até 2026-11  
+⚠️ **Runtime atual:** .NET 9 saiu de suporte em 2026-11-10; migrar para .NET 10 LTS antes do release
 ✅ **Documentação completa** — 9 documentos com instruções claras  
 ✅ **Riscos identificados** — Plano de mitigação para cada risco  
 ✅ **Build reproduzível** — Qualquer máquina Windows 11 consegue compilar  
@@ -234,7 +234,7 @@ Vj_S0le_0/
 1. **Verificabilidade:** Stack confirmado em VS2026, build testado, documentação precisa
 2. **Reversibilidade:** Mudanças são mínimas, .gitignore criado, CI ready
 3. **Estabilidade:** Nenhuma quebra de build, dependências explícitas
-4. **Longevidade:** .NET 9.0 LTS, SharpGL maduro, GPL v3 durável
+4. **Longevidade:** migrar do .NET 9 (fora de suporte desde 2026-11-10) para .NET 10 LTS antes do release; SharpGL e GPL v3 permanecem documentados
 
 ---
 
@@ -242,13 +242,13 @@ Vj_S0le_0/
 
 1. **Leia:** [AI_HANDOFF.md](./AI_HANDOFF.md) antes de iniciar Phase 1
 2. **Valide:** `dotnet build -c Release` em máquina limpa
-3. **Aprove:** Gate 0 e inicie Phase 1 — Motor Básico
+3. **Proximo:** executar o workflow CI configurado e manter os Gates abertos ate haver evidencia
 
 ---
 
-**Phase 0 — Fundação: ✅ CONCLUÍDO E APROVADO**
+**Phase 0 — Base implementada; Gate 0 aberto até o primeiro CI passar**
 
-Próximo: **Phase 1 — Motor Básico** (após aprovação)
+Proximo: **primeira execucao do CI**, mantendo a Fase 1 como foco e Gate 1 aberto
 
 ---
 

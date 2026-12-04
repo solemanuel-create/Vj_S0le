@@ -6,14 +6,15 @@ Registro de todas as dependências diretas e suas licenças.
 
 | Pacote | Versão | Licença | Propósito | Status |
 |--------|--------|---------|----------|--------|
-| **SharpGL** | 2.6.1 | MIT | Renderização OpenGL em .NET | ✅ Incorporada |
-| **SharpGL.WPF** | 2.6.1 | MIT | Integração SharpGL + WPF | ✅ Incorporada |
+| **OpenTK.GLWpfControl** | 4.3.6 | MIT | Renderer OpenGL/WPF experimental | ✅ Incorporada |
+| **SharpGL** | 3.1.1 | MIT | Renderização OpenGL em .NET | ✅ Incorporada |
+| **SharpGL.WPF** | 3.1.1 | MIT | Integração SharpGL + WPF | ✅ Incorporada |
 
 ## Sistema Operacional & Runtime
 
 | Componente | Versão | Licença | Notas |
 |-----------|--------|---------|-------|
-| **.NET** | 9.0 LTS | MIT | Runtime e SDKs |
+| **.NET** | 9.0 target | MIT | Fora de suporte desde 2026-11-10; migrar para .NET 10 LTS antes do release |
 | **Windows** | 11+ | Proprietária | SO alvo |
 | **Visual Studio** | 2026 | Proprietária | IDE desenvolvimento |
 
@@ -39,7 +40,7 @@ Registro de todas as dependências diretas e suas licenças.
 
 2. **Atualizações de versão**:
    - Testar em CI
-   - Validar compatibilidade com .NET 9.0
+   - Validar compatibilidade com o target atual `net9.0-windows10.0.22621`; planejar migração para .NET 10 LTS
    - Documentar breaking changes
 
 3. **Deprecações**:
@@ -48,5 +49,5 @@ Registro de todas as dependências diretas e suas licenças.
 
 ---
 
-**Última atualização:** 2026-12-03  
+**Última atualização:** 2026-12-04
 **Responsável:** @sole87

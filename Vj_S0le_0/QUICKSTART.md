@@ -72,11 +72,11 @@ Ver [ROADMAP.md > Phase 1](./ROADMAP.md#fase-1--motor-básico) para detalhes.
 |----------|----------|
 | **Como compilo?** | `dotnet build -c Release` |
 | **Como executo?** | `dotnet run --project Vj_S0le_0/Vj_S0le_0.csproj -c Release` |
-| **Qual versão .NET?** | 9.0 LTS (suporte até 2026-11) |
+| **Qual versão .NET?** | Target atual .NET 9; suporte encerrado em 2026-11-10. Migrar para .NET 10 LTS antes do release. |
 | **Qual GPU?** | NVIDIA com OpenGL 4.5+ (referência: GTX 1650) |
 | **Qual SO?** | Windows 11+ |
 | **Qual licença?** | GPL v3 |
-| **Qual é a próxima fase?** | Phase 1 — Motor Básico |
+| **Qual é a fase atual?** | Fase 1 — Motor Básico; Gate 1 aberto. Veja o estado no README e ROADMAP. |
 | **Como reporto um bug?** | Adicione em [KNOWN_ISSUES.md](./KNOWN_ISSUES.md) com severidade |
 
 ---

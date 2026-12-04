@@ -2,7 +2,7 @@
 
 Repositorio do projeto **Vj_S0le_0** - plataforma audiovisual modular para VJ/performance/instalacao.
 
-- **Fase de trabalho atual:** Fase 1 — Motor Basico, Gate 1 aberto; Gate 0 ainda aguarda CI. A Fase 2 tambem tem roundtrip de UI/manual e validacao de autosave pendentes. O codigo da Fase 3 esta em andamento, mas a progressao formal depende dos Gates anteriores. Consulte o roteiro para evidencias e proximos testes.
+- **Fase de trabalho atual:** Fase 1 — Motor Basico, Gate 1 aberto; Gate 0 aguarda a primeira execucao do workflow Windows CI agora configurado. A Fase 2 tambem tem roundtrip de UI/manual e validacao de autosave pendentes. O codigo da Fase 3 esta em andamento, mas a progressao formal depende dos Gates anteriores. Consulte o roteiro para evidencias e proximos testes.
 - **Camera (2026-12-04):** `HD User Facing` e `EOS Webcam Utility` capturaram 1280×720 e enviaram textura ao renderer; primeiros frames em 722 ms e 488 ms. Os smokes curtos nao medem latencia ponta-a-ponta nem aprovam Gate 1; detalhes em [`Vj_S0le_0/README.md`](./Vj_S0le_0/README.md).
 - **Codigo e docs:** [`Vj_S0le_0/`](./Vj_S0le_0/)
 - **Roteiro:** [`Vj_S0le_0/ROADMAP.md`](./Vj_S0le_0/ROADMAP.md)

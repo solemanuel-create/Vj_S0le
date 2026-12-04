@@ -9,15 +9,17 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 | Campo | Valor |
 |-------|-------|
 | **Data/Sessao** | 2026-12-04 |
-| **Fase Atual** | Gate 1 da Fase 1 segue aberto; a documentacao lista Fase 3 em andamento, mas a progressao formal esta bloqueada |
+| **Fase Atual** | Fase 1 — Motor Basico, Gate 1 aberto; Gate 0 aguarda primeira execucao bem-sucedida do workflow CI |
 | **Branch/Commits locais** | `solemanuel-create-phase-1-runtime-checks`; inclui renderer GLWpfControl, selecao de webcam por dispositivo e resultados de testes |
-| **Status** | Gate 1 permanece aberto. SharpGL continua padrao e falha o alvo em 1920x1080. Uma rodada controlada do GLWpfControl opt-in na GTX 1650 atingiu 60±2 FPS sob carga concorrente, com viewport e apresentacao visual confirmados; ainda faltam repeticoes comparaveis e validacao equivalente na Intel |
+| **Status** | Workflow Windows CI configurado; primeira execucao pendente. Gate 1 permanece aberto: SharpGL padrao falha em 1920x1080 e o caminho GLWpfControl precisa de repeticoes controladas na Intel e GTX |
 
 ## Regras de acompanhamento
 
 - Informar a fase atual e o estado do Gate em cada atualizacao de progresso.
 - Marcar fases como **Concluidas** somente quando todos os criterios e Gates tiverem evidencia verificavel; atualizar a tabela do README, o plano da fase e este handoff.
-- Fase atual de trabalho: Fase 1 — Motor Basico, Gate 1 aberto. A base da Fase 0 esta implementada, mas o Gate 0 ainda tem CI pendente; Fase 2 tambem tem roundtrip UI/manual pendente. Codigo de fases seguintes pode existir, mas nao declarar conclusao nem avancar formalmente enquanto Gates anteriores estiverem abertos.
+- Fase atual de trabalho: Fase 1 — Motor Basico, Gate 1 aberto. O workflow Windows CI foi configurado, mas Gate 0 aguarda a primeira execucao bem-sucedida; Fase 2 tambem tem roundtrip UI/manual pendente. Codigo de fases seguintes pode existir, mas nao declarar conclusao nem avancar formalmente enquanto Gates anteriores estiverem abertos.
+- Pesquisa CI (2026-12-04): guia oficial do GitHub recomenda workflow em `.github/workflows` e `actions/setup-dotnet` para selecionar SDK; `.github/workflows/ci.yml` agora restaura e compila o projeto no Windows. Primeira execucao remota ainda pendente. Fontes: [GitHub: Building and testing .NET](https://docs.github.com/en/actions/tutorials/build-and-test-code/net) e [Microsoft .NET support policy](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core).
+- O projeto ainda tem target `net9.0-windows10.0.22621`; .NET 9 saiu de suporte em 2026-11-10. Migrar para .NET 10 LTS antes do release; o workflow atual usa SDK 9 para corresponder ao target existente.
 
 ---
 

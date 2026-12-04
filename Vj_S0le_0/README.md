@@ -2,14 +2,14 @@
 
 **Plataforma audiovisual modular profissional para VJ, videoarte, videodanca, performance, instalacoes interativas, iluminacao cenica, Video Mapping e cinema ao vivo.**
 
-**Fase de trabalho atual:** Fase 1 — Motor Basico; Gate 1 aberto. Gate 0 ainda tem CI pendente, portanto a progressao formal nao esta liberada. O FBO SharpGL padrao mediu 35,14 FPS em smoke a 1920×1080 (historico de 37,79 na Intel e 57,36–59,66 na GTX). Em 2026-12-03, uma rodada concorrente cruzada usou `--renderer=glwpf` na GTX 1650, em 1920×1080 na tela secundaria: 60,7 s, media 59,99 FPS e 60 amostras de 1 s entre 59,17 e 60,73; a verificacao visual e o shutdown foram bem-sucedidos. O harness simultaneo na Intel UHD teve media 60,00, mas buckets de 55,43–64,20. A preferencia temporaria do Windows foi restaurada. A pesquisa CUDA local identificou GTX 1650, compute capability 7.5, 4096 MiB, driver 621.14, CUDA UMD 13.5 e Toolkit 13.4.92; o renderer atual usa OpenGL e nao consome CUDA. O caminho GLWpfControl segue experimental; veja `PHASE1_PLAN.md`. O Gate continua aberto porque SharpGL permanece padrao e falha o alvo, e ainda falta repetibilidade controlada na Intel e em teste sem carga.
+**Fase de trabalho atual:** Fase 1 — Motor Basico; Gate 1 aberto. O workflow Windows CI foi configurado, mas Gate 0 aguarda sua primeira execucao bem-sucedida. O FBO SharpGL padrao mediu 35,14 FPS em smoke a 1920×1080 (historico de 37,79 na Intel e 57,36–59,66 na GTX). Em 2026-12-03, uma rodada concorrente cruzada usou `--renderer=glwpf` na GTX 1650, em 1920×1080 na tela secundaria: 60,7 s, media 59,99 FPS e 60 amostras de 1 s entre 59,17 e 60,73; a verificacao visual e o shutdown foram bem-sucedidos. O harness simultaneo na Intel UHD teve media 60,00, mas buckets de 55,43–64,20. A preferencia temporaria do Windows foi restaurada. A pesquisa CUDA local identificou GTX 1650, compute capability 7.5, 4096 MiB, driver 621.14, CUDA UMD 13.5 e Toolkit 13.4.92; o renderer atual usa OpenGL e nao consome CUDA. O caminho GLWpfControl segue experimental; veja `PHASE1_PLAN.md`. O Gate continua aberto porque SharpGL permanece padrao e falha o alvo, e ainda falta repetibilidade controlada na Intel e em teste sem carga.
 **Stack:** C# / .NET 9.0 / WPF / SharpGL 3.1.1 / OpenGL 4.5+ / Windows 11 / GPL-3.0.
 
 ## Estado por fase (roteiro)
 
 | Fase | Nome | Status | Evidencia |
 |---|---|---:|---|
-| 0 | Fundacao | Base implementada; Gate 0 aberto | Build local e documentos base prontos; CI basico e consolidacao de riscos ainda pendentes |
+| 0 | Fundacao | Base implementada; Gate 0 aberto | Workflow CI configurado; primeira execucao e consolidacao de riscos ainda pendentes |
 | 1 | Motor Basico | Gate 1 parcialmente validado | 1280×720 atingiu alvo; FBO 1920×1080 falha; uma rodada GLWpfControl opt-in passou na GTX sob carga concorrente, mas o harness Intel teve buckets fora da faixa e falta repetibilidade |
 | 2 | Projetos | Implementada parcialmente; Gate 2 aberto | Persistencia/autosave/recovery e smokes prontos; roundtrip UI/manual ainda pendente, progressao formal aguarda Gate 1 |
 | 3 | Midia/Codecs | Em andamento | MediaModule scaffold, fallback placeholder para midia ausente, smoke --smoke-media |

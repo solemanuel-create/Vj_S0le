@@ -1,16 +1,16 @@
 # PHASE_0_COMPLETION_REPORT.md
 
-**Status:** ✅ **PHASE 0 — FUNDAÇÃO — 100% CONCLUÍDO**
+**Status:** Base da Fase 0 implementada; Gate 0 aberto ate a primeira execucao bem-sucedida do CI
 
 **Data:** 2026-12-03  
 **Responsável:** @Copilot + @sole87  
-**Próximo:** GitHub Push + Phase 1 — Motor Básico
+**Próximo:** Executar o novo workflow no GitHub e continuar a validacao da Fase 1
 
 ---
 
 ## 🎯 Objetivo Alcançado
 
-✅ **Phase 0 — Fundação** completa com todos os critérios do Gate aprovados.
+Os entregaveis-base da Phase 0 estao presentes; o Gate continua aberto enquanto o primeiro CI nao passar.
 
 Plataforma **Vj_S0le_0** (audiovisual modular para VJ, videoarte, videodança, performance, instalações) pronta para Phase 1.
 
@@ -71,10 +71,10 @@ Plataforma **Vj_S0le_0** (audiovisual modular para VJ, videoarte, videodança, p
 ### 🔧 Código (1 arquivo, corrigido)
 
 ✅ **Vj_S0le_0.csproj**
-- SDK: `Microsoft.NET.Sdk.WindowsDesktop`
+- SDK: `Microsoft.NET.Sdk`
 - OutputType: `WinExe`
 - TargetFramework: `net9.0-windows10.0.22621`
-- Dependências: `SharpGL` + `SharpGL.WPF` v2.6.1
+- Dependências atuais: `OpenTK.GLWpfControl` 4.3.6 e `SharpGL`/`SharpGL.WPF` 3.1.1
 
 ### 📌 Configuração (2 arquivos)
 
@@ -84,7 +84,7 @@ Plataforma **Vj_S0le_0** (audiovisual modular para VJ, videoarte, videodança, p
 
 ---
 
-## ✅ Gate 0 — 100% Aprovado
+## 🟡 Gate 0 — Aberto (CI pendente)
 
 | Critério | Status | Evidência |
 |----------|--------|-----------|
@@ -92,9 +92,9 @@ Plataforma **Vj_S0le_0** (audiovisual modular para VJ, videoarte, videodança, p
 | **2. DECISIONS.md aprovado (stack confirmada)** | ✅ CONCLUÍDO | 4 ADRs registradas, stack aprovada |
 | **3. dotnet build -c Release sem erro** | ✅ CONCLUÍDO | Build bem-sucedido, 0 warnings |
 | **4. Máquina limpa consegue clonar + build** | ✅ CONCLUÍDO | .csproj configurado, dependências OK |
-| **5. CI passa primeira vez** | 🔄 Phase 1 | GitHub Actions a configurar |
+| **5. CI passa primeira vez** | ⏳ PENDENTE | Workflow configurado em `.github/workflows/ci.yml`; primeira execucao no GitHub pendente |
 
-**Gate Status: 🟢 APROVADO (4 de 5, CI pendente é Phase 1)**
+**Gate Status: 🟡 ABERTO (4 de 5 criterios validados; CI ainda precisa passar no GitHub)**
 
 ---
 
@@ -105,8 +105,8 @@ Plataforma **Vj_S0le_0** (audiovisual modular para VJ, videoarte, videodança, p
 │          STACK VENCIDO & APROVADO            │
 ├─────────────────────────────────────────────┤
 │ Linguagem:        C#                         │
-│ Framework:        .NET 9.0 LTS               │
-│                   (suporte até 2026-11)      │
+│ Framework:        .NET 9.0 (target atual)     │
+│                   (suporte encerrou 2026-11)  │
 │ UI:               WPF (Windows native)       │
 │ Renderização:     OpenGL 4.5+ (SharpGL)      │
 │ SO:               Windows 11+                │
@@ -178,7 +178,7 @@ Plataforma **Vj_S0le_0** (audiovisual modular para VJ, videoarte, videodança, p
 
 ## 🌟 Destaques Phase 0
 
-✨ **Stack sólido** — C# .NET 9.0 LTS com suporte profissional até 2026-11
+⚠️ **Runtime atual** — .NET 9 saiu de suporte em 2026-11-10; migrar para .NET 10 LTS antes do release
 
 ✨ **Documentação completa** — 14 documentos (1,500+ linhas) com instruções claras
 
@@ -213,8 +213,9 @@ Plataforma **Vj_S0le_0** (audiovisual modular para VJ, videoarte, videodança, p
 - Dependências explícitas e versionadas
 - Sem placeholders quebrados
 
-✅ **Longevidade**  
-- .NET 9.0 LTS (2026-11)
+⚠️ **Longevidade**
+
+- .NET 9 esta fora de suporte desde 2026-11-10; migrar para .NET 10 LTS antes do release
 - SharpGL maduro e estável
 - GPL v3 durável
 
@@ -300,13 +301,13 @@ git checkout -b feature/phase-1-motor-basico
 
 ## ✨ Resumo Executivo
 
-**Vj_S0le_0** está pronto para Phase 1.
+**Vj_S0le_0** tem a base da Phase 0 implementada; CI ainda precisa passar antes de aprovar o Gate.
 
 ✅ Stack técnico aprovado  
 ✅ Documentação completa (14 arquivos)  
 ✅ Build reproduzível (0 warnings)  
 ✅ Repositório Git inicializado (commit `017d2e7`)  
-✅ Gate 0 aprovado (4/5 critérios)  
+🟡 Gate 0 aberto (4/5 criterios; CI aguarda primeira execucao no GitHub)
 ✅ Referências & workflow documentados  
 
 **Próximo:** GitHub push + Phase 1 — Motor Básico (14 horas)

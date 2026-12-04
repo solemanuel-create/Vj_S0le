@@ -6,7 +6,7 @@ Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 
 ### Fase 0 - Fundacao
 
-**Status:** Base implementada; Gate de Fase 0 aberto (CI basico pendente)
+**Status:** Base implementada; Gate de Fase 0 aberto (workflow CI configurado; primeira execucao pendente)
 
 **Tarefas:**
 - [x] Criar estrutura de repositorio
@@ -15,7 +15,8 @@ Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 - [x] Verificar build em SDK .NET 11.0.100 (target net9.0-windows10.0.22621)
 - [x] Build reproduzivel local (dotnet build -c Release OK)
 - [x] .gitignore e LICENSE (GPL-3.0)
-- [ ] CI basico (GitHub Actions)
+- [x] Configurar CI basico (GitHub Actions, Windows, .NET 9)
+- [ ] Primeira execucao do CI passa
 - [ ] Riscos iniciais consolidados em RISKS.md
 
 **Gate de Fase 0:**
@@ -23,7 +24,7 @@ Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 - [x] DECISIONS.md com stack confirmada
 - [x] dotnet build -c Release compila sem erro
 - [x] Clone limpo + build validado no workspace
-- [ ] CI passa primeira vez
+- [ ] CI passa primeira vez no GitHub Actions
 
 **Proxima:** Fechar CI do Gate 0 e Gate 1 da Fase 1; manter os Gates abertos ate haver evidencia
 

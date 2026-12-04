@@ -1,0 +1,27 @@
+name: Windows CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+
+      - name: Restore
+        run: dotnet restore Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj
+
+      - name: Build Release
+        run: dotnet build Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj --configuration Release --no-restore

@@ -2,6 +2,8 @@
 
 Instruções para configurar repositório no GitHub e fazer o primeiro push.
 
+> **Estado atual (2026-12-04):** o repositorio `solemanuel-create/Vj_S0le` e o remote `origin` ja existem. O workflow `.github/workflows/ci.yml` foi configurado para Windows/.NET 9; a primeira execucao remota ainda esta pendente. Este documento registra o setup inicial e seus comandos nao devem ser repetidos sem necessidade.
+
 ## ✅ Repositório Git Local
 
 **[EXECUTADO]** ✅ Repositório local inicializado
