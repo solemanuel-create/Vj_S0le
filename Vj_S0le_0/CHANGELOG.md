@@ -2,6 +2,19 @@
 
 Historico de mudancas no formato Keep a Changelog.
 
+## [0.4.1-phase4-latency] - 2026-12-04
+
+### Added
+- `--smoke-latency`: mede a latencia do pipeline GPU por frame (`glFinish`, submit->GPU) e reporta `p50/p95/samples` no `SMOKE-SUMMARY`.
+- Contador de latencia limitado a 60k amostras; medicao so ativa no smoke dedicado (glFinish segura o pipeline).
+
+### Verified
+- Motor puro: `p50=0,81ms p95=2,17ms` (1030 amostras), `shutdown clean`.
+- Video NV12 (1114x598): `p50=0,89ms p95=2,24ms` (1659 amostras), `mf_ms ~0,9/0,8`, `shutdown clean`.
+
+### Note
+- A medicao cobre submit->GPU, nao composicao/present/scanout; o criterio fisico de < 50ms de exibicao continua pendente.
+
 ## [0.4.0-phase4-outputs] - 2026-12-04
 
 ### Added

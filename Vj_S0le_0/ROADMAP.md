@@ -142,7 +142,7 @@ Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 **Gate de Fase 4:**
 - [ ] Teste com projetor 1920x1080@60Hz (fisico)
 - [x] No crash em hot-unplug (simulado por indice inexistente; falta puxar o cabo)
-- [ ] Latência de exibição < 50ms (ainda sem instrumentacao de apresentacao)
+- [ ] Latência de exibição < 50ms (pipeline GPU medido via `--smoke-latency`: p95 ~2,2ms; apresentação/present/scanout físico ainda não instrumentados)
 
 **Próxima:** Fase 5
 

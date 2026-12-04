@@ -11,7 +11,7 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 | **Data/Sessao** | 2026-12-04 |
 | **Fase Atual** | 4 - Saidas (preview/fullscreen/segunda tela ok; falta projetor fisico) |
 | **Branch/Commits locais** | `main` sincronizado com `origin/main` |
-| **Status** | Em progresso - Fase 3 fechada por medicao; Fase 4 em validacao |
+| **Status** | Em progresso - Fase 3 fechada; Fase 4 implementada e medida (falta hardware fisico) |
 
 ---
 
@@ -47,6 +47,7 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - `DisplaySettingsChanged` reaplica o destino; tela inexistente -> fallback primaria sem crash.
 - `--fullscreen` e `--smoke-output`; `--screen <indice>` ja existia.
 - Selecao de camera em `WebcamMediaSource` (`webcam:0`, `webcam:Nome`, `webcam:default`) + `--list-cameras`/`--webcam`.
+- `--smoke-latency`: `RenderModule.MeasureLatency` liga `glFinish` por frame e coleta p50/p95 (`GetLatencyStats`) no `SMOKE-SUMMARY`.
 
 ---
 
@@ -75,6 +76,11 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - `--smoke-media --smoke-video --smoke-webcam --smoke-seconds 15` -> `media=ok`, `video=ok`, `webcam=ok:1280x720`, `fps_avg=96,09`, `shutdown clean`.
 - Stress 3x/5s: exit 0, `shutdown clean`, `fps_avg 99,79 / 100,76 / 100,38`.
 - Gate 1080p: queda de ~100 (motor) para ~91,6 (video) = ~8% (< 10%).
+
+**[EXECUTADO]** Fase 4 - latencia GPU (`--smoke-latency`):
+- Motor puro (sample png), 10s: `latency=p50_ms=0,81:p95_ms=2,17:samples=1030`, `fps_avg=100,54`, `shutdown clean`.
+- Video NV12 (1114x598 via `--media-file`), 15s: `latency=p50_ms=0,89:p95_ms=2,24:samples=1659`, `mf_ms ~0,9/0,8`, `shutdown clean`.
+- Ressalva: mede submit->`glFinish`; nao inclui composicao/present/scanout, logo o Gate 4 fisico (< 50ms de exibicao) continua aberto.
 
 **[EXECUTADO]** Fase 3 smokes apos backend MF e refatoracao (sem `--media-file`):
 - `--smoke-media --smoke-video --smoke-webcam --smoke-seconds 15` -> `media=ok png=True jpg=True mp4=ok webm=n/a missing=True`, `video=ok:1114x598:MediaFoundationVideoSource`, `webcam=ok:1280x720`, `fps_avg=59,74`, `shutdown clean`.
@@ -144,7 +150,7 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - [x] Resolucao alterada -> reaplica destino (`DisplaySettingsChanged`)
 - [x] HUD/botoes ocultos na saida fullscreen
 - [ ] Projetor fisico 1920x1080@60Hz (falta hardware)
-- [ ] Latencia de exibicao < 50ms (sem instrumentacao)
+- [ ] Latencia de exibicao < 50ms (pipeline GPU instrumentado e medido: p95 ~2,2ms; present/scanout ainda nao instrumentados)
 
 ---
 
@@ -159,7 +165,7 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 ## Como Compilar / Testar
 
 ```powershell
-cd "C:\Users\sole8\OneDrive\Documentos\Projeto Padrão\Vj_S0le"
+cd "C:\Users\sole8\source\repos\Vj_S0le_0"
 dotnet build Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release
 powershell -ExecutionPolicy Bypass -File tools/smoke-phase1.ps1 -Iterations 3 -SmokeSeconds 5 -Configuration Release
 powershell -ExecutionPolicy Bypass -File tools/phase2-project-tests.ps1 -Configuration Release
@@ -171,7 +177,7 @@ dotnet run --project Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release -- --smoke-
 ## Proximo Passo
 
 1. Validar fisicamente desconexao/reconexao de webcam (EOS Webcam Utility ligada agora; teste em andamento).
-2. Testar projetor/tela secundaria com conteudo real e medir latencia de exibicao (Gate 4 restante).
+2. Testar projetor/tela secundaria com conteudo real e medir latencia de exibicao fisica (pipeline GPU ja medido: p95 ~2,2ms; present/scanout pendentes) - Gate 4 restante.
 3. Validar WebM em host com codec / documentar dependencia de codec.
 4. Investigar MPEG-4 Part 2 que derrubou o processo num arquivo reencodado.
 5. Fase 5: cenas, presets, transicoes e banco de midia.

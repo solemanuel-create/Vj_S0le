@@ -88,6 +88,7 @@ Sem `--smoke-exit`, a janela permanece aberta no monitor escolhido para inspecao
 - `F11` alterna fullscreen/preview; `--screen 1 --fullscreen` ja abre direto no projetor.
 - `SystemEvents.DisplaySettingsChanged` reaplica o destino quando muda resolucao; se a tela pedida sumir, volta para a primaria sem crash.
 - Smoke automatico: `--smoke-output` testa preview -> segunda tela -> tela inexistente (fallback) -> preview.
+- `--smoke-latency` mede a latencia do pipeline GPU por frame (`glFinish`, p50/p95 no `SMOKE-SUMMARY`). Atencao: mede submit->GPU, **nao** inclui composicao/present/scanout, entao nao substitui a medicao fisica de exibicao.
 
 ```powershell
 # lista as telas detectadas
@@ -95,9 +96,15 @@ dotnet "$out\Vj_S0le_0.dll" --smoke-seconds 6 --smoke-output --smoke-exit --no-d
 
 # abre no projetor (segunda tela) em fullscreen
 dotnet "$out\Vj_S0le_0.dll" --screen 1 --fullscreen --no-dialog
+
+# mede latencia do pipeline GPU (motor puro e com video)
+dotnet "$out\Vj_S0le_0.dll" --smoke-latency --smoke-seconds 10 --smoke-exit --no-dialog
+dotnet "$out\Vj_S0le_0.dll" --media-file <video.mp4> --smoke-latency --smoke-seconds 15 --smoke-exit --no-dialog
 ```
 
 Resultado medido nesta maquina (2 monitores): `output=ok:screens=2:preview={0,0,1920x1032};second=\\.\DISPLAY5:{-1920,0,1920x1080};fallback=\\.\DISPLAY1` e `shutdown clean`.
+
+Latencia GPU medida: motor puro `p50=0,81ms p95=2,17ms` (1030 amostras); com video NV12 `p50=0,89ms p95=2,24ms` (1659 amostras), `shutdown clean` nos dois.
 
 ## Testes periodicos
 

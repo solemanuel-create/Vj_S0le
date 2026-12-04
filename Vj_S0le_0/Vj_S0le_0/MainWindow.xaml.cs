@@ -52,6 +52,8 @@ public partial class MainWindow : System.Windows.Window
     private bool _smokeOutput;
     private bool _smokeOutputDone;
     private string? _smokeOutputStatus;
+    private bool _smokeLatency;
+    private string? _smokeLatencyStatus;
     private string? _smokeProjectStatus;
     private string? _smokeAutosaveStatus;
     private string? _smokeMediaStatus;
@@ -119,6 +121,8 @@ public partial class MainWindow : System.Windows.Window
                 _smokeVideo = true;
             else if (a.Equals("--smoke-output", StringComparison.OrdinalIgnoreCase))
                 _smokeOutput = true;
+            else if (a.Equals("--smoke-latency", StringComparison.OrdinalIgnoreCase))
+                _smokeLatency = true;
             else if (a.Equals("--list-cameras", StringComparison.OrdinalIgnoreCase))
                 _listCameras = true;
             else if ((a.Equals("--webcam", StringComparison.OrdinalIgnoreCase)) && i + 1 < args.Length)
@@ -157,12 +161,15 @@ public partial class MainWindow : System.Windows.Window
         _logger.Info($"OS: {Environment.OSVersion}");
         _logger.Info($".NET: {Environment.Version}");
         _logger.Info($"Args: {string.Join(' ', App.StartupArgs)}");
-        _logger.Info($"SmokeSeconds={_smokeSeconds} SimulateFailureAt={_simulateFailureAt} SmokeExit={_smokeExit} ProjectRoundtrip={_smokeProjectRoundtrip} Autosave={_smokeAutosave} Screen={_screenIndex} Fullscreen={_fullscreenRequested}");
+        _logger.Info($"SmokeSeconds={_smokeSeconds} SimulateFailureAt={_simulateFailureAt} SmokeExit={_smokeExit} ProjectRoundtrip={_smokeProjectRoundtrip} Autosave={_smokeAutosave} Screen={_screenIndex} Fullscreen={_fullscreenRequested} Latency={_smokeLatency}");
 
         _modules = new ModuleManager(_logger);
         _project = new ProjectModule(_logger);
         _media = new MediaModule(_logger);
         _render = new RenderModule(GlControl, _logger);
+        // glFinish-based: measures submit->GPU-complete, stalls the pipeline,
+        // so it only runs for the dedicated latency smoke.
+        _render.MeasureLatency = _smokeLatency;
         _output = new OutputModule(this, _logger, visible =>
         {
             HudPanel.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
@@ -631,7 +638,13 @@ public partial class MainWindow : System.Windows.Window
         var avg = _fpsSamples > 0 ? _fpsSum / _fpsSamples : 0;
         var min = _fpsSamples > 0 ? _fpsMin : 0;
         var max = _fpsSamples > 0 ? _fpsMax : 0;
-        _logger?.Info($"[SMOKE-SUMMARY] elapsed_s={elapsed:F1} frames={_frameCount} fps_avg={avg:F2} fps_min={min:F2} fps_max={max:F2} samples={_fpsSamples} render_health={_render?.Health} project_health={_project?.Health} project_roundtrip={_smokeProjectStatus ?? "na"} autosave={_smokeAutosaveStatus ?? "na"} media={_smokeMediaStatus ?? "na"} webcam={_smokeWebcamStatus ?? "na"} video={_smokeVideoStatus ?? "na"} output={_smokeOutputStatus ?? "na"} gl={_render?.GlVersion}");
+        if (_smokeLatency && _render != null)
+        {
+            var (p50, p95, samples) = _render.GetLatencyStats();
+            _smokeLatencyStatus = samples > 0 ? $"p50_ms={p50:F2}:p95_ms={p95:F2}:samples={samples}" : "no-samples";
+            _logger?.Info($"[SMOKE] gpu pipeline latency {_smokeLatencyStatus} (submit->glFinish, excludes present/scanout)");
+        }
+        _logger?.Info($"[SMOKE-SUMMARY] elapsed_s={elapsed:F1} frames={_frameCount} fps_avg={avg:F2} fps_min={min:F2} fps_max={max:F2} samples={_fpsSamples} render_health={_render?.Health} project_health={_project?.Health} project_roundtrip={_smokeProjectStatus ?? "na"} autosave={_smokeAutosaveStatus ?? "na"} media={_smokeMediaStatus ?? "na"} webcam={_smokeWebcamStatus ?? "na"} video={_smokeVideoStatus ?? "na"} output={_smokeOutputStatus ?? "na"} latency={_smokeLatencyStatus ?? "na"} gl={_render?.GlVersion}");
     }
 
     private void TryLoadDefaultMedia()
