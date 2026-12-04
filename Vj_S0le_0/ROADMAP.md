@@ -380,6 +380,18 @@ RGBD, volumetria, point clouds.
 ### Fase 19 — Interoperabilidade
 NDI, Syphon, Spout, Ableton, TouchDesigner, Unreal, Blender.
 
+### Fase 20 — Video Wall / Multi-screen
+Saída em 3ª/4ª tela e muro de vídeo (ex.: 2x2).
+
+**Implementado (schema v11):** `WallSettings` (`enabled`, `screens[]`, `scenes[]`, `quadrants`). `OutputModule.SetWall` estica a janela sobre a união das telas e expõe `WallCells` (retângulo por tela); `RenderModule.SetWallCells`/`RenderWall` renderiza um viewport+scissor por célula, cada uma compondo uma cena via `SceneModule.LayersForScene` (cache por índice + transporte aplicado). Modo `quadrants` divide o viewport atual em 4 células sem precisar de telas extras. Tecla `W` liga/desliga, args `--wall`/`--wall-screens`/`--wall-scenes`/`--wall-quads`, config persistida (liga sozinha na próxima sessão). Smoke `--smoke-wall` (`wall=ok:cells=4`).
+
+**Pendente (gates):**
+- [ ] Wall controller UI dedicada (atribuir cena por célula na interface — hoje via JSON/args)
+- [ ] Overlays globais por célula (generative/shader/piano hoje só no modo single-view)
+- [ ] Edge blending/warp por célula para projeções físicas
+- [ ] Validação com 3-4 telas reais (máquina atual tem 2)
+- [ ] Modo "uma imagem única" espelhada vs. cena por célula
+
 ### Fase 20 — Otimização Final
 Profiling, benchmarks, stress tests.
 

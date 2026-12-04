@@ -210,9 +210,11 @@ public sealed class ProjectStore
             // (disabled, empty cue list), so nothing to backfill.
             // v9 -> v10: layer transport fields (loop/in_point/out_point/speed)
             // default through the deserializer, so nothing to backfill.
+            // v10 -> v11: wall settings default through the deserializer
+            // (disabled, empty screen/scene lists), so nothing to backfill.
             doc.SchemaVersion++;
         }
-        doc.AppVersion = "0.13.0-phase13";
+        doc.AppVersion = "0.14.0-phase14-wall";
         return doc;
     }
 }

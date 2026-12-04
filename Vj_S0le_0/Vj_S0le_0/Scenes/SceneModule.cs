@@ -35,6 +35,7 @@ public sealed class SceneModule : IModule
     private readonly object _gate = new();
     private readonly List<SceneLayer> _layers = new();
     private readonly List<SceneLayer> _outgoing = new();
+    private readonly Dictionary<int, List<SceneLayer>> _wallLayers = new();
     private readonly Stopwatch _switchWatch = new();
     private readonly double _crossfadeSeconds;
 
@@ -50,6 +51,37 @@ public sealed class SceneModule : IModule
     public double TransitionProgress { get; private set; } = 1.0;
     public IReadOnlyList<SceneLayer> Layers => _layers;
     public IReadOnlyList<SceneLayer> OutgoingLayers => _outgoing;
+
+    /// <summary>
+    /// Resolved layers for an arbitrary scene index, used by video-wall cells
+    /// that show scenes other than the active one. Cached per index; call
+    /// <see cref="InvalidateWallCache"/> after mutating scene data.
+    /// </summary>
+    public IReadOnlyList<SceneLayer> LayersForScene(int index)
+    {
+        lock (_gate)
+        {
+            if (_wallLayers.TryGetValue(index, out var cached)) return cached;
+            var list = new List<SceneLayer>();
+            var scenes = _project.Current.Scenes;
+            if (index >= 0 && index < scenes.Count)
+            {
+                foreach (var layer in scenes[index].Layers)
+                {
+                    if (!layer.Visible || string.IsNullOrWhiteSpace(layer.MediaUri)) continue;
+                    var source = _media.Resolve(layer.MediaUri);
+                    list.Add(new SceneLayer(source, Math.Clamp(layer.Opacity, 0.0, 1.0), layer));
+                }
+            }
+            _wallLayers[index] = list;
+            return list;
+        }
+    }
+
+    public void InvalidateWallCache()
+    {
+        lock (_gate) _wallLayers.Clear();
+    }
     public double LastSwitchMs { get; private set; }
 
     public SceneModule(
@@ -208,6 +240,7 @@ public sealed class SceneModule : IModule
             layer.Visible = state.Visible;
         }
 
+        _wallLayers.Clear();
         _project.MarkDirty("preset-apply");
         if (scene == scenes[ActiveSceneIndex]) RebuildLayers(ActiveSceneIndex);
         _logger.Info($"[Scenes] preset applied '{preset.Name}'");
@@ -285,20 +318,25 @@ public sealed class SceneModule : IModule
     // sources. SetTransport is a cheap no-op when nothing changed.
     private void ApplyTransport()
     {
-        foreach (var layer in _layers)
-        {
-            var data = layer.Data;
-            if (data == null || layer.Source is not IVideoTransport transport) continue;
-            var mode = data.Loop.Equals("once", StringComparison.OrdinalIgnoreCase) ? VideoLoopMode.Once
-                : data.Loop.Equals("pingpong", StringComparison.OrdinalIgnoreCase) ? VideoLoopMode.PingPong
-                : VideoLoopMode.Loop;
-            transport.SetTransport(mode, data.InPoint, data.OutPoint, data.Speed);
-        }
+        foreach (var layer in _layers) ApplyLayerTransport(layer);
+        foreach (var cell in _wallLayers.Values)
+            foreach (var layer in cell) ApplyLayerTransport(layer);
+    }
+
+    private void ApplyLayerTransport(SceneLayer layer)
+    {
+        var data = layer.Data;
+        if (data == null || layer.Source is not IVideoTransport transport) return;
+        var mode = data.Loop.Equals("once", StringComparison.OrdinalIgnoreCase) ? VideoLoopMode.Once
+            : data.Loop.Equals("pingpong", StringComparison.OrdinalIgnoreCase) ? VideoLoopMode.PingPong
+            : VideoLoopMode.Loop;
+        transport.SetTransport(mode, data.InPoint, data.OutPoint, data.Speed);
     }
 
     private void RebuildLayers(int index)
     {
         _layers.Clear();
+        _wallLayers.Clear();
         var scenes = _project.Current.Scenes;
         if (index < 0 || index >= scenes.Count) return;
 

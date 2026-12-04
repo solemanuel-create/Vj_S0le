@@ -190,6 +190,13 @@ public partial class MainWindow : System.Windows.Window
             return;
         }
 
+        if (e.Key == System.Windows.Input.Key.W && _output != null && _project != null)
+        {
+            ToggleWall();
+            e.Handled = true;
+            return;
+        }
+
         var ctrl = (System.Windows.Input.Keyboard.Modifiers & System.Windows.Input.ModifierKeys.Control) != 0;
         if (_midi != null && ctrl && e.Key == System.Windows.Input.Key.M)
         {
@@ -688,6 +695,14 @@ public partial class MainWindow : System.Windows.Window
 
     private int _screenIndex = -1;
     private bool _fullscreenRequested;
+    private bool _wallRequested;
+    private bool _wallQuadsRequested;
+    private List<int>? _wallScreensArg;
+    private List<int>? _wallScenesArg;
+    private bool _smokeWall;
+    private bool _smokeWallDone;
+    private string _smokeWallStatus = "na";
+    private string? _smokeWallOldJson;
 
     private void ParseArgs(string[] args)
     {
@@ -798,6 +813,26 @@ public partial class MainWindow : System.Windows.Window
                 int.TryParse(a.Split('=', 2)[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out _screenIndex);
             else if (a.Equals("--fullscreen", StringComparison.OrdinalIgnoreCase))
                 _fullscreenRequested = true;
+            else if (a.Equals("--wall", StringComparison.OrdinalIgnoreCase))
+                _wallRequested = true;
+            else if (a.Equals("--wall-quads", StringComparison.OrdinalIgnoreCase))
+            {
+                _wallRequested = true;
+                _wallQuadsRequested = true;
+            }
+            else if (a.Equals("--wall-screens", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+                _wallScreensArg = ParseIntList(args[++i]);
+            else if (a.StartsWith("--wall-screens=", StringComparison.OrdinalIgnoreCase))
+                _wallScreensArg = ParseIntList(a.Split('=', 2)[1]);
+            else if (a.Equals("--wall-scenes", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+                _wallScenesArg = ParseIntList(args[++i]);
+            else if (a.StartsWith("--wall-scenes=", StringComparison.OrdinalIgnoreCase))
+                _wallScenesArg = ParseIntList(a.Split('=', 2)[1]);
+            else if (a.Equals("--smoke-wall", StringComparison.OrdinalIgnoreCase))
+            {
+                _smokeWall = true;
+                _smokeWallDone = false;
+            }
             else if ((a.Equals("--media", StringComparison.OrdinalIgnoreCase) || a.Equals("--media-file", StringComparison.OrdinalIgnoreCase)) && i + 1 < args.Length)
                 _mediaFile = args[++i];
             else if (a.StartsWith("--media=", StringComparison.OrdinalIgnoreCase))
@@ -807,6 +842,129 @@ public partial class MainWindow : System.Windows.Window
             else if (a.Equals("--no-dialog", StringComparison.OrdinalIgnoreCase))
             { /* handled in App */ }
         }
+    }
+
+    private static List<int> ParseIntList(string text)
+    {
+        var list = new List<int>();
+        foreach (var part in (text ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            if (int.TryParse(part, NumberStyles.Integer, CultureInfo.InvariantCulture, out var v))
+                list.Add(v);
+        return list;
+    }
+
+    /// <summary>Screens other than the primary one, in AllScreens order.</summary>
+    private List<int> DefaultWallScreens()
+    {
+        var list = new List<int>();
+        var count = _output?.ScreensCount ?? 0;
+        for (var i = 1; i < count; i++) list.Add(i);
+        return list;
+    }
+
+    /// <summary>W key / wall toggle: quadrants off->on->off, or screens wall.</summary>
+    private void ToggleWall()
+    {
+        var wall = _project!.Current.Wall;
+        if (wall.Quadrants || _output!.WallActive)
+        {
+            wall.Quadrants = false;
+            wall.Enabled = false;
+            _output!.SetWall(Array.Empty<int>());
+            _scenes?.InvalidateWallCache();
+            _project.MarkDirty("wall");
+            _logger?.Info("[Wall] off");
+            StatusText.Text = "Status: wall off";
+            return;
+        }
+
+        var screens = wall.Screens.Count > 0 ? wall.Screens : DefaultWallScreens();
+        if (screens.Count == 0)
+        {
+            StatusText.Text = "Status: wall precisa de 2+ telas";
+            return;
+        }
+        wall.Enabled = true;
+        wall.Screens = screens;
+        _output.SetWall(screens);
+        _project.MarkDirty("wall");
+        _logger?.Info($"[Wall] on screens=[{string.Join(",", screens)}]");
+    }
+
+    /// <summary>Apply --wall args and the persisted wall config at startup.</summary>
+    private void ApplyWallConfig()
+    {
+        if (_output == null || _project == null) return;
+        var wall = _project.Current.Wall;
+        if (_wallRequested)
+        {
+            wall.Enabled = true;
+            wall.Quadrants = _wallQuadsRequested;
+            if (_wallScreensArg is { Count: > 0 }) wall.Screens = _wallScreensArg;
+            else if (wall.Screens.Count == 0) wall.Screens = DefaultWallScreens();
+            if (_wallScenesArg is { Count: > 0 }) wall.Scenes = _wallScenesArg;
+            _project.MarkDirty("wall");
+        }
+        if (!wall.Enabled) return;
+        if (wall.Quadrants)
+        {
+            _logger?.Info("[Wall] quadrants mode on");
+            return;
+        }
+        if (wall.Screens.Count > 0)
+            _output.SetWall(wall.Screens);
+    }
+
+    private static int NormSceneIndex(int scene, int sceneCount)
+        => sceneCount <= 0 ? 0 : ((scene % sceneCount) + sceneCount) % sceneCount;
+
+    /// <summary>
+    /// Push wall cells into the renderer every frame: quadrants of the current
+    /// viewport, or one cell per wall screen mapped to its scene index.
+    /// </summary>
+    private void SyncWallCells()
+    {
+        if (_render == null || _project == null || _output == null)
+        {
+            _render?.SetWallCells(null);
+            return;
+        }
+
+        var wall = _project.Current.Wall;
+        var sceneCount = Math.Max(1, _project.Current.Scenes.Count);
+        var list = new List<RenderModule.WallCell>();
+
+        if (wall.Quadrants)
+        {
+            var w = _render.ViewportWidth;
+            var h = _render.ViewportHeight;
+            if (w > 8 && h > 8)
+            {
+                var hw = w / 2;
+                var hh = h / 2;
+                for (var i = 0; i < 4; i++)
+                {
+                    var sx = i % 2 == 0 ? 0 : hw;
+                    var sy = i < 2 ? 0 : hh;
+                    var sw = i % 2 == 0 ? hw : w - hw;
+                    var sh = i < 2 ? hh : h - hh;
+                    var scene = wall.Scenes.Count > i ? wall.Scenes[i] : i;
+                    list.Add(new RenderModule.WallCell(sx, sy, sw, sh, NormSceneIndex(scene, sceneCount)));
+                }
+            }
+        }
+        else if (_output.WallActive)
+        {
+            var i = 0;
+            foreach (var c in _output.WallCells)
+            {
+                var scene = wall.Scenes.Count > i ? wall.Scenes[i] : i;
+                list.Add(new RenderModule.WallCell(c.X, c.Y, c.Width, c.Height, NormSceneIndex(scene, sceneCount)));
+                i++;
+            }
+        }
+
+        _render.SetWallCells(list.Count > 0 ? list : null);
     }
 
     private void Window_Loaded(object sender, RoutedEventArgs e)
@@ -983,6 +1141,11 @@ public partial class MainWindow : System.Windows.Window
         if (_smokeVideoArt && !_smokeVideoArtDone)
         {
             PollVideoArtSmoke(elapsed);
+        }
+
+        if (_smokeWall && !_smokeWallDone)
+        {
+            PollWallSmoke(elapsed);
         }
 
         // Long-run soak: keep cycling scenes so transitions stay under load.
@@ -2156,6 +2319,50 @@ void main()
         _smokeVideoArtDone = true;
     }
 
+    /// <summary>
+    /// Wall smoke: forces quadrant mode (4 cells, 2 scenes) for a few seconds,
+    /// verifies the renderer stays healthy, then restores wall settings.
+    /// Deterministic on any screen count.
+    /// </summary>
+    private void PollWallSmoke(int elapsed)
+    {
+        if (_project == null || _render == null) { _smokeWallDone = true; return; }
+
+        if (_smokeWallOldJson == null)
+        {
+            _smokeWallOldJson = System.Text.Json.JsonSerializer.Serialize(
+                _project.Current.Wall, ProjectDocument.JsonOptions);
+            var wall = _project.Current.Wall;
+            wall.Enabled = true;
+            wall.Quadrants = true;
+            wall.Scenes = new List<int> { 0, 1, 0, 1 };
+            _scenes?.EnsureScenes(2);
+            _scenes?.InvalidateWallCache();
+            _project.MarkDirty("wall-smoke");
+            _logger?.Info("[SMOKE] wall stage=quads scenes=2 cells=4");
+        }
+
+        if (elapsed < 8) return;
+
+        var health = _render.Health;
+        var ok = health == ModuleHealth.Healthy;
+        _smokeWallStatus = $"{(ok ? "ok" : "fail")}:cells=4:health={health}";
+        try
+        {
+            var old = System.Text.Json.JsonSerializer.Deserialize<WallSettings>(
+                _smokeWallOldJson, ProjectDocument.JsonOptions) ?? new WallSettings();
+            _project.Current.Wall = old;
+            _scenes?.InvalidateWallCache();
+            _project.SaveNow("wall-smoke-restore");
+        }
+        catch (Exception ex)
+        {
+            _logger?.Warn($"[SMOKE] wall restore failed: {ex.Message}");
+        }
+        _smokeWallDone = true;
+        _logger?.Info($"[SMOKE] wall {_smokeWallStatus}");
+    }
+
     private static bool ProbeNonBlack(string probe)
     {
         if (!probe.StartsWith("px=", StringComparison.Ordinal)) return false;
@@ -2614,7 +2821,7 @@ void main()
             _smokeLatencyStatus = samples > 0 ? $"p50_ms={p50:F2}:p95_ms={p95:F2}:samples={samples}" : "no-samples";
             _logger?.Info($"[SMOKE] gpu pipeline latency {_smokeLatencyStatus} (submit->glFinish, excludes present/scanout)");
         }
-        _logger?.Info($"[SMOKE-SUMMARY] elapsed_s={elapsed:F1} frames={_frameCount} fps_avg={avg:F2} fps_min={min:F2} fps_max={max:F2} samples={_fpsSamples} render_health={_render?.Health} project_health={_project?.Health} project_roundtrip={_smokeProjectStatus ?? "na"} autosave={_smokeAutosaveStatus ?? "na"} media={_smokeMediaStatus ?? "na"} webcam={_smokeWebcamStatus ?? "na"} video={_smokeVideoStatus ?? "na"} output={_smokeOutputStatus ?? "na"} latency={_smokeLatencyStatus ?? "na"} scenes={_smokeScenesStatus ?? "na"} mapping={_smokeMappingStatus ?? "na"} midi={_smokeMidiStatus ?? "na"} audio={_smokeAudioStatus ?? "na"} shader={_smokeShaderStatus ?? "na"} generative={_smokeGenerativeStatus ?? "na"} cinema={_smokeCinemaStatus ?? "na"} videoart={_smokeVideoArtStatus ?? "na"} piano={_smokePianoStatus ?? "na"} gl={_render?.GlVersion}");
+        _logger?.Info($"[SMOKE-SUMMARY] elapsed_s={elapsed:F1} frames={_frameCount} fps_avg={avg:F2} fps_min={min:F2} fps_max={max:F2} samples={_fpsSamples} render_health={_render?.Health} project_health={_project?.Health} project_roundtrip={_smokeProjectStatus ?? "na"} autosave={_smokeAutosaveStatus ?? "na"} media={_smokeMediaStatus ?? "na"} webcam={_smokeWebcamStatus ?? "na"} video={_smokeVideoStatus ?? "na"} output={_smokeOutputStatus ?? "na"} latency={_smokeLatencyStatus ?? "na"} scenes={_smokeScenesStatus ?? "na"} mapping={_smokeMappingStatus ?? "na"} midi={_smokeMidiStatus ?? "na"} audio={_smokeAudioStatus ?? "na"} shader={_smokeShaderStatus ?? "na"} generative={_smokeGenerativeStatus ?? "na"} cinema={_smokeCinemaStatus ?? "na"} videoart={_smokeVideoArtStatus ?? "na"} wall={_smokeWallStatus ?? "na"} piano={_smokePianoStatus ?? "na"} gl={_render?.GlVersion}");
     }
 
     private void TryLoadDefaultMedia()
@@ -2652,6 +2859,7 @@ void main()
                 if (_screenIndex >= 0) _output.Apply(_screenIndex, fullscreen: true);
                 else if (_fullscreenRequested) _output.Apply(0, fullscreen: true);
             }
+            ApplyWallConfig();
             GlText.Text = $"OpenGL: {_render.GlVersion} | {_render.GlRenderer}";
             StatusText.Text = "Status: rodando";
             _logger?.Info("Initialization complete");
@@ -2695,6 +2903,7 @@ void main()
         var dt = _timer.DeltaTime;
         _frameCount++;
 
+        SyncWallCells();
         _modules.UpdateAll(dt);
         _modules.RenderAll();
 

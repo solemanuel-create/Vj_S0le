@@ -540,3 +540,15 @@ Referências de iconografia pré-colombiana andina usadas para desenhar o 5º mo
 - O modo usa apenas os uniforms já existentes (`u_time`, `u_seed`, `u_scale`, `u_speed`, `u_audio_*`, `u_alpha`) — zero código novo no renderer.
 - `u_seed` controla setores (8–14), número de registros (6–9) e fase da paleta: "inúmeras formas" com a mesma estética.
 - Aliases aceitos: `precol`, `andean`, `inca`, `tiwanaku`, `moche`, `chakana`.
+
+---
+
+## 🖥️ Varredura — Fase 20: Video Wall / Multi-screen (2026-12-04)
+
+| Referência | O que foi reaproveitado |
+|------------|------------------------|
+| Resolume multi-screen output | Uma janela/output por tela lógica; aqui simplificado para uma janela sobre a união das telas + viewport/scissor por célula (um contexto GL só). |
+| vMix / Millumin multi-output | Atribuição de conteúdo por tela (célula → cena); no Vj_S0le_0 cada célula compõe uma `SceneData` inteira via `LayersForScene`. |
+| Prática VJ de video wall 2x2 | Célula = tela física; quando as telas formam grid 2x2 físico, o mesmo mecanismo cobre. Modo `quadrants` cobre o caso de uma saída única dividida. |
+
+**Notas:** overlays globais (generative/shader/piano/audio/mapping) ficam no modo single-view por ora; edge blending/warp por célula é pendente.

@@ -14,10 +14,14 @@ namespace Vj_S0le_0.Output;
 /// </summary>
 public sealed class OutputModule : IModule
 {
+    /// <summary>One video-wall cell: pixel rect inside the window + source screen index.</summary>
+    public sealed record WallCellRect(int X, int Y, int Width, int Height, int ScreenIndex);
+
     private readonly Window _window;
     private readonly ILogger _logger;
     private readonly Action<bool>? _setChromeVisible;
     private readonly object _gate = new();
+    private readonly List<int> _wallScreens = new();
     private bool _subscribed;
 
     public OutputModule(Window window, ILogger logger, Action<bool>? setChromeVisible = null)
@@ -37,6 +41,13 @@ public sealed class OutputModule : IModule
     public string CurrentScreen { get; private set; } = "unknown";
     public string CurrentBounds { get; private set; } = "unknown";
     public int ScreensCount => SafeScreens().Length;
+
+    /// <summary>Wall mode: window spans the union of the requested screens.</summary>
+    public bool WallActive => _wallScreens.Count > 0;
+    public IReadOnlyList<int> WallScreens => _wallScreens;
+
+    /// <summary>Cell rects in window coordinates, one per wall screen.</summary>
+    public IReadOnlyList<WallCellRect> WallCells { get; private set; } = Array.Empty<WallCellRect>();
 
     public void Initialize()
     {
@@ -67,6 +78,11 @@ public sealed class OutputModule : IModule
     /// <summary>Move the output to a monitor index (0 = primary).</summary>
     public void Apply(int screenIndex, bool fullscreen)
     {
+        if (WallActive)
+        {
+            _logger.Info("[Output] Apply ignored while wall mode is active");
+            return;
+        }
         RequestedScreen = screenIndex;
         IsFullscreen = fullscreen;
 
@@ -130,8 +146,90 @@ public sealed class OutputModule : IModule
         }
     }
 
+    /// <summary>
+    /// Video wall: stretch the window over the union of the given screen
+    /// indexes and expose one cell rect per screen. An empty list disables
+    /// wall mode and restores the previous single-screen placement.
+    /// </summary>
+    public void SetWall(IReadOnlyList<int> screenIndices)
+    {
+        var wanted = new List<int>();
+        foreach (var i in screenIndices ?? Array.Empty<int>())
+            if (!wanted.Contains(i)) wanted.Add(i);
+        wanted.Sort();
+
+        if (wanted.Count == 0)
+        {
+            if (_wallScreens.Count == 0) return;
+            _wallScreens.Clear();
+            WallCells = Array.Empty<WallCellRect>();
+            Apply(RequestedScreen < 0 ? 0 : RequestedScreen, IsFullscreen);
+            _logger.Info("[Output] wall off");
+            return;
+        }
+
+        var screens = SafeScreens();
+        var cells = new List<WallCellRect>();
+        var union = Forms.Screen.PrimaryScreen?.Bounds ?? new System.Drawing.Rectangle(0, 0, 1920, 1080);
+        var first = true;
+        var missing = false;
+        foreach (var idx in wanted)
+        {
+            if (idx < 0 || idx >= screens.Length) { missing = true; continue; }
+            var b = screens[idx].Bounds;
+            if (first) { union = b; first = false; }
+            else union = System.Drawing.Rectangle.Union(union, b);
+        }
+        if (first) // no valid screen resolved
+        {
+            _logger.Warn($"[Output] wall: no valid screens in [{string.Join(",", wanted)}]");
+            return;
+        }
+
+        foreach (var idx in wanted)
+        {
+            if (idx < 0 || idx >= screens.Length) continue;
+            var b = screens[idx].Bounds;
+            cells.Add(new WallCellRect(b.Left - union.Left, b.Top - union.Top, b.Width, b.Height, idx));
+        }
+        if (cells.Count == 0)
+        {
+            _logger.Warn($"[Output] wall: no valid screens in [{string.Join(",", wanted)}]");
+            return;
+        }
+
+        _wallScreens.Clear();
+        _wallScreens.AddRange(wanted);
+        WallCells = cells;
+        TargetMissing = missing;
+
+        try
+        {
+            _window.WindowStartupLocation = WindowStartupLocation.Manual;
+            _window.WindowStyle = WindowStyle.None;
+            _window.ResizeMode = ResizeMode.NoResize;
+            _window.Left = union.Left;
+            _window.Top = union.Top;
+            _window.Width = union.Width;
+            _window.Height = union.Height;
+            CurrentScreen = $"wall:{string.Join("+", wanted)}";
+            CurrentBounds = union.ToString();
+            _setChromeVisible?.Invoke(false);
+            Health = ModuleHealth.Healthy;
+            LastError = null;
+            _logger.Info($"[Output] wall on screens=[{string.Join(",", wanted)}] union={union} cells={cells.Count}");
+        }
+        catch (Exception ex)
+        {
+            Health = ModuleHealth.Faulted;
+            LastError = ex.Message;
+            _logger.Error("[Output] Apply wall failed", ex);
+        }
+    }
+
     public void SetFullscreen(bool fullscreen)
     {
+        if (WallActive) return; // wall owns placement until disabled
         Apply(RequestedScreen < 0 ? 0 : RequestedScreen, fullscreen);
     }
 
@@ -144,10 +242,11 @@ public sealed class OutputModule : IModule
             _window.Dispatcher.BeginInvoke(new Action(() =>
             {
                 var screens = SafeScreens();
-                _logger.Info($"[Output] Display settings changed: screens={screens.Length}, requested={RequestedScreen}");
+                _logger.Info($"[Output] Display settings changed: screens={screens.Length}, requested={RequestedScreen} wall={_wallScreens.Count}");
                 // Re-apply the requested target. If it vanished, Apply() falls
                 // back to the primary screen and logs the change.
-                Apply(RequestedScreen < 0 ? 0 : RequestedScreen, IsFullscreen);
+                if (WallActive) SetWall(_wallScreens);
+                else Apply(RequestedScreen < 0 ? 0 : RequestedScreen, IsFullscreen);
             }));
         }
         catch (Exception ex)

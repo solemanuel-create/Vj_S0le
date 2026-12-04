@@ -7,13 +7,13 @@ namespace Vj_S0le_0.Project;
 
 public sealed class ProjectDocument
 {
-    public const int CurrentSchemaVersion = 10;
+    public const int CurrentSchemaVersion = 11;
 
     [JsonPropertyName("schema_version")]
     public int SchemaVersion { get; set; } = CurrentSchemaVersion;
 
     [JsonPropertyName("app_version")]
-    public string AppVersion { get; set; } = "0.13.0-phase13";
+    public string AppVersion { get; set; } = "0.14.0-phase14-wall";
 
     [JsonPropertyName("created_at")]
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
@@ -53,6 +53,9 @@ public sealed class ProjectDocument
 
     [JsonPropertyName("cinema")]
     public CinemaSettings Cinema { get; set; } = new();
+
+    [JsonPropertyName("wall")]
+    public WallSettings Wall { get; set; } = new();
 
     [JsonPropertyName("media_bank")]
     public List<MediaBankEntry> MediaBank { get; set; } = new();
@@ -409,6 +412,31 @@ public sealed class CinemaCueData
     /// </summary>
     [JsonPropertyName("lead")]
     public double Lead { get; set; }
+}
+
+/// <summary>
+/// Video wall: the window spans the union of the listed screens and each
+/// screen renders one cell mapped to a scene index (parallel to Screens).
+/// </summary>
+public sealed class WallSettings
+{
+    [JsonPropertyName("enabled")]
+    public bool Enabled { get; set; }
+
+    /// <summary>Monitor indexes (System.Windows.Forms.Screen.AllScreens order).</summary>
+    [JsonPropertyName("screens")]
+    public List<int> Screens { get; set; } = new();
+
+    /// <summary>Scene index per cell; falls back to index % scene count.</summary>
+    [JsonPropertyName("scenes")]
+    public List<int> Scenes { get; set; } = new();
+
+    /// <summary>
+    /// Split the current viewport into 4 quadrant cells instead of spanning
+    /// physical screens — useful for a single 4K output or preview/testing.
+    /// </summary>
+    [JsonPropertyName("quadrants")]
+    public bool Quadrants { get; set; }
 }
 
 public sealed class MidiMappingData

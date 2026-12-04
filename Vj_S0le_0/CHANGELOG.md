@@ -2,6 +2,20 @@
 
 Historico de mudancas no formato Keep a Changelog.
 
+## [0.14.0-phase20-wall] - 2026-12-04
+
+### Added
+- **Video Wall / Multi-screen** (Fase 20): `WallSettings` no schema **v11** (`enabled`, `screens[]`, `scenes[]`, `quadrants`).
+- `OutputModule.SetWall`: janela estica sobre a união das telas selecionadas e expõe `WallCells` (retângulo por tela); re-aplica em display-change; `Apply`/`SetFullscreen` ignorados enquanto wall ativo.
+- `RenderModule.SetWallCells`/`RenderWall`: um viewport+scissor por célula, cada uma compondo uma cena via `SceneModule.LayersForScene` (cache por índice, transporte de vídeo aplicado).
+- Modo `quadrants`: 4 células no viewport atual sem telas extras (preview/teste ou saída 4K única).
+- Tecla `W` liga/desliga; args `--wall`, `--wall-screens=`, `--wall-scenes=`, `--wall-quads`; config persistida e re-aplicada no startup.
+- Smoke `--smoke-wall` + campo `wall=` no summary.
+
+### Verified
+- Build Debug: 0 avisos, 0 erros.
+- `--smoke-wall --smoke-seconds 10` -> `wall=ok:cells=4:health=Healthy`, `fps_avg=65,07`, `shutdown clean`. Wall persistido também validado: `screens=[1]` aplicado automaticamente no boot.
+
 ## [0.13.1-generative-precolombian] - 2026-12-04
 
 ### Added

@@ -267,6 +267,24 @@ void main()
     public string? LastError { get; private set; }
     public bool SimulateFailure { get; set; }
 
+    /// <summary>
+    /// One video-wall cell in window pixel coordinates. SceneIndex selects
+    /// which scene the cell composites; -1 or out-of-range falls back to the
+    /// media primary source.
+    /// </summary>
+    public readonly record struct WallCell(int X, int Y, int Width, int Height, int SceneIndex);
+
+    private WallCell[]? _wallCells;
+
+    /// <summary>Enable/disable video-wall rendering. Null or empty = normal single view.</summary>
+    public void SetWallCells(IReadOnlyList<WallCell>? cells)
+    {
+        if (cells == null || cells.Count == 0) { _wallCells = null; return; }
+        var arr = new WallCell[cells.Count];
+        for (var i = 0; i < cells.Count; i++) arr[i] = cells[i];
+        _wallCells = arr;
+    }
+
     public int ViewportWidth { get; private set; }
     public int ViewportHeight { get; private set; }
     public string GlVersion { get; private set; } = "unknown";
@@ -369,22 +387,31 @@ void main()
             gl.MatrixMode(OpenGL.GL_MODELVIEW);
             gl.LoadIdentity();
 
-            if (_mapping is { HasVisibleSurfaces: true } mapping)
+            var wallCells = _wallCells;
+            if (wallCells != null)
+            {
+                RenderWall(gl, wallCells);
+            }
+            else if (_mapping is { HasVisibleSurfaces: true } mapping)
+            {
                 DrawMapping(gl, mapping);
+            }
             else
+            {
                 DrawMedia(gl);
 
-            if (_generative is { Enabled: true } generative)
-                DrawGenerative(gl, generative);
+                if (_generative is { Enabled: true } generative)
+                    DrawGenerative(gl, generative);
 
-            if (_shader is { Enabled: true } shader)
-                DrawShader(gl, shader);
+                if (_shader is { Enabled: true } shader)
+                    DrawShader(gl, shader);
 
-            if (_piano is { Enabled: true } piano)
-                DrawPianoOverlay(gl, piano);
+                if (_piano is { Enabled: true } piano)
+                    DrawPianoOverlay(gl, piano);
 
-            if (_audio is { Active: true } audio)
-                DrawAudioOverlay(gl, audio);
+                if (_audio is { Active: true } audio)
+                    DrawAudioOverlay(gl, audio);
+            }
 
             gl.Flush();
             if (MeasureLatency)
@@ -403,6 +430,36 @@ void main()
         }
     }
 
+    /// <summary>
+    /// Video wall: one viewport+scissor cell per screen, each compositing a
+    /// different scene. Global overlays (mapping, generative, shader, piano,
+    /// audio) stay on the single-view path — wall cells render scene media.
+    /// </summary>
+    private void RenderWall(OpenGL gl, WallCell[] cells)
+    {
+        foreach (var cell in cells)
+        {
+            if (cell.Width <= 4 || cell.Height <= 4) continue;
+            gl.Viewport(cell.X, cell.Y, cell.Width, cell.Height);
+            gl.Enable(OpenGL.GL_SCISSOR_TEST);
+            gl.Scissor(cell.X, cell.Y, cell.Width, cell.Height);
+            gl.Clear(OpenGL.GL_COLOR_BUFFER_BIT | OpenGL.GL_DEPTH_BUFFER_BIT);
+            gl.MatrixMode(OpenGL.GL_PROJECTION);
+            gl.LoadIdentity();
+            gl.MatrixMode(OpenGL.GL_MODELVIEW);
+            gl.LoadIdentity();
+
+            var layers = _scenes?.LayersForScene(cell.SceneIndex);
+            DrawMediaFor(gl, layers);
+        }
+        gl.Disable(OpenGL.GL_SCISSOR_TEST);
+        gl.Viewport(0, 0, ViewportWidth, ViewportHeight);
+        gl.MatrixMode(OpenGL.GL_PROJECTION);
+        gl.LoadIdentity();
+        gl.MatrixMode(OpenGL.GL_MODELVIEW);
+        gl.LoadIdentity();
+    }
+
     private void DrawMedia(OpenGL gl)
     {
         if (_scenes is { Transitioning: true } scenes)
@@ -411,7 +468,11 @@ void main()
             return;
         }
 
-        var layers = _scenes?.Layers;
+        DrawMediaFor(gl, _scenes?.Layers);
+    }
+
+    private void DrawMediaFor(OpenGL gl, IReadOnlyList<SceneLayer>? layers)
+    {
         if (layers != null && layers.Count > 0)
         {
             foreach (var layer in layers)
