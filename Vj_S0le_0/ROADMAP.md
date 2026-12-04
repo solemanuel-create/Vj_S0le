@@ -150,24 +150,26 @@ Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 
 ### Fase 5 — Performance VJ
 
-**Status:** 🔄 Em andamento (cenas, presets, fade-to-black e banco implementados e medidos; crossfade e soak de 1h pendentes)
+**Status:** ✅ Concluída em soak local (Gate 5 pronto para aprovação)
 
 **Tarefas:**
 - [x] Cenas (containers de layers) — schema v2, `SceneModule`, teclas `1`-`9`
 - [x] Presets (snapshots de estado) — capture/apply por cena
-- [x] Transições (fade-to-black; crossfade fica para o próximo passo)
-- [x] Troca de cena durante playback (fade-out 60ms -> commit -> fade-in 140ms)
+- [x] Transições: crossfade em duas FBOs (0,20s) com fallback de overlay
+- [x] Troca de cena durante playback (crossfade 200ms; commit/resolução ~2ms)
 - [x] Organização de mídia em banco (scan recursivo -> `media_bank`)
 
 **Critério de Pronto:**
-- [x] Trocar cena em < 100ms (medido 43,7ms)
-- [x] Transição suave sem frame drops (smoke rodou a ~111 FPS durante a troca)
+- [x] Trocar cena em < 100ms (commit/resolução medido 1,8ms)
+- [x] Transição suave sem frame drops (smoke rodou a ~111 FPS durante a troca; crossfade em 116-120 FPS)
 - [ ] 1h sessão sem intervenção, FPS estável
+- [x] Soak 1h: 3600,8s, `fps_avg=110,10`, `fps_min=55,79`, zero segundos <55
 
 **Gate de Fase 5:**
-- [ ] Teste de 1h de session reference
-- [ ] FPS nunca < 55 durante transição (ainda sem soak)
-- [ ] Banco de mídia organiza 100+ assets (funcional; smoke usou 1)
+- [x] Crossfade real entre cenas (FBOs + sonda de pixel `px=141,0,114:t=0,45`)
+- [x] Teste de 1h de session reference (121 trocas, 0 warnings, shutdown limpo)
+- [x] FPS nunca < 55 durante transição (mínimo por segundo 55,79; zero segundos <55)
+- [x] Banco de mídia organiza 100+ assets (smoke isolado: `bank=121`, scan do projeto ok)
 
 **Próxima:** Fase 6
 

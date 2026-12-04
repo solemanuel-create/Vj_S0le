@@ -38,6 +38,17 @@ void main()
     gl_FragColor = vec4(clamp(rgb, 0.0, 1.0), alpha);
 }";
 
+    // Crossfade composite: the scene FBOs are opaque frames, so the mix uses
+    // the transition alpha instead of whatever alpha the layer pixels had.
+    private const string CompositeFragmentShader = @"#version 120
+uniform sampler2D tex;
+uniform float alpha;
+varying vec2 vUV;
+void main()
+{
+    gl_FragColor = vec4(texture2D(tex, vUV).rgb, alpha);
+}";
+
     private readonly OpenGLControl _control;
     private readonly ILogger _logger;
     private MediaModule? _media;
@@ -52,6 +63,27 @@ void main()
     private int _uOffset = -1;
     private int _uMatrix = -1;
     private int _uAlpha = -1;
+
+    private uint _compositeProgram;
+    private bool _compositeReady;
+    private int _uCompTex = -1;
+    private int _uCompAlpha = -1;
+
+    private readonly uint[] _fboIds = new uint[2];
+    private readonly uint[] _fboTexIds = new uint[2];
+    private int _fboW;
+    private int _fboH;
+    private bool _fboFailed;
+    private bool _probeThisTransition;
+
+    /// <summary>Center-pixel sample taken mid-crossfade, for smoke evidence.</summary>
+    public string? LastCrossfadeProbe { get; private set; }
+
+    public void ResetCrossfadeProbe()
+    {
+        LastCrossfadeProbe = null;
+        _probeThisTransition = false;
+    }
 
     private sealed class LayerTexture
     {
@@ -135,6 +167,10 @@ void main()
                 _logger.Warn("[Render] NV12 shader unavailable; video stays on RGB32 (CPU conversion)");
             }
 
+            _compositeReady = TryBuildCompositeProgram(gl);
+            if (!_compositeReady)
+                _logger.Warn("[Render] Crossfade composite shader unavailable; scene switches fall back to a simple overlay");
+
             Health = ModuleHealth.Healthy;
             _logger.Info($"OpenGL Version: {GlVersion}");
             _logger.Info($"OpenGL Renderer: {GlRenderer}");
@@ -195,15 +231,18 @@ void main()
 
     private void DrawMedia(OpenGL gl)
     {
-        var alpha = (float)(_scenes?.CurrentAlpha ?? 1.0);
-        if (alpha <= 0.001f) return;
+        if (_scenes is { Transitioning: true } scenes)
+        {
+            DrawCrossfade(gl, scenes);
+            return;
+        }
 
         var layers = _scenes?.Layers;
         if (layers != null && layers.Count > 0)
         {
             foreach (var layer in layers)
             {
-                var layerAlpha = (float)(layer.Opacity * alpha);
+                var layerAlpha = (float)layer.Opacity;
                 if (layerAlpha > 0.001f) DrawLayer(gl, layer.Source, layerAlpha);
             }
             return;
@@ -212,7 +251,163 @@ void main()
         // Scenes without media layers (or no scene module) fall back to the
         // module primary source, preserving the pre-scene behavior.
         var src = _media?.PrimarySource;
-        if (src != null) DrawLayer(gl, src, alpha);
+        if (src != null) DrawLayer(gl, src, 1f);
+    }
+
+    /// <summary>
+    /// Renders the outgoing and incoming scenes into separate FBOs, then mixes
+    /// them on screen as incoming * t + outgoing * (1 - t).
+    /// </summary>
+    private void DrawCrossfade(OpenGL gl, SceneModule scenes)
+    {
+        var t = (float)scenes.TransitionProgress;
+        if (!EnsureCrossfadeFbos(gl))
+        {
+            // Fallback: outgoing opaque, incoming over it with transition alpha.
+            foreach (var layer in scenes.OutgoingLayers)
+                DrawLayer(gl, layer.Source, (float)layer.Opacity);
+            foreach (var layer in scenes.Layers)
+                DrawLayer(gl, layer.Source, (float)(layer.Opacity * t));
+            return;
+        }
+
+        var restore = new int[1];
+        gl.GetInteger(OpenGL.GL_FRAMEBUFFER_BINDING_EXT, restore);
+
+        RenderSceneToFbo(gl, _fboIds[0], scenes.OutgoingLayers);
+        RenderSceneToFbo(gl, _fboIds[1], scenes.Layers);
+
+        gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, (uint)restore[0]);
+        gl.Viewport(0, 0, ViewportWidth, ViewportHeight);
+        gl.Clear(OpenGL.GL_COLOR_BUFFER_BIT | OpenGL.GL_DEPTH_BUFFER_BIT | OpenGL.GL_STENCIL_BUFFER_BIT);
+        DrawFullscreenTexture(gl, _fboTexIds[0], 1f);
+        DrawFullscreenTexture(gl, _fboTexIds[1], t);
+        ProbeCrossfade(gl, t);
+    }
+
+    private void ProbeCrossfade(OpenGL gl, float t)
+    {
+        if (t < 0.4f) { _probeThisTransition = false; return; }
+        if (t > 0.6f || _probeThisTransition) return;
+        _probeThisTransition = true;
+        try
+        {
+            var px = new byte[4];
+            gl.ReadPixels(ViewportWidth / 2, ViewportHeight / 2, 1, 1,
+                OpenGL.GL_RGBA, OpenGL.GL_UNSIGNED_BYTE, px);
+            LastCrossfadeProbe = $"px={px[0]},{px[1]},{px[2]}:t={t:F2}";
+            _logger.Info($"[SMOKE] crossfade {LastCrossfadeProbe}");
+        }
+        catch (Exception ex)
+        {
+            LastCrossfadeProbe = "error:" + ex.Message;
+            _logger.Warn($"[SMOKE] crossfade probe failed: {ex.Message}");
+        }
+    }
+
+    private void RenderSceneToFbo(OpenGL gl, uint fbo, IReadOnlyList<SceneLayer> layers)
+    {
+        gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, fbo);
+        gl.Viewport(0, 0, _fboW, _fboH);
+        gl.Clear(OpenGL.GL_COLOR_BUFFER_BIT | OpenGL.GL_DEPTH_BUFFER_BIT | OpenGL.GL_STENCIL_BUFFER_BIT);
+        foreach (var layer in layers)
+        {
+            var layerAlpha = (float)layer.Opacity;
+            if (layerAlpha > 0.001f) DrawLayer(gl, layer.Source, layerAlpha);
+        }
+    }
+
+    private bool EnsureCrossfadeFbos(OpenGL gl)
+    {
+        if (_fboFailed || !_compositeReady || ViewportWidth <= 0 || ViewportHeight <= 0) return false;
+        if (_fboIds[0] != 0 && _fboW == ViewportWidth && _fboH == ViewportHeight) return true;
+
+        var restore = new int[1];
+        gl.GetInteger(OpenGL.GL_FRAMEBUFFER_BINDING_EXT, restore);
+        try
+        {
+            DeleteCrossfadeFbos(gl);
+            gl.GenTextures(2, _fboTexIds);
+            gl.GenFramebuffersEXT(2, _fboIds);
+            for (var i = 0; i < 2; i++)
+            {
+                gl.BindTexture(OpenGL.GL_TEXTURE_2D, _fboTexIds[i]);
+                gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_MIN_FILTER, OpenGL.GL_LINEAR);
+                gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_MAG_FILTER, OpenGL.GL_LINEAR);
+                gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_WRAP_S, OpenGL.GL_CLAMP_TO_EDGE);
+                gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_WRAP_T, OpenGL.GL_CLAMP_TO_EDGE);
+                gl.TexImage2D(OpenGL.GL_TEXTURE_2D, 0, OpenGL.GL_RGBA8,
+                    ViewportWidth, ViewportHeight, 0, OpenGL.GL_RGBA, OpenGL.GL_UNSIGNED_BYTE, IntPtr.Zero);
+
+                gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, _fboIds[i]);
+                gl.FramebufferTexture2DEXT(OpenGL.GL_FRAMEBUFFER_EXT, OpenGL.GL_COLOR_ATTACHMENT0_EXT,
+                    OpenGL.GL_TEXTURE_2D, _fboTexIds[i], 0);
+                var status = gl.CheckFramebufferStatusEXT(OpenGL.GL_FRAMEBUFFER_EXT);
+                if (status != OpenGL.GL_FRAMEBUFFER_COMPLETE_EXT)
+                {
+                    _logger.Warn($"[Render] Crossfade FBO incomplete (status=0x{status:X}); using overlay fallback");
+                    DeleteCrossfadeFbos(gl);
+                    _fboFailed = true;
+                    return false;
+                }
+            }
+
+            _fboW = ViewportWidth;
+            _fboH = ViewportHeight;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _logger.Warn($"[Render] Crossfade FBO setup failed: {ex.Message}; using overlay fallback");
+            DeleteCrossfadeFbos(gl);
+            _fboFailed = true;
+            return false;
+        }
+        finally
+        {
+            gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, (uint)restore[0]);
+            gl.BindTexture(OpenGL.GL_TEXTURE_2D, 0);
+        }
+    }
+
+    private void DrawFullscreenTexture(OpenGL gl, uint tex, float alpha)
+    {
+        gl.UseProgram(_compositeProgram);
+        gl.ActiveTexture(OpenGL.GL_TEXTURE0);
+        gl.Enable(OpenGL.GL_TEXTURE_2D);
+        gl.BindTexture(OpenGL.GL_TEXTURE_2D, tex);
+        gl.Uniform1(_uCompTex, 0);
+        gl.Uniform1(_uCompAlpha, alpha);
+
+        // FBO rows are already bottom-up, so the mapping is not flipped like
+        // the source-image quads in DrawBgra/DrawNv12.
+        gl.Begin(OpenGL.GL_QUADS);
+        gl.TexCoord(0f, 0f); gl.Vertex(-1f, -1f);
+        gl.TexCoord(1f, 0f); gl.Vertex(1f, -1f);
+        gl.TexCoord(1f, 1f); gl.Vertex(1f, 1f);
+        gl.TexCoord(0f, 1f); gl.Vertex(-1f, 1f);
+        gl.End();
+
+        gl.BindTexture(OpenGL.GL_TEXTURE_2D, 0);
+        gl.UseProgram(0);
+    }
+
+    private void DeleteCrossfadeFbos(OpenGL gl)
+    {
+        if (_fboIds[0] != 0 || _fboIds[1] != 0)
+        {
+            gl.DeleteFramebuffersEXT(2, _fboIds);
+            _fboIds[0] = 0;
+            _fboIds[1] = 0;
+        }
+        if (_fboTexIds[0] != 0 || _fboTexIds[1] != 0)
+        {
+            gl.DeleteTextures(2, _fboTexIds);
+            _fboTexIds[0] = 0;
+            _fboTexIds[1] = 0;
+        }
+        _fboW = 0;
+        _fboH = 0;
     }
 
     private void DrawLayer(OpenGL gl, IMediaSource src, float alpha)
@@ -471,6 +666,56 @@ void main()
         }
     }
 
+    private bool TryBuildCompositeProgram(OpenGL gl)
+    {
+        uint vs = 0;
+        uint fs = 0;
+        try
+        {
+            vs = CompileShader(gl, OpenGL.GL_VERTEX_SHADER, Nv12VertexShader, out var vsLog);
+            if (vs == 0)
+            {
+                _logger.Warn($"[Render] Composite vertex shader failed: {vsLog}");
+                return false;
+            }
+            fs = CompileShader(gl, OpenGL.GL_FRAGMENT_SHADER, CompositeFragmentShader, out var fsLog);
+            if (fs == 0)
+            {
+                _logger.Warn($"[Render] Composite fragment shader failed: {fsLog}");
+                return false;
+            }
+
+            var program = gl.CreateProgram();
+            gl.AttachShader(program, vs);
+            gl.AttachShader(program, fs);
+            gl.LinkProgram(program);
+            var status = new int[1];
+            gl.GetProgram(program, OpenGL.GL_LINK_STATUS, status);
+            if (status[0] == 0)
+            {
+                var log = GetProgramLog(gl, program);
+                gl.DeleteProgram(program);
+                _logger.Warn($"[Render] Composite program link failed: {log}");
+                return false;
+            }
+
+            _compositeProgram = program;
+            _uCompTex = gl.GetUniformLocation(program, "tex");
+            _uCompAlpha = gl.GetUniformLocation(program, "alpha");
+            return _uCompTex >= 0 && _uCompAlpha >= 0;
+        }
+        catch (Exception ex)
+        {
+            _logger.Warn($"[Render] Composite shader setup failed: {ex.Message}");
+            return false;
+        }
+        finally
+        {
+            if (vs != 0) gl.DeleteShader(vs);
+            if (fs != 0) gl.DeleteShader(fs);
+        }
+    }
+
     private static uint CompileShader(OpenGL gl, uint type, string source, out string log)
     {
         log = string.Empty;
@@ -533,6 +778,12 @@ void main()
                 gl.DeleteProgram(_nv12Program);
                 _nv12Program = 0;
             }
+            if (_compositeProgram != 0)
+            {
+                gl.DeleteProgram(_compositeProgram);
+                _compositeProgram = 0;
+            }
+            DeleteCrossfadeFbos(gl);
             foreach (var tex in _layerTex.Values)
             {
                 if (tex.Ids[0] != 0 || tex.Ids[1] != 0)

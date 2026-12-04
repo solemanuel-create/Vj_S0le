@@ -59,6 +59,8 @@ public partial class MainWindow : System.Windows.Window
     private bool _smokeScenes;
     private bool _smokeScenesDone;
     private string? _smokeScenesStatus;
+    private int _soakSwitchSeconds;
+    private int _nextSoakSwitch;
     private DateTimeOffset _scenesSmokeDeadline;
     private int _scenesSmokeStage;
     private string? _smokeProjectStatus;
@@ -142,6 +144,10 @@ public partial class MainWindow : System.Windows.Window
                 _smokeLatency = true;
             else if (a.Equals("--smoke-scenes", StringComparison.OrdinalIgnoreCase))
                 _smokeScenes = true;
+            else if (a.Equals("--soak-switch-seconds", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+                int.TryParse(args[++i], NumberStyles.Integer, CultureInfo.InvariantCulture, out _soakSwitchSeconds);
+            else if (a.StartsWith("--soak-switch-seconds=", StringComparison.OrdinalIgnoreCase))
+                int.TryParse(a.Split('=', 2)[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out _soakSwitchSeconds);
             else if (a.Equals("--list-cameras", StringComparison.OrdinalIgnoreCase))
                 _listCameras = true;
             else if ((a.Equals("--webcam", StringComparison.OrdinalIgnoreCase)) && i + 1 < args.Length)
@@ -180,7 +186,12 @@ public partial class MainWindow : System.Windows.Window
         _logger.Info($"OS: {Environment.OSVersion}");
         _logger.Info($".NET: {Environment.Version}");
         _logger.Info($"Args: {string.Join(' ', App.StartupArgs)}");
-        _logger.Info($"SmokeSeconds={_smokeSeconds} SimulateFailureAt={_simulateFailureAt} SmokeExit={_smokeExit} ProjectRoundtrip={_smokeProjectRoundtrip} Autosave={_smokeAutosave} Screen={_screenIndex} Fullscreen={_fullscreenRequested} Latency={_smokeLatency}");
+        _logger.Info($"SmokeSeconds={_smokeSeconds} SimulateFailureAt={_simulateFailureAt} SmokeExit={_smokeExit} ProjectRoundtrip={_smokeProjectRoundtrip} Autosave={_smokeAutosave} Screen={_screenIndex} Fullscreen={_fullscreenRequested} Latency={_smokeLatency} SoakSwitch={_soakSwitchSeconds}s");
+        if (_soakSwitchSeconds > 0) _nextSoakSwitch = 10;
+
+        // Written before any media source opens, so the scene smoke never
+        // reads a stale copy of these files from the media cache.
+        if (_smokeScenes) EnsureSmokeSceneAssets(out _, out _);
 
         _modules = new ModuleManager(_logger);
         _project = new ProjectModule(_logger);
@@ -260,6 +271,19 @@ public partial class MainWindow : System.Windows.Window
             RunSceneSmoke();
         }
         PollSceneSmoke();
+
+        // Long-run soak: keep cycling scenes so transitions stay under load.
+        if (_soakSwitchSeconds > 0 && _scenes != null && elapsed >= _nextSoakSwitch)
+        {
+            _nextSoakSwitch = elapsed + _soakSwitchSeconds;
+            var count = _project?.Current.Scenes.Count ?? 0;
+            if (count > 1)
+            {
+                var target = (_scenes.ActiveSceneIndex + 1) % count;
+                _logger?.Info($"[SMOKE] soak switch -> {target} at {elapsed}s");
+                _scenes.SwitchTo(target);
+            }
+        }
 
         // Finish deferred media smoke checks without blocking the render loop.
         PollVideoSmoke();
@@ -437,21 +461,20 @@ public partial class MainWindow : System.Windows.Window
                 return;
             }
 
-            var baseDir = Path.Combine(AppContext.BaseDirectory, "media");
-            Directory.CreateDirectory(baseDir);
-            var png = Path.Combine(baseDir, "scene-a.png");
-            var jpg = Path.Combine(baseDir, "scene-b.jpg");
-            CreateSmokePng(png, 320, 180);
-            if (!File.Exists(jpg)) CreateSmokeJpeg(jpg, 320, 180);
+            EnsureSmokeSceneAssets(out var png, out var jpg);
 
             var doc = _project.Current;
             _scenes.EnsureScenes(2);
             if (doc.Scenes[0].Layers.Count == 0)
                 doc.Scenes[0].Layers.Add(new LayerData { Name = "Layer A", MediaUri = png, Opacity = 1 });
+            else
+                doc.Scenes[0].Layers[0].MediaUri = png;
             if (doc.Scenes[1].Layers.Count == 0)
                 doc.Scenes[1].Layers.Add(new LayerData { Name = "Layer B", MediaUri = jpg, Opacity = 1 });
+            else
+                doc.Scenes[1].Layers[0].MediaUri = jpg;
 
-            var bankDir = Path.Combine(baseDir, "bank");
+            var bankDir = Path.Combine(AppContext.BaseDirectory, "media", "bank");
             Directory.CreateDirectory(bankDir);
             File.Copy(png, Path.Combine(bankDir, "bank-a.png"), overwrite: true);
             _scenes.ScanMediaBank(bankDir);
@@ -483,6 +506,7 @@ public partial class MainWindow : System.Windows.Window
         _scenesSmokeStage = 2;
         _scenesSmokeDeadline = DateTimeOffset.UtcNow.AddSeconds(2);
         _smokeScenesStatus = "pending";
+        _render?.ResetCrossfadeProbe();
         _scenes?.SwitchTo(1);
         _logger?.Info("[SMOKE] scenes: switch requested 0->1");
     }
@@ -528,7 +552,8 @@ public partial class MainWindow : System.Windows.Window
                         presetRestored = _scenes.ApplyPreset("smoke-preset") && Math.Abs(layers[0].Opacity - before) < 0.001;
                     }
                     var bank = _project.Current.MediaBank.Count;
-                    _smokeScenesStatus = $"ok:scenes={_project.Current.Scenes.Count}:switch_ms={switchMs:F1}:preset={(presetCaptured && presetRestored ? "ok" : "fail")}:bank={bank}";
+                    var probe = _render?.LastCrossfadeProbe ?? "na";
+                    _smokeScenesStatus = $"ok:scenes={_project.Current.Scenes.Count}:switch_ms={switchMs:F1}:preset={(presetCaptured && presetRestored ? "ok" : "fail")}:bank={bank}:crossfade={probe}";
                     _smokeScenesDone = true;
                     _scenesSmokeStage = 0;
                     _logger?.Info($"[SMOKE] scenes {_smokeScenesStatus}");
@@ -722,9 +747,46 @@ public partial class MainWindow : System.Windows.Window
         return "pending";
     }
 
+    /// <summary>
+    /// Solid red (scene 0) and blue (scene 1) assets: the crossfade probe can
+    /// validate the mix by reading the center pixel mid-transition.
+    /// </summary>
+    private static void EnsureSmokeSceneAssets(out string png, out string jpg)
+    {
+        var baseDir = Path.Combine(AppContext.BaseDirectory, "media");
+        Directory.CreateDirectory(baseDir);
+        png = Path.Combine(baseDir, "scene-a.png");
+        jpg = Path.Combine(baseDir, "scene-b.jpg");
+        CreateSolidPng(png, 320, 180, 0, 0, 255);
+        CreateSolidJpeg(jpg, 320, 180, 255, 0, 0);
+    }
+
     private static void CreateSmokePng(string path, int w, int h) => CreateSmokeImage(path, w, h, new System.Windows.Media.Imaging.PngBitmapEncoder());
 
     private static void CreateSmokeJpeg(string path, int w, int h) => CreateSmokeImage(path, w, h, new System.Windows.Media.Imaging.JpegBitmapEncoder { QualityLevel = 90 });
+
+    private static void CreateSolidPng(string path, int w, int h, byte b, byte g, byte r) =>
+        CreateSolidImage(path, w, h, b, g, r, new System.Windows.Media.Imaging.PngBitmapEncoder());
+
+    private static void CreateSolidJpeg(string path, int w, int h, byte b, byte g, byte r) =>
+        CreateSolidImage(path, w, h, b, g, r, new System.Windows.Media.Imaging.JpegBitmapEncoder { QualityLevel = 90 });
+
+    private static void CreateSolidImage(string path, int w, int h, byte b, byte g, byte r, System.Windows.Media.Imaging.BitmapEncoder enc)
+    {
+        var pixels = new byte[w * h * 4];
+        for (var i = 0; i < pixels.Length; i += 4)
+        {
+            pixels[i + 0] = b;
+            pixels[i + 1] = g;
+            pixels[i + 2] = r;
+            pixels[i + 3] = 255;
+        }
+        var bmp = System.Windows.Media.Imaging.BitmapSource.Create(w, h, 96, 96,
+            System.Windows.Media.PixelFormats.Bgra32, null, pixels, w * 4);
+        enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bmp));
+        using var fs = File.Create(path);
+        enc.Save(fs);
+    }
 
     private static void CreateSmokeImage(string path, int w, int h, System.Windows.Media.Imaging.BitmapEncoder enc)
     {

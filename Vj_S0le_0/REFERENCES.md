@@ -275,7 +275,25 @@ Levantamento em GitHub e comunidades para a Fase 5 (cenas/presets/transições).
 
 - Padrão comum: cena = container de camadas; camada = fonte + opacidade/blend; preset = snapshot de estado; banco = índice de mídia.
 - openvj/VJ-LINK reforçam a separação entre mixagem visual e controle externo (MIDI/OSC/Art-Net).
-- Transições: fade-to-black simples é o mínimo; crossfade exige compor duas cenas (FBOs) — próximo passo.
+- Transições: fade-to-black simples é o mínimo; crossfade exige compor duas cenas (FBOs) — implementado em 0.5.1.
+
+### Segunda varredura — 2026-12-04 (preparação da Fase 6: projection mapping)
+
+| Referência | Tipo | O que observar | Link |
+|-----------|------|----------------|------|
+| **ofxPiMapper** | openFrameworks addon | Superfícies (quads/mesh), corner pin, mapeamento para Raspberry Pi | https://github.com/kr15h/ofxPiMapper |
+| **ProCamToolkit / Mapamok** | openFrameworks | Calibração projetor-câmera assistida por visão | https://github.com/YCAMInterlab/ProCamToolkit |
+| **projection-mapping-workshop** | openFrameworks + visão | Material de workshop com camera vision aplicada a mapping | https://github.com/quilime/projection-mapping-workshop |
+| **projection-mapper** | Projeto pequeno | Mapping de superfície única + modo festa (prompts → animações) | https://github.com/krolikjeff-hash/projection-mapper |
+| **Ghost Arcade (Community)** | App free (2026) | Quad warp, mesh warp e slicing multi-saída na versão gratuita | https://openfutureworld.org/free-projection-mapping-software/ |
+| **Doing Projection Mapping (FH Potsdam)** | Guia | Workflows de mapeamento (vídeo, imagem, efeitos) e comparativo de ferramentas | https://fh-potsdam.github.io/doing-projection-mapping/workflows/ |
+| **VJ UNION — lista Top-30 (2025)** | Comunidade | Lista de softwares de video mapping para benchmarking | https://www.facebook.com/groups/vjunionglobal/posts/28574281472218721/ |
+
+**Notas para o Vj_S0le_0 (Fase 6):**
+- MVP: 4-point corner pin (homografia quad→retângulo) + máscaras + até 8 superfícies persistidas no JSON; mesh warp fica para depois.
+- Homografia pode rodar em shader (GLSL 1.20, mesma base do NV12) por superfície; editor em overlay WPF com render não bloqueado.
+- Calibração assistida por câmera (ProCamToolkit/Mapamok) é referência forte, mas fora do MVP.
+- ofxPiMapper e Ghost Arcade dão o vocabulário de UX (superfícies numeradas, mapear teclas, slicing).
 
 ---
 

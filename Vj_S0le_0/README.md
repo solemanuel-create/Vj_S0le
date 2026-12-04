@@ -109,7 +109,7 @@ Latencia GPU medida: motor puro `p50=0,81ms p95=2,17ms` (1030 amostras); com vid
 ## Fase 5 - Cenas, Presets e Banco de Midia (em andamento)
 
 - Projeto agora em **schema v2**: cada cena tem camadas (`media_uri`, `opacity`, `visible`), mais `presets` e `media_bank`. Projetos v1 migram automaticamente.
-- `SceneModule` controla a cena ativa: troca com **fade-to-black** (fade-out 60ms -> troca -> fade-in 140ms), presets (capturar/aplicar) e varredura do banco de midia.
+- `SceneModule` controla a cena ativa: troca com **crossfade** (0,20s, duas FBOs: cena de saida e de entrada renderizadas separadas e misturadas por alpha), presets (capturar/aplicar) e varredura do banco de midia.
 - Teclas `1`-`9` trocam de cena durante o playback; camadas sao desenhadas de tras para frente com opacidade.
 - Cena sem camadas cai no comportamento anterior (midia primaria).
 - Banco: arquivos de `media/bank` (recursivo) viram entradas em `media_bank`.
@@ -119,7 +119,11 @@ Latencia GPU medida: motor puro `p50=0,81ms p95=2,17ms` (1030 amostras); com vid
 dotnet "$out\Vj_S0le_0.dll" --smoke-scenes --smoke-seconds 10 --smoke-exit --no-dialog
 ```
 
-Resultado medido: `scenes=ok:scenes=2:switch_ms=43,7:preset=ok:bank=1`, `fps_avg=111,65`, `shutdown clean`. Cena com camada de video NV12 tambem validada (`nv12 bt709=True`, ~107 FPS). Crossfade entre cenas e soak de 1h ficam como proximos passos.
+Resultado medido: `scenes=ok:scenes=2:switch_ms=1,8:preset=ok:bank=1`, `fps_avg=111,65`, `shutdown clean`. A sonda de pixel no meio do crossfade confirma a mistura: cena A vermelho + cena B azul em `t=0,45` le `px=141,0,114` (R/B proporcionais a `1-t`/`t`, G=0). Cena com camada de video NV12 tambem validada (`nv12 bt709=True`, ~107 FPS); regressao NV12 1080p `fps_avg=105,46`.
+
+Para soak: `--smoke-scenes --soak-switch-seconds 30 --smoke-seconds 3600` alterna as cenas durante a corrida e mede FPS de transicao.
+
+Soak medido (1h): `elapsed_s=3600,8`, 396439 frames, `fps_avg=110,10`, `fps_min=55,79` (um unico segundo isolado; nenhum segundo <55), 121 trocas, 0 warnings, `shutdown clean`.
 
 ## Testes periodicos
 

@@ -11,16 +11,16 @@ namespace Vj_S0le_0.Scenes;
 public enum TransitionPhase
 {
     None = 0,
-    FadeOut,
-    FadeIn
+    Crossfade
 }
 
 public sealed record SceneLayer(IMediaSource Source, double Opacity);
 
 /// <summary>
 /// Owns the active scene: resolves its layers into media sources, runs the
-/// fade-to-black transition on scene switches, and manages presets and the
-/// media bank. The renderer pulls Layers/CurrentAlpha every frame.
+/// crossfade transition on scene switches, and manages presets and the
+/// media bank. The renderer pulls Layers/OutgoingLayers/TransitionProgress
+/// every frame.
 /// </summary>
 public sealed class SceneModule : IModule
 {
@@ -34,12 +34,11 @@ public sealed class SceneModule : IModule
     private readonly ILogger _logger;
     private readonly object _gate = new();
     private readonly List<SceneLayer> _layers = new();
+    private readonly List<SceneLayer> _outgoing = new();
     private readonly Stopwatch _switchWatch = new();
-    private readonly double _fadeOutSeconds;
-    private readonly double _fadeInSeconds;
+    private readonly double _crossfadeSeconds;
 
     private double _transitionElapsed;
-    private int _pendingTarget = -1;
 
     public string Name => "Scenes";
     public ModuleHealth Health { get; private set; } = ModuleHealth.Healthy;
@@ -48,22 +47,21 @@ public sealed class SceneModule : IModule
     public int ActiveSceneIndex { get; private set; }
     public TransitionPhase Phase { get; private set; } = TransitionPhase.None;
     public bool Transitioning => Phase != TransitionPhase.None;
-    public double CurrentAlpha { get; private set; } = 1.0;
+    public double TransitionProgress { get; private set; } = 1.0;
     public IReadOnlyList<SceneLayer> Layers => _layers;
+    public IReadOnlyList<SceneLayer> OutgoingLayers => _outgoing;
     public double LastSwitchMs { get; private set; }
 
     public SceneModule(
         ProjectModule project,
         MediaModule media,
         ILogger logger,
-        double fadeOutSeconds = 0.06,
-        double fadeInSeconds = 0.14)
+        double crossfadeSeconds = 0.20)
     {
         _project = project;
         _media = media;
         _logger = logger;
-        _fadeOutSeconds = Math.Max(0, fadeOutSeconds);
-        _fadeInSeconds = Math.Max(0, fadeInSeconds);
+        _crossfadeSeconds = Math.Max(0, crossfadeSeconds);
     }
 
     public void Initialize()
@@ -96,47 +94,27 @@ public sealed class SceneModule : IModule
         {
             if (Phase == TransitionPhase.None)
             {
-                CurrentAlpha = 1.0;
+                TransitionProgress = 1.0;
                 return;
             }
 
             _transitionElapsed += Math.Max(0, deltaTime);
-            if (Phase == TransitionPhase.FadeOut)
+            TransitionProgress = _crossfadeSeconds <= 0
+                ? 1.0
+                : Math.Clamp(_transitionElapsed / _crossfadeSeconds, 0.0, 1.0);
+
+            if (TransitionProgress >= 1.0)
             {
-                CurrentAlpha = _fadeOutSeconds <= 0
-                    ? 0.0
-                    : Math.Clamp(1.0 - _transitionElapsed / _fadeOutSeconds, 0.0, 1.0);
-                if (_transitionElapsed >= _fadeOutSeconds)
-                {
-                    Commit(_pendingTarget);
-                    _transitionElapsed = 0;
-                    if (_fadeInSeconds <= 0)
-                    {
-                        Phase = TransitionPhase.None;
-                        CurrentAlpha = 1.0;
-                    }
-                    else
-                    {
-                        Phase = TransitionPhase.FadeIn;
-                        CurrentAlpha = 0.0;
-                    }
-                }
-            }
-            else
-            {
-                CurrentAlpha = Math.Clamp(_transitionElapsed / Math.Max(_fadeInSeconds, 1e-6), 0.0, 1.0);
-                if (_transitionElapsed >= _fadeInSeconds)
-                {
-                    Phase = TransitionPhase.None;
-                    CurrentAlpha = 1.0;
-                }
+                Phase = TransitionPhase.None;
+                _outgoing.Clear();
+                TransitionProgress = 1.0;
             }
         }
     }
 
     public void Render() { }
 
-    /// <summary>Switch scenes through a short fade-to-black transition.</summary>
+    /// <summary>Switch scenes with a crossfade from the outgoing to the incoming layers.</summary>
     public bool SwitchTo(int index)
     {
         lock (_gate)
@@ -149,30 +127,28 @@ public sealed class SceneModule : IModule
             }
             if (index == ActiveSceneIndex && Phase == TransitionPhase.None) return true;
 
-            _pendingTarget = index;
-            _transitionElapsed = 0;
-            _switchWatch.Restart();
+            // The media module keeps sources alive by URI, so the outgoing
+            // scene can keep playing while the two frames are mixed.
+            _outgoing.Clear();
+            _outgoing.AddRange(_layers);
 
-            if (_fadeOutSeconds <= 0)
+            _switchWatch.Restart();
+            Commit(index);
+            _transitionElapsed = 0;
+
+            if (_crossfadeSeconds <= 0)
             {
-                Commit(index);
-                if (_fadeInSeconds <= 0)
-                {
-                    Phase = TransitionPhase.None;
-                    CurrentAlpha = 1.0;
-                }
-                else
-                {
-                    Phase = TransitionPhase.FadeIn;
-                    CurrentAlpha = 0.0;
-                }
+                Phase = TransitionPhase.None;
+                TransitionProgress = 1.0;
+                _outgoing.Clear();
             }
             else
             {
-                Phase = TransitionPhase.FadeOut;
+                Phase = TransitionPhase.Crossfade;
+                TransitionProgress = 0.0;
             }
 
-            _logger.Info($"[Scenes] switch -> {index} ({scenes[index].Name}) fade_out={_fadeOutSeconds:F2}s");
+            _logger.Info($"[Scenes] switch -> {index} ({scenes[index].Name}) crossfade={_crossfadeSeconds:F2}s");
             return true;
         }
     }

@@ -9,9 +9,9 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 | Campo | Valor |
 |-------|-------|
 | **Data/Sessao** | 2026-12-04 |
-| **Fase Atual** | 5 - Performance VJ (cenas/presets/fade/banco ok; crossfade e soak pendentes) |
-| **Branch/Commits locais** | `main` (Fase 4 commitada; Fase 5 pronta para commit) |
-| **Status** | Em progresso - Fase 5 implementada e medida em smoke; Gates 3/4 aguardam hardware fisico |
+| **Fase Atual** | 5 - Performance VJ concluida em soak local (Gate 5 pronto para aprovacao) |
+| **Branch/Commits locais** | `main` (crossfade + soak prontos para commit) |
+| **Status** | Fase 5 fechada localmente; Gates 3/4 aguardam hardware fisico; Fase 6 aguarda aprovacao do Gate 5 |
 
 ---
 
@@ -51,10 +51,10 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 
 ### Fase 5 - Performance VJ (em andamento)
 - Schema JSON v2: `SceneData.Layers`, `PresetData`, `MediaBank`, `Settings.ActiveScene`; migracao automatica v1->v2 no `ProjectStore`.
-- `Scenes/SceneModule.cs`: cenas como containers de layers, `SwitchTo` com fade-to-black (out 60ms -> commit -> in 140ms), `EnsureScenes`, `CapturePreset`/`ApplyPreset`, `ScanMediaBank` (varredura recursiva), `LastSwitchMs`.
-- Renderer multi-camada: `RenderModule.DrawMedia` desenha `_scenes.Layers` com alpha por layer x alpha global; cache de texturas por layer (Bgra + NV12, matriz de cor por source); fallback para `PrimarySource` quando nao ha layers; blend SRC_ALPHA/ONE_MINUS_SRC_ALPHA.
+- `Scenes/SceneModule.cs`: cenas como containers de layers, `SwitchTo` com **crossfade** (0,20s: commit/resolucao no inicio, cena anterior mantida viva em `OutgoingLayers`, `TransitionProgress` 0..1), `EnsureScenes`, `CapturePreset`/`ApplyPreset`, `ScanMediaBank` (varredura recursiva), `LastSwitchMs`.
+- Renderer: `DrawMedia` desenha layers com alpha por camada; durante a troca, `DrawCrossfade` renderiza saida e entrada em duas FBOs RGBA8 (recriadas no resize) e mistura com shader de composicao (`incoming*t + outgoing*(1-t)`); fallback de overlay se FBO/shader falhar; sonda `ReadPixels` no centro em 0.4<t<0.6.
 - Teclas `1`-`9` e numpad trocam de cena; `F11` mantem toggle de saida.
-- `--smoke-scenes`: cria 2 cenas, alterna com medicao, captura/aplica preset e varre banco de midia temporal.
+- `--smoke-scenes`: cria 2 cenas (vermelho/azul solidos, escritos antes da inicializacao), alterna com medicao, captura/aplica preset, varre banco e valida a mistura por pixel; `--soak-switch-seconds N` alterna cenas durante soak.
 
 ---
 
@@ -90,11 +90,23 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - Ressalva: mede submit->`glFinish`; nao inclui composicao/present/scanout, logo o Gate 4 fisico (< 50ms de exibicao) continua aberto.
 
 **[EXECUTADO]** Fase 5 - cenas/presets/banco (`--smoke-scenes`, build isolada):
-- `--smoke-scenes --smoke-seconds 12` -> `scenes=ok:scenes=2:switch_ms=43,7:preset=ok:bank=1`, `fps_avg=111,65`, `shutdown clean`.
+- `--smoke-scenes --smoke-seconds 12` -> `scenes=ok:scenes=2:switch_ms=43,7:preset=ok:bank=1`, `fps_avg=111,65`, `shutdown clean` (medicao pre-crossfade).
 - Regressao de latencia apos o refactor de texturas: `latency=p50_ms=0,90:p95_ms=2,27` (motor), sem degradacao.
 - Video NV12 dentro de layer de cena: `video=ok:1114x598:MediaFoundationVideoSource`, `nv12 bt709=True`, `fps_avg ~107`, clean (projeto schema 2 escrito a mao com layer de video).
 - Migracao v1->v2: projeto antigo abre, `schema_version=2` persistido, roundtrip de projeto ok.
-- Ressalva: troca de cena resolve a fonte de video sincronamente no commit (possivel hitch no primeiro open); crossfade e soak de 1h ainda nao existem.
+
+**[EXECUTADO]** Fase 5 - crossfade em FBOs (`--smoke-scenes`, assets solidos vermelho/azul):
+- `--smoke-scenes --smoke-seconds 12` -> `scenes=ok:scenes=2:switch_ms=1,8:preset=ok:bank=1:crossfade=px=141,0,114:t=0,45`, `fps_avg=113,88`, `shutdown clean`.
+- Sonda de pixel bate com a conta: A vermelho (255,0,0) + B azul (0,0,255) em t=0,45 -> R=255*0,55=140, B=255*0,45=115, G=0; ida e volta (0->1->0) medida `px=104,0,150:t=0,41`.
+- FPS nos segundos com transicao: 116-120; sem warnings de FBO incompleto nem fallback.
+- Regressao NV12 1080p apos refactor de FBO: `1920x1080 nv12 bt709=True`, `fps_avg=105,46`, `shutdown clean`.
+- Banco com 120 assets em copia isolada do build (`vjdiag-bank`): `bank=121`, `switch_ms=2,7`, `shutdown clean`.
+- Ressalva: ainda resolve a fonte de video sincronamente no inicio da troca (possivel hitch no primeiro open); crossfade validado por pixel.
+
+**[EXECUTADO]** Fase 5 - soak de 1h (`--smoke-scenes --soak-switch-seconds 30 --smoke-seconds 3600`):
+- `SMOKE-SUMMARY`: `elapsed_s=3600,8 frames=396439 fps_avg=110,10 fps_min=55,79 fps_max=124,41`, `scenes=ok:...`, `shutdown clean`, exit 0.
+- Zero `[WARN]`/`[ERROR]` e zero segundos com FPS < 55 (minimo 55,79 num unico segundo isolado, dt=15,28ms).
+- 121 trocas de cena (120 do soak + 1 do smoke) e 121 sondas coerentes (ex.: `px=102,0,152:t=0,40`, `px=150,0,105:t=0,41`).
 
 **[EXECUTADO]** Fase 3 smokes apos backend MF e refatoracao (sem `--media-file`):
 - `--smoke-media --smoke-video --smoke-webcam --smoke-seconds 15` -> `media=ok png=True jpg=True mp4=ok webm=n/a missing=True`, `video=ok:1114x598:MediaFoundationVideoSource`, `webcam=ok:1280x720`, `fps_avg=59,74`, `shutdown clean`.
@@ -167,13 +179,13 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - [ ] Latencia de exibicao < 50ms (pipeline GPU instrumentado e medido: p95 ~2,2ms; present/scanout ainda nao instrumentados)
 
 ### Gate 5
-- [x] Troca de cena < 100ms (medido 43,7ms)
-- [x] Transicao sem quedas grosseiras (smoke rodou a ~111 FPS durante a troca)
+- [x] Troca de cena < 100ms (commit/resolucao ~1,8ms; crossfade completo 200ms)
+- [x] Transicao sem quedas grosseiras (~111 FPS antes; 116-120 FPS com crossfade)
 - [x] Presets capturam/restauram estado (smoke `preset=ok`)
 - [x] Banco de midia varre e indexa (`bank=1` no smoke)
-- [ ] Crossfade real entre cenas (hoje fade-to-black)
-- [ ] Soak de 1h sem intervencao, FPS estavel
-- [ ] Banco com 100+ assets
+- [x] Crossfade real entre cenas (FBOs + sonda de pixel `px=141,0,114:t=0,45`)
+- [x] Soak de 1h sem intervencao: 3600,8s, 396439 frames, `fps_avg=110,10`, `fps_min=55,79` (um segundo isolado), zero segundos <55, 121 trocas, 0 warnings, `shutdown clean`
+- [x] Banco com 100+ assets (cópia isolada com 120 PNGs: `bank=121`)
 
 ---
 
@@ -201,10 +213,10 @@ dotnet run --project Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release -- --smoke-
 
 ## Proximo Passo
 
-1. Crossfade real entre cenas (dois FBOs + mix de alpha) para fechar o nucleo da Fase 5.
-2. Soak de 1h (`--smoke-seconds 3600 --smoke-scenes` ou variante) sem intervencao, FPS estavel - Gate 5 restante. Banco com 100+ assets tambem pendente.
+1. ~~Crossfade entre cenas (FBOs + mix de alpha)~~ — feito e validado por sonda de pixel.
+2. Soak de 1h (`--smoke-scenes --smoke-seconds 3600 --soak-switch-seconds 30`) concluido: 3600,8s, 396439 frames, fps_avg=110,10, fps_min=55,79, zero segundos <55, 0 warnings; banco com 121 assets validado.
 3. Validar fisicamente desconexao/reconexao de webcam (EOS Webcam Utility ligada agora; teste em andamento).
 4. Testar projetor/tela secundaria com conteudo real e medir latencia de exibicao fisica (pipeline GPU ja medido: p95 ~2,2ms; present/scanout pendentes) - Gate 4 restante.
 5. Validar WebM em host com codec / documentar dependencia de codec.
 6. Investigar MPEG-4 Part 2 que derrubou o processo num arquivo reencodado.
-7. Fase 6: video mapping (aguarda Gate 5).
+7. Fase 6: video mapping (aguarda aprovacao do Gate 5).

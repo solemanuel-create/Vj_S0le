@@ -2,6 +2,21 @@
 
 Historico de mudancas no formato Keep a Changelog.
 
+## [0.5.1-phase5-crossfade] - 2026-12-04
+
+### Changed
+- Troca de cena agora e um **crossfade real**: a cena de saida e a de entrada sao renderizadas em duas FBOs (RGBA8, recriadas no resize) e misturadas por um shader de composicao (`incoming*t + outgoing*(1-t)`); fallback para overlay simples se o FBO/shader nao estiver disponivel.
+- `SceneModule` commita e resolve a cena de entrada no inicio da troca, mantendo a cena anterior viva durante a mistura; `TransitionProgress` substitui `CurrentAlpha`; default 0,20s.
+- `--soak-switch-seconds N`: alterna cenas automaticamente a cada N segundos durante um smoke/soak.
+- Sonda de crossfade: le 1 pixel no centro da tela em `0.4<t<0.6` e registra `[SMOKE] crossfade px=R,G,B:t=...` (usada pelo smoke de cenas).
+
+### Verified
+- `--smoke-scenes`: `scenes=ok:scenes=2:switch_ms=1,8:preset=ok:bank=1:crossfade=px=141,0,114:t=0,45`, `fps_avg=113,88`, `shutdown clean`; sonda bate com a conta (R=255*(1-t), B=255*t, G=0).
+- Troca alternada (0->1->0) no soak curto: sonda `px=104,0,150:t=0,41` e `px=141,0,114:t=0,45`; FPS 116-120 nos segundos com transicao.
+- Regressao NV12 1080p apos o refactor de FBO: `1920x1080 nv12 bt709=True`, `fps_avg=105,46`, `shutdown clean`.
+- Banco com 120 assets em copia isolada: `bank=121`, `switch_ms=2,7`, `shutdown clean`.
+- Soak de 1h com troca de cena a cada 30s: `elapsed_s=3600,8`, 396439 frames, `fps_avg=110,10`, `fps_min=55,79` (um unico segundo isolado, dt=15,28ms), zero segundos <55, 121 trocas, 0 warnings, `shutdown clean`.
+
 ## [0.5.0-phase5-scenes] - 2026-12-04
 
 ### Added
