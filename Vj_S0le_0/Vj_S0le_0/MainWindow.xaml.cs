@@ -69,6 +69,7 @@ public partial class MainWindow : Window
     private bool _smokeMediaDone;
     private bool _smokeWebcam;
     private bool _smokeWebcamDone;
+    private string _smokeWebcamDevice = "default";
     private bool _smokeVideo;
     private bool _smokeVideoDone;
     private string? _smokeProjectStatus;
@@ -142,6 +143,16 @@ public partial class MainWindow : Window
                 _smokeAutosave = true;
             else if (a.Equals("--smoke-media", StringComparison.OrdinalIgnoreCase))
                 _smokeMedia = true;
+            else if (a.Equals("--smoke-webcam-device", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+            {
+                _smokeWebcam = true;
+                _smokeWebcamDevice = args[++i];
+            }
+            else if (a.StartsWith("--smoke-webcam-device=", StringComparison.OrdinalIgnoreCase))
+            {
+                _smokeWebcam = true;
+                _smokeWebcamDevice = a.Split('=', 2)[1];
+            }
             else if (a.Equals("--smoke-webcam", StringComparison.OrdinalIgnoreCase))
                 _smokeWebcam = true;
             else if (a.Equals("--smoke-video", StringComparison.OrdinalIgnoreCase))
@@ -318,7 +329,7 @@ public partial class MainWindow : Window
         return null;
     }
 
-    private void RunWebcamSmoke()
+    private async void RunWebcamSmoke()
     {
         _smokeWebcamDone = true;
         if (_media == null)
@@ -328,27 +339,28 @@ public partial class MainWindow : Window
         }
         try
         {
-            var src = _media.Resolve("webcam:default");
+            var src = _media.Resolve($"webcam:{_smokeWebcamDevice}");
+            _media.SetPrimary(src.Uri);
+            var firstFrameTimer = Stopwatch.StartNew();
             var deadline = DateTimeOffset.UtcNow.AddSeconds(10);
             while (DateTimeOffset.UtcNow < deadline)
             {
-                Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
-                System.Threading.Thread.Sleep(250);
                 if (src.State == Vj_S0le_0.Media.MediaSourceState.Ready && src.Width > 0 && src.Height > 0 && src.PixelsBgra != null)
                 {
-                    _smokeWebcamStatus = $"ok:{src.Width}x{src.Height}";
-                    _logger?.Info($"[SMOKE] webcam ok {src.Width}x{src.Height}");
+                    _smokeWebcamStatus = $"ok:{src.Width}x{src.Height}:first-frame-ms={firstFrameTimer.Elapsed.TotalMilliseconds:F0}";
+                    _logger?.Info($"[SMOKE] webcam device={_smokeWebcamDevice} {_smokeWebcamStatus}");
                     return;
                 }
                 if (src.State == Vj_S0le_0.Media.MediaSourceState.Faulted || src.State == Vj_S0le_0.Media.MediaSourceState.Missing)
                 {
                     _smokeWebcamStatus = $"unavailable:{src.State}:{src.LastError}";
-                    _logger?.Warn($"[SMOKE] webcam unavailable {src.State} {src.LastError}");
+                    _logger?.Warn($"[SMOKE] webcam device={_smokeWebcamDevice} unavailable {src.State} {src.LastError}");
                     return;
                 }
+                await System.Threading.Tasks.Task.Delay(50);
             }
             _smokeWebcamStatus = $"timeout:{src.State}";
-            _logger?.Warn($"[SMOKE] webcam timeout state={src.State} err={src.LastError}");
+            _logger?.Warn($"[SMOKE] webcam device={_smokeWebcamDevice} timeout state={src.State} err={src.LastError}");
         }
         catch (Exception ex)
         {

@@ -91,12 +91,14 @@ Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 
 ### Fase 3 - Midia/Codecs
 
-**Status:** Em andamento (smokes de formatos/webcam ok; falta otimizacao video + validacao manual)
+**Status:** Em andamento (smokes de camera integrada e EOS passaram; latencia ponta-a-ponta, desconexao/reconexao e desempenho de midia ainda precisam de validacao)
 
 **Tarefas:**
 - [x] Estrutura base MediaModule + contratos (IMediaSource, registry)
 - [ ] Carregamento de PNG, JPG, MP4, WebM
 - [x] Integracao webcam (Windows MediaCapture FrameReader, BGRA)
+- [x] Camera integrada `HD User Facing` testada em 2026-12-04: captura 1280x720, textura enviada ao renderer, shutdown limpo; primeiro frame em 722 ms (nao equivale a latencia ponta-a-ponta)
+- [x] `EOS Webcam Utility` testada em 2026-12-04: captura 1280x720, textura enviada ao renderer, shutdown limpo; primeiro frame em 488 ms (nao equivale a latencia ponta-a-ponta)
 - [x] Fallback para midia ausente (placeholder)
 - [x] Desconexao/reconexao de webcam tratada (retry 5s com backoff simples)
 - [x] Smoke formatos: PNG/JPG/MP4/ausente ok; WebM depende de codec (n/a neste host); webcam ok (dispositivo real)

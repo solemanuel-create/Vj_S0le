@@ -3,6 +3,7 @@ using System.Linq;
 using System.Runtime.InteropServices.WindowsRuntime;
 using System.Threading.Tasks;
 using Vj_S0le_0.Core;
+using Windows.Devices.Enumeration;
 using Windows.Graphics.Imaging;
 using Windows.Media.Capture;
 using Windows.Media.Capture.Frames;
@@ -64,11 +65,26 @@ public sealed class WebcamMediaSource : IMediaSource
         try
         {
             CleanupCapture();
+            DeviceInformation? selectedDevice = null;
+            var selector = Uri.StartsWith("webcam:", StringComparison.OrdinalIgnoreCase)
+                ? Uri.Substring("webcam:".Length).Trim()
+                : string.Empty;
+            if (!string.IsNullOrEmpty(selector) && !selector.Equals("default", StringComparison.OrdinalIgnoreCase))
+            {
+                var devices = await DeviceInformation.FindAllAsync(DeviceClass.VideoCapture);
+                selectedDevice = devices.FirstOrDefault(device =>
+                    device.Id.Equals(selector, StringComparison.OrdinalIgnoreCase) ||
+                    device.Name.Equals(selector, StringComparison.OrdinalIgnoreCase));
+                if (selectedDevice == null)
+                    throw new InvalidOperationException($"Webcam device not found: {selector}");
+            }
+
             var capture = new MediaCapture();
             var settings = new MediaCaptureInitializationSettings
             {
                 StreamingCaptureMode = StreamingCaptureMode.Video,
-                MemoryPreference = MediaCaptureMemoryPreference.Cpu
+                MemoryPreference = MediaCaptureMemoryPreference.Cpu,
+                VideoDeviceId = selectedDevice?.Id
             };
             await capture.InitializeAsync(settings);
             _capture = capture;
@@ -97,7 +113,7 @@ public sealed class WebcamMediaSource : IMediaSource
 
             State = MediaSourceState.Ready;
             LastError = null;
-            _logger.Info($"[Media] Webcam ready: {frameSource.Info.DeviceInformation?.Name ?? "default"}");
+            _logger.Info($"[Media] Webcam ready: {frameSource.Info.DeviceInformation?.Name ?? selectedDevice?.Name ?? "default"}");
         }
         catch (Exception ex)
         {

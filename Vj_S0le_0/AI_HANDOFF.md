@@ -8,9 +8,9 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 
 | Campo | Valor |
 |-------|-------|
-| **Data/Sessao** | 2026-12-03 |
+| **Data/Sessao** | 2026-12-04 |
 | **Fase Atual** | Gate 1 da Fase 1 segue aberto; a documentacao lista Fase 3 em andamento, mas a progressao formal esta bloqueada |
-| **Branch/Commits locais** | `solemanuel-create-phase-1-runtime-checks`, base `a9dcfec`; README, ROADMAP, plano/handoff, renderer GLWpfControl e harness com mudancas locais nao commitadas |
+| **Branch/Commits locais** | `solemanuel-create-phase-1-runtime-checks`; inclui renderer GLWpfControl, selecao de webcam por dispositivo e resultados de testes |
 | **Status** | Gate 1 permanece aberto. SharpGL continua padrao e falha o alvo em 1920x1080. Uma rodada controlada do GLWpfControl opt-in na GTX 1650 atingiu 60±2 FPS sob carga concorrente, com viewport e apresentacao visual confirmados; ainda faltam repeticoes comparaveis e validacao equivalente na Intel |
 
 ## Regras de acompanhamento
@@ -90,6 +90,15 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - Migrar do .NET 9 para .NET 10 LTS antes do release; a política Microsoft registra fim de suporte do .NET 9 em 2026-11-10: https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core.
 
 ---
+
+## Diagnostico de camera (2026-12-04)
+
+- Build Release isolado em `%TEMP%`: 0 avisos/erros. Smoke de 8 s: `project_roundtrip=ok`, render e projeto saudaveis, `shutdown clean`; amostras de FPS variaram de 56,99 a 61,98, portanto este smoke curto nao e evidencia para Gate 1.
+- `Get-PnpDevice -Class Camera -PresentOnly` encontrou `HD User Facing` e `EOS Webcam Utility`, ambos `OK`; nenhum dispositivo Kinect apareceu na busca por nome. Inventario PnP confirma presenca, nao acesso a frames.
+- `WebcamMediaSource` agora aceita `webcam:<nome ou device ID>` e `--smoke-webcam-device` seleciona um dispositivo sem trocar a camera padrao do Windows. O smoke espera frames assincronamente para nao bloquear o dispatcher e registra resolucao/tempo ate o primeiro frame.
+- Captura real da integrada: `HD User Facing`, 1280x720, textura webcam enviada ao renderer, primeiro frame em 722 ms, exit 0 e `shutdown clean`. O smoke de 20 s teve media 58,22 FPS (54,87–61,98) em viewport 1264x681.
+- Captura real da EOS: `EOS Webcam Utility`, 1280x720, textura enviada ao renderer, primeiro frame em 488 ms, exit 0 e `shutdown clean`. O smoke de 20 s teve media 53,34 FPS (48,53–57,99), tambem em viewport 1264x681. Os processos preexistentes `Vj_S0le_0` continuaram ativos durante os testes; estes resultados sao funcionais, nao isolados, e nao medem latencia ponta-a-ponta nem satisfazem Gate 1.
+- A medicao de latencia camera->tela, o teste de desconexao/reconexao e o desempenho de midia seguem pendentes. Kinect nao foi encontrado e permanece para a Fase 16.
 
 ## Criterios de Gate
 

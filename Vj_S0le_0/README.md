@@ -48,12 +48,14 @@ dotnet build Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release
 dotnet run --project Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release
 ```
 
-## Fase 3 - Midia/Codecs (iniciada)
+## Fase 3 - Midia/Codecs (em andamento; progressao formal bloqueada pelos Gates anteriores)
 
-- Scaffold MediaModule/IMediaSource registrado no ModuleManager.
-- Midia ausente/nao suportada (por enquanto) resolve para placeholder MissingMediaSource (sem crash).
-- Smoke: --smoke-media valida fallback e registra media=placeholder-ok.
-- Proximo: decodificacao real PNG/JPG/MP4/WebM e webcam.
+- `MediaModule`/`IMediaSource` registrados no `ModuleManager`; imagens, video e webcam usam fontes dedicadas.
+- `WebcamMediaSource` usa `MediaCapture`/`FrameReader`; os smokes existentes suportam `webcam:default`. Para testar cameras especificas sem alterar a camera padrao do Windows, use `--smoke-webcam-device "HD User Facing"` ou `--smoke-webcam-device "EOS Webcam Utility"`.
+- Em 2026-12-04, `HD User Facing` e `EOS Webcam Utility` capturaram 1280x720, enviaram textura ao renderer e encerraram limpo; primeiro frame em 722 ms e 488 ms, respectivamente. Nos smokes de 20 s, a media foi 58,22 FPS (54,87–61,98) na integrada e 53,34 FPS (48,53–57,99) na EOS, em janela de 1264x681. Sao testes funcionais, nao evidencia para Gate 1 nem medidas de latencia ponta-a-ponta; havia outros processos do app ativos.
+- Ainda falta medir latencia camera->tela, testar desconexao/reconexao e validar desempenho de midia em condicoes controladas.
+- O smoke `--smoke-media` valida imagens, fallback e video local quando ha amostra disponivel. WebM depende dos codecs instalados.
+- Kinect nao e necessario para validar entrada de webcam RGB; a avaliacao de profundidade/RGB-D esta prevista para a Fase 16.
 
 ## Testes periodicos
 
