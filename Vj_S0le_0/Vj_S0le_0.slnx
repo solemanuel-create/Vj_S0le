@@ -1,3 +1,4 @@
 <Solution>
   <Project Path="Vj_S0le_0/Vj_S0le_0.csproj" />
+  <Project Path="Vj_S0le_0.Tests/Vj_S0le_0.Tests.csproj" />
 </Solution>

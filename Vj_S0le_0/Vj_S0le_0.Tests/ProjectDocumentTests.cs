@@ -1,0 +1,73 @@
+using Vj_S0le_0.Project;
+using Xunit;
+
+namespace Vj_S0le_0.Tests;
+
+public class ProjectDocumentTests
+{
+    [Fact]
+    public void SchemaVersion_IsCurrent()
+    {
+        Assert.Equal(ProjectDocument.CurrentSchemaVersion, new ProjectDocument().SchemaVersion);
+        Assert.Equal(12, ProjectDocument.CurrentSchemaVersion);
+    }
+
+    [Fact]
+    public void JsonRoundTrip_PreservesWallAndTransform()
+    {
+        var doc = new ProjectDocument();
+        doc.Wall.Enabled = true;
+        doc.Wall.Screens.AddRange(new[] { 0, 1 });
+        doc.Wall.ConsoleScreen = 0;
+        doc.Wall.Scenes.AddRange(new[] { 2, 3 });
+        doc.OutputTransform.Scale = 1.5;
+        doc.OutputTransform.OffsetX = -0.25;
+        doc.OutputTransform.OffsetY = 0.5;
+
+        var back = ProjectDocument.FromJson(doc.ToJson());
+
+        Assert.NotNull(back);
+        Assert.True(back!.Wall.Enabled);
+        Assert.Equal(new[] { 0, 1 }, back.Wall.Screens);
+        Assert.Equal(0, back.Wall.ConsoleScreen);
+        Assert.Equal(new[] { 2, 3 }, back.Wall.Scenes);
+        Assert.Equal(1.5, back.OutputTransform.Scale);
+        Assert.Equal(-0.25, back.OutputTransform.OffsetX);
+        Assert.Equal(0.5, back.OutputTransform.OffsetY);
+    }
+
+    [Fact]
+    public void V11Json_WithoutOutputTransform_GetsDefaults()
+    {
+        var json = """
+        {
+          "schema_version": 11,
+          "name": "legacy",
+          "wall": { "enabled": true, "screens": [1], "console_screen": 0 }
+        }
+        """;
+
+        var doc = ProjectDocument.FromJson(json);
+
+        Assert.NotNull(doc);
+        Assert.Equal("legacy", doc!.Name);
+        Assert.True(doc.Wall.Enabled);
+        Assert.Equal(1, doc.Wall.Screens.Single());
+        Assert.Equal(0, doc.Wall.ConsoleScreen);
+        Assert.Equal(1.0, doc.OutputTransform.Scale);
+        Assert.Equal(0.0, doc.OutputTransform.OffsetX);
+        Assert.Equal(0.0, doc.OutputTransform.OffsetY);
+    }
+
+    [Fact]
+    public void Clone_ProducesIndependentCopy()
+    {
+        var doc = new ProjectDocument();
+        doc.Wall.Screens.Add(1);
+        var clone = doc.Clone();
+        clone.Wall.Screens.Add(2);
+
+        Assert.Single(doc.Wall.Screens);
+        Assert.Equal(2, clone.Wall.Screens.Count);
+    }
+}

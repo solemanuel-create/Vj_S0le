@@ -18,7 +18,7 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 ### P1 — Próximo código
 
 - [ ] **Console UI WPF:** traduzir `mockups/vj-live-deck/` (clip grid, monitores PREVIEW/PROGRAM, crossfader A/B, XY pad, faders, tap tempo) para o `MainWindow` real. Base já existe em `mockups/vj-console-ui/`.
-- [ ] **Output transform:** controle de escala/posição da imagem de saída (Referência: Resolume Output Transformation — Transform + Edit Points). Mapping por cantos (`M`) já existe; falta o transform global simples (scale + offset) para adaptar ao fullscreen/projetor.
+- [x] **Output transform:** escala/posição global do programa (schema v12, seção `// OUTPUT TRANSFORM` no inspector) — base do "Transform" do Resolume; falta warp por cantos (= mapping `M`, já existe).
 - [ ] **Wall por célula:** UI para atribuir cena por tela; overlays (generative/shader) por célula; edge blending.
 - [ ] **Fase 12:** timecode externo (MTC/LTC), setlist real, speed multiplier, UI de edição de cues.
 - [ ] **Fase 13:** ping-pong com vídeo real em hardware; UI de in/out points; atalho de teclado para transport. (Smoke `--smoke-videoart` verde; bug NV12 resolvido — ver KNOWN_ISSUES.)
@@ -31,7 +31,9 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 - [x] **Console+output mode:** `--wall-console=N` — chrome confinado à tela de console, saída limpa (Resolume Advanced Output).
 - [ ] **Program monitor:** preview dedicado da saída escalado no console (hoje o console mostra a fatia do canvas sob os painéis).
 - [ ] **Curadoria:** shaders ISF de terceiros; validação visual com projetor; conteúdo de mapping (±10px).
-- [ ] **Geral:** CI (GitHub Actions), suíte `dotnet test`, detecção de OpenGL < 4.5, `ProjectValidator`, packaging/instalador, dados em `%LOCALAPPDATA%`.
+- [x] **Suíte `dotnet test`:** `Vj_S0le_0.Tests` (xunit, 6 testes) — schema v12, roundtrip Wall/OutputTransform, migração v11→defaults, ProjectStore save/load.
+- [x] **OpenGL < 4.5:** detectado no startup, warn no log + marca `(!<4.5)` no HUD.
+- [ ] **Geral:** CI (GitHub Actions), `ProjectValidator`, packaging/instalador, dados em `%LOCALAPPDATA%` (hoje grava no diretório de saída — decidir se vira padrão ou opt-in).
 
 ---
 
