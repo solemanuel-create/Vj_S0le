@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using Vj_S0le_0.Core;
+using Vj_S0le_0.Generative;
 
 namespace Vj_S0le_0.Project;
 
@@ -50,6 +51,7 @@ public sealed class ProjectStore
             {
                 var json = File.ReadAllText(path, Encoding.UTF8);
                 var doc = ParseAndMigrate(json, path);
+                ValidateAndSanitize(doc);
                 _logger.Info($"[Project] Loaded {path} (schema={doc.SchemaVersion})");
                 return doc;
             }
@@ -212,9 +214,76 @@ public sealed class ProjectStore
             // default through the deserializer, so nothing to backfill.
             // v10 -> v11: wall settings default through the deserializer
             // (disabled, empty screen/scene lists), so nothing to backfill.
+            // v11 -> v12: output_transform defaults through the deserializer
+            // (scale=1, offsets=0), so nothing to backfill.
             doc.SchemaVersion++;
         }
         doc.AppVersion = "0.14.0-phase14-wall";
         return doc;
+    }
+
+    /// <summary>
+    /// ProjectValidator: clamps out-of-range values that hand-edited or
+    /// corrupted JSON could carry, and logs each fix. Never throws — a bad
+    /// field should not kill the load.
+    /// </summary>
+    private void ValidateAndSanitize(ProjectDocument doc)
+    {
+        var fixes = new List<string>();
+        double ClampV(string name, double value, double min, double max, double fallback)
+        {
+            if (double.IsNaN(value) || double.IsInfinity(value))
+            {
+                fixes.Add($"{name} non-finite -> {fallback}");
+                return fallback;
+            }
+            if (value < min || value > max)
+            {
+                fixes.Add($"{name} {value} -> clamped [{min}..{max}]");
+                return Math.Clamp(value, min, max);
+            }
+            return value;
+        }
+
+        var g = doc.Generative ??= new GenerativeSettings();
+        g.Speed = ClampV("generative.speed", g.Speed, 0.05, 8.0, 1.0);
+        g.Scale = ClampV("generative.scale", g.Scale, 0.1, 16.0, 1.0);
+        g.Trail = ClampV("generative.trail", g.Trail, 0.80, 0.985, 0.92);
+        g.Alpha = ClampV("generative.alpha", g.Alpha, 0.0, 1.0, 1.0);
+        if (!GenerativeModule.Modes.Contains(g.Mode, StringComparer.OrdinalIgnoreCase))
+        {
+            fixes.Add($"generative.mode '{g.Mode}' -> noise");
+            g.Mode = "noise";
+        }
+
+        var ot = doc.OutputTransform ??= new OutputTransformSettings();
+        ot.Scale = ClampV("output_transform.scale", ot.Scale, 0.05, 8.0, 1.0);
+        ot.OffsetX = ClampV("output_transform.offset_x", ot.OffsetX, -1.0, 1.0, 0.0);
+        ot.OffsetY = ClampV("output_transform.offset_y", ot.OffsetY, -1.0, 1.0, 0.0);
+
+        var wall = doc.Wall ??= new WallSettings();
+        wall.Screens ??= new List<int>();
+        wall.Scenes ??= new List<int>();
+        wall.Screens.RemoveAll(s => s < 0);
+        wall.Screens = wall.Screens.Distinct().OrderBy(s => s).ToList();
+        if (wall.ConsoleScreen < -1) { fixes.Add($"wall.console_screen {wall.ConsoleScreen} -> -1"); wall.ConsoleScreen = -1; }
+        if (wall.Screens.Count == 0 && wall.Enabled) { fixes.Add("wall.enabled with no screens -> disabled"); wall.Enabled = false; }
+
+        doc.Scenes ??= new List<SceneData>();
+        foreach (var scene in doc.Scenes)
+        {
+            if (scene?.Layers is not { } layers) continue;
+            foreach (var layer in layers)
+            {
+                if (layer is null) continue;
+                layer.Opacity = ClampV($"layer[{scene.Name}].opacity", layer.Opacity, 0.0, 1.0, 1.0);
+            }
+        }
+
+        var cinema = doc.Cinema ??= new CinemaSettings();
+        if (cinema.Bpm is { } bpm) cinema.Bpm = ClampV("cinema.bpm", bpm, 1, 999, 120);
+
+        if (fixes.Count > 0)
+            _logger.Warn($"[Project] Sanitized {fixes.Count} field(s): {string.Join("; ", fixes)}");
     }
 }

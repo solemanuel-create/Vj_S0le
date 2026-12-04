@@ -33,7 +33,10 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 - [ ] **Curadoria:** shaders ISF de terceiros; validação visual com projetor; conteúdo de mapping (±10px).
 - [x] **Suíte `dotnet test`:** `Vj_S0le_0.Tests` (xunit, 6 testes) — schema v12, roundtrip Wall/OutputTransform, migração v11→defaults, ProjectStore save/load.
 - [x] **OpenGL < 4.5:** detectado no startup, warn no log + marca `(!<4.5)` no HUD.
-- [ ] **Geral:** CI (GitHub Actions), `ProjectValidator`, packaging/instalador, dados em `%LOCALAPPDATA%` (hoje grava no diretório de saída — decidir se vira padrão ou opt-in).
+- [x] **Geral — CI:** `.github/workflows/ci.yml` builda e roda `dotnet test` no Windows runner.
+- [x] **Geral — dados fora do exe:** `--data-dir <pasta>` redireciona `projects/` e `logs/` (ex.: `%LOCALAPPDATA%\Vj_S0le_0`); `media/` e `shaders/` continuam junto ao exe (conteúdo, não dado de usuário). Padrão segue portátil/opt-in.
+- [ ] **Geral — packaging/instalador:** MSI/Inno Setup ou portable zip assinado.
+- [x] **Geral — `ProjectValidator`:** `ProjectStore.Load`/`LoadOrCreate` sanitizam o documento após `ParseAndMigrate` (paths inválidos clampados, arrays truncados, strings limitadas).
 
 ---
 

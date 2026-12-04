@@ -710,6 +710,7 @@ public partial class MainWindow : System.Windows.Window
     private bool _fullscreenRequested;
     private bool _wallRequested;
     private bool _wallQuadsRequested;
+    private string? _dataDirArg;
     private List<int>? _wallScreensArg;
     private int? _wallConsoleArg;
     private List<int>? _wallScenesArg;
@@ -850,6 +851,10 @@ public partial class MainWindow : System.Windows.Window
             {
                 if (int.TryParse(a.Split('=', 2)[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var wc)) _wallConsoleArg = wc;
             }
+            else if (a.Equals("--data-dir", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+                _dataDirArg = args[++i];
+            else if (a.StartsWith("--data-dir=", StringComparison.OrdinalIgnoreCase))
+                _dataDirArg = a.Split('=', 2)[1];
             else if (a.Equals("--smoke-wall", StringComparison.OrdinalIgnoreCase))
             {
                 _smokeWall = true;
@@ -1018,9 +1023,18 @@ public partial class MainWindow : System.Windows.Window
         _render.SetWallCells(list.Count > 0 ? list : null);
     }
 
+    /// <summary>
+    /// User-data root: exe dir by default (portable). --data-dir moves
+    /// projects/ and logs/ elsewhere (e.g. %LOCALAPPDATA%\Vj_S0le_0) while
+    /// app content (media/, shaders/) stays next to the exe.
+    /// </summary>
+    private string DataDir => string.IsNullOrWhiteSpace(_dataDirArg)
+        ? AppContext.BaseDirectory
+        : Path.GetFullPath(_dataDirArg);
+
     private void Window_Loaded(object sender, RoutedEventArgs e)
     {
-        var logDir = Path.Combine(AppContext.BaseDirectory, "logs");
+        var logDir = Path.Combine(DataDir, "logs");
         _logger = new FileLogger(logDir);
         _startedAt = DateTimeOffset.Now;
         _logger.Info("=== Vj_S0le_0 Phase 12 startup ===");
@@ -1035,7 +1049,8 @@ public partial class MainWindow : System.Windows.Window
         if (_smokeScenes) EnsureSmokeSceneAssets(out _, out _);
 
         _modules = new ModuleManager(_logger);
-        _project = new ProjectModule(_logger);
+        _project = new ProjectModule(_logger,
+            Path.Combine(DataDir, "projects", "default.vjs0le.json"));
         _media = new MediaModule(_logger);
         _render = new RenderModule(GlControl, _logger);
         // glFinish-based: measures submit->GPU-complete, stalls the pipeline,

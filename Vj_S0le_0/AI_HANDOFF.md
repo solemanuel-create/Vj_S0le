@@ -9,9 +9,9 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 | Campo | Valor |
 |-------|-------|
 | **Data/Sessao** | 2026-12-04 |
-| **Fase Atual** | 12 - Live Cinema (implementada; smoke local ok; timecode externo/setlist/edicao visual pendentes) |
-| **Branch/Commits locais** | `main` (0.8.0 `9b50198`, 0.9.0 `eb317ba`, 0.10-0.11 `1275bed` com push; 0.12.0/Fase 12 em working tree) |
-| **Status** | Gate 5 aprovado; Gate 6 parcial (8 quads e persistencia ok; falta teste fisico); Gate 7 parcial (APC40 fader ok via CC7; faltam pads, hot-plug e reabrir); Gate 8 smoke sintetico `piano=ok`, fisico pendente (camera + synth); Gate 9 smoke `audio=ok:onsets=8:bpm=120` + captura real `blocks=269`, fisico pendente (musica real); Gate 10 smoke `shader=ok:lib=3:pass=ok:isf=ok:fail=ok:persist=ok`, fisico pendente (projetor/saida + shaders autorais); Gate 11 smoke `generative=ok` nos 4 modos + persist=ok (schema v8), fisico/artistico pendente; Gate 12 smoke `cinema=ok:fired=4:persist=ok` (schema v9), pendente timecode externo/setlist/edicao visual |
+| **Fase Atual** | 20 - Video Wall em validação física; Fases 13 e 20 implementadas localmente |
+| **Branch/Commits locais** | `main` (working tree com `--data-dir`, `ProjectValidator` e testes regressivos) |
+| **Status** | Build isolado sem avisos; suíte xUnit 8/8; smoke de inicialização e `--data-dir` com OpenGL 4.6 e shutdown limpo. Gates físicos de projetor, wall, MIDI, câmera, áudio e saída continuam pendentes. |
 
 ---
 
@@ -32,6 +32,8 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - `Project/ProjectModule.cs`: modulo IModule com autosave 30s, dirty/debounce, save no shutdown, API `SaveNow/Reload/MarkDirty`.
 - `MainWindow` integra ProjectModule, botoes Marcar/Salvar projeto, smoke arg `--smoke-project-roundtrip`.
 - `tools/phase2-project-tests.ps1`: roundtrip + corrupcao/recovery.
+- `ProjectStore.ValidateAndSanitize`: limites inválidos são corrigidos no load, incluindo seções JSON explicitamente nulas.
+- `--data-dir <pasta>` separa `projects/` e `logs/` do diretório do executável; smoke validado em diretório temporário.
 
 ### Fase 3 - Midia/Codecs (em andamento)
 - `ImageMediaSource`, `WebcamMediaSource` (MediaCapture/FrameReader), `MissingMediaSource`.

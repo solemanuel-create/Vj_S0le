@@ -2,7 +2,7 @@
 
 **Plataforma audiovisual modular profissional para VJ, videoarte, videodanca, performance, instalacoes interativas, iluminacao cenica, Video Mapping e cinema ao vivo.**
 
-**Status atual:** Fase 13 (Videoarte) implementada; smoke bloqueado por bug NV12 em layer de cena (ver KNOWN_ISSUES). Fases 1-12 validadas por smoke local (Gates 3/4/6/7/8/9 dependem de hardware fisico: projetor, webcam, controlador MIDI/teclado, sintetizador/DAW e entrada de audio).  
+**Status atual:** Fase 13 (Videoarte) implementada e Fase 20 (Video Wall) em validação física. Fases 1-13 possuem smoke local; os gates restantes dependem de projetor, telas, webcam, controlador MIDI/teclado, sintetizador/DAW e entrada de áudio.  
 **Stack:** C# / .NET 9.0 / WPF / SharpGL 3.1.1 / OpenGL 4.5+ / Windows 11 / GPL-3.0.
 
 ## Estado por fase (roteiro)
@@ -22,7 +22,8 @@
 | 10 | Shaders GLSL/ISF | Smoke ok (fisico pendente) | Schema v7, biblioteca em `shaders/`, ISF Generator, `u_time/u_resolution/u_alpha` + bandas de audio, tecla `S`; smoke `shader=ok:lib=3:pass=ok:isf=ok:fail=ok:persist=ok` com sonda de pixel |
 | 11 | Arte Generativa | Smoke ok (fisico pendente) | Schema v8, 4 modos GLSL embutidos (noise/geometry/particles/feedback), FBO ping-pong para feedback, bandas de audio, tecla `G`; smoke `--smoke-generative` cobre os 4 modos + persistencia |
 | 12 | Live Cinema | Smoke ok (timecode externo pendente) | Schema v9, timeline com cues (`scene.switch`, `layer.opacity`, `generative.mode`), lead/lookahead por cue, modo BPM, loop, GO manual (`N`), teclas `C`/`N`; smoke `--smoke-cinema` dispara 4 cues reais |
-| 13 | Videoarte | Implementado (smoke pendente: bug NV12 em cena) | Schema v10, `IVideoTransport` (once/loop/pingpong, regiao A-B, velocidade, seek) nas fontes MF e WPF; `loop`/`in_point`/`out_point`/`speed` por layer; smoke `--smoke-videoart` |
+| 13 | Videoarte | Implementado (validação física pendente) | Schema v10, `IVideoTransport` (once/loop/pingpong, região A-B, velocidade, seek) nas fontes MF e WPF; transporte por layer |
+| 20 | Video Wall | Smoke local (validação física pendente) | Schema v11, células por tela/quadrantes, console separado e `--smoke-wall` |
 
 ## Fase 1 - base estavel
 
@@ -32,16 +33,18 @@
 - Overlay de FPS/dt/OpenGL/status e simulacao de falha de modulo.
 - Smoke args: `--smoke-seconds`, `--simulate-failure-at`, `--smoke-exit`, `--no-dialog`.
 
-## Fase 2 - Projetos (em andamento)
+## Fase 2 - Projetos
 
-- **Formato:** JSON versionado (`schema_version=1`) com `System.Text.Json`.
+- **Formato:** JSON versionado (`schema_version=12`) com `System.Text.Json`.
 - **Persistencia:** escrita atomica (`.tmp` + replace/move), validacao de parse antes de aceitar.
 - **Autosave:** a cada 30s quando ha alteracao dirty (debounce de 1s).
 - **Backups:** copia rotativa em `projects/backups/` (max 5 por padrao).
-- **Recuperacao:** falha de load tenta backups mais recentes; backup valido restaura o arquivo principal.
+- **Recuperação:** falha de load tenta backups mais recentes; backup válido restaura o arquivo principal.
+- **Validação:** valores fora dos limites são sanitizados no carregamento e propriedades aninhadas nulas recebem defaults seguros.
 - **Smoke:** `--smoke-project-roundtrip` valida save/reload no runtime.
 
-Arquivo padrao: `bin/.../projects/default.vjs0le.json`.
+Arquivo padrão: `bin/.../projects/default.vjs0le.json`.
+Para separar dados do executável, use `--data-dir <pasta>`; somente `projects/` e `logs/` são redirecionados.
 
 ## Build e execucao
 
