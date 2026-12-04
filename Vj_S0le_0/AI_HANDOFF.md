@@ -11,7 +11,7 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 | **Data/Sessao** | 2026-12-04 |
 | **Fase Atual** | Consolidação dos gates do MVP; Fases 0–13 e Extensão 20 implementadas localmente |
 | **Branch/Commits locais** | `main` limpo; último commit `20374bd` |
-| **Status** | Build normal sem avisos; suíte xUnit 8/8; smoke de inicialização, `--data-dir` e shutdown limpo. O próximo trabalho é executar gates físicos, não iniciar uma nova fase de código. |
+| **Status** | Build normal sem avisos; suíte xUnit 9/9; smoke generativo com 7 modos, `--data-dir` e shutdown limpo. Os modos `rotoscope` e `signals` são opcionais e não exigem hardware novo. |
 
 ### Mapa canônico de prontidão
 
@@ -20,6 +20,7 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - **Extensão pronta para gate:** Fase 20 — Video Wall; faltam 3–4 telas e controller dedicado.
 - **Planejadas:** Fases 14–19; não iniciar antes de fechar o MVP.
 - **Gates físicos prioritários:** projetor/mapping, saída, MIDI, câmera + sintetizador, áudio real, shaders/arte e wall.
+- **Extensões generativas:** `rotoscope` (aquarela/linhas/gotas, referência Rotroscop-Art) e `signals` (silhueta abstrata/zones 3x2, referência Circle-000).
 
 ---
 
@@ -42,6 +43,7 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - `tools/phase2-project-tests.ps1`: roundtrip + corrupcao/recovery.
 - `ProjectStore.ValidateAndSanitize`: limites inválidos são corrigidos no load, incluindo seções JSON explicitamente nulas.
 - `--data-dir <pasta>` separa `projects/` e `logs/` do diretório do executável; smoke validado em diretório temporário.
+- `GenerativeModule` agora oferece sete modos persistidos: `noise`, `geometry`, `particles`, `feedback`, `precolombian`, `rotoscope` e `signals`. Os dois últimos usam somente GLSL interno e preservam o fallback dos modos anteriores.
 
 ### Fase 3 - Midia/Codecs (implementada; gate físico pendente)
 - `ImageMediaSource`, `WebcamMediaSource` (MediaCapture/FrameReader), `MissingMediaSource`.
@@ -120,6 +122,10 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 ## Evidencias de Verificacao
 
 **[EXECUTADO]** `dotnet build Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release` -> 0 erros, 0 avisos.
+
+**[EXECUTADO]** `dotnet test Vj_S0le_0/Vj_S0le_0.Tests/Vj_S0le_0.Tests.csproj -c Release --no-restore` -> **9 aprovados, 0 falhas**.
+
+**[EXECUTADO]** Smoke generativo em 2026-12-04 -> `generative=ok`, os 7 modos compilaram em OpenGL 4.6, todos produziram probe não-preto, persistência schema 12 e `shutdown clean`.
 
 **[EXECUTADO]** Smoke Fase 1/2 app: `--smoke-seconds 8 --smoke-project-roundtrip --smoke-exit --no-dialog`  
 - `project roundtrip ok`, `project_health=Healthy`, `render_health=Healthy`, `shutdown clean`.
@@ -368,4 +374,4 @@ dotnet run --project Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release -- --smoke-
 2. Registrar cada execução em `ROADMAP.md` e neste arquivo com `[EXECUTADO]`, `[ESCRITO]` ou `[SUPOSTO]`.
 3. Manter como próximos itens de código P1: Console UI WPF, controller do wall, edição visual de cues/videoarte e timecode externo.
 4. Não iniciar as Fases 14–19 antes da aprovação do MVP e do teste de uma hora no hardware de referência.
-5. Build normal confirmado após encerrar processos antigos: 0 erros, 0 avisos; testes normais: 8/8.
+5. Build normal confirmado após encerrar processos antigos: 0 erros, 0 avisos; testes normais: 9/9.

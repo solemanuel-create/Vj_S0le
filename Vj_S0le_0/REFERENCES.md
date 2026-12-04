@@ -555,9 +555,9 @@ Referências de iconografia pré-colombiana andina usadas para desenhar o 5º mo
 
 ---
 
-## 🖥️ Varredura — Fases 21/22 candidatas (2026-12-04)
+## 🖥️ Varredura — extensões generativas (2026-12-04)
 
 | Referência | O que foi mapeado para o roteiro |
 |------------|--------------------------------|
-| [solemanuel-create/Circle-000](https://github.com/solemanuel-create/Circle-000) (Ctrl-v-0) | **Fase 21 — Instrumento Audiovisual:** frame→silhueta→feixe de sinais (energia, densidade, centro de massa, zonas 3x2, coerência, ambiente) movendo imagem+som por envelope único. Técnicas: máquina de rastreio em baixa resolução, barramento de sinais ~0,03 ms, troca de fonte por tecla, MIDI via cabo `Live TD` (presente no sistema), rota ASIO4ALL p/ síntese interna, baralho de retângulos com reseed. |
-| [sole87cv-coder/Rotroscop-Art](https://github.com/sole87cv-coder/Rotroscop-Art) | **Fase 22 — Rotoscopia/Aquarela:** linhas que respiram, borda fibrosa, gotas reativas ao áudio (grave=grande/calma, agudo=pequena/nervosa). Reusa `u_bands[12]`/`u_beat` do GenerativeModule — custo de 1 shader novo. |
+| [solemanuel-create/Circle-000](https://github.com/solemanuel-create/Circle-000) (Ctrl-v-0) | **Referência do modo `signals`:** silhueta abstrata, feixe de sinais, zonas 3x2 e envelope comum com o áudio. Tracking real, troca de fonte e ASIO continuam candidatos futuros; o modo atual não depende deles. |
+| [sole87cv-coder/Rotroscop-Art](https://github.com/sole87cv-coder/Rotroscop-Art) | **Referência do modo `rotoscope`:** linhas que respiram, fibras, manchas e gotas reativas ao áudio (grave=grande/calma, agudo=pequena/nervosa). Reusa `u_bands[12]`/`u_beat` do `GenerativeModule`. |

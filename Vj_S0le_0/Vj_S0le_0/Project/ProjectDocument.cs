@@ -334,13 +334,13 @@ public sealed class ShaderSettings
     public double Alpha { get; set; } = 1.0;
 }
 
-/// <summary>Built-in generative art pass (noise/geometry/particles/feedback).</summary>
+/// <summary>Built-in generative art pass, including rotoscope and signal modes.</summary>
 public sealed class GenerativeSettings
 {
     [JsonPropertyName("enabled")]
     public bool Enabled { get; set; }
 
-    /// <summary>"noise", "geometry", "particles" or "feedback".</summary>
+    /// <summary>Canonical mode names are exposed by GenerativeModule.Modes.</summary>
     [JsonPropertyName("mode")]
     public string Mode { get; set; } = "noise";
 

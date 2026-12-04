@@ -45,7 +45,7 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 
 - [x] **Áudio real:** entrada `Studio 24c` captura validada (698 blocos/15s, onsets/BPM ativos com sinal).
 - [x] **Webcam + piano:** EOS abre via `webcam:default`; notas MIDI enviadas ao `GS Wavetable` (`send=ok`).
-- [x] **Generativo pré-colombiano audio-reativo:** 5º modo `precolombian` + uniform `u_beat` (pulso por onset) adicionado a todos os modos.
+- [x] **Generativo audio-reativo:** modos `precolombian`, `rotoscope` e `signals` adicionados sem dependências novas; `u_beat` e `u_bands[12]` são compartilhados por todos os modos.
 - [x] **Console+output mode:** `--wall-console=N` — chrome confinado à tela de console, saída limpa (Resolume Advanced Output).
 - [ ] **Program monitor:** preview dedicado da saída escalado no console (hoje o console mostra a fatia do canvas sob os painéis).
 - [ ] **Curadoria:** shaders ISF de terceiros; validação visual com projetor; conteúdo de mapping (±10px).
@@ -377,9 +377,11 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 ### Fase 11 — Arte Generativa
 Noise, geometria procedural, feedback, partículas.
 
-**Status:** Pronta para gate (5 modos implementados e smoke concluído; validação artística/física pendente).
+**Status:** Pronta para gate (7 modos implementados e smoke concluído; validação artística/física pendente).
 
-**Implementado:** 4 modos GLSL (`noise`, `geometry`, `particles`, `feedback`) + modo `precolombian` (mandala andina psicodélica: chakana, fret Wari/Tiwanaku, volutas Moche, paleta terrosa) — schema v8, tecla `G`, smoke `--smoke-generative` com 5 modos verdes.
+**Implementado:** 7 modos GLSL (`noise`, `geometry`, `particles`, `feedback`, `precolombian`, `rotoscope`, `signals`) — schema 12 compatível, tecla `G`, persistência e smoke `--smoke-generative` com os 7 modos compilados.
+
+**Referências incorporadas como opções:** `rotoscope` usa linhas/fibras/gotas de aquarela audio-reativas inspiradas em Rotroscop-Art; `signals` usa silhueta abstrata, zonas 3x2 e envelope de sinais inspirado em Circle-000. Nenhum código ou dependência externa foi incorporado.
 
 ### Fase 12 — Live Cinema
 Timeline, cues, controle temporal.
@@ -455,10 +457,10 @@ Saída em 3ª/4ª tela e muro de vídeo (ex.: 2x2).
 - [ ] Validação com 3-4 telas reais (máquina atual tem 2)
 - [ ] Modo "uma imagem única" espelhada vs. cena por célula
 
-### Fase 19 — Otimização Final
+### Backlog P2 — Otimização Final
 Profiling, benchmarks, stress tests.
 
-**Status:** Planejada para depois dos gates do MVP.
+**Status:** Planejado para depois dos gates do MVP; não é uma nova fase funcional.
 
 ### Fase 21 — Instrumento Audiovisual (silhueta → sinais) — candidata
 Inspirada no `solemanuel-create/Circle-000` (Ctrl-v-0, openFrameworks): um frame de câmera vira silhueta, a silhueta vira um **feixe de sinais** (energia, densidade, velocidade do centro de massa, atividade por zonas 3x2, coerência entre zonas, nível ambiente) que move imagem **e som no mesmo instante** via um motor de envelope único. Técnicas a aproveitar:
@@ -473,8 +475,8 @@ Inspirada no `solemanuel-create/Circle-000` (Ctrl-v-0, openFrameworks): um frame
 
 Pré-requisito natural: consolidar `PianoModule` (blob→notas) em um `TrackingModule` de sinais contínuos (blob→envelope), pois notas discretas não cobrem movimento fluido. Casa com Fases 8 (piano), 9 (áudio reativo), 11 (generativo) e 14 (videodança).
 
-### Fase 22 — Modo estético Rotoscopia/Aquarela — candidata
-Inspirada no `sole87cv-coder/Rotroscop-Art`: 6º modo generativo (ou shader ISF autoral) com linhas que "respiram", borda de aquarela fibrosa e **gotas reativas ao áudio** (grave = gota grande e calma, agudo = pequena e nervosa — "temperamento" da gota). Usa o contrato `u_bands[12]`/`u_beat` já existente; custo = 1 shader GLSL novo no `GenerativeModule`, mesmo padrão do `precolombian`.
+### Extensão generativa — Rotoscopia/Aquarela
+Implementada como modo `rotoscope` no `GenerativeModule`, com linhas que "respiram", fibras de papel e **gotas reativas ao áudio** (grave = gota grande e calma, agudo = pequena e nervosa). Usa o contrato `u_bands[12]`/`u_beat` já existente.
 
 ---
 

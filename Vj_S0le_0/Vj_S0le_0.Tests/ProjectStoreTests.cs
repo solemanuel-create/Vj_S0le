@@ -116,4 +116,17 @@ public class ProjectStoreTests : IDisposable
         Assert.NotNull(loaded.Scenes);
         Assert.NotNull(loaded.Cinema);
     }
+
+    [Fact]
+    public void Load_PreservesNewGenerativeModes()
+    {
+        var store = new ProjectStore(new NullLogger());
+        var path = Path.Combine(_dir, "new-generative-modes.vjs0le.json");
+
+        foreach (var mode in new[] { "rotoscope", "signals" })
+        {
+            File.WriteAllText(path, $"{{ \"schema_version\": 12, \"generative\": {{ \"mode\": \"{mode}\" }} }}", new UTF8Encoding(false));
+            Assert.Equal(mode, store.Load(path).Generative.Mode);
+        }
+    }
 }

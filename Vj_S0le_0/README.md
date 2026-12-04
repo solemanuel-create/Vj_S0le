@@ -20,7 +20,7 @@
 | 8 | Webcam Piano | Pronta para gate físico | Frame differencing, escalas, note on/off e smoke sintético |
 | 9 | Audio Reativo | Pronta para gate físico | waveIn, FFT, bandas, onsets, BPM e captura real sem crash |
 | 10 | Shaders GLSL/ISF | Pronta para gate físico | GLSL/ISF, hot reload, aliases e erro isolado |
-| 11 | Arte Generativa | Pronta para gate artístico/físico | Cinco modos GLSL, feedback, áudio e persistência |
+| 11 | Arte Generativa | Pronta para gate artístico/físico | Sete modos GLSL, feedback, áudio e persistência |
 | 12 | Live Cinema | Pronta para gate parcial | Timeline, cues e GO manual; timecode/setlist/UI pendentes |
 | 13 | Videoarte | Pronta para gate parcial | Transporte once/loop/pingpong, in/out, velocidade e seek |
 | 20 | Video Wall | Pronta para gate físico | Células por tela/quadrantes, console separado e persistência |
@@ -72,7 +72,7 @@ O launcher `Vj_S0le_0/vj-test.bat` reune os cenarios de validacao — duplo cliq
 | 3 Camera + Piano | `--piano --midi-out "LoopBe Internal MIDI"` | webcam (default) + notas MIDI via loopback |
 | 4 VITAL synth | piano + LoopBe in/out | VITAL standalone recebe as notas (MIDI input = LoopBe) |
 | 5 Ableton Live | `--piano --midi-out "LoopBe Internal MIDI"` | Live: Preferences > MIDI Ports, LoopBe como INPUT TRACK |
-| 6 Generativo | `--generative --audio` | shader audio-reativo (`G` cicla modos; `precolombian` e o 5o) |
+| 6 Generativo | `--generative --audio` | shader audio-reativo (`G` cicla 7 modos, incluindo `rotoscope` e `signals`) |
 | 7 Wall 1x2 | `--wall --wall-screens=0,1 --wall-console=0` | console na tela 1, saida limpa na tela 2 |
 | 8 Smokes | bateria `--smoke-*` | regressao automatica |
 
@@ -247,19 +247,21 @@ Medido nesta maquina: `shader=ok:lib=4:pass=ok:probe=px=51,204,102:isf=ok:isf_pr
 ## Fase 11 - Arte Generativa (pronta para gate artístico/físico)
 
 - Projeto em **schema v8**: bloco `generative` com `enabled`, `mode`, `speed`, `scale`, `seed`, `trail` e `alpha`. Projetos v7 migram automaticamente.
-- `Generative/GenerativeModule.cs`: cinco modos GLSL embutidos, sem dependencia de arquivos externos:
+- `Generative/GenerativeModule.cs`: sete modos GLSL embutidos, sem dependência de arquivos externos:
   - **noise** — fbm com domain warp e paleta coseno; agudos aumentam brilho/azul.
   - **geometry** — SDF procedural (caixas rotativas, triangulo, aneis pulsantes, grade); graves abrem o pulso, medios/agudos tingem a cor.
   - **particles** — campo de particulas por hash em grade (3 camadas com oclusao suave); medios movem, agudos aumentam o tamanho.
   - **feedback** — buffer anterior em FBO ping-pong com decay `trail` (0.80–0.985), rotacao/zoom sutil e injecao de ruido + audio; e o modo mais "vivo" para loops longos.
   - **precolombian** — estetica andina (chakana em simetria radial, fret escalonado Wari/Tiwanaku, volutas/estrelas Moche) com paleta terracota/ocre/ouro/turquesa; `u_seed`/`u_scale`/`u_speed` geram variacoes. Referencias: Ornamatic (chakana/weave), pesquisa em `REFERENCES.md`.
+  - **rotoscope** — linhas de tinta que respiram, fibras de papel, manchas e gotas de aquarela; graves aumentam gotas calmas e agudos criam gotas menores/nervosas. Inspirado em [Rotroscop-Art](https://github.com/sole87cv-coder/Rotroscop-Art), sem copiar código ou adicionar dependência.
+  - **signals** — silhueta abstrata, zonas 3x2, anéis e feixe de sinais; um envelope comum combina low/mid/high e beat para manter imagem e reação sonora coerentes. Inspirado em [Circle-000](https://github.com/solemanuel-create/Circle-000), sem exigir Kinect ou ASIO.
 - Contrato de uniforms compartilhado com a Fase 10: `u_time`, `u_delta`, `u_resolution`, `u_alpha`, `u_audio_low/mid/high`, mais `u_beat` (pulso 0..1 no onset, decai ~3.5/s), `u_bands[12]` (bandas log 30 Hz-20 kHz — cada registro do fret pre-colombiano ressoa na sua faixa), `u_seed`, `u_scale`, `u_speed`, `u_trail` e `u_prev` (feedback). Mesmas bandas do `AudioModule`.
 - Render: `RenderModule` compila o fragment shader sob demanda por revisao, desenha o quad fullscreen com blend sobre a cena (e sob os shaders da Fase 10) e, no modo feedback, faz ping-pong em duas FBOs RGBA8 dedicadas antes de compor na tela. Nenhuma alocacao por frame.
-- Teclado: `G` cicla `off -> noise -> geometry -> particles -> feedback -> precolombian -> off` e persiste `enabled/mode`. HUD ganha a linha Generative (modo, estado de compilacao, alpha, speed).
+- Teclado: `G` cicla `off -> noise -> geometry -> particles -> feedback -> precolombian -> rotoscope -> signals -> off` e persiste `enabled/mode`. Aliases aceitos no projeto/API incluem `aquarela`/`watercolor` e `silhouette`/`circle-000`. HUD ganha a linha Generative (modo, estado de compilacao, alpha, speed).
 - Args: `--generative` (liga no modo persistido) e `--smoke-generative`.
 
 ```powershell
-# smoke dos 4 modos + round-trip do schema v8
+# smoke dos 7 modos + round-trip do schema v12
 dotnet "$out\Vj_S0le_0.dll" --smoke-generative --smoke-seconds 15 --smoke-exit --no-dialog
 ```
 

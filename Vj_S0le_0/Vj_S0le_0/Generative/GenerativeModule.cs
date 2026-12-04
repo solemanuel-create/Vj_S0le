@@ -11,7 +11,10 @@ namespace Vj_S0le_0.Generative;
 /// </summary>
 public sealed class GenerativeModule : IModule
 {
-    public static readonly string[] Modes = { "noise", "geometry", "particles", "feedback", "precolombian" };
+    public static readonly string[] Modes =
+    {
+        "noise", "geometry", "particles", "feedback", "precolombian", "rotoscope", "signals"
+    };
 
     private readonly ProjectModule _project;
     private readonly ILogger _logger;
@@ -145,6 +148,8 @@ public sealed class GenerativeModule : IModule
             "part" or "particle" or "particles" => "particles",
             "fb" or "trail" or "temporal" => "feedback",
             "precol" or "andean" or "inca" or "tiwanaku" or "moche" or "chakana" => "precolombian",
+            "aquarela" or "watercolor" or "rotoscop" or "rotroscop" or "rotoscope-art" => "rotoscope",
+            "circle" or "circle-000" or "ctrl-v-0" or "silhouette" or "signal" => "signals",
             _ => m
         };
     }
@@ -156,6 +161,8 @@ public sealed class GenerativeModule : IModule
         "particles" => ParticlesSource,
         "feedback" => FeedbackSource,
         "precolombian" => PrecolombianSource,
+        "rotoscope" => RotoscopeSource,
+        "signals" => SignalsSource,
         _ => null
     };
 
@@ -443,6 +450,109 @@ void main()
     float bandE = u_bands[int(mod(stepId, 12.0))];
     col *= 0.75 + bandE * 1.8;
     col += bandE * 0.35 * andean(slot + 0.5);
+    gl_FragColor = vec4(clamp(col, 0.0, 1.0), u_alpha);
+}";
+
+    // Rotoscopy/watercolor mode inspired by Rotroscop-Art: breathing ink lines,
+    // paper fibers and audio-reactive pigment drops, without camera dependencies.
+    private const string RotoscopeSource = @"#version 120
+" + CommonUniforms + @"
+float hash(vec2 p)
+{
+    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+}
+float noise(vec2 p)
+{
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
+               mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+float fbm(vec2 p)
+{
+    float v = 0.0;
+    float a = 0.5;
+    for (int i = 0; i < 4; i++)
+    {
+        v += a * noise(p);
+        p = p * 2.03 + vec2(4.7, 9.1);
+        a *= 0.5;
+    }
+    return v;
+}
+void main()
+{
+    vec2 uv = gl_FragCoord.xy / u_resolution;
+    vec2 aspect = vec2(u_resolution.x / u_resolution.y, 1.0);
+    vec2 p = (uv - 0.5) * aspect * u_scale * 2.0;
+    float t = u_time * u_speed + u_seed * 0.091;
+    float paper = fbm(p * 7.0 + t * 0.018);
+    float warp = fbm(p * 1.6 + vec2(t * 0.04, -t * 0.03)) - 0.5;
+    vec2 q = p + warp * vec2(0.18, 0.12);
+
+    float contour = abs(sin((q.x + 0.18 * sin(q.y * 3.0 + t * 0.16)) * 8.0
+        + fbm(q * 2.0 + t * 0.03) * 2.5));
+    float ink = smoothstep(0.62, 0.92, contour);
+    float fiber = smoothstep(0.45, 0.85, noise(p * vec2(38.0, 16.0) + t * 0.025));
+    float wash = 0.5 + 0.5 * sin(length(q) * 5.0 - t * 0.55 + paper * 2.0);
+    float beat = u_beat * 0.35 + u_audio_low * 0.20 + u_audio_high * 0.08;
+
+    float dropA = smoothstep(0.045 + beat * 0.05, 0.0,
+        abs(length(q - vec2(0.34 * sin(t * 0.23), 0.22 * cos(t * 0.19))) - (0.06 + u_audio_low * 0.08)));
+    float dropB = smoothstep(0.032 + u_audio_high * 0.04, 0.0,
+        abs(length(q - vec2(-0.45 * cos(t * 0.17), 0.30 * sin(t * 0.13))) - (0.035 + u_audio_high * 0.05)));
+
+    vec3 paperColor = vec3(0.055, 0.035, 0.028) + fiber * vec3(0.08, 0.045, 0.025);
+    vec3 pigment = vec3(0.75, 0.18, 0.08) + 0.30 * vec3(wash, 0.45 + u_audio_mid, 0.18 + u_audio_high);
+    vec3 col = mix(paperColor, pigment, ink * (0.55 + 0.35 * wash));
+    col += dropA * vec3(0.95, 0.55, 0.12) + dropB * vec3(0.12, 0.55, 0.72);
+    col += u_audio_mid * 0.08 * vec3(0.5, 0.25, 0.12);
+    gl_FragColor = vec4(clamp(col, 0.0, 1.0), u_alpha);
+}";
+
+    // Signal/silhouette mode inspired by Circle-000: a continuous envelope
+    // turns energy, zones and beats into a moving figure and signal field.
+    private const string SignalsSource = @"#version 120
+" + CommonUniforms + @"
+float zoneEnergy(float index)
+{
+    float band = u_bands[int(mod(index * 2.0, 12.0))];
+    return clamp(0.18 + band * 1.8 + u_audio_low * 0.20 + u_beat * 0.35, 0.0, 1.0);
+}
+void main()
+{
+    vec2 uv = gl_FragCoord.xy / u_resolution;
+    vec2 aspect = vec2(u_resolution.x / u_resolution.y, 1.0);
+    vec2 p = (uv - 0.5) * aspect * u_scale * 2.0;
+    float t = u_time * u_speed + u_seed * 0.127;
+    float energy = clamp(0.25 + u_audio_low * 0.40 + u_audio_mid * 0.28
+        + u_audio_high * 0.18 + u_beat * 0.45, 0.0, 1.0);
+    vec2 center = vec2(0.06 * sin(t * 0.7 + u_audio_mid * 2.0),
+                       0.04 * cos(t * 0.53 + u_audio_high * 2.0));
+    vec2 body = p - center;
+    float sway = 0.08 * sin(body.y * 4.0 + t) * (0.3 + energy);
+    float bodyRadius = 0.30 + energy * 0.16;
+    float silhouette = 1.0 - smoothstep(bodyRadius * 0.55, bodyRadius, length(body + vec2(sway, 0.0)));
+    float head = 1.0 - smoothstep(0.10, 0.16, length(body - vec2(0.0, 0.34 + 0.02 * sin(t))));
+    float contour = smoothstep(0.025, 0.0, abs(length(body) - bodyRadius * (0.75 + 0.08 * sin(t * 1.4))));
+
+    float cellX = floor(uv.x * 3.0);
+    float cellY = floor(uv.y * 2.0);
+    float cell = cellX + cellY * 3.0;
+    float zone = zoneEnergy(cell);
+    float grid = smoothstep(0.012, 0.0, abs(fract(uv.x * 3.0) - 0.5) - 0.47)
+        + smoothstep(0.012, 0.0, abs(fract(uv.y * 2.0) - 0.5) - 0.47);
+    float rings = smoothstep(0.018, 0.0, abs(fract(length(body) * (5.0 + energy * 4.0) - t * 0.18) - 0.5));
+    float signal = clamp(zone * (0.25 + 0.75 * rings) + contour * 0.75 + head * 0.8, 0.0, 1.0);
+
+    vec3 dark = vec3(0.008, 0.015, 0.022);
+    vec3 cyan = vec3(0.06, 0.55, 0.72);
+    vec3 amber = vec3(0.95, 0.34, 0.10);
+    vec3 col = dark + signal * mix(cyan, amber, clamp(u_audio_high * 0.8 + u_beat * 0.3, 0.0, 1.0));
+    col += grid * 0.025 * (0.5 + zone);
+    col += silhouette * vec3(0.12, 0.20, 0.24) * (0.7 + energy);
+    col += u_audio_mid * 0.08 * vec3(0.1, 0.3, 0.5);
     gl_FragColor = vec4(clamp(col, 0.0, 1.0), u_alpha);
 }";
 }
