@@ -1,0 +1,259 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Vj_S0le_0.Core;
+using Vj_S0le_0.Project;
+
+namespace Vj_S0le_0.Mapping;
+
+public enum AdvancedOutputEditorMode
+{
+    InputSelection,
+    OutputTransformation
+}
+
+/// <summary>
+/// State and editing operations for the two-stage Advanced Output pipeline.
+/// The module is additive: legacy SurfaceData mapping remains available when
+/// AdvancedOutput.Enabled is false.
+/// </summary>
+public sealed class AdvancedOutputModule : IModule
+{
+    private readonly ProjectModule _project;
+    private readonly ILogger _logger;
+
+    public AdvancedOutputModule(ProjectModule project, ILogger logger)
+    {
+        _project = project;
+        _logger = logger;
+    }
+
+    public string Name => "Advanced Output";
+    public ModuleHealth Health { get; private set; } = ModuleHealth.Healthy;
+    public string? LastError { get; private set; }
+    public AdvancedOutputSettings Settings => _project.Current.AdvancedOutput;
+    public AdvancedOutputEditorMode EditorMode
+    {
+        get => Settings.EditorMode.Equals("input", StringComparison.OrdinalIgnoreCase)
+            ? AdvancedOutputEditorMode.InputSelection
+            : AdvancedOutputEditorMode.OutputTransformation;
+        set
+        {
+            Settings.EditorMode = value == AdvancedOutputEditorMode.InputSelection ? "input" : "output";
+            _project.MarkDirty("advanced-output-editor");
+        }
+    }
+
+    public int SelectedScreenIndex { get; set; }
+    public int SelectedSliceIndex { get; set; }
+    public int BakeRevision { get; private set; }
+    public bool Enabled => Settings.Enabled;
+    public bool UseUvRemap => Settings.UseUvRemap;
+    public bool TestCardEnabled => Settings.TestCard;
+    public bool HasRenderableSlices => Settings.Screens.Any(s => s.Slices.Any(x => x.Visible && x.Opacity > 0.001));
+    public AdvancedScreenData? SelectedScreen => Settings.Screens.ElementAtOrDefault(SelectedScreenIndex);
+    public AdvancedSliceData? SelectedSlice => SelectedScreen?.Slices.ElementAtOrDefault(SelectedSliceIndex);
+
+    public void Initialize()
+    {
+        try
+        {
+            Sanitize();
+            _logger.Info($"[AdvancedOutput] ready screens={Settings.Screens.Count} enabled={Settings.Enabled}");
+        }
+        catch (Exception ex)
+        {
+            Health = ModuleHealth.Faulted;
+            LastError = ex.Message;
+            _logger.Error("[AdvancedOutput] initialize failed", ex);
+        }
+    }
+
+    public void SetUseUvRemap(bool enabled)
+    {
+        if (Settings.UseUvRemap == enabled) return;
+        Settings.UseUvRemap = enabled;
+        _project.MarkDirty("advanced-output-uv-remap");
+    }
+
+    public void Update(double deltaTime) { }
+    public void Render() { }
+    public void Shutdown() => _logger.Info("[AdvancedOutput] shutdown");
+
+    public AdvancedScreenData AddScreen(string name, string monitorId, int width, int height)
+    {
+        var screen = new AdvancedScreenData
+        {
+            Name = string.IsNullOrWhiteSpace(name) ? "Screen" : name.Trim(),
+            MonitorId = monitorId ?? "",
+            Width = Math.Clamp(width, 1, 16384),
+            Height = Math.Clamp(height, 1, 16384)
+        };
+        Settings.Screens.Add(screen);
+        SelectedScreenIndex = Settings.Screens.Count - 1;
+        SelectedSliceIndex = 0;
+        _project.MarkDirty("advanced-output-screen-add");
+        BakeRevision++;
+        return screen;
+    }
+
+    public AdvancedSliceData AddSlice(string name = "Slice")
+    {
+        var screen = SelectedScreen ?? AddScreen("Screen", "", 1920, 1080);
+        var slice = new AdvancedSliceData { Name = string.IsNullOrWhiteSpace(name) ? "Slice" : name.Trim() };
+        screen.Slices.Add(slice);
+        SelectedSliceIndex = screen.Slices.Count - 1;
+        _project.MarkDirty("advanced-output-slice-add");
+        BakeRevision++;
+        return slice;
+    }
+
+    public void SetEnabled(bool enabled)
+    {
+        if (Settings.Enabled == enabled) return;
+        Settings.Enabled = enabled;
+        _project.MarkDirty("advanced-output-enabled");
+    }
+
+    public void SetTestCard(bool enabled)
+    {
+        if (Settings.TestCard == enabled) return;
+        Settings.TestCard = enabled;
+        _project.MarkDirty("advanced-output-test-card");
+    }
+
+    public bool SetInputRect(AdvancedSliceData slice, double x, double y, double width, double height)
+    {
+        if (slice == null) return false;
+        slice.InputRect.X = Math.Clamp(x, 0, 1);
+        slice.InputRect.Y = Math.Clamp(y, 0, 1);
+        slice.InputRect.Width = Math.Clamp(width, 0.0001, 1 - slice.InputRect.X);
+        slice.InputRect.Height = Math.Clamp(height, 0.0001, 1 - slice.InputRect.Y);
+        _project.MarkDirty("advanced-output-input-rect");
+        BakeRevision++;
+        return true;
+    }
+
+    public bool SetOutputPoint(AdvancedSliceData slice, int pointIndex, double x, double y, bool snap = true)
+    {
+        if (slice == null || pointIndex < 0 || pointIndex >= 4) return false;
+        var point = new AdvancedPoint { X = Math.Clamp(x, 0, 1), Y = Math.Clamp(y, 0, 1) };
+        if (snap) point = SnapPoint(slice, pointIndex, point, Settings.SnapDistance);
+        slice.OutputQuad[pointIndex] = point;
+        _project.MarkDirty("advanced-output-output-quad");
+        BakeRevision++;
+        return true;
+    }
+
+    public void ToggleEditorMode() => EditorMode = EditorMode == AdvancedOutputEditorMode.InputSelection
+        ? AdvancedOutputEditorMode.OutputTransformation
+        : AdvancedOutputEditorMode.InputSelection;
+
+    private AdvancedPoint SnapPoint(AdvancedSliceData slice, int pointIndex, AdvancedPoint point, double distance)
+    {
+        var candidates = new List<AdvancedPoint>();
+        foreach (var screen in Settings.Screens)
+            foreach (var other in screen.Slices)
+                for (var i = 0; i < other.OutputQuad.Count; i++)
+                    if (!ReferenceEquals(other, slice) || i != pointIndex) candidates.Add(other.OutputQuad[i]);
+        return AdvancedOutputMath.Snap(point, candidates, Math.Clamp(distance, 0, 0.25));
+    }
+
+    private void Sanitize()
+    {
+        Settings.SnapDistance = Math.Clamp(Settings.SnapDistance, 0, 0.25);
+        if (Settings.EditorMode != "input" && Settings.EditorMode != "output") Settings.EditorMode = "output";
+        for (var screenIndex = Settings.Screens.Count - 1; screenIndex >= 0; screenIndex--)
+        {
+            var screen = Settings.Screens[screenIndex];
+            screen.Width = Math.Clamp(screen.Width, 1, 16384);
+            screen.Height = Math.Clamp(screen.Height, 1, 16384);
+            screen.Slices ??= new List<AdvancedSliceData>();
+            foreach (var slice in screen.Slices)
+            {
+                slice.InputRect ??= new AdvancedRect();
+                slice.InputPolygon ??= new List<AdvancedPoint>();
+                slice.OutputQuad = NormalizeQuad(slice.OutputQuad);
+                slice.OutputMesh ??= new AdvancedMeshData();
+                slice.Mask ??= new AdvancedMaskData();
+                slice.ColorCorrection ??= new AdvancedColorCorrection();
+                slice.Opacity = Math.Clamp(slice.Opacity, 0, 1);
+                slice.InputRect.X = Math.Clamp(slice.InputRect.X, 0, 1);
+                slice.InputRect.Y = Math.Clamp(slice.InputRect.Y, 0, 1);
+                slice.InputRect.Width = Math.Clamp(slice.InputRect.Width, 0.0001, 1 - slice.InputRect.X);
+                slice.InputRect.Height = Math.Clamp(slice.InputRect.Height, 0.0001, 1 - slice.InputRect.Y);
+            }
+        }
+        SelectedScreenIndex = Math.Clamp(SelectedScreenIndex, 0, Math.Max(0, Settings.Screens.Count - 1));
+        SelectedSliceIndex = Math.Clamp(SelectedSliceIndex, 0, Math.Max(0, SelectedScreen?.Slices.Count - 1 ?? 0));
+    }
+
+    private static List<AdvancedPoint> NormalizeQuad(List<AdvancedPoint>? points)
+    {
+        if (points == null || points.Count != 4) return AdvancedPoint.UnitSquare();
+        return points.Select(p => new AdvancedPoint { X = Math.Clamp(p.X, 0, 1), Y = Math.Clamp(p.Y, 0, 1) }).ToList();
+    }
+}
+
+public static class AdvancedOutputMath
+{
+    public static AdvancedPoint Snap(AdvancedPoint point, IEnumerable<AdvancedPoint> candidates, double distance)
+    {
+        var best = point;
+        var bestDistance = distance * distance;
+        foreach (var candidate in candidates)
+        {
+            var dx = candidate.X - point.X;
+            var dy = candidate.Y - point.Y;
+            var d = dx * dx + dy * dy;
+            if (d <= bestDistance)
+            {
+                best = new AdvancedPoint { X = candidate.X, Y = candidate.Y };
+                bestDistance = d;
+            }
+        }
+        return best;
+    }
+
+    /// <summary>Returns inverse homography from normalized output quad to input UV.</summary>
+    public static bool TryComputeInverseHomography(IReadOnlyList<AdvancedPoint> outputQuad, out float[] inverse)
+    {
+        inverse = new float[9];
+        if (outputQuad.Count != 4) return false;
+        var src = new[] { (0d, 0d), (1d, 0d), (1d, 1d), (0d, 1d) };
+        var matrix = new double[8, 9];
+        for (var i = 0; i < 4; i++)
+        {
+            var x = outputQuad[i].X * 2 - 1;
+            var y = 1 - outputQuad[i].Y * 2;
+            var u = src[i].Item1;
+            var v = src[i].Item2;
+            var row = i * 2;
+            matrix[row, 0] = u; matrix[row, 1] = v; matrix[row, 2] = 1;
+            matrix[row, 6] = -u * x; matrix[row, 7] = -v * x; matrix[row, 8] = x;
+            matrix[row + 1, 3] = u; matrix[row + 1, 4] = v; matrix[row + 1, 5] = 1;
+            matrix[row + 1, 6] = -u * y; matrix[row + 1, 7] = -v * y; matrix[row + 1, 8] = y;
+        }
+        for (var col = 0; col < 8; col++)
+        {
+            var pivot = col;
+            for (var row = col + 1; row < 8; row++)
+                if (Math.Abs(matrix[row, col]) > Math.Abs(matrix[pivot, col])) pivot = row;
+            if (Math.Abs(matrix[pivot, col]) < 1e-10) return false;
+            if (pivot != col)
+                for (var k = col; k < 9; k++) (matrix[col, k], matrix[pivot, k]) = (matrix[pivot, k], matrix[col, k]);
+            var scale = matrix[col, col];
+            for (var k = col; k < 9; k++) matrix[col, k] /= scale;
+            for (var row = 0; row < 8; row++)
+            {
+                if (row == col) continue;
+                var factor = matrix[row, col];
+                for (var k = col; k < 9; k++) matrix[row, k] -= factor * matrix[col, k];
+            }
+        }
+        inverse[0] = (float)matrix[0, 8]; inverse[1] = (float)matrix[1, 8]; inverse[2] = (float)matrix[2, 8];
+        inverse[3] = (float)matrix[3, 8]; inverse[4] = (float)matrix[4, 8]; inverse[5] = (float)matrix[5, 8];
+        inverse[6] = (float)matrix[6, 8]; inverse[7] = (float)matrix[7, 8]; inverse[8] = 1f;
+        return true;
+    }
+}

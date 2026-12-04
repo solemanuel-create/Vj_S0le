@@ -74,6 +74,10 @@ uniform vec3 yuvOffset;
 uniform mat3 yuvMatrix;
 uniform mat3 hInv;
 uniform float alpha;
+uniform vec4 inputRect;
+uniform float brightness;
+uniform float contrast;
+uniform vec3 colorRgb;
 uniform vec4 maskRect;
 uniform float maskMode;
 uniform float feather;
@@ -84,6 +88,7 @@ void main()
     if (abs(q.z) < 1e-7) discard;
     vec2 uv = q.xy / q.z;
     if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) discard;
+    uv = inputRect.xy + uv * inputRect.zw;
 
     float m = 1.0;
     if (maskMode > 1.5)
@@ -93,6 +98,7 @@ void main()
         float d = length((uv - cc) / r);
         m = 1.0 - smoothstep(1.0 - feather, 1.0, d);
     }
+
     else if (maskMode > 0.5)
     {
         float edge = min(min(uv.x - maskRect.x, maskRect.z - uv.x),
@@ -112,14 +118,134 @@ void main()
     {
         c = texture2D(tex, tuv);
     }
-    gl_FragColor = vec4(c.rgb, c.a * alpha * m);
+    c.rgb = clamp((c.rgb - 0.5) * contrast + 0.5, 0.0, 1.0) * brightness * colorRgb;
+    gl_FragColor = vec4(clamp(c.rgb, 0.0, 1.0), c.a * alpha * m);
 }";
+
+    private const string UvBakeVertexShader = @"#version 120
+varying vec2 vUv;
+void main()
+{
+    gl_Position = ftransform();
+    vUv = gl_MultiTexCoord0.xy;
+}";
+
+    private const string UvBakeFragmentShader = @"#version 120
+varying vec2 vUv;
+void main()
+{
+    gl_FragColor = vec4(vUv, 0.0, 1.0);
+}";
+
+    private const string RemapVertexShader = @"#version 120
+varying vec2 vScreenUv;
+void main()
+{
+    gl_Position = ftransform();
+    vScreenUv = gl_MultiTexCoord0.xy;
+}";
+
+    private const string RemapFragmentShader = @"#version 120
+uniform sampler2D videoInput;
+uniform sampler2D videoInputUv;
+uniform sampler2D uvLookup;
+uniform float isNv12;
+uniform vec3 yuvOffset;
+uniform mat3 yuvMatrix;
+varying vec2 vScreenUv;
+void main()
+{
+    vec4 lookup = texture2D(uvLookup, vScreenUv);
+    if (lookup.a <= 0.001) discard;
+    vec2 uv = lookup.rg;
+    vec2 tuv = vec2(uv.x, 1.0 - uv.y);
+    vec4 color;
+    if (isNv12 > 0.5)
+    {
+        vec3 yuv = vec3(texture2D(videoInput, tuv).r, texture2D(videoInputUv, tuv).ra);
+        color = vec4(clamp(yuvMatrix * (yuv + yuvOffset), 0.0, 1.0), 1.0);
+    }
+    else
+    {
+        color = texture2D(videoInput, tuv);
+    }
+    gl_FragColor = vec4(color.rgb, color.a * lookup.a);
+}";
+
+    private bool TryBuildUvBakeProgram(OpenGL gl)
+    {
+        uint vs = 0;
+        uint fs = 0;
+        try
+        {
+            vs = CompileShader(gl, OpenGL.GL_VERTEX_SHADER, UvBakeVertexShader, out var vsLog);
+            fs = CompileShader(gl, OpenGL.GL_FRAGMENT_SHADER, UvBakeFragmentShader, out var fsLog);
+            if (vs == 0 || fs == 0)
+            {
+                _logger.Warn($"[Render] UV bake shader failed: {vsLog} {fsLog}");
+                return false;
+            }
+            _uvBakeProgram = LinkProgram(gl, vs, fs, "UV bake");
+            return _uvBakeProgram != 0;
+        }
+        finally
+        {
+            if (vs != 0) gl.DeleteShader(vs);
+            if (fs != 0) gl.DeleteShader(fs);
+        }
+    }
+
+    private bool TryBuildRemapProgram(OpenGL gl)
+    {
+        uint vs = 0;
+        uint fs = 0;
+        try
+        {
+            vs = CompileShader(gl, OpenGL.GL_VERTEX_SHADER, RemapVertexShader, out var vsLog);
+            fs = CompileShader(gl, OpenGL.GL_FRAGMENT_SHADER, RemapFragmentShader, out var fsLog);
+            if (vs == 0 || fs == 0)
+            {
+                _logger.Warn($"[Render] remap shader failed: {vsLog} {fsLog}");
+                return false;
+            }
+            _remapProgram = LinkProgram(gl, vs, fs, "remap");
+            if (_remapProgram == 0) return false;
+            _uRemapVideo = gl.GetUniformLocation(_remapProgram, "videoInput");
+            _uRemapVideoUv = gl.GetUniformLocation(_remapProgram, "videoInputUv");
+            _uRemapLookup = gl.GetUniformLocation(_remapProgram, "uvLookup");
+            _uRemapNv12 = gl.GetUniformLocation(_remapProgram, "isNv12");
+            _uRemapOffset = gl.GetUniformLocation(_remapProgram, "yuvOffset");
+            _uRemapMatrix = gl.GetUniformLocation(_remapProgram, "yuvMatrix");
+            return _uRemapVideo >= 0 && _uRemapVideoUv >= 0 && _uRemapLookup >= 0 &&
+                   _uRemapNv12 >= 0 && _uRemapOffset >= 0 && _uRemapMatrix >= 0;
+        }
+        finally
+        {
+            if (vs != 0) gl.DeleteShader(vs);
+            if (fs != 0) gl.DeleteShader(fs);
+        }
+    }
+
+    private uint LinkProgram(OpenGL gl, uint vertexShader, uint fragmentShader, string label)
+    {
+        var program = gl.CreateProgram();
+        gl.AttachShader(program, vertexShader);
+        gl.AttachShader(program, fragmentShader);
+        gl.LinkProgram(program);
+        var status = new int[1];
+        gl.GetProgram(program, OpenGL.GL_LINK_STATUS, status);
+        if (status[0] != 0) return program;
+        _logger.Warn($"[Render] {label} program link failed: {GetProgramLog(gl, program)}");
+        gl.DeleteProgram(program);
+        return 0;
+    }
 
     private readonly OpenGLControl _control;
     private readonly ILogger _logger;
     private MediaModule? _media;
     private SceneModule? _scenes;
     private MappingModule? _mapping;
+    private AdvancedOutputModule? _advancedOutput;
     private PianoModule? _piano;
     private AudioModule? _audio;
     private ShaderModule? _shader;
@@ -200,11 +326,32 @@ void main()
     private int _uMapYuvMatrix = -1;
     private int _uMapHInv = -1;
     private int _uMapAlpha = -1;
+    private int _uMapInputRect = -1;
+    private int _uMapBrightness = -1;
+    private int _uMapContrast = -1;
+    private int _uMapColorRgb = -1;
     private int _uMapMask = -1;
     private int _uMapMaskMode = -1;
     private int _uMapFeather = -1;
     private bool _probeMappingRequested;
     private readonly float[] _homography = new float[9];
+
+    private uint _uvBakeProgram;
+    private bool _uvBakeReady;
+    private uint _remapProgram;
+    private bool _remapReady;
+    private int _uRemapVideo = -1;
+    private int _uRemapVideoUv = -1;
+    private int _uRemapLookup = -1;
+    private int _uRemapNv12 = -1;
+    private int _uRemapOffset = -1;
+    private int _uRemapMatrix = -1;
+    private readonly uint[] _uvLookupFbo = new uint[1];
+    private readonly uint[] _uvLookupTex = new uint[1];
+    private int _uvLookupW;
+    private int _uvLookupH;
+    private int _uvLookupRevision = -1;
+    private bool _uvLookupFailed;
 
     /// <summary>Center-pixel sample taken while surfaces are mapped, for smoke evidence.</summary>
     public string? LastMappingProbe { get; private set; }
@@ -347,6 +494,8 @@ void main()
 
     public void SetMappingModule(MappingModule mapping) => _mapping = mapping;
 
+    public void SetAdvancedOutputModule(AdvancedOutputModule advancedOutput) => _advancedOutput = advancedOutput;
+
     public void SetPianoModule(PianoModule piano) => _piano = piano;
 
     public void SetAudioModule(AudioModule audio) => _audio = audio;
@@ -396,6 +545,13 @@ void main()
             else
                 _logger.Info("[Render] Projection mapping shader ready (homography, rect/ellipse mask)");
 
+            _uvBakeReady = TryBuildUvBakeProgram(gl);
+            _remapReady = TryBuildRemapProgram(gl);
+            if (_uvBakeReady && _remapReady)
+                _logger.Info("[Render] UV lookup/remap pipeline ready (RGBA32F)");
+            else
+                _logger.Warn("[Render] UV lookup/remap unavailable; legacy geometry mapping remains active");
+
             Health = ModuleHealth.Healthy;
             _logger.Info($"OpenGL Version: {GlVersion}");
             _logger.Info($"OpenGL Renderer: {GlRenderer}");
@@ -440,9 +596,20 @@ void main()
             {
                 RenderWall(gl, wallCells);
             }
-            else if (_mapping is { HasVisibleSurfaces: true } mapping)
+            else if (_advancedOutput is { Enabled: true, HasRenderableSlices: true } advanced &&
+                     _mapping is { HasVisibleSurfaces: true } mapping)
             {
-                DrawMapping(gl, mapping);
+                if (advanced.UseUvRemap && _uvBakeReady && _remapReady)
+                {
+                    DrawUvRemappedOutput(gl, advanced, mapping);
+                    if (_probeMappingRequested) ProbeMapping(gl);
+                }
+                else
+                    DrawAdvancedOutput(gl, advanced, mapping);
+            }
+            else if (_mapping is { HasVisibleSurfaces: true } mappingLegacy)
+            {
+                DrawMapping(gl, mappingLegacy);
             }
             else
             {
@@ -1135,6 +1302,225 @@ void main()
         if (_probeMappingRequested) ProbeMapping(gl);
     }
 
+    private void DrawUvRemappedOutput(OpenGL gl, AdvancedOutputModule advanced, MappingModule mapping)
+    {
+        MappingLayer? sourceLayer = null;
+        foreach (var layer in mapping.Layers)
+        {
+            if (layer.Data.Visible && layer.Data.Opacity > 0.001 && layer.Source != null)
+            {
+                sourceLayer = layer;
+                break;
+            }
+        }
+        if (sourceLayer == null || !EnsureUvLookupMap(gl, advanced)) return;
+
+        var tex = GetOrCreateTexture(sourceLayer.Source);
+        EnsureTextureData(gl, tex, sourceLayer.Source);
+        if (tex.W <= 0 || tex.H <= 0) return;
+
+        gl.UseProgram(_remapProgram);
+        gl.ActiveTexture(OpenGL.GL_TEXTURE0);
+        gl.Enable(OpenGL.GL_TEXTURE_2D);
+        gl.BindTexture(OpenGL.GL_TEXTURE_2D, tex.Ids[0]);
+        gl.ActiveTexture(OpenGL.GL_TEXTURE1);
+        gl.Enable(OpenGL.GL_TEXTURE_2D);
+        gl.BindTexture(OpenGL.GL_TEXTURE_2D, tex.Nv12 ? tex.Ids[1] : tex.Ids[0]);
+        gl.ActiveTexture(OpenGL.GL_TEXTURE2);
+        gl.Enable(OpenGL.GL_TEXTURE_2D);
+        gl.BindTexture(OpenGL.GL_TEXTURE_2D, _uvLookupTex[0]);
+        gl.Uniform1(_uRemapVideo, 0);
+        gl.Uniform1(_uRemapVideoUv, 1);
+        gl.Uniform1(_uRemapLookup, 2);
+        gl.Uniform1(_uRemapNv12, tex.Nv12 ? 1f : 0f);
+        if (tex.Nv12)
+        {
+            gl.Uniform3(_uRemapOffset, tex.OffsetR, tex.OffsetG, tex.OffsetB);
+            gl.UniformMatrix3(_uRemapMatrix, 1, true, tex.Matrix);
+        }
+
+        gl.Begin(OpenGL.GL_QUADS);
+        gl.TexCoord(0f, 0f); gl.Vertex(-1f, -1f);
+        gl.TexCoord(1f, 0f); gl.Vertex(1f, -1f);
+        gl.TexCoord(1f, 1f); gl.Vertex(1f, 1f);
+        gl.TexCoord(0f, 1f); gl.Vertex(-1f, 1f);
+        gl.End();
+
+        gl.ActiveTexture(OpenGL.GL_TEXTURE2); gl.BindTexture(OpenGL.GL_TEXTURE_2D, 0);
+        gl.ActiveTexture(OpenGL.GL_TEXTURE1); gl.BindTexture(OpenGL.GL_TEXTURE_2D, 0);
+        gl.ActiveTexture(OpenGL.GL_TEXTURE0); gl.BindTexture(OpenGL.GL_TEXTURE_2D, 0);
+        gl.UseProgram(0);
+        if (advanced.TestCardEnabled) DrawAdvancedTestCard(gl);
+    }
+
+    private bool EnsureUvLookupMap(OpenGL gl, AdvancedOutputModule advanced)
+    {
+        if (_uvLookupFailed || !_uvBakeReady || ViewportWidth <= 0 || ViewportHeight <= 0) return false;
+        if (_uvLookupFbo[0] != 0 && _uvLookupW == ViewportWidth && _uvLookupH == ViewportHeight &&
+            _uvLookupRevision == advanced.BakeRevision) return true;
+
+        var restore = new int[1];
+        gl.GetInteger(OpenGL.GL_FRAMEBUFFER_BINDING_EXT, restore);
+        try
+        {
+            DeleteUvLookupMap(gl);
+            gl.GenTextures(1, _uvLookupTex);
+            gl.GenFramebuffersEXT(1, _uvLookupFbo);
+            gl.BindTexture(OpenGL.GL_TEXTURE_2D, _uvLookupTex[0]);
+            gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_MIN_FILTER, OpenGL.GL_NEAREST);
+            gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_MAG_FILTER, OpenGL.GL_NEAREST);
+            gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_WRAP_S, OpenGL.GL_CLAMP_TO_EDGE);
+            gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_WRAP_T, OpenGL.GL_CLAMP_TO_EDGE);
+            gl.TexImage2D(OpenGL.GL_TEXTURE_2D, 0, 0x8814, ViewportWidth, ViewportHeight, 0,
+                OpenGL.GL_RGBA, 0x1406, IntPtr.Zero);
+            gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, _uvLookupFbo[0]);
+            gl.FramebufferTexture2DEXT(OpenGL.GL_FRAMEBUFFER_EXT, OpenGL.GL_COLOR_ATTACHMENT0_EXT,
+                OpenGL.GL_TEXTURE_2D, _uvLookupTex[0], 0);
+            var status = gl.CheckFramebufferStatusEXT(OpenGL.GL_FRAMEBUFFER_EXT);
+            if (status != OpenGL.GL_FRAMEBUFFER_COMPLETE_EXT)
+            {
+                _logger.Warn($"[Render] UV lookup FBO incomplete (status=0x{status:X})");
+                DeleteUvLookupMap(gl);
+                _uvLookupFailed = true;
+                return false;
+            }
+
+            gl.Viewport(0, 0, ViewportWidth, ViewportHeight);
+            gl.Disable(OpenGL.GL_BLEND);
+            gl.ClearColor(0f, 0f, 0f, 0f);
+            gl.Clear(OpenGL.GL_COLOR_BUFFER_BIT);
+            gl.UseProgram(_uvBakeProgram);
+            foreach (var screen in advanced.Settings.Screens)
+            {
+                foreach (var slice in screen.Slices)
+                {
+                    if (!slice.Visible || slice.Opacity <= 0.001 || slice.OutputQuad.Count != 4) continue;
+                    var rect = slice.InputRect;
+                    gl.Begin(OpenGL.GL_QUADS);
+                    gl.TexCoord((float)rect.X, (float)rect.Y); gl.Vertex((float)(slice.OutputQuad[0].X * 2 - 1), (float)(1 - slice.OutputQuad[0].Y * 2));
+                    gl.TexCoord((float)(rect.X + rect.Width), (float)rect.Y); gl.Vertex((float)(slice.OutputQuad[1].X * 2 - 1), (float)(1 - slice.OutputQuad[1].Y * 2));
+                    gl.TexCoord((float)(rect.X + rect.Width), (float)(rect.Y + rect.Height)); gl.Vertex((float)(slice.OutputQuad[2].X * 2 - 1), (float)(1 - slice.OutputQuad[2].Y * 2));
+                    gl.TexCoord((float)rect.X, (float)(rect.Y + rect.Height)); gl.Vertex((float)(slice.OutputQuad[3].X * 2 - 1), (float)(1 - slice.OutputQuad[3].Y * 2));
+                    gl.End();
+                }
+            }
+            gl.UseProgram(0);
+            gl.Enable(OpenGL.GL_BLEND);
+            _uvLookupW = ViewportWidth;
+            _uvLookupH = ViewportHeight;
+            _uvLookupRevision = advanced.BakeRevision;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _logger.Warn($"[Render] UV lookup setup failed: {ex.Message}");
+            DeleteUvLookupMap(gl);
+            _uvLookupFailed = true;
+            return false;
+        }
+        finally
+        {
+            gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, (uint)restore[0]);
+            gl.Viewport(0, 0, ViewportWidth, ViewportHeight);
+            gl.BindTexture(OpenGL.GL_TEXTURE_2D, 0);
+        }
+    }
+
+    private void DeleteUvLookupMap(OpenGL gl)
+    {
+        if (_uvLookupFbo[0] != 0) { gl.DeleteFramebuffersEXT(1, _uvLookupFbo); _uvLookupFbo[0] = 0; }
+        if (_uvLookupTex[0] != 0) { gl.DeleteTextures(1, _uvLookupTex); _uvLookupTex[0] = 0; }
+        _uvLookupW = 0;
+        _uvLookupH = 0;
+        _uvLookupRevision = -1;
+    }
+
+    private void DrawAdvancedOutput(OpenGL gl, AdvancedOutputModule advanced, MappingModule mapping)
+    {
+        MappingLayer? sourceLayer = null;
+        foreach (var layer in mapping.Layers)
+        {
+            if (layer.Data.Visible && layer.Data.Opacity > 0.001 && layer.Source != null)
+            {
+                sourceLayer = layer;
+                break;
+            }
+        }
+
+        if (sourceLayer == null) return;
+        foreach (var screen in advanced.Settings.Screens)
+        {
+            foreach (var slice in screen.Slices)
+            {
+                if (!slice.Visible || slice.Opacity <= 0.001 || slice.OutputQuad.Count != 4) continue;
+                DrawAdvancedSlice(gl, slice, sourceLayer.Source, (float)slice.Opacity);
+            }
+        }
+
+        if (advanced.TestCardEnabled) DrawAdvancedTestCard(gl);
+    }
+
+    private void DrawAdvancedSlice(OpenGL gl, AdvancedSliceData slice, IMediaSource src, float alpha)
+    {
+        var tex = GetOrCreateTexture(src);
+        EnsureTextureData(gl, tex, src);
+        if (tex.W <= 0 || tex.H <= 0 || !_mappingReady ||
+            !AdvancedOutputMath.TryComputeInverseHomography(slice.OutputQuad, out var hInv)) return;
+
+        gl.UseProgram(_mappingProgram);
+        gl.ActiveTexture(OpenGL.GL_TEXTURE0);
+        gl.Enable(OpenGL.GL_TEXTURE_2D);
+        gl.BindTexture(OpenGL.GL_TEXTURE_2D, tex.Ids[0]);
+        gl.ActiveTexture(OpenGL.GL_TEXTURE1);
+        gl.Enable(OpenGL.GL_TEXTURE_2D);
+        gl.BindTexture(OpenGL.GL_TEXTURE_2D, tex.Nv12 ? tex.Ids[1] : tex.Ids[0]);
+        gl.Uniform1(_uMapTex, 0);
+        gl.Uniform1(_uMapTexUV, 1);
+        gl.Uniform1(_uMapIsNv12, tex.Nv12 ? 1f : 0f);
+        if (tex.Nv12)
+        {
+            gl.Uniform3(_uMapOffset, tex.OffsetR, tex.OffsetG, tex.OffsetB);
+            gl.UniformMatrix3(_uMapYuvMatrix, 1, true, tex.Matrix);
+        }
+        gl.UniformMatrix3(_uMapHInv, 1, true, hInv);
+        gl.Uniform1(_uMapAlpha, alpha);
+        gl.Uniform4(_uMapInputRect, (float)slice.InputRect.X, (float)slice.InputRect.Y,
+            (float)slice.InputRect.Width, (float)slice.InputRect.Height);
+        gl.Uniform1(_uMapBrightness, (float)slice.ColorCorrection.Brightness);
+        gl.Uniform1(_uMapContrast, (float)slice.ColorCorrection.Contrast);
+        gl.Uniform3(_uMapColorRgb, (float)slice.ColorCorrection.Red,
+            (float)slice.ColorCorrection.Green, (float)slice.ColorCorrection.Blue);
+        gl.Uniform4(_uMapMask, 0f, 0f, 1f, 1f);
+        gl.Uniform1(_uMapMaskMode, 0f);
+        gl.Uniform1(_uMapFeather, 0f);
+
+        gl.Begin(OpenGL.GL_QUADS);
+        foreach (var point in slice.OutputQuad)
+            gl.Vertex((float)(point.X * 2.0 - 1.0), (float)(1.0 - point.Y * 2.0));
+        gl.End();
+        gl.ActiveTexture(OpenGL.GL_TEXTURE1);
+        gl.BindTexture(OpenGL.GL_TEXTURE_2D, 0);
+        gl.ActiveTexture(OpenGL.GL_TEXTURE0);
+        gl.BindTexture(OpenGL.GL_TEXTURE_2D, 0);
+        gl.UseProgram(0);
+    }
+
+    private static void DrawAdvancedTestCard(OpenGL gl)
+    {
+        gl.UseProgram(0);
+        gl.Disable(OpenGL.GL_TEXTURE_2D);
+        gl.Color(1f, 1f, 1f, 0.35f);
+        gl.Begin(OpenGL.GL_LINES);
+        for (var i = 1; i < 10; i++)
+        {
+            var p = -1f + i * 0.2f;
+            gl.Vertex(p, -1f); gl.Vertex(p, 1f);
+            gl.Vertex(-1f, p); gl.Vertex(1f, p);
+        }
+        gl.End();
+        gl.Enable(OpenGL.GL_TEXTURE_2D);
+    }
+
     private void DrawSurface(OpenGL gl, SurfaceData data, IMediaSource src, float alpha)
     {
         var tex = GetOrCreateTexture(src);
@@ -1165,6 +1551,10 @@ void main()
         }
         gl.UniformMatrix3(_uMapHInv, 1, true, hInv);
         gl.Uniform1(_uMapAlpha, alpha);
+        gl.Uniform4(_uMapInputRect, 0f, 0f, 1f, 1f);
+        gl.Uniform1(_uMapBrightness, 1f);
+        gl.Uniform1(_uMapContrast, 1f);
+        gl.Uniform3(_uMapColorRgb, 1f, 1f, 1f);
         gl.Uniform4(_uMapMask, (float)data.MaskLeft, (float)data.MaskTop,
             (float)data.MaskRight, (float)data.MaskBottom);
         gl.Uniform1(_uMapMaskMode, MaskModeValue(data.MaskMode));
@@ -1781,11 +2171,17 @@ void main()
             _uMapYuvMatrix = gl.GetUniformLocation(program, "yuvMatrix");
             _uMapHInv = gl.GetUniformLocation(program, "hInv");
             _uMapAlpha = gl.GetUniformLocation(program, "alpha");
+            _uMapInputRect = gl.GetUniformLocation(program, "inputRect");
+            _uMapBrightness = gl.GetUniformLocation(program, "brightness");
+            _uMapContrast = gl.GetUniformLocation(program, "contrast");
+            _uMapColorRgb = gl.GetUniformLocation(program, "colorRgb");
             _uMapMask = gl.GetUniformLocation(program, "maskRect");
             _uMapMaskMode = gl.GetUniformLocation(program, "maskMode");
             _uMapFeather = gl.GetUniformLocation(program, "feather");
             return _uMapTex >= 0 && _uMapTexUV >= 0 && _uMapIsNv12 >= 0 &&
-                   _uMapHInv >= 0 && _uMapAlpha >= 0 && _uMapMask >= 0 &&
+                   _uMapHInv >= 0 && _uMapAlpha >= 0 && _uMapInputRect >= 0 &&
+                   _uMapBrightness >= 0 && _uMapContrast >= 0 && _uMapColorRgb >= 0 &&
+                   _uMapMask >= 0 &&
                    _uMapMaskMode >= 0 && _uMapFeather >= 0;
         }
         catch (Exception ex)
@@ -1872,6 +2268,16 @@ void main()
                 gl.DeleteProgram(_mappingProgram);
                 _mappingProgram = 0;
             }
+            if (_uvBakeProgram != 0)
+            {
+                gl.DeleteProgram(_uvBakeProgram);
+                _uvBakeProgram = 0;
+            }
+            if (_remapProgram != 0)
+            {
+                gl.DeleteProgram(_remapProgram);
+                _remapProgram = 0;
+            }
             if (_shaderProgram != 0)
             {
                 gl.DeleteProgram(_shaderProgram);
@@ -1884,6 +2290,7 @@ void main()
             }
             DeleteCrossfadeFbos(gl);
             DeleteGenerativeFbos(gl);
+            DeleteUvLookupMap(gl);
             foreach (var tex in _layerTex.Values)
             {
                 if (tex.Ids[0] != 0 || tex.Ids[1] != 0)

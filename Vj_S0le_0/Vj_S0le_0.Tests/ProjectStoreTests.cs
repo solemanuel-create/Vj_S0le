@@ -129,4 +129,72 @@ public class ProjectStoreTests : IDisposable
             Assert.Equal(mode, store.Load(path).Generative.Mode);
         }
     }
+
+    [Fact]
+    public void SaveLoad_RoundTripsAdvancedOutputPreset()
+    {
+        var store = new ProjectStore(new NullLogger());
+        var path = Path.Combine(_dir, "advanced-output.vjs0le.json");
+        var doc = new ProjectDocument();
+        doc.AdvancedOutput.Enabled = true;
+        doc.AdvancedOutput.UseUvRemap = true;
+        var screen = new AdvancedScreenData { Name = "Projector", Width = 1280, Height = 720 };
+        screen.Slices.Add(new AdvancedSliceData
+        {
+            InputRect = new AdvancedRect { X = 0.1, Y = 0.2, Width = 0.4, Height = 0.5 },
+            OutputQuad = AdvancedPoint.UnitSquare(),
+            ColorCorrection = new AdvancedColorCorrection { Brightness = 1.2, Red = 0.8 }
+        });
+        doc.AdvancedOutput.Screens.Add(screen);
+
+        store.Save(doc, path);
+        var loaded = store.Load(path);
+
+        var slice = Assert.Single(Assert.Single(loaded.AdvancedOutput.Screens).Slices);
+        Assert.True(loaded.AdvancedOutput.Enabled);
+        Assert.True(loaded.AdvancedOutput.UseUvRemap);
+        Assert.Equal(1280, loaded.AdvancedOutput.Screens[0].Width);
+        Assert.Equal(0.4, slice.InputRect.Width);
+        Assert.Equal(0.8, slice.ColorCorrection.Red);
+    }
+
+    [Fact]
+    public void Load_SanitizesAdvancedOutputGeometry()
+    {
+        var store = new ProjectStore(new NullLogger());
+        var path = Path.Combine(_dir, "invalid-advanced-output.vjs0le.json");
+        var json = """
+        {
+          "schema_version": 12,
+          "advanced_output": {
+            "enabled": true,
+            "editor_mode": "invalid",
+            "snap_distance": 9,
+            "screens": [{
+              "width": 99999,
+              "height": 0,
+              "slices": [{
+                "opacity": 9,
+                "input_rect": { "x": -1, "y": 2, "width": 9, "height": -1 },
+                "output_quad": [{ "x": -2, "y": 2 }]
+              }]
+            }]
+          }
+        }
+        """;
+        File.WriteAllText(path, json, new UTF8Encoding(false));
+
+        var loaded = store.Load(path);
+        var screen = Assert.Single(loaded.AdvancedOutput.Screens);
+        var slice = Assert.Single(screen.Slices);
+
+        Assert.Equal("output", loaded.AdvancedOutput.EditorMode);
+        Assert.Equal(0.25, loaded.AdvancedOutput.SnapDistance);
+        Assert.Equal(16384, screen.Width);
+        Assert.Equal(1, screen.Height);
+        Assert.Equal(1.0, slice.Opacity);
+        Assert.Equal(4, slice.OutputQuad.Count);
+        Assert.InRange(slice.InputRect.X, 0, 1);
+        Assert.InRange(slice.InputRect.Y, 0, 1);
+    }
 }

@@ -254,6 +254,16 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 - [x] 8 quads renderizam > 50 FPS (`fps8=86,6`; sonda `px=255,0,0`)
 - [x] Configuração persiste sem perda (`persist=ok`, `schema_version=3`)
 
+**Extensão Advanced Output — fundação local:**
+- [x] Estado JSON `screens -> slices` com input rect, output quad, máscara, mesh e correção de cor.
+- [x] Módulo, snap e homografia inversa integrados ao ciclo de módulos.
+- [x] Render aditivo com recorte UV, quad deformado e test card (`Tab`/`T`), mantendo fallback legado.
+- [x] Sanitização e testes de roundtrip/valores inválidos.
+- [x] Editor WPF de quad com handles, alternância Input/Output, zoom e pan.
+- [x] `UvLookupMapFbo` em `RGBA32F` e shader Remap opt-in (`R`/`--uv-remap`), com fallback geométrico.
+- [ ] Abas visuais, handles de aresta/centro e mesh Bezier.
+- [ ] Gate físico com composição mestre/FBO e múltiplas saídas.
+
 **Próxima:** Fase 7
 
 ---

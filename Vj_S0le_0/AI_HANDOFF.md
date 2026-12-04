@@ -372,6 +372,7 @@ dotnet run --project Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release -- --smoke-
 
 1. Executar os gates físicos na ordem: saída/projetor e mapping; MIDI; webcam + sintetizador; áudio real; shaders/arte; Video Wall.
 2. Registrar cada execução em `ROADMAP.md` e neste arquivo com `[EXECUTADO]`, `[ESCRITO]` ou `[SUPOSTO]`.
-3. Manter como próximos itens de código P1: Console UI WPF, controller do wall, edição visual de cues/videoarte e timecode externo.
-4. Não iniciar as Fases 14–19 antes da aprovação do MVP e do teste de uma hora no hardware de referência.
-5. Build normal confirmado após encerrar processos antigos: 0 erros, 0 avisos; testes normais: 9/9.
+3. Advanced Output agora tem editor WPF de quad com handles, Input/Output, zoom e pan, além de `UvLookupMapFbo` RGBA32F + shader Remap opt-in (`R`/`--uv-remap`); permanecem como P1 as abas visuais, mesh Bezier, composição mestre/FBO e múltiplas saídas.
+4. Manter como próximos itens de código P1: Console UI WPF, controller do wall, edição visual de cues/videoarte e timecode externo.
+5. Não iniciar as Fases 14–19 antes da aprovação do MVP e do teste de uma hora no hardware de referência.
+6. Build normal confirmado: 0 erros; testes: 11/11; smoke OpenGL confirmou compilação dos shaders UV/remap e execução em Intel UHD/OpenGL 4.6.

@@ -269,6 +269,41 @@ public sealed class ProjectStore
         if (wall.ConsoleScreen < -1) { fixes.Add($"wall.console_screen {wall.ConsoleScreen} -> -1"); wall.ConsoleScreen = -1; }
         if (wall.Screens.Count == 0 && wall.Enabled) { fixes.Add("wall.enabled with no screens -> disabled"); wall.Enabled = false; }
 
+        var advanced = doc.AdvancedOutput ??= new AdvancedOutputSettings();
+        advanced.Screens ??= new List<AdvancedScreenData>();
+        advanced.SnapDistance = ClampV("advanced_output.snap_distance", advanced.SnapDistance, 0.0, 0.25, 0.015);
+        if (advanced.EditorMode != "input" && advanced.EditorMode != "output")
+        {
+            fixes.Add($"advanced_output.editor_mode '{advanced.EditorMode}' -> output");
+            advanced.EditorMode = "output";
+        }
+        foreach (var screen in advanced.Screens)
+        {
+            if (screen is null) continue;
+            screen.Width = Math.Clamp(screen.Width, 1, 16384);
+            screen.Height = Math.Clamp(screen.Height, 1, 16384);
+            screen.Slices ??= new List<AdvancedSliceData>();
+            foreach (var slice in screen.Slices)
+            {
+                if (slice is null) continue;
+                slice.InputRect ??= new AdvancedRect();
+                slice.OutputQuad ??= AdvancedPoint.UnitSquare();
+                if (slice.OutputQuad.Count != 4) slice.OutputQuad = AdvancedPoint.UnitSquare();
+                slice.Mask ??= new AdvancedMaskData();
+                slice.ColorCorrection ??= new AdvancedColorCorrection();
+                slice.Opacity = ClampV("advanced_output.slice.opacity", slice.Opacity, 0.0, 1.0, 1.0);
+                slice.InputRect.X = ClampV("advanced_output.input_rect.x", slice.InputRect.X, 0.0, 1.0, 0.0);
+                slice.InputRect.Y = ClampV("advanced_output.input_rect.y", slice.InputRect.Y, 0.0, 1.0, 0.0);
+                slice.InputRect.Width = ClampV("advanced_output.input_rect.width", slice.InputRect.Width, 0.0001, 1.0, 1.0);
+                slice.InputRect.Height = ClampV("advanced_output.input_rect.height", slice.InputRect.Height, 0.0001, 1.0, 1.0);
+                foreach (var point in slice.OutputQuad)
+                {
+                    point.X = ClampV("advanced_output.output_quad.x", point.X, 0.0, 1.0, 0.0);
+                    point.Y = ClampV("advanced_output.output_quad.y", point.Y, 0.0, 1.0, 0.0);
+                }
+            }
+        }
+
         doc.Scenes ??= new List<SceneData>();
         foreach (var scene in doc.Scenes)
         {

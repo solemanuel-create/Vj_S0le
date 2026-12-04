@@ -2,7 +2,7 @@
 
 **Plataforma audiovisual modular profissional para VJ, videoarte, videodanca, performance, instalacoes interativas, iluminacao cenica, Video Mapping e cinema ao vivo.**
 
-**Status atual:** Fases 0–13 e a Extensão 20 (Video Wall) estão implementadas localmente. O próximo marco é fechar os gates físicos do MVP; as Fases 14–19 continuam planejadas. Consulte o [ROADMAP.md](ROADMAP.md) para o estado canônico.  
+**Status atual:** Fases 0–13, a Extensão 20 (Video Wall) e a fundação do Advanced Output estão implementadas localmente. O próximo marco é fechar os gates físicos do MVP; as Fases 14–19 continuam planejadas. Consulte o [ROADMAP.md](ROADMAP.md) para o estado canônico.  
 **Stack:** C# / .NET 9.0 / WPF / SharpGL 3.1.1 / OpenGL 4.5+ / Windows 11 / GPL-3.0.
 
 ## Estado por fase (roteiro)
@@ -174,6 +174,14 @@ dotnet "$out\Vj_S0le_0.dll" --smoke-mapping --smoke-seconds 18 --smoke-exit --no
 ```
 
 Medido nesta maquina: `mapping=ok:surfaces=8:persist=ok:probe=px=255,0,0:fps8=86,6:nv12=px=6,44,228`, `fps_avg=84,33`, `shutdown clean`, zero warnings. A troca de canto e persistida em JSON e comparada apos `SaveNow`+`Reload` (igualdade exata); o ramo NV12 do shader de mapping foi exercitado com um MP4 real.
+
+### Advanced Output (fundação integrada)
+
+- Modelo JSON hierárquico `advanced_output -> screens -> slices`, com retângulo de entrada, quad de saída, malha/máscara e correção de cor por slice.
+- Pipeline aditivo: quando habilitado, a composição usa a primeira camada visível como fonte mestre e desenha os slices com homografia inversa, recorte UV e correção de cor; o mapping legado continua sendo o fallback.
+- Pipeline experimental `RGBA32F` UV Lookup + Remap disponível com `R` ou `--uv-remap`: o mapa é reconstruído apenas quando a geometria/UV muda e o vídeo é desenhado por um único shader de lookup.
+- `Tab` alterna `InputSelection`/`OutputTransformation`; `T` alterna a grade de calibração (test card). O snap magnético e a matemática de homografia ficam disponíveis no `AdvancedOutputModule`.
+- Editor WPF de quad já disponível com handles, alternância Input/Output (`Tab`), zoom e pan; abas visuais, handles de aresta/centro e mesh Bezier permanecem como gate de UX.
 
 ## Fase 7 - MIDI (pronta para gate físico)
 

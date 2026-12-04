@@ -569,6 +569,23 @@
                 </StackPanel>
             </Border>
         </Canvas>
+        <Canvas x:Name="AdvancedOutputOverlay" Grid.Row="0" Grid.RowSpan="3" Visibility="Collapsed" Background="#01000000"
+                SizeChanged="AdvancedOutputOverlay_SizeChanged"
+                MouseWheel="AdvancedOutputOverlay_MouseWheel"
+                MouseMove="AdvancedOutputOverlay_MouseMove"
+                MouseLeftButtonUp="AdvancedOutputOverlay_MouseLeftButtonUp"
+                MouseRightButtonDown="AdvancedOutputOverlay_MouseRightButtonDown"
+                MouseRightButtonUp="AdvancedOutputOverlay_MouseRightButtonUp">
+            <Polygon x:Name="AdvancedOutputWireframe" Stroke="#FF40E0D0" StrokeThickness="2" IsHitTestVisible="False"/>
+            <Canvas x:Name="AdvancedOutputHandles"/>
+            <Border Background="#CC000000" BorderBrush="#FF40E0D0" BorderThickness="1" CornerRadius="4" Padding="8" Margin="10"
+                    HorizontalAlignment="Right" VerticalAlignment="Top" IsHitTestVisible="False">
+                <StackPanel>
+                    <TextBlock Text="ADVANCED OUTPUT — Tab alterna | T test card" FontWeight="Bold" Foreground="#FF40E0D0"/>
+                    <TextBlock x:Name="AdvancedOutputHintText" Text="" FontFamily="Consolas" TextWrapping="Wrap" MaxWidth="430" Margin="0,4,0,0" Foreground="White"/>
+                </StackPanel>
+            </Border>
+        </Canvas>
         <Grid x:Name="MidiMapOverlay" Grid.Row="0" Grid.RowSpan="3" Visibility="Collapsed" Background="#01000000">
             <Border Background="#CC000000" BorderBrush="#FFEB3B" BorderThickness="1" CornerRadius="4"
                     Padding="10" Margin="10" HorizontalAlignment="Right" VerticalAlignment="Top"

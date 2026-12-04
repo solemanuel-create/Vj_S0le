@@ -40,6 +40,7 @@ public partial class MainWindow : System.Windows.Window
     private OutputModule? _output;
     private SceneModule? _scenes;
     private MappingModule? _mapping;
+    private AdvancedOutputModule? _advancedOutput;
     private MidiModule? _midi;
     private PianoModule? _piano;
     private AudioModule? _audio;
@@ -105,11 +106,18 @@ public partial class MainWindow : System.Windows.Window
     private long _midiSmokeDispatchedStart;
     private long _midiSmokeLearnStart;
     private readonly System.Collections.Generic.List<System.Windows.Shapes.Ellipse> _mappingHandles = new();
+    private readonly System.Collections.Generic.List<System.Windows.Shapes.Ellipse> _advancedOutputHandles = new();
     private bool _mappingOverlayBuilt;
+    private bool _advancedOutputOverlayBuilt;
     private bool _midiMapOpen;
     private int _midiMapSelected;
     private readonly System.Collections.Generic.List<(string Action, int Target, string Label)> _midiMapItems = new();
     private int _dragCorner = -1;
+    private int _advancedDragPoint = -1;
+    private bool _advancedPanning;
+    private System.Windows.Point _advancedPanStart;
+    private double _advancedZoom = 1.0;
+    private System.Windows.Point _advancedPan;
     private readonly FrameTimer _timer = new(1.0);
     private readonly DispatcherTimer _smokeTimer = new(DispatcherPriority.Normal) { Interval = TimeSpan.FromSeconds(1) };
     private readonly DispatcherTimer _uiTimer = new(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(120) };
@@ -153,6 +161,7 @@ public partial class MainWindow : System.Windows.Window
     private int _soakSwitchSeconds;
     private int _nextSoakSwitch;
     private bool _smokeMapping;
+    private bool _uvRemapArg;
     private bool _smokeMappingDone;
     private int _mappingSmokeStage;
     private DateTimeOffset _mappingSmokeDeadline;
@@ -260,6 +269,31 @@ public partial class MainWindow : System.Windows.Window
         if (e.Key == System.Windows.Input.Key.M && _mapping != null)
         {
             ToggleMappingEditor();
+            e.Handled = true;
+            return;
+        }
+
+        if (_advancedOutput != null && e.Key == System.Windows.Input.Key.Tab)
+        {
+            _advancedOutput.ToggleEditorMode();
+            ToggleAdvancedOutputOverlay(true);
+            StatusText.Text = $"Status: Advanced Output {_advancedOutput.EditorMode}";
+            e.Handled = true;
+            return;
+        }
+
+        if (_advancedOutput != null && e.Key == System.Windows.Input.Key.T && !ctrl)
+        {
+            _advancedOutput.SetTestCard(!_advancedOutput.TestCardEnabled);
+            StatusText.Text = $"Status: test card {(_advancedOutput.TestCardEnabled ? "on" : "off")}";
+            e.Handled = true;
+            return;
+        }
+
+        if (_advancedOutput != null && e.Key == System.Windows.Input.Key.R && !ctrl)
+        {
+            _advancedOutput.SetUseUvRemap(!_advancedOutput.UseUvRemap);
+            StatusText.Text = $"Status: UV remap {(_advancedOutput.UseUvRemap ? "on" : "off")} (R)";
             e.Handled = true;
             return;
         }
@@ -706,6 +740,170 @@ public partial class MainWindow : System.Windows.Window
         MappingWireframe.Points = points;
     }
 
+    private void BuildAdvancedOutputOverlay()
+    {
+        if (_advancedOutputOverlayBuilt) return;
+        _advancedOutputOverlayBuilt = true;
+        for (var i = 0; i < 4; i++)
+        {
+            var handle = new System.Windows.Shapes.Ellipse
+            {
+                Width = 18,
+                Height = 18,
+                Fill = new SolidColorBrush(System.Windows.Media.Color.FromArgb(235, 64, 224, 208)),
+                Stroke = System.Windows.Media.Brushes.Black,
+                StrokeThickness = 1,
+                Tag = i,
+                Cursor = System.Windows.Input.Cursors.SizeAll,
+                Visibility = Visibility.Collapsed
+            };
+            handle.MouseLeftButtonDown += AdvancedOutputHandle_MouseLeftButtonDown;
+            _advancedOutputHandles.Add(handle);
+            AdvancedOutputHandles.Children.Add(handle);
+        }
+    }
+
+    private void ToggleAdvancedOutputOverlay(bool visible)
+    {
+        if (_advancedOutput == null) return;
+        BuildAdvancedOutputOverlay();
+        if (visible && _advancedOutput.Settings.Screens.Count == 0)
+            _advancedOutput.AddScreen("Screen", "", 1920, 1080);
+        if (visible && _advancedOutput.SelectedScreen?.Slices.Count == 0)
+            _advancedOutput.AddSlice();
+        AdvancedOutputOverlay.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        if (visible) RefreshAdvancedOutputOverlay();
+    }
+
+    private void AdvancedOutputHandle_MouseLeftButtonDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (sender is System.Windows.Shapes.Ellipse { Tag: int point })
+        {
+            _advancedDragPoint = point;
+            AdvancedOutputOverlay.CaptureMouse();
+            e.Handled = true;
+        }
+    }
+
+    private void AdvancedOutputOverlay_MouseMove(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        if (_advancedPanning)
+        {
+            var current = e.GetPosition(AdvancedOutputOverlay);
+            _advancedPan += current - _advancedPanStart;
+            _advancedPanStart = current;
+            RefreshAdvancedOutputOverlay();
+            return;
+        }
+        if (_advancedOutput == null || _advancedDragPoint < 0) return;
+        var slice = _advancedOutput.SelectedSlice;
+        var w = AdvancedOutputOverlay.ActualWidth;
+        var h = AdvancedOutputOverlay.ActualHeight;
+        if (slice == null || w <= 0 || h <= 0) return;
+        var pos = e.GetPosition(AdvancedOutputOverlay);
+        var x = Math.Clamp((pos.X - _advancedPan.X) / w / _advancedZoom, 0, 1);
+        var y = Math.Clamp((pos.Y - _advancedPan.Y) / h / _advancedZoom, 0, 1);
+        if (_advancedOutput.EditorMode == AdvancedOutputEditorMode.OutputTransformation)
+        {
+            _advancedOutput.SetOutputPoint(slice, _advancedDragPoint, x, y);
+        }
+        else
+        {
+            var rect = slice.InputRect;
+            var left = rect.X;
+            var top = rect.Y;
+            var right = rect.X + rect.Width;
+            var bottom = rect.Y + rect.Height;
+            switch (_advancedDragPoint)
+            {
+                case 0: left = x; top = y; break;
+                case 1: right = x; top = y; break;
+                case 2: right = x; bottom = y; break;
+                case 3: left = x; bottom = y; break;
+            }
+            _advancedOutput.SetInputRect(slice, Math.Min(left, right), Math.Min(top, bottom),
+                Math.Abs(right - left), Math.Abs(bottom - top));
+        }
+        RefreshAdvancedOutputOverlay();
+    }
+
+    private void AdvancedOutputOverlay_MouseLeftButtonUp(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (_advancedDragPoint < 0) return;
+        _advancedDragPoint = -1;
+        AdvancedOutputOverlay.ReleaseMouseCapture();
+        e.Handled = true;
+    }
+
+    private void AdvancedOutputOverlay_MouseRightButtonDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        _advancedPanning = true;
+        _advancedPanStart = e.GetPosition(AdvancedOutputOverlay);
+        AdvancedOutputOverlay.CaptureMouse();
+        e.Handled = true;
+    }
+
+    private void AdvancedOutputOverlay_MouseRightButtonUp(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        _advancedPanning = false;
+        AdvancedOutputOverlay.ReleaseMouseCapture();
+        e.Handled = true;
+    }
+
+    private void AdvancedOutputOverlay_MouseWheel(object sender, System.Windows.Input.MouseWheelEventArgs e)
+    {
+        var oldZoom = _advancedZoom;
+        _advancedZoom = Math.Clamp(_advancedZoom * (e.Delta > 0 ? 1.1 : 1.0 / 1.1), 0.5, 4.0);
+        var cursor = e.GetPosition(AdvancedOutputOverlay);
+        _advancedPan = new System.Windows.Point(
+            cursor.X - (cursor.X - _advancedPan.X) * _advancedZoom / oldZoom,
+            cursor.Y - (cursor.Y - _advancedPan.Y) * _advancedZoom / oldZoom);
+        RefreshAdvancedOutputOverlay();
+        e.Handled = true;
+    }
+
+    private void AdvancedOutputOverlay_SizeChanged(object sender, SizeChangedEventArgs e) => RefreshAdvancedOutputOverlay();
+
+    private void RefreshAdvancedOutputOverlay()
+    {
+        if (_advancedOutput == null || AdvancedOutputOverlay.Visibility != Visibility.Visible) return;
+        var slice = _advancedOutput.SelectedSlice;
+        var w = AdvancedOutputOverlay.ActualWidth;
+        var h = AdvancedOutputOverlay.ActualHeight;
+        if (slice == null || w <= 0 || h <= 0)
+        {
+            AdvancedOutputWireframe.Points = new PointCollection();
+            foreach (var handle in _advancedOutputHandles) handle.Visibility = Visibility.Collapsed;
+            AdvancedOutputHintText.Text = "Sem slice. Use o modelo JSON para criar uma ou pressione Tab novamente.";
+            return;
+        }
+
+        var source = _advancedOutput.EditorMode == AdvancedOutputEditorMode.OutputTransformation
+            ? slice.OutputQuad
+            : new List<AdvancedPoint>
+            {
+                new() { X = slice.InputRect.X, Y = slice.InputRect.Y },
+                new() { X = slice.InputRect.X + slice.InputRect.Width, Y = slice.InputRect.Y },
+                new() { X = slice.InputRect.X + slice.InputRect.Width, Y = slice.InputRect.Y + slice.InputRect.Height },
+                new() { X = slice.InputRect.X, Y = slice.InputRect.Y + slice.InputRect.Height }
+            };
+        var points = new PointCollection();
+        for (var i = 0; i < 4; i++)
+        {
+            var x = source[i].X * w * _advancedZoom + _advancedPan.X;
+            var y = source[i].Y * h * _advancedZoom + _advancedPan.Y;
+            points.Add(new System.Windows.Point(x, y));
+            System.Windows.Controls.Canvas.SetLeft(_advancedOutputHandles[i], x - 9);
+            System.Windows.Controls.Canvas.SetTop(_advancedOutputHandles[i], y - 9);
+            _advancedOutputHandles[i].Visibility = Visibility.Visible;
+        }
+        AdvancedOutputWireframe.Points = points;
+        AdvancedOutputHintText.Text =
+            $"Tela {_advancedOutput.SelectedScreenIndex + 1} | Slice {_advancedOutput.SelectedSliceIndex + 1} | " +
+            $"modo={_advancedOutput.EditorMode} | zoom={_advancedZoom:0.00}\n" +
+            "Arraste os vértices. Roda do mouse = zoom | botão direito = pan | Tab alterna modo";
+    }
+
     private int _screenIndex = -1;
     private bool _fullscreenRequested;
     private bool _wallRequested;
@@ -752,6 +950,8 @@ public partial class MainWindow : System.Windows.Window
                 _smokeScenes = true;
             else if (a.Equals("--smoke-mapping", StringComparison.OrdinalIgnoreCase))
                 _smokeMapping = true;
+            else if (a.Equals("--uv-remap", StringComparison.OrdinalIgnoreCase))
+                _uvRemapArg = true;
             else if (a.Equals("--smoke-midi", StringComparison.OrdinalIgnoreCase))
                 _smokeMidi = true;
             else if (a.Equals("--smoke-piano", StringComparison.OrdinalIgnoreCase))
@@ -1077,9 +1277,11 @@ public partial class MainWindow : System.Windows.Window
             _project.MarkDirty("cinema-arg");
         }
         _mapping = new MappingModule(_project, _media, _logger);
+        _advancedOutput = new AdvancedOutputModule(_project, _logger);
         _render.SetMediaModule(_media);
         _render.SetSceneModule(_scenes);
         _render.SetMappingModule(_mapping);
+        _render.SetAdvancedOutputModule(_advancedOutput);
         _render.SetPianoModule(_piano);
         _render.SetAudioModule(_audio);
         _render.SetShaderModule(_shader);
@@ -1099,6 +1301,7 @@ public partial class MainWindow : System.Windows.Window
         _modules.Add(_cinema);
         _modules.Add(_piano);
         _modules.Add(_mapping);
+        _modules.Add(_advancedOutput);
         BuildMappingOverlay();
         _logger.Info($"Startup screens={Forms.Screen.AllScreens.Length}");
         if (_listCameras) _ = LogCameraDevicesAsync();
@@ -2915,6 +3118,13 @@ void main()
         try
         {
             _modules.InitializeAll();
+            if (_uvRemapArg && _advancedOutput != null)
+            {
+                _advancedOutput.AddScreen("UV Remap", "", 1920, 1080);
+                _advancedOutput.AddSlice("UV Remap Full");
+                _advancedOutput.SetEnabled(true);
+                _advancedOutput.SetUseUvRemap(true);
+            }
             _initialized = true;
             if (_output != null)
             {
