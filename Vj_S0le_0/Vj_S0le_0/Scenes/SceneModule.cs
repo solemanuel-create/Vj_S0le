@@ -1,0 +1,310 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using Vj_S0le_0.Core;
+using Vj_S0le_0.Media;
+using Vj_S0le_0.Project;
+
+namespace Vj_S0le_0.Scenes;
+
+public enum TransitionPhase
+{
+    None = 0,
+    FadeOut,
+    FadeIn
+}
+
+public sealed record SceneLayer(IMediaSource Source, double Opacity);
+
+/// <summary>
+/// Owns the active scene: resolves its layers into media sources, runs the
+/// fade-to-black transition on scene switches, and manages presets and the
+/// media bank. The renderer pulls Layers/CurrentAlpha every frame.
+/// </summary>
+public sealed class SceneModule : IModule
+{
+    private static readonly HashSet<string> MediaExts = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".png", ".jpg", ".jpeg", ".bmp", ".mp4", ".webm", ".mov", ".avi"
+    };
+
+    private readonly ProjectModule _project;
+    private readonly MediaModule _media;
+    private readonly ILogger _logger;
+    private readonly object _gate = new();
+    private readonly List<SceneLayer> _layers = new();
+    private readonly Stopwatch _switchWatch = new();
+    private readonly double _fadeOutSeconds;
+    private readonly double _fadeInSeconds;
+
+    private double _transitionElapsed;
+    private int _pendingTarget = -1;
+
+    public string Name => "Scenes";
+    public ModuleHealth Health { get; private set; } = ModuleHealth.Healthy;
+    public string? LastError { get; private set; }
+
+    public int ActiveSceneIndex { get; private set; }
+    public TransitionPhase Phase { get; private set; } = TransitionPhase.None;
+    public bool Transitioning => Phase != TransitionPhase.None;
+    public double CurrentAlpha { get; private set; } = 1.0;
+    public IReadOnlyList<SceneLayer> Layers => _layers;
+    public double LastSwitchMs { get; private set; }
+
+    public SceneModule(
+        ProjectModule project,
+        MediaModule media,
+        ILogger logger,
+        double fadeOutSeconds = 0.06,
+        double fadeInSeconds = 0.14)
+    {
+        _project = project;
+        _media = media;
+        _logger = logger;
+        _fadeOutSeconds = Math.Max(0, fadeOutSeconds);
+        _fadeInSeconds = Math.Max(0, fadeInSeconds);
+    }
+
+    public void Initialize()
+    {
+        try
+        {
+            var doc = _project.Current;
+            if (doc.Scenes.Count == 0)
+            {
+                doc.Scenes.Add(new SceneData { Name = "Scene 1" });
+                _project.MarkDirty("scene-bootstrap");
+            }
+
+            var index = Math.Clamp(doc.Settings.ActiveScene, 0, doc.Scenes.Count - 1);
+            Commit(index);
+            Health = ModuleHealth.Healthy;
+            _logger.Info($"[Scenes] Ready: scenes={doc.Scenes.Count} active={index} layers={_layers.Count}");
+        }
+        catch (Exception ex)
+        {
+            Health = ModuleHealth.Faulted;
+            LastError = ex.Message;
+            _logger.Error("[Scenes] Initialize failed", ex);
+        }
+    }
+
+    public void Update(double deltaTime)
+    {
+        lock (_gate)
+        {
+            if (Phase == TransitionPhase.None)
+            {
+                CurrentAlpha = 1.0;
+                return;
+            }
+
+            _transitionElapsed += Math.Max(0, deltaTime);
+            if (Phase == TransitionPhase.FadeOut)
+            {
+                CurrentAlpha = _fadeOutSeconds <= 0
+                    ? 0.0
+                    : Math.Clamp(1.0 - _transitionElapsed / _fadeOutSeconds, 0.0, 1.0);
+                if (_transitionElapsed >= _fadeOutSeconds)
+                {
+                    Commit(_pendingTarget);
+                    _transitionElapsed = 0;
+                    if (_fadeInSeconds <= 0)
+                    {
+                        Phase = TransitionPhase.None;
+                        CurrentAlpha = 1.0;
+                    }
+                    else
+                    {
+                        Phase = TransitionPhase.FadeIn;
+                        CurrentAlpha = 0.0;
+                    }
+                }
+            }
+            else
+            {
+                CurrentAlpha = Math.Clamp(_transitionElapsed / Math.Max(_fadeInSeconds, 1e-6), 0.0, 1.0);
+                if (_transitionElapsed >= _fadeInSeconds)
+                {
+                    Phase = TransitionPhase.None;
+                    CurrentAlpha = 1.0;
+                }
+            }
+        }
+    }
+
+    public void Render() { }
+
+    /// <summary>Switch scenes through a short fade-to-black transition.</summary>
+    public bool SwitchTo(int index)
+    {
+        lock (_gate)
+        {
+            var scenes = _project.Current.Scenes;
+            if (index < 0 || index >= scenes.Count)
+            {
+                _logger.Warn($"[Scenes] switch target {index} out of range (scenes={scenes.Count})");
+                return false;
+            }
+            if (index == ActiveSceneIndex && Phase == TransitionPhase.None) return true;
+
+            _pendingTarget = index;
+            _transitionElapsed = 0;
+            _switchWatch.Restart();
+
+            if (_fadeOutSeconds <= 0)
+            {
+                Commit(index);
+                if (_fadeInSeconds <= 0)
+                {
+                    Phase = TransitionPhase.None;
+                    CurrentAlpha = 1.0;
+                }
+                else
+                {
+                    Phase = TransitionPhase.FadeIn;
+                    CurrentAlpha = 0.0;
+                }
+            }
+            else
+            {
+                Phase = TransitionPhase.FadeOut;
+            }
+
+            _logger.Info($"[Scenes] switch -> {index} ({scenes[index].Name}) fade_out={_fadeOutSeconds:F2}s");
+            return true;
+        }
+    }
+
+    public int EnsureScenes(int count)
+    {
+        var scenes = _project.Current.Scenes;
+        var target = Math.Max(1, count);
+        var added = false;
+        while (scenes.Count < target)
+        {
+            scenes.Add(new SceneData { Name = $"Scene {scenes.Count + 1}" });
+            added = true;
+        }
+        if (added) _project.MarkDirty("scenes-ensure");
+        return scenes.Count;
+    }
+
+    public bool CapturePreset(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return false;
+        var scenes = _project.Current.Scenes;
+        if (ActiveSceneIndex < 0 || ActiveSceneIndex >= scenes.Count) return false;
+
+        var scene = scenes[ActiveSceneIndex];
+        var preset = new PresetData { Name = name.Trim(), SceneId = scene.Id };
+        foreach (var layer in scene.Layers)
+            preset.Layers.Add(new PresetLayerData { LayerId = layer.Id, Opacity = layer.Opacity, Visible = layer.Visible });
+
+        _project.Current.Presets.RemoveAll(p => string.Equals(p.Name, preset.Name, StringComparison.OrdinalIgnoreCase));
+        _project.Current.Presets.Add(preset);
+        _project.MarkDirty("preset-capture");
+        _logger.Info($"[Scenes] preset captured '{preset.Name}' layers={preset.Layers.Count}");
+        return true;
+    }
+
+    public bool ApplyPreset(string name)
+    {
+        var preset = _project.Current.Presets.Find(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
+        if (preset == null)
+        {
+            _logger.Warn($"[Scenes] preset '{name}' not found");
+            return false;
+        }
+
+        var scenes = _project.Current.Scenes;
+        var scene = scenes.Find(s => s.Id == preset.SceneId);
+        if (scene == null && ActiveSceneIndex < scenes.Count) scene = scenes[ActiveSceneIndex];
+        if (scene == null) return false;
+
+        foreach (var state in preset.Layers)
+        {
+            var layer = scene.Layers.Find(l => l.Id == state.LayerId);
+            if (layer == null) continue;
+            layer.Opacity = Math.Clamp(state.Opacity, 0.0, 1.0);
+            layer.Visible = state.Visible;
+        }
+
+        _project.MarkDirty("preset-apply");
+        if (scene == scenes[ActiveSceneIndex]) RebuildLayers(ActiveSceneIndex);
+        _logger.Info($"[Scenes] preset applied '{preset.Name}'");
+        return true;
+    }
+
+    /// <summary>Index media files under the bank directory into the project.</summary>
+    public int ScanMediaBank(string? directory = null)
+    {
+        var dir = directory ?? Path.Combine(AppContext.BaseDirectory, "media", "bank");
+        var entries = new List<MediaBankEntry>();
+        try
+        {
+            if (Directory.Exists(dir))
+            {
+                foreach (var file in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
+                {
+                    if (!MediaExts.Contains(Path.GetExtension(file))) continue;
+                    entries.Add(new MediaBankEntry { Uri = file, Name = Path.GetFileName(file) });
+                }
+            }
+
+            entries.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
+            _project.Current.MediaBank = entries;
+            _project.MarkDirty("media-bank-scan");
+            Health = ModuleHealth.Healthy;
+            LastError = null;
+            _logger.Info($"[Scenes] media bank: {entries.Count} entries from {dir}");
+            return entries.Count;
+        }
+        catch (Exception ex)
+        {
+            Health = ModuleHealth.Degraded;
+            LastError = ex.Message;
+            _logger.Error("[Scenes] media bank scan failed", ex);
+            return 0;
+        }
+    }
+
+    private void Commit(int index)
+    {
+        var scenes = _project.Current.Scenes;
+        if (index < 0 || index >= scenes.Count) return;
+
+        ActiveSceneIndex = index;
+        _project.Current.Settings.ActiveScene = index;
+        RebuildLayers(index);
+
+        if (_switchWatch.IsRunning)
+        {
+            _switchWatch.Stop();
+            LastSwitchMs = _switchWatch.Elapsed.TotalMilliseconds;
+        }
+
+        _project.MarkDirty("scene-switch");
+        _logger.Info($"[Scenes] committed index={index} name={scenes[index].Name} layers={_layers.Count} switch_ms={LastSwitchMs:F1}");
+    }
+
+    private void RebuildLayers(int index)
+    {
+        _layers.Clear();
+        var scenes = _project.Current.Scenes;
+        if (index < 0 || index >= scenes.Count) return;
+
+        foreach (var layer in scenes[index].Layers)
+        {
+            if (!layer.Visible || string.IsNullOrWhiteSpace(layer.MediaUri)) continue;
+            var source = _media.Resolve(layer.MediaUri);
+            _layers.Add(new SceneLayer(source, Math.Clamp(layer.Opacity, 0.0, 1.0)));
+        }
+    }
+
+    public void Shutdown()
+    {
+        _logger.Info("[Scenes] Shutdown");
+    }
+}

@@ -192,10 +192,11 @@ public sealed class ProjectStore
         // Placeholder for future migrations. Keep deterministic.
         while (doc.SchemaVersion < ProjectDocument.CurrentSchemaVersion)
         {
-            // no-op migrations for now
+            // v1 -> v2: scenes gain layers, presets/media_bank default to empty
+            // lists through the deserializer, so nothing to backfill.
             doc.SchemaVersion++;
         }
-        doc.AppVersion = "0.2.0-phase2";
+        doc.AppVersion = "0.5.0-phase5";
         return doc;
     }
 }

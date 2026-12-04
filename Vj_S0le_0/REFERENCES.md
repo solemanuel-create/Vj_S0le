@@ -249,6 +249,36 @@ Referências de comunidades, software, workflows e recursos para VJ, videoarte, 
 
 ---
 
+## 🔎 Varredura de referências — 2026-12-04
+
+Levantamento em GitHub e comunidades para a Fase 5 (cenas/presets/transições).
+
+### Projetos open-source (arquitetura de referência)
+
+| Projeto | Stack | O que observar | Link |
+|---------|-------|----------------|------|
+| **awesome-vjing** | Lista curada | Catálogo de ferramentas/comunidades | https://github.com/LimeLimeW/awesome-vjing |
+| **openvj** | Rust | Grid de clipes, camadas + blend modes, shaders em GPU | https://github.com/openwave-studio/openvj |
+| **VJ-LINK** | — | Controle por mesa de luz: Art-Net, sACN, MIDI, OSC | https://github.com/skyplayser/VJ-LINK |
+| **modV** | Electron/WebGL | App modular com plugins e camadas | https://github.com/vcync/modV |
+| **hedron** | Three.js | Camadas e cenas 3D em tempo real + MIDI | https://github.com/nudibranchrecords/hedron |
+| **astral-visuals** | Processing | Reatividade a áudio/MIDI | https://github.com/matejsemancik/astral-visuals |
+| **virtual-vj** | Web | Slots de loop, strobe por BPM, MIDI Learn, keystone | https://github.com/manoelpiovesan/virtual-vj |
+| **acid-app / vj-p5-live / P5LIVE / avio** | Web/JS | Live coding e bridges de entrada | ver VJ UNION |
+
+### Comunidades
+
+- **VJ UNION** — artigos, lista de softwares e fórum: https://vjun.io (lista: https://vjun.io/page/vj_software)
+- Tópico GitHub `vj`: https://github.com/topics/vj
+
+### Notas para o Vj_S0le_0 (Fase 5)
+
+- Padrão comum: cena = container de camadas; camada = fonte + opacidade/blend; preset = snapshot de estado; banco = índice de mídia.
+- openvj/VJ-LINK reforçam a separação entre mixagem visual e controle externo (MIDI/OSC/Art-Net).
+- Transições: fade-to-black simples é o mínimo; crossfade exige compor duas cenas (FBOs) — próximo passo.
+
+---
+
 ## 🤝 Contribuindo Referências
 
 Encontrou novo recurso/comunidade? Abra PR em [REFERENCES.md](./REFERENCES.md).

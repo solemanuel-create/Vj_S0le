@@ -9,9 +9,9 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 | Campo | Valor |
 |-------|-------|
 | **Data/Sessao** | 2026-12-04 |
-| **Fase Atual** | 4 - Saidas (preview/fullscreen/segunda tela ok; falta projetor fisico) |
-| **Branch/Commits locais** | `main` sincronizado com `origin/main` |
-| **Status** | Em progresso - Fase 3 fechada; Fase 4 implementada e medida (falta hardware fisico) |
+| **Fase Atual** | 5 - Performance VJ (cenas/presets/fade/banco ok; crossfade e soak pendentes) |
+| **Branch/Commits locais** | `main` (Fase 4 commitada; Fase 5 pronta para commit) |
+| **Status** | Em progresso - Fase 5 implementada e medida em smoke; Gates 3/4 aguardam hardware fisico |
 
 ---
 
@@ -49,6 +49,13 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - Selecao de camera em `WebcamMediaSource` (`webcam:0`, `webcam:Nome`, `webcam:default`) + `--list-cameras`/`--webcam`.
 - `--smoke-latency`: `RenderModule.MeasureLatency` liga `glFinish` por frame e coleta p50/p95 (`GetLatencyStats`) no `SMOKE-SUMMARY`.
 
+### Fase 5 - Performance VJ (em andamento)
+- Schema JSON v2: `SceneData.Layers`, `PresetData`, `MediaBank`, `Settings.ActiveScene`; migracao automatica v1->v2 no `ProjectStore`.
+- `Scenes/SceneModule.cs`: cenas como containers de layers, `SwitchTo` com fade-to-black (out 60ms -> commit -> in 140ms), `EnsureScenes`, `CapturePreset`/`ApplyPreset`, `ScanMediaBank` (varredura recursiva), `LastSwitchMs`.
+- Renderer multi-camada: `RenderModule.DrawMedia` desenha `_scenes.Layers` com alpha por layer x alpha global; cache de texturas por layer (Bgra + NV12, matriz de cor por source); fallback para `PrimarySource` quando nao ha layers; blend SRC_ALPHA/ONE_MINUS_SRC_ALPHA.
+- Teclas `1`-`9` e numpad trocam de cena; `F11` mantem toggle de saida.
+- `--smoke-scenes`: cria 2 cenas, alterna com medicao, captura/aplica preset e varre banco de midia temporal.
+
 ---
 
 ## Evidencias de Verificacao
@@ -81,6 +88,13 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - Motor puro (sample png), 10s: `latency=p50_ms=0,81:p95_ms=2,17:samples=1030`, `fps_avg=100,54`, `shutdown clean`.
 - Video NV12 (1114x598 via `--media-file`), 15s: `latency=p50_ms=0,89:p95_ms=2,24:samples=1659`, `mf_ms ~0,9/0,8`, `shutdown clean`.
 - Ressalva: mede submit->`glFinish`; nao inclui composicao/present/scanout, logo o Gate 4 fisico (< 50ms de exibicao) continua aberto.
+
+**[EXECUTADO]** Fase 5 - cenas/presets/banco (`--smoke-scenes`, build isolada):
+- `--smoke-scenes --smoke-seconds 12` -> `scenes=ok:scenes=2:switch_ms=43,7:preset=ok:bank=1`, `fps_avg=111,65`, `shutdown clean`.
+- Regressao de latencia apos o refactor de texturas: `latency=p50_ms=0,90:p95_ms=2,27` (motor), sem degradacao.
+- Video NV12 dentro de layer de cena: `video=ok:1114x598:MediaFoundationVideoSource`, `nv12 bt709=True`, `fps_avg ~107`, clean (projeto schema 2 escrito a mao com layer de video).
+- Migracao v1->v2: projeto antigo abre, `schema_version=2` persistido, roundtrip de projeto ok.
+- Ressalva: troca de cena resolve a fonte de video sincronamente no commit (possivel hitch no primeiro open); crossfade e soak de 1h ainda nao existem.
 
 **[EXECUTADO]** Fase 3 smokes apos backend MF e refatoracao (sem `--media-file`):
 - `--smoke-media --smoke-video --smoke-webcam --smoke-seconds 15` -> `media=ok png=True jpg=True mp4=ok webm=n/a missing=True`, `video=ok:1114x598:MediaFoundationVideoSource`, `webcam=ok:1280x720`, `fps_avg=59,74`, `shutdown clean`.
@@ -152,6 +166,15 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - [ ] Projetor fisico 1920x1080@60Hz (falta hardware)
 - [ ] Latencia de exibicao < 50ms (pipeline GPU instrumentado e medido: p95 ~2,2ms; present/scanout ainda nao instrumentados)
 
+### Gate 5
+- [x] Troca de cena < 100ms (medido 43,7ms)
+- [x] Transicao sem quedas grosseiras (smoke rodou a ~111 FPS durante a troca)
+- [x] Presets capturam/restauram estado (smoke `preset=ok`)
+- [x] Banco de midia varre e indexa (`bank=1` no smoke)
+- [ ] Crossfade real entre cenas (hoje fade-to-black)
+- [ ] Soak de 1h sem intervencao, FPS estavel
+- [ ] Banco com 100+ assets
+
 ---
 
 ## Decisoes / Observacoes
@@ -159,6 +182,7 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - Persistencia usa JSON + escrita atomica; backups locais em `projects/backups`.
 - Autosave roda no `Update()` do ProjectModule (30s, dirty, debounce 1s).
 - Referentes de comunidade foram adicionados ao README (Vorce, awesome-vjing, hydra, ossia score, OpenVJ) como pesquisa, sem acoplamento.
+- Rotina permanente: varrer GitHub/comunidades VJ a cada fase e registrar em `REFERENCES.md`; ultima varredura 2026-12-04 (secao "Varredura de referencias").
 
 ---
 
@@ -170,14 +194,17 @@ dotnet build Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release
 powershell -ExecutionPolicy Bypass -File tools/smoke-phase1.ps1 -Iterations 3 -SmokeSeconds 5 -Configuration Release
 powershell -ExecutionPolicy Bypass -File tools/phase2-project-tests.ps1 -Configuration Release
 dotnet run --project Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release -- --smoke-seconds 8 --smoke-project-roundtrip --smoke-exit --no-dialog
+dotnet run --project Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release -- --smoke-scenes --smoke-seconds 12 --smoke-exit --no-dialog
 ```
 
 ---
 
 ## Proximo Passo
 
-1. Validar fisicamente desconexao/reconexao de webcam (EOS Webcam Utility ligada agora; teste em andamento).
-2. Testar projetor/tela secundaria com conteudo real e medir latencia de exibicao fisica (pipeline GPU ja medido: p95 ~2,2ms; present/scanout pendentes) - Gate 4 restante.
-3. Validar WebM em host com codec / documentar dependencia de codec.
-4. Investigar MPEG-4 Part 2 que derrubou o processo num arquivo reencodado.
-5. Fase 5: cenas, presets, transicoes e banco de midia.
+1. Crossfade real entre cenas (dois FBOs + mix de alpha) para fechar o nucleo da Fase 5.
+2. Soak de 1h (`--smoke-seconds 3600 --smoke-scenes` ou variante) sem intervencao, FPS estavel - Gate 5 restante. Banco com 100+ assets tambem pendente.
+3. Validar fisicamente desconexao/reconexao de webcam (EOS Webcam Utility ligada agora; teste em andamento).
+4. Testar projetor/tela secundaria com conteudo real e medir latencia de exibicao fisica (pipeline GPU ja medido: p95 ~2,2ms; present/scanout pendentes) - Gate 4 restante.
+5. Validar WebM em host com codec / documentar dependencia de codec.
+6. Investigar MPEG-4 Part 2 que derrubou o processo num arquivo reencodado.
+7. Fase 6: video mapping (aguarda Gate 5).

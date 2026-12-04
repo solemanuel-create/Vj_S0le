@@ -1,10 +1,12 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Text;
 using SharpGL;
 using SharpGL.WPF;
 using Vj_S0le_0.Core;
 using Vj_S0le_0.Media;
+using Vj_S0le_0.Scenes;
 
 namespace Vj_S0le_0.Render;
 
@@ -27,21 +29,20 @@ uniform sampler2D texY;
 uniform sampler2D texUV;
 uniform vec3 yuvOffset;
 uniform mat3 yuvMatrix;
+uniform float alpha;
 varying vec2 vUV;
 void main()
 {
     vec3 yuv = vec3(texture2D(texY, vUV).r, texture2D(texUV, vUV).ra);
     vec3 rgb = yuvMatrix * (yuv + yuvOffset);
-    gl_FragColor = vec4(clamp(rgb, 0.0, 1.0), 1.0);
+    gl_FragColor = vec4(clamp(rgb, 0.0, 1.0), alpha);
 }";
 
     private readonly OpenGLControl _control;
     private readonly ILogger _logger;
     private MediaModule? _media;
-    private uint[] _texIds = new uint[2];
-    private int _texW;
-    private int _texH;
-    private string? _boundSourceId;
+    private SceneModule? _scenes;
+    private readonly Dictionary<string, LayerTexture> _layerTex = new(StringComparer.OrdinalIgnoreCase);
     private readonly Stopwatch _uploadWatch = new();
 
     private uint _nv12Program;
@@ -50,11 +51,19 @@ void main()
     private int _uTexUV = -1;
     private int _uOffset = -1;
     private int _uMatrix = -1;
-    private bool _isNv12Frame;
-    private readonly float[] _nv12Matrix = new float[9];
-    private float _nv12OffsetR;
-    private float _nv12OffsetG;
-    private float _nv12OffsetB;
+    private int _uAlpha = -1;
+
+    private sealed class LayerTexture
+    {
+        public readonly uint[] Ids = new uint[2];
+        public int W;
+        public int H;
+        public bool Nv12;
+        public readonly float[] Matrix = new float[9];
+        public float OffsetR;
+        public float OffsetG;
+        public float OffsetB;
+    }
 
     public double LastUploadMs { get; private set; }
 
@@ -98,6 +107,8 @@ void main()
 
     public void SetMediaModule(MediaModule media) => _media = media;
 
+    public void SetSceneModule(SceneModule scenes) => _scenes = scenes;
+
     public void Initialize()
     {
         try
@@ -108,17 +119,8 @@ void main()
             gl.ClearColor(0f, 0f, 0f, 1f);
             gl.Disable(OpenGL.GL_DEPTH_TEST);
             gl.Enable(OpenGL.GL_TEXTURE_2D);
-
-            gl.GenTextures(2, _texIds);
-            for (var i = 0; i < _texIds.Length; i++)
-            {
-                gl.BindTexture(OpenGL.GL_TEXTURE_2D, _texIds[i]);
-                gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_MIN_FILTER, OpenGL.GL_LINEAR);
-                gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_MAG_FILTER, OpenGL.GL_LINEAR);
-                gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_WRAP_S, OpenGL.GL_CLAMP_TO_EDGE);
-                gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_WRAP_T, OpenGL.GL_CLAMP_TO_EDGE);
-            }
-            gl.BindTexture(OpenGL.GL_TEXTURE_2D, 0);
+            gl.Enable(OpenGL.GL_BLEND);
+            gl.BlendFunc(OpenGL.GL_SRC_ALPHA, OpenGL.GL_ONE_MINUS_SRC_ALPHA);
 
             _nv12Ready = TryBuildNv12Program(gl);
             if (_nv12Ready)
@@ -167,6 +169,11 @@ void main()
                 gl.Viewport(0, 0, ViewportWidth, ViewportHeight);
             gl.Clear(OpenGL.GL_COLOR_BUFFER_BIT | OpenGL.GL_DEPTH_BUFFER_BIT | OpenGL.GL_STENCIL_BUFFER_BIT);
 
+            gl.MatrixMode(OpenGL.GL_PROJECTION);
+            gl.LoadIdentity();
+            gl.MatrixMode(OpenGL.GL_MODELVIEW);
+            gl.LoadIdentity();
+
             DrawMedia(gl);
 
             gl.Flush();
@@ -187,15 +194,36 @@ void main()
     }
 
     private void DrawMedia(OpenGL gl)
-    {        var src = _media?.PrimarySource;
-        if (src == null) return;
+    {
+        var alpha = (float)(_scenes?.CurrentAlpha ?? 1.0);
+        if (alpha <= 0.001f) return;
 
+        var layers = _scenes?.Layers;
+        if (layers != null && layers.Count > 0)
+        {
+            foreach (var layer in layers)
+            {
+                var layerAlpha = (float)(layer.Opacity * alpha);
+                if (layerAlpha > 0.001f) DrawLayer(gl, layer.Source, layerAlpha);
+            }
+            return;
+        }
+
+        // Scenes without media layers (or no scene module) fall back to the
+        // module primary source, preserving the pre-scene behavior.
+        var src = _media?.PrimarySource;
+        if (src != null) DrawLayer(gl, src, alpha);
+    }
+
+    private void DrawLayer(OpenGL gl, IMediaSource src, float alpha)
+    {
+        var tex = GetOrCreateTexture(src);
         if (_nv12Ready && src is INv12Source nv12 && nv12.IsNv12)
         {
             if (src.HasNewFrame && nv12.TryConsumeNv12(out var y, out var uv))
             {
-                UploadNv12(gl, src, y, uv, nv12.UsesBt709, nv12.UsesFullRange);
-                _isNv12Frame = true;
+                UploadNv12(gl, tex, src, y, uv, nv12.UsesBt709, nv12.UsesFullRange);
+                tex.Nv12 = true;
             }
         }
         else if (src.HasNewFrame)
@@ -203,33 +231,46 @@ void main()
             var pixels = src.ConsumeFrame();
             if (pixels != null && src.Width > 0 && src.Height > 0)
             {
-                UploadBgra(gl, src, pixels);
-                _isNv12Frame = false;
+                UploadBgra(gl, tex, src, pixels);
+                tex.Nv12 = false;
             }
         }
 
-        if (_texW <= 0 || _texH <= 0 || _texIds[0] == 0) return;
-
-        gl.MatrixMode(OpenGL.GL_PROJECTION);
-        gl.LoadIdentity();
-        gl.MatrixMode(OpenGL.GL_MODELVIEW);
-        gl.LoadIdentity();
-
-        // Fit texture preserving aspect ratio
-        GetQuad(src.Width > 0 ? src.Width : _texW, src.Height > 0 ? src.Height : _texH,
+        if (tex.W <= 0 || tex.H <= 0) return;
+        GetQuad(src.Width > 0 ? src.Width : tex.W, src.Height > 0 ? src.Height : tex.H,
             out var x0, out var y0, out var x1, out var y1);
 
-        if (_isNv12Frame) DrawNv12(gl, x0, y0, x1, y1);
-        else DrawBgra(gl, x0, y0, x1, y1);
+        if (tex.Nv12) DrawNv12(gl, tex, x0, y0, x1, y1, alpha);
+        else DrawBgra(gl, tex, x0, y0, x1, y1, alpha);
     }
 
-    private void DrawBgra(OpenGL gl, float x0, float y0, float x1, float y1)
+    private LayerTexture GetOrCreateTexture(IMediaSource src)
+    {
+        if (_layerTex.TryGetValue(src.Id, out var existing)) return existing;
+
+        var gl = _control.OpenGL;
+        var tex = new LayerTexture();
+        gl.GenTextures(2, tex.Ids);
+        for (var i = 0; i < tex.Ids.Length; i++)
+        {
+            gl.BindTexture(OpenGL.GL_TEXTURE_2D, tex.Ids[i]);
+            gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_MIN_FILTER, OpenGL.GL_LINEAR);
+            gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_MAG_FILTER, OpenGL.GL_LINEAR);
+            gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_WRAP_S, OpenGL.GL_CLAMP_TO_EDGE);
+            gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_WRAP_T, OpenGL.GL_CLAMP_TO_EDGE);
+        }
+        gl.BindTexture(OpenGL.GL_TEXTURE_2D, 0);
+        _layerTex[src.Id] = tex;
+        return tex;
+    }
+
+    private void DrawBgra(OpenGL gl, LayerTexture tex, float x0, float y0, float x1, float y1, float alpha)
     {
         gl.UseProgram(0);
         gl.ActiveTexture(OpenGL.GL_TEXTURE0);
         gl.Enable(OpenGL.GL_TEXTURE_2D);
-        gl.BindTexture(OpenGL.GL_TEXTURE_2D, _texIds[0]);
-        gl.Color(1f, 1f, 1f, 1f);
+        gl.BindTexture(OpenGL.GL_TEXTURE_2D, tex.Ids[0]);
+        gl.Color(1f, 1f, 1f, alpha);
 
         gl.Begin(OpenGL.GL_QUADS);
         gl.TexCoord(0f, 1f); gl.Vertex(x0, y0);
@@ -241,18 +282,19 @@ void main()
         gl.BindTexture(OpenGL.GL_TEXTURE_2D, 0);
     }
 
-    private void DrawNv12(OpenGL gl, float x0, float y0, float x1, float y1)
+    private void DrawNv12(OpenGL gl, LayerTexture tex, float x0, float y0, float x1, float y1, float alpha)
     {
         gl.UseProgram(_nv12Program);
         gl.ActiveTexture(OpenGL.GL_TEXTURE0);
-        gl.BindTexture(OpenGL.GL_TEXTURE_2D, _texIds[0]);
+        gl.BindTexture(OpenGL.GL_TEXTURE_2D, tex.Ids[0]);
         gl.ActiveTexture(OpenGL.GL_TEXTURE1);
-        gl.BindTexture(OpenGL.GL_TEXTURE_2D, _texIds[1]);
+        gl.BindTexture(OpenGL.GL_TEXTURE_2D, tex.Ids[1]);
 
         gl.Uniform1(_uTexY, 0);
         gl.Uniform1(_uTexUV, 1);
-        gl.Uniform3(_uOffset, _nv12OffsetR, _nv12OffsetG, _nv12OffsetB);
-        gl.UniformMatrix3(_uMatrix, 1, true, _nv12Matrix);
+        gl.Uniform3(_uOffset, tex.OffsetR, tex.OffsetG, tex.OffsetB);
+        gl.UniformMatrix3(_uMatrix, 1, true, tex.Matrix);
+        gl.Uniform1(_uAlpha, alpha);
 
         gl.Begin(OpenGL.GL_QUADS);
         gl.TexCoord(0f, 1f); gl.Vertex(x0, y0);
@@ -266,10 +308,10 @@ void main()
         gl.UseProgram(0);
     }
 
-    private void UploadBgra(OpenGL gl, IMediaSource src, byte[] pixels)
+    private void UploadBgra(OpenGL gl, LayerTexture tex, IMediaSource src, byte[] pixels)
     {
         gl.ActiveTexture(OpenGL.GL_TEXTURE0);
-        gl.BindTexture(OpenGL.GL_TEXTURE_2D, _texIds[0]);
+        gl.BindTexture(OpenGL.GL_TEXTURE_2D, tex.Ids[0]);
         var expected = src.Width * src.Height * 4;
         if (pixels.Length < expected) { gl.BindTexture(OpenGL.GL_TEXTURE_2D, 0); return; }
 
@@ -279,17 +321,16 @@ void main()
             OpenGL.GL_BGRA, OpenGL.GL_UNSIGNED_BYTE, pixels);
         _uploadWatch.Stop();
         LastUploadMs = _uploadWatch.Elapsed.TotalMilliseconds;
-        if (_boundSourceId != src.Id || _texW != src.Width || _texH != src.Height)
+        if (tex.W != src.Width || tex.H != src.Height)
         {
-            _texW = src.Width;
-            _texH = src.Height;
-            _boundSourceId = src.Id;
+            tex.W = src.Width;
+            tex.H = src.Height;
             _logger.Info($"[Render] Texture uploaded: {src.Id} {src.Width}x{src.Height} bgra");
         }
         gl.BindTexture(OpenGL.GL_TEXTURE_2D, 0);
     }
 
-    private void UploadNv12(OpenGL gl, IMediaSource src, byte[] y, byte[] uv, bool bt709, bool fullRange)
+    private void UploadNv12(OpenGL gl, LayerTexture tex, IMediaSource src, byte[] y, byte[] uv, bool bt709, bool fullRange)
     {
         var w = src.Width;
         var h = src.Height;
@@ -298,8 +339,8 @@ void main()
         if (w <= 0 || h <= 0 || cw <= 0 || ch <= 0) return;
         if (y.Length < w * h || uv.Length < cw * ch * 2) return;
 
-        var yTex = _texIds[0];
-        var uvTex = _texIds[1];
+        var yTex = tex.Ids[0];
+        var uvTex = tex.Ids[1];
         if (yTex == 0 || uvTex == 0) return;
 
         _uploadWatch.Restart();
@@ -318,63 +359,63 @@ void main()
         _uploadWatch.Stop();
         LastUploadMs = _uploadWatch.Elapsed.TotalMilliseconds;
 
-        UpdateNv12Color(bt709, fullRange);
-        if (_boundSourceId != src.Id || _texW != w || _texH != h)
+        UpdateNv12Color(tex, bt709, fullRange);
+        if (tex.W != w || tex.H != h)
         {
-            _texW = w;
-            _texH = h;
-            _boundSourceId = src.Id;
+            tex.W = w;
+            tex.H = h;
             _logger.Info($"[Render] Texture uploaded: {src.Id} {w}x{h} nv12 bt709={bt709} full={fullRange}");
         }
     }
 
-    private void UpdateNv12Color(bool bt709, bool fullRange)
+    private static void UpdateNv12Color(LayerTexture tex, bool bt709, bool fullRange)
     {
         if (bt709)
         {
             if (fullRange)
             {
-                _nv12OffsetR = 0f; _nv12OffsetG = -0.5f; _nv12OffsetB = -0.5f;
-                SetMatrix(1.0000f, 0.0000f, 1.5748f,
-                         1.0000f, -0.1873f, -0.4681f,
-                         1.0000f, 1.8556f, 0.0000f);
+                tex.OffsetR = 0f; tex.OffsetG = -0.5f; tex.OffsetB = -0.5f;
+                SetMatrix(tex, 1.0000f, 0.0000f, 1.5748f,
+                              1.0000f, -0.1873f, -0.4681f,
+                              1.0000f, 1.8556f, 0.0000f);
             }
             else
             {
-                _nv12OffsetR = -16f / 255f; _nv12OffsetG = -128f / 255f; _nv12OffsetB = -128f / 255f;
-                SetMatrix(1.1644f, 0.0000f, 1.7927f,
-                         1.1644f, -0.2132f, -0.5329f,
-                         1.1644f, 2.1124f, 0.0000f);
+                tex.OffsetR = -16f / 255f; tex.OffsetG = -128f / 255f; tex.OffsetB = -128f / 255f;
+                SetMatrix(tex, 1.1644f, 0.0000f, 1.7927f,
+                              1.1644f, -0.2132f, -0.5329f,
+                              1.1644f, 2.1124f, 0.0000f);
             }
         }
         else
         {
             if (fullRange)
             {
-                _nv12OffsetR = 0f; _nv12OffsetG = -0.5f; _nv12OffsetB = -0.5f;
-                SetMatrix(1.0000f, 0.0000f, 1.4020f,
-                         1.0000f, -0.3441f, -0.7141f,
-                         1.0000f, 1.7720f, 0.0000f);
+                tex.OffsetR = 0f; tex.OffsetG = -0.5f; tex.OffsetB = -0.5f;
+                SetMatrix(tex, 1.0000f, 0.0000f, 1.4020f,
+                              1.0000f, -0.3441f, -0.7141f,
+                              1.0000f, 1.7720f, 0.0000f);
             }
             else
             {
-                _nv12OffsetR = -16f / 255f; _nv12OffsetG = -128f / 255f; _nv12OffsetB = -128f / 255f;
-                SetMatrix(1.1644f, 0.0000f, 1.5960f,
-                         1.1644f, -0.3918f, -0.8130f,
-                         1.1644f, 2.0172f, 0.0000f);
+                tex.OffsetR = -16f / 255f; tex.OffsetG = -128f / 255f; tex.OffsetB = -128f / 255f;
+                SetMatrix(tex, 1.1644f, 0.0000f, 1.5960f,
+                              1.1644f, -0.3918f, -0.8130f,
+                              1.1644f, 2.0172f, 0.0000f);
             }
         }
     }
 
-    private void SetMatrix(
+    private static void SetMatrix(
+        LayerTexture tex,
         float r0, float r1, float r2,
         float g0, float g1, float g2,
         float b0, float b1, float b2)
     {
         // Row-major here; UniformMatrix3 is called with transpose = true.
-        _nv12Matrix[0] = r0; _nv12Matrix[1] = r1; _nv12Matrix[2] = r2;
-        _nv12Matrix[3] = g0; _nv12Matrix[4] = g1; _nv12Matrix[5] = g2;
-        _nv12Matrix[6] = b0; _nv12Matrix[7] = b1; _nv12Matrix[8] = b2;
+        tex.Matrix[0] = r0; tex.Matrix[1] = r1; tex.Matrix[2] = r2;
+        tex.Matrix[3] = g0; tex.Matrix[4] = g1; tex.Matrix[5] = g2;
+        tex.Matrix[6] = b0; tex.Matrix[7] = b1; tex.Matrix[8] = b2;
     }
 
     private bool TryBuildNv12Program(OpenGL gl)
@@ -415,7 +456,8 @@ void main()
             _uTexUV = gl.GetUniformLocation(program, "texUV");
             _uOffset = gl.GetUniformLocation(program, "yuvOffset");
             _uMatrix = gl.GetUniformLocation(program, "yuvMatrix");
-            return _uTexY >= 0 && _uTexUV >= 0 && _uOffset >= 0 && _uMatrix >= 0;
+            _uAlpha = gl.GetUniformLocation(program, "alpha");
+            return _uTexY >= 0 && _uTexUV >= 0 && _uOffset >= 0 && _uMatrix >= 0 && _uAlpha >= 0;
         }
         catch (Exception ex)
         {
@@ -491,12 +533,16 @@ void main()
                 gl.DeleteProgram(_nv12Program);
                 _nv12Program = 0;
             }
-            if (_texIds[0] != 0 || _texIds[1] != 0)
+            foreach (var tex in _layerTex.Values)
             {
-                gl.DeleteTextures(2, _texIds);
-                _texIds[0] = 0;
-                _texIds[1] = 0;
+                if (tex.Ids[0] != 0 || tex.Ids[1] != 0)
+                {
+                    gl.DeleteTextures(2, tex.Ids);
+                    tex.Ids[0] = 0;
+                    tex.Ids[1] = 0;
+                }
             }
+            _layerTex.Clear();
         }
         catch { /* best-effort */ }
     }

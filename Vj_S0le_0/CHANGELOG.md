@@ -2,6 +2,20 @@
 
 Historico de mudancas no formato Keep a Changelog.
 
+## [0.5.0-phase5-scenes] - 2026-12-04
+
+### Added
+- Schema de projeto v2: cenas com camadas (fonte, opacidade, visivel), presets e banco de midia; migracao v1->v2 automatica.
+- `SceneModule`: troca de cena com transicao fade-to-black (fade-out 60ms -> commit -> fade-in 140ms), presets (capture/apply) e scan do banco de midia.
+- Renderizador multi-camada: textura por fonte, opacidade por camada, blending, alpha no shader NV12; fallback para a midia primaria quando a cena nao tem camadas.
+- Teclas `1`-`9` trocam de cena; `--smoke-scenes` valida troca/preset/banco.
+
+### Verified
+- `--smoke-scenes`: `scenes=ok:scenes=2:switch_ms=43,7:preset=ok:bank=1`, `fps_avg=111,65`, `shutdown clean`.
+- Cena com camada de video NV12: textura `1114x598 nv12 bt709=True`, `fps_avg=107,58`, `shutdown clean`.
+- Migracao v1->v2: `Migrated ... to schema 2`, projeto salvo como schema 2.
+- Regressao: `--smoke-latency` com video `p50=0,90ms p95=2,27ms`; roundtrip de projeto `ok`.
+
 ## [0.4.1-phase4-latency] - 2026-12-04
 
 ### Added

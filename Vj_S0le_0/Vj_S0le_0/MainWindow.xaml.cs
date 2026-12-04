@@ -11,6 +11,7 @@ using Vj_S0le_0.Media;
 using Vj_S0le_0.Output;
 using Vj_S0le_0.Project;
 using Vj_S0le_0.Render;
+using Vj_S0le_0.Scenes;
 using Forms = System.Windows.Forms;
 
 namespace Vj_S0le_0;
@@ -23,6 +24,7 @@ public partial class MainWindow : System.Windows.Window
     private ProjectModule? _project;
     private MediaModule? _media;
     private OutputModule? _output;
+    private SceneModule? _scenes;
     private readonly FrameTimer _timer = new(1.0);
     private readonly DispatcherTimer _smokeTimer = new(DispatcherPriority.Normal) { Interval = TimeSpan.FromSeconds(1) };
     private bool _initialized;
@@ -54,6 +56,11 @@ public partial class MainWindow : System.Windows.Window
     private string? _smokeOutputStatus;
     private bool _smokeLatency;
     private string? _smokeLatencyStatus;
+    private bool _smokeScenes;
+    private bool _smokeScenesDone;
+    private string? _smokeScenesStatus;
+    private DateTimeOffset _scenesSmokeDeadline;
+    private int _scenesSmokeStage;
     private string? _smokeProjectStatus;
     private string? _smokeAutosaveStatus;
     private string? _smokeMediaStatus;
@@ -87,6 +94,16 @@ public partial class MainWindow : System.Windows.Window
         if (e.Key == System.Windows.Input.Key.F11 && _output != null)
         {
             _output.ToggleFullscreen();
+            e.Handled = true;
+        }
+        else if (_scenes != null && e.Key >= System.Windows.Input.Key.D1 && e.Key <= System.Windows.Input.Key.D9)
+        {
+            _scenes.SwitchTo((int)e.Key - (int)System.Windows.Input.Key.D1);
+            e.Handled = true;
+        }
+        else if (_scenes != null && e.Key >= System.Windows.Input.Key.NumPad1 && e.Key <= System.Windows.Input.Key.NumPad9)
+        {
+            _scenes.SwitchTo((int)e.Key - (int)System.Windows.Input.Key.NumPad1);
             e.Handled = true;
         }
     }
@@ -123,6 +140,8 @@ public partial class MainWindow : System.Windows.Window
                 _smokeOutput = true;
             else if (a.Equals("--smoke-latency", StringComparison.OrdinalIgnoreCase))
                 _smokeLatency = true;
+            else if (a.Equals("--smoke-scenes", StringComparison.OrdinalIgnoreCase))
+                _smokeScenes = true;
             else if (a.Equals("--list-cameras", StringComparison.OrdinalIgnoreCase))
                 _listCameras = true;
             else if ((a.Equals("--webcam", StringComparison.OrdinalIgnoreCase)) && i + 1 < args.Length)
@@ -157,7 +176,7 @@ public partial class MainWindow : System.Windows.Window
         var logDir = Path.Combine(AppContext.BaseDirectory, "logs");
         _logger = new FileLogger(logDir);
         _startedAt = DateTimeOffset.Now;
-        _logger.Info("=== Vj_S0le_0 Phase 3 startup ===");
+        _logger.Info("=== Vj_S0le_0 Phase 5 startup ===");
         _logger.Info($"OS: {Environment.OSVersion}");
         _logger.Info($".NET: {Environment.Version}");
         _logger.Info($"Args: {string.Join(' ', App.StartupArgs)}");
@@ -175,11 +194,16 @@ public partial class MainWindow : System.Windows.Window
             HudPanel.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
             DebugPanel.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
         });
+        _scenes = new SceneModule(_project, _media, _logger);
         _render.SetMediaModule(_media);
+        _render.SetSceneModule(_scenes);
         _modules.Add(_output);
         _modules.Add(_project);
         _modules.Add(_media);
+        // Render initializes before Scenes so PreferNv12 is set before any
+        // persisted scene opens a video file.
         _modules.Add(_render);
+        _modules.Add(_scenes);
         _logger.Info($"Startup screens={Forms.Screen.AllScreens.Length}");
         if (_listCameras) _ = LogCameraDevicesAsync();
 
@@ -230,6 +254,12 @@ public partial class MainWindow : System.Windows.Window
         {
             RunOutputSmoke();
         }
+
+        if (_smokeScenes && !_smokeScenesDone && elapsed >= 3)
+        {
+            RunSceneSmoke();
+        }
+        PollSceneSmoke();
 
         // Finish deferred media smoke checks without blocking the render loop.
         PollVideoSmoke();
@@ -393,6 +423,129 @@ public partial class MainWindow : System.Windows.Window
         {
             _smokeOutputStatus = "error:" + ex.GetType().Name;
             _logger?.Error("[SMOKE] output smoke failed", ex);
+        }
+    }
+
+    private void RunSceneSmoke()
+    {
+        _smokeScenesDone = true;
+        try
+        {
+            if (_scenes == null || _project == null)
+            {
+                _smokeScenesStatus = "no-scene-module";
+                return;
+            }
+
+            var baseDir = Path.Combine(AppContext.BaseDirectory, "media");
+            Directory.CreateDirectory(baseDir);
+            var png = Path.Combine(baseDir, "scene-a.png");
+            var jpg = Path.Combine(baseDir, "scene-b.jpg");
+            CreateSmokePng(png, 320, 180);
+            if (!File.Exists(jpg)) CreateSmokeJpeg(jpg, 320, 180);
+
+            var doc = _project.Current;
+            _scenes.EnsureScenes(2);
+            if (doc.Scenes[0].Layers.Count == 0)
+                doc.Scenes[0].Layers.Add(new LayerData { Name = "Layer A", MediaUri = png, Opacity = 1 });
+            if (doc.Scenes[1].Layers.Count == 0)
+                doc.Scenes[1].Layers.Add(new LayerData { Name = "Layer B", MediaUri = jpg, Opacity = 1 });
+
+            var bankDir = Path.Combine(baseDir, "bank");
+            Directory.CreateDirectory(bankDir);
+            File.Copy(png, Path.Combine(bankDir, "bank-a.png"), overwrite: true);
+            _scenes.ScanMediaBank(bankDir);
+
+            _scenesSmokeDeadline = DateTimeOffset.UtcNow.AddSeconds(2);
+            _smokeScenesStatus = "pending";
+            if (_scenes.ActiveSceneIndex != 0)
+            {
+                // A previous run left an active scene persisted; reset first so
+                // the measured switch always starts from scene 0.
+                _scenesSmokeStage = 1;
+                _logger?.Info($"[SMOKE] scenes: reset active {_scenes.ActiveSceneIndex}->0");
+                _scenes.SwitchTo(0);
+            }
+            else
+            {
+                StartSceneSwitchSmoke();
+            }
+        }
+        catch (Exception ex)
+        {
+            _smokeScenesStatus = "error:" + ex.GetType().Name;
+            _logger?.Error("[SMOKE] scenes smoke failed", ex);
+        }
+    }
+
+    private void StartSceneSwitchSmoke()
+    {
+        _scenesSmokeStage = 2;
+        _scenesSmokeDeadline = DateTimeOffset.UtcNow.AddSeconds(2);
+        _smokeScenesStatus = "pending";
+        _scenes?.SwitchTo(1);
+        _logger?.Info("[SMOKE] scenes: switch requested 0->1");
+    }
+
+    private void PollSceneSmoke()
+    {
+        if (_scenesSmokeStage <= 0) return;
+        if (_scenes == null || _project == null)
+        {
+            _scenesSmokeStage = 0;
+            return;
+        }
+
+        try
+        {
+            if (_scenesSmokeStage == 1)
+            {
+                if (_scenes.ActiveSceneIndex == 0 && !_scenes.Transitioning)
+                {
+                    StartSceneSwitchSmoke();
+                }
+                else if (DateTimeOffset.UtcNow >= _scenesSmokeDeadline)
+                {
+                    _smokeScenesStatus = $"timeout:reset:active={_scenes.ActiveSceneIndex}";
+                    _scenesSmokeStage = 0;
+                    _logger?.Warn($"[SMOKE] scenes {_smokeScenesStatus}");
+                }
+                return;
+            }
+
+            if (_scenesSmokeStage == 2)
+            {
+                if (_scenes.ActiveSceneIndex == 1 && !_scenes.Transitioning)
+                {
+                    var switchMs = _scenes.LastSwitchMs;
+                    var layers = _project.Current.Scenes[1].Layers;
+                    var presetCaptured = _scenes.CapturePreset("smoke-preset") && layers.Count > 0;
+                    var presetRestored = false;
+                    if (presetCaptured)
+                    {
+                        var before = layers[0].Opacity;
+                        layers[0].Opacity = 0.25;
+                        presetRestored = _scenes.ApplyPreset("smoke-preset") && Math.Abs(layers[0].Opacity - before) < 0.001;
+                    }
+                    var bank = _project.Current.MediaBank.Count;
+                    _smokeScenesStatus = $"ok:scenes={_project.Current.Scenes.Count}:switch_ms={switchMs:F1}:preset={(presetCaptured && presetRestored ? "ok" : "fail")}:bank={bank}";
+                    _smokeScenesDone = true;
+                    _scenesSmokeStage = 0;
+                    _logger?.Info($"[SMOKE] scenes {_smokeScenesStatus}");
+                }
+                else if (DateTimeOffset.UtcNow >= _scenesSmokeDeadline)
+                {
+                    _smokeScenesStatus = $"timeout:active={_scenes.ActiveSceneIndex}:phase={_scenes.Phase}";
+                    _scenesSmokeStage = 0;
+                    _logger?.Warn($"[SMOKE] scenes {_smokeScenesStatus}");
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            _smokeScenesStatus = "error:" + ex.GetType().Name;
+            _scenesSmokeStage = 0;
+            _logger?.Error("[SMOKE] scenes poll failed", ex);
         }
     }
 
@@ -644,7 +797,7 @@ public partial class MainWindow : System.Windows.Window
             _smokeLatencyStatus = samples > 0 ? $"p50_ms={p50:F2}:p95_ms={p95:F2}:samples={samples}" : "no-samples";
             _logger?.Info($"[SMOKE] gpu pipeline latency {_smokeLatencyStatus} (submit->glFinish, excludes present/scanout)");
         }
-        _logger?.Info($"[SMOKE-SUMMARY] elapsed_s={elapsed:F1} frames={_frameCount} fps_avg={avg:F2} fps_min={min:F2} fps_max={max:F2} samples={_fpsSamples} render_health={_render?.Health} project_health={_project?.Health} project_roundtrip={_smokeProjectStatus ?? "na"} autosave={_smokeAutosaveStatus ?? "na"} media={_smokeMediaStatus ?? "na"} webcam={_smokeWebcamStatus ?? "na"} video={_smokeVideoStatus ?? "na"} output={_smokeOutputStatus ?? "na"} latency={_smokeLatencyStatus ?? "na"} gl={_render?.GlVersion}");
+        _logger?.Info($"[SMOKE-SUMMARY] elapsed_s={elapsed:F1} frames={_frameCount} fps_avg={avg:F2} fps_min={min:F2} fps_max={max:F2} samples={_fpsSamples} render_health={_render?.Health} project_health={_project?.Health} project_roundtrip={_smokeProjectStatus ?? "na"} autosave={_smokeAutosaveStatus ?? "na"} media={_smokeMediaStatus ?? "na"} webcam={_smokeWebcamStatus ?? "na"} video={_smokeVideoStatus ?? "na"} output={_smokeOutputStatus ?? "na"} latency={_smokeLatencyStatus ?? "na"} scenes={_smokeScenesStatus ?? "na"} gl={_render?.GlVersion}");
     }
 
     private void TryLoadDefaultMedia()

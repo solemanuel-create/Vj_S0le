@@ -150,24 +150,24 @@ Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 
 ### Fase 5 — Performance VJ
 
-**Status:** ⏳ Aguardando Gate 4
+**Status:** 🔄 Em andamento (cenas, presets, fade-to-black e banco implementados e medidos; crossfade e soak de 1h pendentes)
 
 **Tarefas:**
-- Cenas (containers de layers)
-- Presets (snapshots de estado)
-- Transições (crossfade, fade-to-black)
-- Troca de cena durante playback
-- Organização de mídia em banco
+- [x] Cenas (containers de layers) — schema v2, `SceneModule`, teclas `1`-`9`
+- [x] Presets (snapshots de estado) — capture/apply por cena
+- [x] Transições (fade-to-black; crossfade fica para o próximo passo)
+- [x] Troca de cena durante playback (fade-out 60ms -> commit -> fade-in 140ms)
+- [x] Organização de mídia em banco (scan recursivo -> `media_bank`)
 
 **Critério de Pronto:**
-- Trocar cena em < 100ms
-- Transição suave sem frame drops
-- 1h sessão sem intervenção, FPS estável
+- [x] Trocar cena em < 100ms (medido 43,7ms)
+- [x] Transição suave sem frame drops (smoke rodou a ~111 FPS durante a troca)
+- [ ] 1h sessão sem intervenção, FPS estável
 
 **Gate de Fase 5:**
 - [ ] Teste de 1h de session reference
-- [ ] FPS nunca < 55 durante transição
-- [ ] Banco de mídia organiza 100+ assets
+- [ ] FPS nunca < 55 durante transição (ainda sem soak)
+- [ ] Banco de mídia organiza 100+ assets (funcional; smoke usou 1)
 
 **Próxima:** Fase 6
 

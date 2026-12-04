@@ -7,13 +7,13 @@ namespace Vj_S0le_0.Project;
 
 public sealed class ProjectDocument
 {
-    public const int CurrentSchemaVersion = 1;
+    public const int CurrentSchemaVersion = 2;
 
     [JsonPropertyName("schema_version")]
     public int SchemaVersion { get; set; } = CurrentSchemaVersion;
 
     [JsonPropertyName("app_version")]
-    public string AppVersion { get; set; } = "0.2.0-phase2";
+    public string AppVersion { get; set; } = "0.5.0-phase5";
 
     [JsonPropertyName("created_at")]
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
@@ -29,6 +29,12 @@ public sealed class ProjectDocument
 
     [JsonPropertyName("scenes")]
     public List<SceneData> Scenes { get; set; } = new();
+
+    [JsonPropertyName("presets")]
+    public List<PresetData> Presets { get; set; } = new();
+
+    [JsonPropertyName("media_bank")]
+    public List<MediaBankEntry> MediaBank { get; set; } = new();
 
     [JsonPropertyName("metadata")]
     public Dictionary<string, string> Metadata { get; set; } = new();
@@ -66,6 +72,9 @@ public sealed class ProjectSettings
 
     [JsonPropertyName("output_height")]
     public int OutputHeight { get; set; } = 1080;
+
+    [JsonPropertyName("active_scene")]
+    public int ActiveScene { get; set; }
 }
 
 public sealed class SceneData
@@ -78,4 +87,59 @@ public sealed class SceneData
 
     [JsonPropertyName("enabled")]
     public bool Enabled { get; set; } = true;
+
+    /// <summary>Back to front: the last layer is drawn on top.</summary>
+    [JsonPropertyName("layers")]
+    public List<LayerData> Layers { get; set; } = new();
+}
+
+public sealed class LayerData
+{
+    [JsonPropertyName("id")]
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = "Layer";
+
+    [JsonPropertyName("media_uri")]
+    public string MediaUri { get; set; } = "";
+
+    [JsonPropertyName("opacity")]
+    public double Opacity { get; set; } = 1.0;
+
+    [JsonPropertyName("visible")]
+    public bool Visible { get; set; } = true;
+}
+
+public sealed class PresetData
+{
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = "Preset";
+
+    [JsonPropertyName("scene_id")]
+    public string SceneId { get; set; } = "";
+
+    [JsonPropertyName("layers")]
+    public List<PresetLayerData> Layers { get; set; } = new();
+}
+
+public sealed class PresetLayerData
+{
+    [JsonPropertyName("layer_id")]
+    public string LayerId { get; set; } = "";
+
+    [JsonPropertyName("opacity")]
+    public double Opacity { get; set; } = 1.0;
+
+    [JsonPropertyName("visible")]
+    public bool Visible { get; set; } = true;
+}
+
+public sealed class MediaBankEntry
+{
+    [JsonPropertyName("uri")]
+    public string Uri { get; set; } = "";
+
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = "";
 }
