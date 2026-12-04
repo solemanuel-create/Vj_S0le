@@ -2,7 +2,7 @@
 
 Repositorio do projeto **Vj_S0le_0** - plataforma audiovisual modular para VJ/performance/instalacao.
 
-- **Fase de trabalho atual:** Fase 1 — Motor Basico, Gate 1 aberto; Gate 0 aprovado apos o Windows CI passar no [run 47332116128](https://github.com/solemanuel-create/Vj_S0le/actions/runs/47332116128). A Fase 2 tambem tem roundtrip de UI/manual e validacao de autosave pendentes. O codigo da Fase 3 esta em andamento, mas a progressao formal depende do Gate 1. Consulte o roteiro para evidencias e proximos testes.
+- **Fase de trabalho atual:** Fase 1 — Motor Basico, Gate 1 aberto; Gate 0 aprovado apos CI. Em 2026-12-04, o GLWpfControl na aplicacao passou na Intel UHD (59,12–60,67 FPS) e em uma de duas execucoes GTX (58,32–61,36); outra execucao GTX teve outliers (55,76–64,25). O FBO padrao continua abaixo da meta; detalhes e logs em `Vj_S0le_0/PHASE1_PLAN.md`. Fase 2 aguarda Gate 1 e ainda tem roundtrip de UI/manual e autosave pendentes.
 - **Camera (2026-12-04):** `HD User Facing` e `EOS Webcam Utility` capturaram 1280×720 e enviaram textura ao renderer; primeiros frames em 722 ms e 488 ms. Os smokes curtos nao medem latencia ponta-a-ponta nem aprovam Gate 1; detalhes em [`Vj_S0le_0/README.md`](./Vj_S0le_0/README.md).
 - **Codigo e docs:** [`Vj_S0le_0/`](./Vj_S0le_0/)
 - **Roteiro:** [`Vj_S0le_0/ROADMAP.md`](./Vj_S0le_0/ROADMAP.md)

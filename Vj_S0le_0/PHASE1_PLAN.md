@@ -1,7 +1,7 @@
 # PHASE 1 — MOTOR BÁSICO — PLAN
 
 **Data Início:** 2026-12-04 (planejado)  
-**Status:** Implementada; Gate 1 parcialmente validado. O smoke de 60 s passou 60±2 FPS em 1280×720. Em 1920×1080, o FBO acelerado SharpGL ficou em 37,79 FPS na Intel UHD e 57,36–59,66 FPS em tres execucoes na GTX 1650. O caminho opt-in GLWpfControl passou uma rodada controlada na GTX, mas a repetibilidade e o caminho padrao ainda nao estao aprovados.
+**Status:** Implementada; Gate 1 aberto. Em 2026-12-04, o GLWpfControl integrado a aplicacao passou na Intel UHD (60 s, media 59,99 FPS, faixa 59,12–60,67) e em uma de duas execucoes na GTX 1650 (60 s, media 60,00, faixa 58,32–61,36); a outra execucao GTX teve outliers de 55,76–64,25 apesar da media 59,99. O FBO padrao SharpGL segue abaixo do alvo (37,79 FPS na Intel; medias de 57,36–59,66 na GTX). Nao trocar o padrao nem fechar o Gate com estes dados.
 
 ---
 
@@ -11,7 +11,7 @@ Implementar **janela WPF com OpenGL viewport e Main Loop estável a 60 FPS**, es
 
 **Gate de Fase 1:**
 - [x] RenderControl abre sem erro (smoke local)
-- [ ] Loop roda a 60±2 FPS por 1 minuto em 1920×1080 no caminho padrao (SharpGL: Intel UHD 37,79 FPS; GTX 1650 57,36–59,66, amostras 47,25–64,17). O caminho opt-in GLWpfControl teve uma rodada GTX dentro da faixa sob carga concorrente; ainda falta repetibilidade e confirmacao equivalente na Intel.
+- [ ] Loop roda a 60±2 FPS por 1 minuto em 1920×1080 no caminho padrao (SharpGL: Intel UHD 37,79 FPS; GTX 1650 57,36–59,66, amostras 47,25–64,17). No GLWpfControl integrado, a rodada Intel de 2026-12-04 passou (59,12–60,67); na GTX, uma rodada passou (58,32–61,36) e outra teve outliers (55,76–64,25). O FBO continua padrao e falha; avaliar a decisao de renderer somente apos repeticao controlada comparavel.
 - [x] FPS log válido (smokes de 60 s e 90 s)
 - [x] Falha simulada não derruba core
 - [x] Threads/handles observados por 90 s; contagens estaveis apos inicializacao
@@ -24,6 +24,8 @@ Implementar **janela WPF com OpenGL viewport e Main Loop estável a 60 FPS**, es
 **Experimento de pacing (revertido):** Descartar a fase acumulada com `% 1.0` apos atrasos reduziu o smoke GTX de 60,9 s para 52,03 FPS (42,92–56,30), com `DoRender()` medio de 8,17 ms e maximo de 61,89 ms. O comportamento foi revertido; o codigo atual preserva o acumulador anterior.
 
 **Perfil do caminho de apresentacao:** O codigo SharpGL 3.1.1 do provider FBO chama `gl.ReadPixels` para copiar o framebuffer a um DIBSection; `OpenGLControl.DoRender()` converte/apresenta essa imagem no WPF. A alternativa `DIBSection` foi testada duas vezes em 1920×1057 (57,12 FPS e 59,97 FPS), mas reporta `GDI Generic` / OpenGL 1.1.0, ou seja, renderer por software; foi descartada como substituto para o caminho acelerado. Tambem foi tentado configurar `UseWriteableBitmapForRendering` no XAML, mas a DLL instalada nao expoe essa propriedade ao XAML (erro MC3072), e a tentativa foi revertida. O XAML final continua em `RenderContextType=FBO`. Referencias: [FBORenderContextProvider](https://github.com/dwmkerr/sharpgl/blob/v3.1.1/source/SharpGL/Core/SharpGL/RenderContextProviders/FBORenderContextProvider.cs) e [OpenGLControl](https://github.com/dwmkerr/sharpgl/blob/v3.1.1/source/SharpGL/Core/SharpGL.WPF/OpenGLControl.xaml.cs).
+
+**Smokes sequenciais GLWpfControl na aplicacao real (2026-12-04):** todos usaram `--renderer=glwpf --smoke-size=1920x1080 --smoke-seconds=60 --smoke-exit --no-dialog`; os logs confirmam viewport/cliente de 1920×1080 e `shutdown clean`. Intel UHD / OpenGL 4.5.0, driver 32.0.101.7088: 60,0 s, media 59,99 FPS, 59 amostras entre 59,12 e 60,67 (log `Vj_S0le_0/Vj_S0le_0/bin/Release/net9.0-windows10.0.22621/logs/session-20261204-091902.log`). GTX 1650 / NVIDIA 621.14: primeira execucao 61,0 s, media 59,99, 60 amostras entre 55,76 e 64,25 (`session-20261204-092030.log`); repeticao 60,0 s, media 60,00, 59 amostras entre 58,32 e 61,36 (`session-20261204-092202.log`). Todas encerraram com exit 0 e `shutdown clean`. A preferencia Windows de alto desempenho foi aplicada somente ao executavel deste worktree durante cada teste e restaurada ao estado anterior (ausente). Os dois processos preexistentes `Vj_S0le_0` (PIDs 7268 e 9912) permaneceram intactos, sem janela e com working set de cerca de 0,21 MB; nao foi possivel ler CPU, portanto a ausencia total de carga externa nao esta certificada. Uma das duas rodadas GTX falhou a faixa 58–62; Gate 1 permanece aberto.
 
 ### Pesquisa externa do gargalo FBO (2026-12-03)
 
@@ -52,7 +54,7 @@ Implementar **janela WPF com OpenGL viewport e Main Loop estável a 60 FPS**, es
 - **Proximo experimento relevante para Gate 1:** repetir `--renderer=glwpf` com 60 s de carga isolada na Intel e GTX e manter SharpGL como baseline. Nao iniciar um benchmark CUDA sem um kernel/efeito que corresponda a uma necessidade real do pipeline de midia.
 
 - **Composicao WPF:** A documentacao Microsoft alerta que copia de superficie e flush podem ser custosos no `D3DImage`, e que exibicao entre adaptadores pode penalizar desempenho. Portanto, `D3DImage` nao e uma correcao direta garantida para o readback OpenGL. Fonte: [WPF and Direct3D9 interoperation](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/advanced/wpf-and-direct3d9-interoperation) e [performance considerations](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/advanced/performance-considerations-for-direct3d9-and-wpf-interoperability).
-- **Decisao para o roteiro:** O modo opt-in da `MainWindow` real passou uma rodada GTX dentro de 58–62 FPS, inclusive sob carga concorrente, e a verificacao visual foi confirmada. O harness Intel usado como carga teve outliers, e ainda falta repetibilidade em teste isolado e na Intel. O caminho SharpGL continua padrao e falha o alvo em 1920×1080; nao aprovar Gate 1 nem trocar o padrao com base em uma rodada. Qualquer futura alteracao da preferencia grafica do Windows requer nova autorizacao e deve ser restaurada ao estado anterior. Se os checks restantes confirmarem o resultado, revisar ADR-001 antes de qualquer alteracao do padrao. Se o GLWpfControl nao se mostrar adequado, estimar separadamente um controle SharpGL customizado para testar PBO. O issue SharpGL [#192](https://github.com/dwmkerr/sharpgl/issues/192) discute acesso a APIs de framebuffer, mas nao documenta uma solucao de desempenho para este caminho.
+- **Decisao para o roteiro (2026-12-03):** Naquela data, o modo opt-in da `MainWindow` real passou uma rodada GTX dentro de 58–62 FPS sob carga concorrente, mas faltava confirmacao equivalente na Intel. Os smokes de 2026-12-04 atualizaram a evidencia: Intel passou uma rodada, enquanto uma de duas repeticoes GTX teve outliers. O caminho SharpGL continua padrao e falha o alvo em 1920×1080; nao aprovar Gate 1 nem trocar o padrao sem repetibilidade. Se o GLWpfControl se mostrar adequado, revisar ADR-001 antes de promove-lo; se nao, estimar separadamente um controle SharpGL customizado com PBO. O issue SharpGL [#192](https://github.com/dwmkerr/sharpgl/issues/192) discute acesso a APIs de framebuffer, mas nao documenta uma solucao de desempenho para este caminho.
 
 Uma tentativa anterior de remover clear de depth/stencil nao melhorou (37,58 FPS, 33,63–60,76) e foi revertida. Dois processos preexistentes permaneceram sem janelas e sem CPU/working set relevantes; nao foram encerrados. Em soak de 90 s a 1280×720, threads/handles/working set estabilizaram apos inicializacao (16–21 threads, 693–697 handles, 212,3–218,9 MB). Smokes curtos terminaram limpos, e a falha simulada foi isolada.
 
@@ -343,7 +345,7 @@ Vj_S0le_0/
 |------|--------|-------------|
 | **Janela abre** | [ ] | XAML inicia 1280x720; viewport/HUD verificados em 1920x1080 nas telas secundaria Intel e GTX; FPS do caminho padrao em tamanho nativo falha |
 | **OpenGL inicia** | [x] | Log: OpenGL 4.6.0 Intel UHD e NVIDIA GTX 1650 |
-| **Loop roda** | [ ] | 1280x720 passou (59,96); em 1920x1080, SharpGL ficou em 37,79 FPS Intel e 57,36–59,66 GTX. GLWpfControl opt-in passou uma rodada GTX sob carga (59,17–60,73), mas faltam repeticoes isoladas e na Intel |
+| **Loop roda** | [ ] | 1280x720 passou (59,96); em 1920x1080, SharpGL ficou em 37,79 FPS Intel e 57,36–59,66 GTX. GLWpfControl integrado passou na Intel (59,12–60,67) e em uma repeticao GTX (58,32–61,36), mas a outra GTX teve outliers (55,76–64,25); FBO padrao continua sem atingir o alvo |
 | **FPS log válido** | [x] | Smoke adicional de 90 s: media 59,99; faixa 57,98–62,40 |
 | **Falha simulada** | [x] | Erro do modulo registrado; render recupera e core continua |
 | **No vazamento** | [x] | Amostragem externa por 90 s: contagens estaveis apos inicializacao |
@@ -423,9 +425,9 @@ git pull
 
 ---
 
-**Próximo:** Iniciar Tarefa 1.1 — WPF Shell & MainWindow
+**Próximo:** Investigar a variacao entre smokes GTX e repetir sob condicoes de carga melhor observadas; manter o FBO como padrao ate decidir com evidencia se o GLWpfControl pode ser promovido.
 
 ---
 
 *Plano criado: 2026-12-03*  
-*Status: 🔄 Pronto para iniciar após push GitHub*
+*Status: Implementada; Gate 1 permanece aberto para desempenho padrao e repetibilidade em 1920×1080*

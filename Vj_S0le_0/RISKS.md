@@ -91,10 +91,10 @@ SharpGL.WPF RenderControl pode ter issues de threading, eventos ou cleanup.
 ### R-005: Performance Insufficient for 60 FPS
 
 **Descrição:**  
-O renderer SharpGL/FBO padrão não mantém 60 FPS em 1920×1080 nas GPUs de referência. Os smokes registrados mediram 37,79 FPS na Intel UHD e médias de 57,36–59,66 FPS na GTX 1650, com outliers abaixo de 58. O caminho opt-in GLWpfControl teve uma rodada positiva na GTX sob carga cruzada, mas ainda não foi promovido nem passou por repetição isolada comparável.
+O renderer SharpGL/FBO padrão não mantém 60 FPS em 1920×1080 nas GPUs de referência. Os smokes registrados mediram 37,79 FPS na Intel UHD e médias de 57,36–59,66 FPS na GTX 1650, com outliers abaixo de 58. O GLWpfControl integrado passou em uma rodada Intel e em uma de duas GTX em 2026-12-04; a outra GTX teve buckets de 55,76–64,25. O caminho alternativo ainda não foi promovido.
 
 **Mitigação:**  
-Repetir smokes de 60 s a 1920×1080 em Intel UHD e GTX 1650, registrar cada bucket e condição de carga; comparar o caminho padrão com GLWpfControl opt-in. Manter Gate 1 aberto até o caminho escolhido passar os critérios de forma repetível.
+Repetir smokes de 60 s a 1920×1080 em Intel UHD e GTX 1650, registrar cada bucket e observar a carga; comparar o caminho padrão com GLWpfControl. Manter Gate 1 aberto até o renderer escolhido passar os critérios de forma repetível.
 
 ---
 

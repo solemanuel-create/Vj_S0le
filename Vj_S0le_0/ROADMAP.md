@@ -32,7 +32,7 @@ Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 
 ### Fase 1 - Motor Basico
 
-**Status:** Implementada; Gate 1 parcialmente validado (FBO padrao em 1920x1080 falha; uma rodada GLWpfControl opt-in passou na GTX sob carga cruzada, mas faltam repeticoes isoladas e na Intel)
+**Status:** Implementada; Gate 1 parcialmente validado (FBO padrao falha; GLWpfControl integrado passou numa rodada Intel e em uma de duas GTX em 2026-12-04, mas a outra GTX teve outliers e o padrao ainda nao foi aprovado)
 
 **Tarefas:**
 - [x] Criar janela WPF com OpenGL viewport (SharpGL.WPF, FBO)
@@ -47,7 +47,7 @@ Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 - [x] 10 ciclos open/close com shutdown clean (smoke automatizado)
 - [x] Falha simulada de modulo nao derruba core
 - [x] Amostras de 1 s entre 58 e 62 FPS durante 60 s em 1280x720 (media 59,96; faixa 58,12–61,75)
-- [ ] Atingir 60±2 FPS em 1920x1080 no caminho padrao (Intel UHD: 37,79; GTX 1650: medias 57,36–59,66, amostras 47,25–64,17). GLWpfControl opt-in passou uma rodada GTX sob carga (59,17–60,73), mas faltam repeticoes comparaveis.
+- [ ] Atingir 60±2 FPS em 1920x1080 no caminho padrao (Intel UHD: 37,79; GTX 1650: medias 57,36–59,66, amostras 47,25–64,17). No GLWpfControl integrado, Intel passou em 2026-12-04 (59,12–60,67); na GTX uma de duas repeticoes passou (58,32–61,36) e a outra falhou (55,76–64,25). O FBO segue como padrao e falha o alvo.
 - [x] Contagens de threads/handles estaveis apos inicializacao (amostragem externa por 90 s)
 - [x] Logs registrados em arquivo
 
@@ -59,7 +59,7 @@ Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 - [ ] Validacao visual/manual completa em maquina alvo/projetor (GTX 1650 foi verificada visualmente na tela secundaria; projetor ainda pendente)
 - [x] AI_HANDOFF.md atualizado
 
-**Proxima:** Fase 2, apos fechar Gate 1
+**Proxima:** Repetir e diagnosticar a variacao GTX, decidir com evidencia se o caminho GLWpfControl pode substituir o FBO e manter Gate 1 aberto ate validar o renderer padrao.
 
 ---
 

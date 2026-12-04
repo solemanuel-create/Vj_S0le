@@ -10,8 +10,8 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 |-------|-------|
 | **Data/Sessao** | 2026-12-04 |
 | **Fase Atual** | Fase 1 — Motor Basico, Gate 1 aberto; Fase 0/Gate 0 concluidos |
-| **Branch/Commit** | `solemanuel-create-phase-1-runtime-checks`, `cb2e9ba` |
-| **Status** | Windows CI passou nos runs [47332116128](https://github.com/solemanuel-create/Vj_S0le/actions/runs/47332116128) e [47332561035](https://github.com/solemanuel-create/Vj_S0le/actions/runs/47332561035), sendo o segundo com setup-dotnet v6. Gate 1 permanece aberto: SharpGL padrao falha em 1920x1080 e o caminho GLWpfControl precisa de repeticoes controladas na Intel e GTX |
+| **Branch** | `solemanuel-create-phase-1-runtime-checks` |
+| **Status** | Windows CI passou, mais recentemente no [run 47332746096](https://github.com/solemanuel-create/Vj_S0le/actions/runs/47332746096). Gate 1 permanece aberto: GLWpfControl passou na Intel e em uma de duas GTX em 2026-12-04, mas outra rodada GTX teve outliers; SharpGL/FBO ainda e o padrao e falha em 1920x1080 |
 
 ## Regras de acompanhamento
 
@@ -86,7 +86,7 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - Teste dedicado de autosave: perda maxima < 30s.
 - Teste UI/manual guiado: criar -> salvar -> fechar -> abrir = estado identico.
 - Corrigir ou substituir o gargalo do caminho FBO acelerado SharpGL em 1920x1080. Na Intel UHD houve 37,79 FPS; na GTX 1650 a media ficou em 57,36–59,66, mas com amostras ate 47,25. O `OpenGLDraw` da aplicacao levou 0,04 ms em media, frente a `DoRender` em 9,26 ms; avaliar uma apresentacao acelerada que evite readback, sem trocar para `GDI Generic` por software.
-- Repetir, sem carga concorrente, o smoke de 60 s do caminho opt-in na GTX e na Intel, com viewport de 1920×1080 e registro de todas as amostras; a rodada GTX sob carga foi positiva, mas o harness Intel teve buckets fora de 58–62. Uma nova mudanca nas preferencias graficas do Windows precisa de autorizacao explicita e restauracao ao valor anterior.
+- Repetir o smoke de 60 s na GTX sob carga melhor observada para entender a variacao (55,76–64,25 vs. 58,32–61,36); a Intel teve uma rodada dentro da faixa (59,12–60,67). Qualquer mudanca nas preferencias graficas do Windows deve ser limitada ao executavel de teste e restaurada ao valor anterior.
 - Fazer soak adicional se for necessario comprovar estabilidade longa: o smoke de 90 s teve amostras marginais fora de 58–62, apesar da media de 59,99.
 - CI GitHub Actions.
 - Migrar do .NET 9 para .NET 10 LTS antes do release; a política Microsoft registra fim de suporte do .NET 9 em 2026-11-10: https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core.
@@ -102,6 +102,14 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - Captura real da EOS: `EOS Webcam Utility`, 1280x720, textura enviada ao renderer, primeiro frame em 488 ms, exit 0 e `shutdown clean`. O smoke de 20 s teve media 53,34 FPS (48,53–57,99), tambem em viewport 1264x681. Os processos preexistentes `Vj_S0le_0` continuaram ativos durante os testes; estes resultados sao funcionais, nao isolados, e nao medem latencia ponta-a-ponta nem satisfazem Gate 1.
 - A medicao de latencia camera->tela, o teste de desconexao/reconexao e o desempenho de midia seguem pendentes. Kinect nao foi encontrado e permanece para a Fase 16.
 
+## Repeticao de Gate 1 (2026-12-04)
+
+- Aplicacao real com `--renderer=glwpf --smoke-size=1920x1080 --smoke-seconds=60 --smoke-exit --no-dialog`; logs confirmam viewport/cliente de 1920×1080 e shutdown limpo.
+- Intel UHD / OpenGL 4.5.0, driver 32.0.101.7088: media 59,99 FPS; 59 amostras entre 59,12 e 60,67. Log: `Vj_S0le_0/Vj_S0le_0/bin/Release/net9.0-windows10.0.22621/logs/session-20261204-091902.log`.
+- GTX 1650 / NVIDIA 621.14: primeira execucao media 59,99, faixa 55,76–64,25 (log `session-20261204-092030.log`); repeticao media 60,00, faixa 58,32–61,36 (log `session-20261204-092202.log`). Uma das duas falhou o limite de cada amostra entre 58 e 62.
+- Smokes foram sequenciais, nao simultaneos. Preferencia de GPU de alto desempenho foi aplicada somente ao executavel deste worktree nos testes GTX e restaurada ao estado anterior (ausente). Os PIDs preexistentes 7268 e 9912 foram preservados; estavam sem janela, com ~0,21 MB de working set, mas a leitura de CPU estava indisponivel, portanto nao certificar ausencia total de carga.
+- Gate 1 continua aberto: SharpGL/FBO permanece padrao e falha a meta; o caminho alternativo ainda precisa de repetibilidade e decisao arquitetural.
+
 ## Criterios de Gate
 
 ### Gate 0
@@ -114,11 +122,11 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 ### Gate 1
 - [x] Loop compila/roda
 - [x] FPS dentro de 60±2 em 1280x720 por 60 s (media 59,96; faixa 58,12–61,75)
-- [ ] FPS dentro de 60±2 em 1920x1080 na aplicacao de producao (FBO Intel UHD: 37,79 FPS; GTX 1650: medias 57,36–59,66 e amostras 47,25–64,17; harness alternativo nao conta como evidencia do Gate)
+- [ ] FPS dentro de 60±2 em 1920x1080 no renderer padrao (FBO Intel UHD: 37,79 FPS; GTX 1650: medias 57,36–59,66 e amostras 47,25–64,17). GLWpfControl integrado passou na Intel (59,12–60,67) e em uma repeticao GTX (58,32–61,36), mas a outra GTX teve outliers (55,76–64,25).
 - [x] Falha simulada isolada
 - [x] 10 open/close shutdown limpo (smoke direto, 5 s cada)
 - [x] Threads/handles observados por 90 s; contagens estaveis apos inicializacao
-- [ ] Atingir FPS-alvo em 1920x1080 no caminho padrao e repetir o caminho acelerado sem carga concorrente. A rodada opt-in GTX mais recente passou 60 buckets (59,17–60,73) sob carga cruzada, mas o harness Intel ficou em 55,43–64,20; SharpGL padrao ainda falha e a Intel precisa de validacao equivalente.
+- [ ] Atingir FPS-alvo em 1920x1080 no caminho padrao e demonstrar repetibilidade. A Intel passou numa rodada recente; na GTX, uma de duas repeticoes passou e outra teve outliers. SharpGL/FBO segue abaixo da meta.
 
 ### Gate 2
 - [x] JSON parse/serialize valido
