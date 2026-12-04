@@ -51,6 +51,21 @@ dotnet build Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release
 dotnet run --project Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release
 ```
 
+## Teste rapido (vj-test.bat)
+
+O launcher `Vj_S0le_0/vj-test.bat` reune os cenarios de validacao — duplo clique e escolha:
+
+| Opcao | Args | Valida |
+|---|---|---|
+| 1 Normal | `--no-dialog` | console windowed (padrao MadMapper: sempre abre com UI) |
+| 2 Audio real | `--audio --audio-in "Studio 24c"` | bandas/BPM/onsets com sinal de verdade |
+| 3 Camera + Piano | `--piano --midi-out "GS Wavetable"` | webcam (default) + notas MIDI audiveis |
+| 4 Generativo | `--generative --audio` | shader audio-reativo (`G` cicla modos; `precolombian` e o 5o) |
+| 5 Wall 1x2 | `--wall --wall-screens=0,1 --wall-console=0` | console na tela 1, saida limpa na tela 2 |
+| 6 Smokes | bateria `--smoke-*` | regressao automatica |
+
+Equivalente manual: `Vj_S0le_0.exe --list-audio` / `--list-cameras` listam dispositivos; `--wall-console=N` escolhe qual tela fica com o console no modo wall.
+
 ## Fase 3 - Midia/Codecs (em andamento)
 
 - `ImageMediaSource`: PNG/JPG/JPEG/BMP -> BGRA via WPF BitmapDecoder.
@@ -220,14 +235,15 @@ Medido nesta maquina: `shader=ok:lib=4:pass=ok:probe=px=51,204,102:isf=ok:isf_pr
 ## Fase 11 - Arte Generativa (smoke ok; validacao artistica pendente)
 
 - Projeto em **schema v8**: bloco `generative` com `enabled`, `mode`, `speed`, `scale`, `seed`, `trail` e `alpha`. Projetos v7 migram automaticamente.
-- `Generative/GenerativeModule.cs`: quatro modos GLSL embutidos, sem dependencia de arquivos externos:
+- `Generative/GenerativeModule.cs`: cinco modos GLSL embutidos, sem dependencia de arquivos externos:
   - **noise** — fbm com domain warp e paleta coseno; agudos aumentam brilho/azul.
   - **geometry** — SDF procedural (caixas rotativas, triangulo, aneis pulsantes, grade); graves abrem o pulso, medios/agudos tingem a cor.
   - **particles** — campo de particulas por hash em grade (3 camadas com oclusao suave); medios movem, agudos aumentam o tamanho.
   - **feedback** — buffer anterior em FBO ping-pong com decay `trail` (0.80–0.985), rotacao/zoom sutil e injecao de ruido + audio; e o modo mais "vivo" para loops longos.
-- Contrato de uniforms compartilhado com a Fase 10: `u_time`, `u_delta`, `u_resolution`, `u_alpha`, `u_audio_low/mid/high`, mais `u_seed`, `u_scale`, `u_speed`, `u_trail` e `u_prev` (feedback). Mesmas bandas do `AudioModule`.
+  - **precolombian** — estetica andina (chakana em simetria radial, fret escalonado Wari/Tiwanaku, volutas/estrelas Moche) com paleta terracota/ocre/ouro/turquesa; `u_seed`/`u_scale`/`u_speed` geram variacoes. Referencias: Ornamatic (chakana/weave), pesquisa em `REFERENCES.md`.
+- Contrato de uniforms compartilhado com a Fase 10: `u_time`, `u_delta`, `u_resolution`, `u_alpha`, `u_audio_low/mid/high`, mais `u_beat` (pulso 0..1 no onset, decai ~3.5/s), `u_seed`, `u_scale`, `u_speed`, `u_trail` e `u_prev` (feedback). Mesmas bandas do `AudioModule`.
 - Render: `RenderModule` compila o fragment shader sob demanda por revisao, desenha o quad fullscreen com blend sobre a cena (e sob os shaders da Fase 10) e, no modo feedback, faz ping-pong em duas FBOs RGBA8 dedicadas antes de compor na tela. Nenhuma alocacao por frame.
-- Teclado: `G` cicla `off -> noise -> geometry -> particles -> feedback -> off` e persiste `enabled/mode`. HUD ganha a linha Generative (modo, estado de compilacao, alpha, speed).
+- Teclado: `G` cicla `off -> noise -> geometry -> particles -> feedback -> precolombian -> off` e persiste `enabled/mode`. HUD ganha a linha Generative (modo, estado de compilacao, alpha, speed).
 - Args: `--generative` (liga no modo persistido) e `--smoke-generative`.
 
 ```powershell

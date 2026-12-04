@@ -1,0 +1,79 @@
+@echo off
+REM ============================================================
+REM  Vj_S0le_0 - Test launcher
+REM  Uso: duplo clique e escolha o cenario, ou rode direto:
+REM    vj-test.bat audio     -> valida entrada de audio real
+REM    vj-test.bat camera    -> valida webcam + piano (notas MIDI)
+REM    vj-test.bat gen       -> generativo pre-colombiano audio-reativo
+REM    vj-test.bat wall      -> console na tela 1 + saida tela 2
+REM    vj-test.bat smoke     -> bateria de smokes automatizados
+REM ============================================================
+setlocal
+set "EXE=%~dp0Vj_S0le_0\bin\Debug\net9.0-windows10.0.22621\Vj_S0le_0.exe"
+if not exist "%EXE%" (
+  echo ERRO: exe nao encontrado. Rode "dotnet build" antes.
+  pause & exit /b 1
+)
+
+if /i "%~1"=="audio"   goto audio
+if /i "%~1"=="camera"  goto camera
+if /i "%~1"=="gen"     goto gen
+if /i "%~1"=="wall"    goto wall
+if /i "%~1"=="smoke"   goto smoke
+if /i "%~1"=="normal"  goto normal
+
+:menu
+echo.
+echo   ============================================
+echo    Vj_S0le_0 - cenarios de teste
+echo   ============================================
+echo    1) Normal            console windowed
+echo    2) Audio real        entrada Studio 24c
+echo    3) Camera + Piano    webcam + notas MIDI
+echo    4) Generativo        pre-colombiano audio-reativo
+echo    5) Wall 1x2          console tela1 + saida tela2
+echo    6) Smokes            bateria automatica
+echo    0) Sair
+echo   ============================================
+set /p C="Escolha: "
+if "%C%"=="1" goto normal
+if "%C%"=="2" goto audio
+if "%C%"=="3" goto camera
+if "%C%"=="4" goto gen
+if "%C%"=="5" goto wall
+if "%C%"=="6" goto smoke
+if "%C%"=="0" exit /b 0
+goto menu
+
+:normal
+"%EXE%" --no-dialog
+goto end
+
+:audio
+REM Ajuste o nome se seu dispositivo for outro: --list-audio lista todos
+"%EXE%" --no-dialog --audio --audio-in "Studio 24c"
+goto end
+
+:camera
+"%EXE%" --no-dialog --piano --midi-out "GS Wavetable"
+goto end
+
+:gen
+"%EXE%" --no-dialog --generative --audio --audio-in "Studio 24c"
+REM troque o modo com a tecla G ou --generative=precolombian no arg acima
+goto end
+
+:wall
+"%EXE%" --no-dialog --wall --wall-screens=0,1 --wall-console=0
+goto end
+
+:smoke
+echo Rodando smokes (pode levar ~1 min)...
+"%EXE%" --smoke-seconds 8 --smoke-exit --no-dialog --smoke-media --smoke-webcam --smoke-audio --smoke-generative --smoke-wall --smoke-piano
+echo.
+echo Resultado no log: %~dp0Vj_S0le_0\bin\Debug\net9.0-windows10.0.22621\logs\
+pause
+goto end
+
+:end
+endlocal

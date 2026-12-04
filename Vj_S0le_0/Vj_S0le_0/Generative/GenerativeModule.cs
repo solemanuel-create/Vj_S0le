@@ -167,6 +167,7 @@ uniform float u_alpha;
 uniform float u_audio_low;
 uniform float u_audio_mid;
 uniform float u_audio_high;
+uniform float u_beat;
 uniform float u_seed;
 uniform float u_scale;
 uniform float u_speed;
@@ -428,7 +429,7 @@ void main()
     float cross = arm * smoothstep(0.55, 0.15, r);
 
     float m = fret * 0.85 + spiral * 0.75 + star * 0.30 + cross * 0.9;
-    float glow = 0.55 + 0.25 * sin(t * 1.3) + u_audio_low * 0.35 + u_audio_mid * 0.15;
+    float glow = 0.55 + 0.25 * sin(t * 1.3) + u_audio_low * 0.35 + u_audio_mid * 0.15 + u_beat * 0.5;
 
     // Per-register color: each fret band picks a palette slot, animated slowly.
     float slot = fract(stepId * 0.173 + floor(t * 0.35) * 0.31 + u_seed * 0.07);

@@ -153,6 +153,8 @@ void main()
     private int _probeGenMinRevision = -1;
     private int _genFrame;
     private float _genLastTime = -1f;
+    private float _beatPulse;
+    private long _lastOnsetCount = -1;
     private readonly uint[] _genFboIds = new uint[2];
     private readonly uint[] _genFboTexIds = new uint[2];
     private int _genFboW;
@@ -701,6 +703,12 @@ void main()
         var high = _audio != null ? (float)Math.Clamp(_audio.HighBand, 0f, 1f) : 0f;
         var alpha = (float)Math.Clamp(gen.Settings.Alpha, 0.0, 1.0);
 
+        // Beat pulse: spikes on each detected onset, exponential decay.
+        // Drives u_beat so generative modes hit the kick like pro tools.
+        var onsets = _audio?.OnsetCount ?? 0;
+        if (onsets != _lastOnsetCount) { _beatPulse = 1f; _lastOnsetCount = onsets; }
+        _beatPulse = Math.Max(0f, _beatPulse - delta * 3.5f);
+
         if (gen.RequiresFeedback)
         {
             DrawGenerativeFeedback(gl, gen, time, delta, alpha, low, mid, high);
@@ -778,6 +786,7 @@ void main()
         SetGenUniform(gl, "u_audio_low", low);
         SetGenUniform(gl, "u_audio_mid", mid);
         SetGenUniform(gl, "u_audio_high", high);
+        SetGenUniform(gl, "u_beat", _beatPulse);
         SetGenUniform(gl, "u_seed", (float)settings.Seed);
         SetGenUniform(gl, "u_scale", (float)Math.Clamp(settings.Scale, 0.1, 16.0));
         SetGenUniform(gl, "u_speed", (float)Math.Clamp(settings.Speed, 0.05, 8.0));

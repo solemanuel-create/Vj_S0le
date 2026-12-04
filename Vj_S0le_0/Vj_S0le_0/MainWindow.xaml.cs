@@ -928,6 +928,15 @@ public partial class MainWindow : System.Windows.Window
             if (_wallConsoleArg is { } wc) wall.ConsoleScreen = wc;
             _project.MarkDirty("wall");
         }
+        else
+        {
+            // MadMapper-style: fullscreen/wall is a manual toggle (W key,
+            // WALL button or --wall args) — always boot into the windowed
+            // console so the operator UI is visible on launch.
+            wall.Enabled = false;
+            wall.Quadrants = false;
+            return;
+        }
         if (!wall.Enabled) return;
         if (wall.Quadrants)
         {
@@ -954,6 +963,11 @@ public partial class MainWindow : System.Windows.Window
         }
 
         var wall = _project.Current.Wall;
+        if (!wall.Enabled)
+        {
+            _render.SetWallCells(null);
+            return;
+        }
         // Console-screen mode (Resolume/MadMapper style): one program across
         // the whole window union — no per-screen cells — with chrome confined
         // to the console screen. Mapping and overlays work across both screens.

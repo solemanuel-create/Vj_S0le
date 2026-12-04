@@ -4,14 +4,34 @@ Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 
 ## Pendências consolidadas para fechar fases
 
-Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das fases:
+Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das fases.
+**Prioridades:** P0 = bloqueia validação ao vivo · P1 = próximo código · P2 = polish.
 
-- [ ] **Gates de hardware (fases 6–9):** projetor físico + mapping real; webcam + sintetizador para piano; entrada de áudio real para bandas/BPM; controlador/teclado MIDI físico.
-- [ ] **Fase 10/11:** curadoria de shaders ISF de terceiros e validação visual com projetor.
+### P0 — Gates físicos (precisam do artista na máquina)
+
+- [ ] **Gate A — Projetor/mapping:** olhar a saída real, `M` para posicionar quads na superfície projetada. Checklist em `PHYSICAL_GATES.md`.
+- [ ] **Gate B — MIDI físico:** fader/knob/crossfader respondendo ao vivo; `Ctrl+M` learn; desconexão/reconexão sem crash.
+- [ ] **Gate C — Música real:** tocar faixa na entrada `Studio 24c` e ver bandas LOW/MID/HIGH + BPM reagirem (entrada já captura — verificado; falta sinal).
+- [ ] **Gate D — Câmera + som:** `vj-test.bat` opção 3 — mover a mão na EOS e ouvir notas no synth (notas MIDI já saem; falta confirmação auditiva).
+- [ ] **Gate E — 2x2 wall:** só com 4 telas; hoje 1x2 validado (`--wall --wall-screens=0,1`).
+
+### P1 — Próximo código
+
+- [ ] **Console UI WPF:** traduzir `mockups/vj-live-deck/` (clip grid, monitores PREVIEW/PROGRAM, crossfader A/B, XY pad, faders, tap tempo) para o `MainWindow` real. Base já existe em `mockups/vj-console-ui/`.
+- [ ] **Output transform:** controle de escala/posição da imagem de saída (Referência: Resolume Output Transformation — Transform + Edit Points). Mapping por cantos (`M`) já existe; falta o transform global simples (scale + offset) para adaptar ao fullscreen/projetor.
+- [ ] **Wall por célula:** UI para atribuir cena por tela; overlays (generative/shader) por célula; edge blending.
 - [ ] **Fase 12:** timecode externo (MTC/LTC), setlist real, speed multiplier, UI de edição de cues.
 - [ ] **Fase 13:** ping-pong com vídeo real em hardware; UI de in/out points; atalho de teclado para transport. (Smoke `--smoke-videoart` verde; bug NV12 resolvido — ver KNOWN_ISSUES.)
-- [ ] **Geral:** CI (GitHub Actions), suíte `dotnet test` para lógica pura (ProjectStore, parsing ISF, homografia), detecção de OpenGL < 4.5 no startup, `ProjectValidator`, packaging/instalador, dados do app em `%LOCALAPPDATA%` (hoje grava no diretório de saída).
-- [ ] **UX/UI:** redesign da interface WPF baseado no conceito `mockups/vj-console-ui/` (ver README do mockup para o mapeamento UI→módulos). Fase dedicada após gates de hardware; propósito antes da aparência (AGENTS.md).
+
+### P2 — Polish / infra
+
+- [x] **Áudio real:** entrada `Studio 24c` captura validada (698 blocos/15s, onsets/BPM ativos com sinal).
+- [x] **Webcam + piano:** EOS abre via `webcam:default`; notas MIDI enviadas ao `GS Wavetable` (`send=ok`).
+- [x] **Generativo pré-colombiano audio-reativo:** 5º modo `precolombian` + uniform `u_beat` (pulso por onset) adicionado a todos os modos.
+- [x] **Console+output mode:** `--wall-console=N` — chrome confinado à tela de console, saída limpa (Resolume Advanced Output).
+- [ ] **Program monitor:** preview dedicado da saída escalado no console (hoje o console mostra a fatia do canvas sob os painéis).
+- [ ] **Curadoria:** shaders ISF de terceiros; validação visual com projetor; conteúdo de mapping (±10px).
+- [ ] **Geral:** CI (GitHub Actions), suíte `dotnet test`, detecção de OpenGL < 4.5, `ProjectValidator`, packaging/instalador, dados em `%LOCALAPPDATA%`.
 
 ---
 
