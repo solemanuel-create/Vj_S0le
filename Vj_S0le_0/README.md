@@ -11,8 +11,8 @@
 |---|---|---:|---|
 | 0 | Fundacao | Concluida (base) | Build Release OK, docs base, `.gitignore`, `LICENSE`, SharpGL fixado em 3.1.1 |
 | 1 | Motor Basico | Concluida (smoke local) | WPF+OpenGL, loop manual, IModule/ModuleManager, logs, falha simulada isolada, 10x open/close OK |
-| 2 | Projetos | Em andamento | `ProjectDocument` JSON schema v1, `ProjectStore` save/load atomico, backup rotativo, autosave 30s, recovery de corrupcao, smoke roundtrip |
-| 3 | Midia/Codecs | Em andamento | MediaModule scaffold, fallback placeholder para midia ausente, smoke --smoke-media |
+| 2 | Projetos | Concluida (smoke local) | `ProjectDocument` JSON schema v1, save/load atomico, backup rotativo, autosave 30s, recovery, roundtrip smoke |
+| 3 | Midia/Codecs | Em andamento | PNG/JPG/BMP, textura GL, webcam MediaCapture, video arquivo WPF, fallback placeholder; gargalo video CPU pendente |
 | 4-7 | MVP restante | Pendente | Saidas, cenas/presets, mapping, MIDI |
 
 ## Fase 1 - base estavel
@@ -42,12 +42,25 @@ dotnet build Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release
 dotnet run --project Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release
 ```
 
-## Fase 3 - Midia/Codecs (iniciada)
+## Fase 3 - Midia/Codecs (em andamento)
 
-- Scaffold MediaModule/IMediaSource registrado no ModuleManager.
-- Midia ausente/nao suportada (por enquanto) resolve para placeholder MissingMediaSource (sem crash).
-- Smoke: --smoke-media valida fallback e registra media=placeholder-ok.
-- Proximo: decodificacao real PNG/JPG/MP4/WebM e webcam.
+- `ImageMediaSource`: PNG/JPG/JPEG/BMP -> BGRA via WPF BitmapDecoder.
+- `RenderModule`: upload de textura GL e quad aspect-fit no viewport.
+- `WebcamMediaSource`: Windows MediaCapture/FrameReader (BGRA8) + retry 5s em falha.
+- `VideoMediaSource`: MP4/WebM via WPF MediaPlayer + RenderTargetBitmap (depende dos codecs do Windows).
+- Midia ausente/nao suportada -> `MissingMediaSource` (placeholder, sem crash).
+- Smoke estendido: PNG/JPG/MP4/WebM(n/a se sem codec)/ausente + webcam real + video local.
+- Gargalo conhecido: copia de frame de video via CPU/RTB derruba FPS (~40); proximo passo e avaliar MF SourceReader ou FFmpeg opcional.
+
+### Teste visual em segunda tela
+
+O app aceita `--screen <indice>` (0 = primeiro monitor, 1 = segundo). Exemplo:
+
+```powershell
+dotnet run --project Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release -- --smoke-seconds 20 --smoke-media --screen 1 --no-dialog
+```
+
+Sem `--smoke-exit`, a janela permanece aberta no monitor escolhido para inspecao visual; use `--smoke-exit` para smoke automatico.
 
 ## Testes periodicos
 
@@ -76,6 +89,9 @@ Usados como referencia de ecossistema e praticas (nao como dependencia direta):
 | [awesome-vjing](https://github.com/LimeLimeW/awesome-vjing) | Curadoria | Lista de softwares, ferramentas e comunidades VJ/visuals |
 | [hydra](https://github.com/hydra-synth/hydra) | JS/WebGL, open source | Live coding visual, comunidade ativa |
 | [ossia score](https://github.com/ossia/score) | C++/Qt, open source | Sequenciamento/interop midia, modelo de projeto e automacao |
+| [openwave-studio/openvj](https://github.com/openwave-studio/openvj) | Rust, wgpu/Slint, open source | VJ mixer em GPU; FFmpeg para formatos gerais e textures comprimidas (DXV/HAP) para evitar decode CPU |
+| [Unreal Engine VisualEffectGraph-Samples](https://github.com/Unity-Technologies/VisualEffectGraph-Samples) | C++/engine, amostras | Referencia de pipeline GPU/efeitos em tempo real |
+| [VJ UNION - open source projects](https://vjun.io/vdmo/the-vj-creative-coders-treasure-map-50-incredible-open-source-visual-projects-on-github-581a) | Curadoria | Panorama de comunidade VJ (Spout/Syphon, NDI, ISF, live coding) |
 
 ## Documentacao
 

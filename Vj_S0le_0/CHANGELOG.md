@@ -5,6 +5,9 @@ Historico de mudancas no formato Keep a Changelog.
 ## [0.3.0-phase3-wip] - 2026-12-03
 
 ### Added
+- `--screen <indice>` para abrir janela em monitor especifico (suporte a teste visual em segunda tela).
+
+### Added
 - Fase 3 scaffold: MediaModule, IMediaSource, MissingMediaSource (placeholder/fallback base).
 - Smoke --smoke-media para validar fallback de midia ausente.
 

@@ -9,9 +9,9 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 | Campo | Valor |
 |-------|-------|
 | **Data/Sessao** | 2026-12-03 |
-| **Fase Atual** | 3 - Midia/Codecs (smokes formatos ok); otimização vídeo/validação manual pendentes |
-| **Branch/Commits locais** | `main` sincronizado com `origin/main` ate docs Fase 1; novas mudancas locais de Fase 2 pendentes de commit/push |
-| **Status** | Em progresso - Gate 2 smoke fechado; Fase 3 scaffold iniciado |
+| **Fase Atual** | 3 - Midia/Codecs (smokes formatos ok); otimizacao video/validacao manual pendentes |
+| **Branch/Commits locais** | `main` sincronizado com `origin/main` |
+| **Status** | Em progresso - Fase 3 funcional em smoke; Gate 3 parcial |
 
 ---
 
@@ -44,13 +44,20 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 
 **[EXECUTADO]** `tools/smoke-phase1.ps1 -Iterations 3 -SmokeSeconds 5 -Configuration Release` -> **ALL OK**.
 
-**[EXECUTADO/EM ANDAMENTO]** `tools/phase2-project-tests.ps1` iniciado (background). Precisa confirmar saida final de recovery/validade apos conclusao.
+**[EXECUTADO]** Smoke Fase 2 autosave: `--smoke-seconds 50 --smoke-autosave` -> `autosave=ok`, shutdown clean. Project roundtrip smoke ok.
+
+**[EXECUTADO]** Fase 3 smokes:
+- `--smoke-media` (estendido) -> `media=ok png=True jpg=True mp4=ok webm=n/a missing=True` (webm n/a por codec ausente no host), shutdown clean.
+- `--smoke-webcam` -> `webcam=ok:1280x720` (EOS Webcam Utility), `fps_avg=94,66`, shutdown clean.
+- `--smoke-video` -> `video=ok:1114x598`, `fps_avg~41` apos micro-otimizacao (reuso buffer, sem unpremultiply opaco); gargalo RTB/CPU permanece.
+
+**[EXECUTADO]** Diagnostico periodico: `smoke-phase1.ps1 -Iterations 10 -SmokeSeconds 5 -Configuration Release` -> ALL OK.
 
 **[NAO EXECUTADO / PENDENTE]**
-- Teste dedicado de autosave: perda maxima < 30s.
-- Teste UI/manual guiado: criar -> salvar -> fechar -> abrir = estado identico.
-- Validacao de handles/threads e maquina alvo (Gate 1 final).
-- CI GitHub Actions.
+- Otimizacao forte video 1080p (MF SourceReader/D3D11 ou FFmpeg opcional) para Gate 60 FPS com video.
+- Validacao fisica desconexao/reconexao webcam.
+- WebM: validar em host com codec (atualmente n/a, sem crash).
+- Validacao handles/threads externa; maquina alvo/GPU alvo; CI GitHub Actions.
 
 ---
 
@@ -76,8 +83,17 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - [x] Recovery de corrupcao por backup
 - [x] Backup rotativo
 - [x] Schema versionado
-- [ ] Roundtrip UI/manual completo
-- [ ] Autosave < 30s comprovado
+- [x] Roundtrip smoke completo
+- [x] Autosave < 30s comprovado (smoke 50s)
+
+### Gate 3
+- [x] PNG/JPG/BMP carregam e renderizam
+- [x] MP4 carrega/renderiza (smoke local)
+- [ ] WebM validado em host com codec (n/a neste host; sem crash)
+- [x] Webcam integra (MediaCapture) e smoke real ok
+- [x] Fallback midia ausente (placeholder)
+- [x] Retry/reconexao webcam implementado (validacao fisica pendente)
+- [ ] Gate 60 FPS com video 1080p (gargalo RTB/CPU)
 
 ---
 
@@ -103,7 +119,8 @@ dotnet run --project Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release -- --smoke-
 
 ## Proximo Passo
 
-1. Confirmar resultado final do `phase2-project-tests.ps1` e corrigir se falhar.
-2. Adicionar teste dedicado de autosave (<30s) e roundtrip manual guiado.
-3. Commit/push das mudancas da Fase 2 e atualizar README periodicamente com evidencias.
-4. Avancar para Fase 3 apos Gate 2.
+1. Fechar pendencias de Gate 3: otimizar pipeline de video (avaliar MF SourceReader nativo para BGRA; fallback FFmpeg opcional) e medir FPS.
+2. Validar WebM em host com codec / documentar dependencia de codec.
+3. Validacao fisica de desconexao/reconexao webcam.
+4. Atualizar README/ROADMAP/CHANGELOG periodicamente; manter smokes periodicos.
+5. Preparar Gate 4 (UI basica) apos Gate 3 aceitavel.

@@ -89,7 +89,7 @@ Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 
 ### Fase 3 - Midia/Codecs
 
-**Status:** Em andamento (smokes de formatos/webcam ok; falta otimizacao video + validacao manual)
+**Status:** Em andamento (smokes de formatos/webcam ok; validacao visual em 2a tela habilitada; falta otimizacao video)
 
 **Tarefas:**
 - [x] Estrutura base MediaModule + contratos (IMediaSource, registry)

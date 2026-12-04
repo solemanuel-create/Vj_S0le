@@ -13,7 +13,7 @@ using Vj_S0le_0.Render;
 
 namespace Vj_S0le_0;
 
-public partial class MainWindow : Window
+public partial class MainWindow : System.Windows.Window
 {
     private FileLogger? _logger;
     private ModuleManager? _modules;
@@ -58,6 +58,8 @@ public partial class MainWindow : Window
         ParseArgs(App.StartupArgs);
     }
 
+    private int _screenIndex = -1;
+
     private void ParseArgs(string[] args)
     {
         for (int i = 0; i < args.Length; i++)
@@ -83,6 +85,10 @@ public partial class MainWindow : Window
                 _smokeWebcam = true;
             else if (a.Equals("--smoke-video", StringComparison.OrdinalIgnoreCase))
                 _smokeVideo = true;
+            else if (a.Equals("--screen", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+                int.TryParse(args[++i], NumberStyles.Integer, CultureInfo.InvariantCulture, out _screenIndex);
+            else if (a.StartsWith("--screen=", StringComparison.OrdinalIgnoreCase))
+                int.TryParse(a.Split('=', 2)[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out _screenIndex);
             else if (a.Equals("--no-dialog", StringComparison.OrdinalIgnoreCase))
             { /* handled in App */ }
         }
@@ -90,6 +96,9 @@ public partial class MainWindow : Window
 
     private void Window_Loaded(object sender, RoutedEventArgs e)
     {
+        var uiLog = new FileLogger(Path.Combine(AppContext.BaseDirectory, "logs"));
+        uiLog.Info("[UI] Window_Loaded entered");
+        ApplyScreenTarget(uiLog);
         var logDir = Path.Combine(AppContext.BaseDirectory, "logs");
         _logger = new FileLogger(logDir);
         _startedAt = DateTimeOffset.Now;
@@ -97,7 +106,7 @@ public partial class MainWindow : Window
         _logger.Info($"OS: {Environment.OSVersion}");
         _logger.Info($".NET: {Environment.Version}");
         _logger.Info($"Args: {string.Join(' ', App.StartupArgs)}");
-        _logger.Info($"SmokeSeconds={_smokeSeconds} SimulateFailureAt={_simulateFailureAt} SmokeExit={_smokeExit} ProjectRoundtrip={_smokeProjectRoundtrip} Autosave={_smokeAutosave}");
+        _logger.Info($"SmokeSeconds={_smokeSeconds} SimulateFailureAt={_simulateFailureAt} SmokeExit={_smokeExit} ProjectRoundtrip={_smokeProjectRoundtrip} Autosave={_smokeAutosave} Screen={_screenIndex}");
 
         _modules = new ModuleManager(_logger);
         _project = new ProjectModule(_logger);
@@ -448,6 +457,34 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             _logger?.Warn($"[Media] Default sample failed: {ex.Message}");
+        }
+    }
+
+    private void ApplyScreenTarget(FileLogger logger)
+    {
+        logger.Info($"[UI] ApplyScreenTarget start screen={_screenIndex}");
+        if (_screenIndex < 0) return;
+        try
+        {
+            var screens = global::System.Windows.Forms.Screen.AllScreens;
+            if (_screenIndex >= screens.Length)
+            {
+                logger.Warn($"[UI] Screen {_screenIndex} unavailable; screens={screens.Length}");
+                return;
+            }
+            var s = screens[_screenIndex].WorkingArea;
+            WindowStartupLocation = WindowStartupLocation.Manual;
+            WindowState = WindowState.Normal;
+            Left = s.Left;
+            Top = s.Top;
+            Width = s.Width;
+            Height = s.Height;
+            WindowState = WindowState.Maximized;
+            logger.Info($"[UI] Window moved to screen {_screenIndex} bounds={s}");
+        }
+        catch (Exception ex)
+        {
+            logger.Warn($"[UI] Screen move failed: {ex.Message}");
         }
     }
 

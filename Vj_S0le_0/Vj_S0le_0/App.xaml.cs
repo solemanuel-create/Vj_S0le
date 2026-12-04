@@ -5,7 +5,7 @@ using System.Windows.Threading;
 
 namespace Vj_S0le_0;
 
-public partial class App : Application
+public partial class App : System.Windows.Application
 {
     public static string[] StartupArgs { get; private set; } = Array.Empty<string>();
 
@@ -22,7 +22,7 @@ public partial class App : Application
         var msg = $"Erro nao tratado na UI:\n{e.Exception}";
         Console.Error.WriteLine(msg);
         if (!StartupArgs.Contains("--no-dialog", StringComparer.OrdinalIgnoreCase))
-            MessageBox.Show(msg, "Vj_S0le_0", MessageBoxButton.OK, MessageBoxImage.Error);
+            System.Windows.MessageBox.Show(msg, "Vj_S0le_0", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
         e.Handled = true;
     }
 
