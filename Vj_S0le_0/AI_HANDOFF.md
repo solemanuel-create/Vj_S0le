@@ -51,6 +51,8 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - `--smoke-webcam` -> `webcam=ok:1280x720` (EOS Webcam Utility), `fps_avg=94,66`, shutdown clean.
 - `--smoke-video` -> `video=ok:1114x598`, `fps_avg~41` apos micro-otimizacao (reuso buffer, sem unpremultiply opaco); gargalo RTB/CPU permanece.
 
+**[EXECUTADO]** Diagnostico visual em segunda tela: `--screen 1` -> `[UI] Window moved to screen 1 bounds={X=-1920,Y=0,Width=1920,Height=1080}`, `SMOKE-SUMMARY` limpo, shutdown clean.
+
 **[EXECUTADO]** Diagnostico periodico: `smoke-phase1.ps1 -Iterations 10 -SmokeSeconds 5 -Configuration Release` -> ALL OK.
 
 **[NAO EXECUTADO / PENDENTE]**
