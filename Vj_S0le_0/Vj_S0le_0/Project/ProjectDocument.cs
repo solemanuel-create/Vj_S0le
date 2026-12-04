@@ -7,13 +7,13 @@ namespace Vj_S0le_0.Project;
 
 public sealed class ProjectDocument
 {
-    public const int CurrentSchemaVersion = 6;
+    public const int CurrentSchemaVersion = 8;
 
     [JsonPropertyName("schema_version")]
     public int SchemaVersion { get; set; } = CurrentSchemaVersion;
 
     [JsonPropertyName("app_version")]
-    public string AppVersion { get; set; } = "0.9.0-phase9";
+    public string AppVersion { get; set; } = "0.11.0-phase11";
 
     [JsonPropertyName("created_at")]
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
@@ -44,6 +44,12 @@ public sealed class ProjectDocument
 
     [JsonPropertyName("audio")]
     public AudioSettings Audio { get; set; } = new();
+
+    [JsonPropertyName("shader")]
+    public ShaderSettings Shader { get; set; } = new();
+
+    [JsonPropertyName("generative")]
+    public GenerativeSettings Generative { get; set; } = new();
 
     [JsonPropertyName("media_bank")]
     public List<MediaBankEntry> MediaBank { get; set; } = new();
@@ -286,6 +292,48 @@ public sealed class AudioSettings
 
     [JsonPropertyName("show_overlay")]
     public bool ShowOverlay { get; set; } = true;
+}
+
+/// <summary>GLSL/ISF generator drawn fullscreen over the scene.</summary>
+public sealed class ShaderSettings
+{
+    [JsonPropertyName("enabled")]
+    public bool Enabled { get; set; }
+
+    /// <summary>File name inside the shader library.</summary>
+    [JsonPropertyName("file")]
+    public string File { get; set; } = "";
+
+    /// <summary>Output alpha for blending over the scene (0..1).</summary>
+    [JsonPropertyName("alpha")]
+    public double Alpha { get; set; } = 1.0;
+}
+
+/// <summary>Built-in generative art pass (noise/geometry/particles/feedback).</summary>
+public sealed class GenerativeSettings
+{
+    [JsonPropertyName("enabled")]
+    public bool Enabled { get; set; }
+
+    /// <summary>"noise", "geometry", "particles" or "feedback".</summary>
+    [JsonPropertyName("mode")]
+    public string Mode { get; set; } = "noise";
+
+    [JsonPropertyName("speed")]
+    public double Speed { get; set; } = 1.0;
+
+    [JsonPropertyName("scale")]
+    public double Scale { get; set; } = 1.0;
+
+    [JsonPropertyName("seed")]
+    public int Seed { get; set; }
+
+    /// <summary>Feedback decay for the feedback mode (0.80..0.985).</summary>
+    [JsonPropertyName("trail")]
+    public double Trail { get; set; } = 0.92;
+
+    [JsonPropertyName("alpha")]
+    public double Alpha { get; set; } = 1.0;
 }
 
 public sealed class MidiMappingData

@@ -2,7 +2,7 @@
 
 **Plataforma audiovisual modular profissional para VJ, videoarte, videodanca, performance, instalacoes interativas, iluminacao cenica, Video Mapping e cinema ao vivo.**
 
-**Status atual:** Fase 9 (Audio Reativo) implementada e validada por smoke local; Fases 1-8 validadas por smoke local (Gates 3/4/6/7/8/9 dependem de hardware fisico: projetor, webcam, controlador MIDI/teclado, sintetizador/DAW e entrada de audio).  
+**Status atual:** Fase 11 (Arte Generativa) implementada com smoke local; Fases 1-10 validadas por smoke local (Gates 3/4/6/7/8/9 dependem de hardware fisico: projetor, webcam, controlador MIDI/teclado, sintetizador/DAW e entrada de audio).  
 **Stack:** C# / .NET 9.0 / WPF / SharpGL 3.1.1 / OpenGL 4.5+ / Windows 11 / GPL-3.0.
 
 ## Estado por fase (roteiro)
@@ -19,6 +19,8 @@
 | 7 | MIDI | Smoke ok (fisico pendente) | winmm in/out, learn, MIDI MAP `Ctrl+M`, mapeamentos no schema v4, hot-plug; smoke com latencia fila->dispatch ~1,5ms; APC40: fader CC7 aplicando opacidade |
 | 8 | Webcam Piano | Smoke ok (fisico pendente) | Schema v5, frame differencing 15 Hz, grade 8x6, 7 escalas, note on/off + all-notes-off, overlay GL; smoke sintetico `piano=ok`; falta camera real + sintetizador |
 | 9 | Audio Reativo | Smoke ok (fisico pendente) | Schema v6, waveIn 48 kHz, FFT 2048 (Hann), bandas low/mid/high, onsets por spectral flux, BPM, overlay de espectro; smoke sintetico `audio=ok:onsets=8:bpm=120`; captura real abriu/fechou limpa |
+| 10 | Shaders GLSL/ISF | Smoke ok (fisico pendente) | Schema v7, biblioteca em `shaders/`, ISF Generator, `u_time/u_resolution/u_alpha` + bandas de audio, tecla `S`; smoke `shader=ok:lib=3:pass=ok:isf=ok:fail=ok:persist=ok` com sonda de pixel |
+| 11 | Arte Generativa | Smoke ok (fisico pendente) | Schema v8, 4 modos GLSL embutidos (noise/geometry/particles/feedback), FBO ping-pong para feedback, bandas de audio modulando parametros, tecla `G`; smoke `--smoke-generative` cobre os 4 modos + persistencia |
 
 ## Fase 1 - base estavel
 
@@ -194,6 +196,44 @@ dotnet "$out\Vj_S0le_0.dll" --smoke-audio --smoke-seconds 12 --smoke-exit --no-d
 ```
 
 Medido nesta maquina: `audio=ok:rate=48000:fft=2048:onsets=8:bpm=120,0:low=0,610:mid=0,003:high=0,000:rms=0,329:persist=ok:dev=synthetic`, `fps_avg=94,90`, `shutdown clean`. Abertura real da entrada `Linha (Studio 24c)` entregou 269 buffers em ~5,7 s e fechou limpa (linha sem sinal -> `onsets=0`, esperado). O gate fisico continua sendo musica de verdade entrando (bandas/onsets/BPM ao vivo). Regressoes `--smoke-midi` e `--smoke-piano` seguem `ok` em schema v6.
+
+## Fase 10 - Shaders GLSL/ISF (smoke ok; saida real pendente)
+
+- Projeto em **schema v7**: bloco `shader` com `enabled`, `file` e `alpha`. Projetos v6 migram automaticamente.
+- `Shaders/ShaderModule.cs`: biblioteca em `BaseDirectory/shaders` com `.fs`, `.frag`, `.glsl` e `.isf`; lida na abertura e recarregavel. A varredura e recursiva (subpastas/packs contam) e o arquivo ativo e religado pelo caminho relativo. **Hot reload** de ~1 s: salvar o arquivo em disco recompila e a cena segue rodando. A pasta de exemplo vai junto no build (`shaders/plasma.fs`, `audio-rings.fs`, `isf-gradient.isf`).
+- **Contrato GLSL** para arquivos comuns: `u_time` (segundos), `u_resolution` (pixels), `u_alpha` (blend 0..1) e `u_audio_low/mid/high` (bandas da Fase 9, 0..1). O shader desenha um quad fullscreen com blend por cima da cena e por baixo dos overlays de debug.
+- **Aliases de compatibilidade**: `u_delta`, `u_frame`, `u_date` (estilo [glslViewer](https://github.com/patriciogonzalezvivo/glslViewer)) e `iTime`, `iResolution`, `iFrame`, `iDate` (estilo Shadertoy) sao enviados junto do contrato proprio, com o tipo declarado (float/int) respeitado ao consultar `GetActiveUniform`. Shaders GLSL publicos costumam rodar trocando so `mainImage` por `void main()`.
+- **ISF Generator**: o header `/* { DESCRIPTION, CATEGORY, INPUTS } */` e parseado; `TIME`, `RENDERSIZE`, `DATE`, `PASSINDEX` e inputs escalares (`float`/`bool`/`long`) entram como uniforms. Filtros que exigem imagem/audio sao rejeitados com mensagem clara.
+- Compilacao/link acontecem sob demanda dentro de `RenderModule.Render()` (contexto GL atual); erros do compilador aparecem no log e no HUD. Trocar de shader libera o programa anterior.
+- Teclado: `S` cicla `off -> shader 1..N -> off` e persiste `enabled/file`. HUD ganha a linha Shader (arquivo, GLSL/ISF, estado, tamanho da lib, alpha).
+- Args: `--shader <arquivo|nome>` (copia do caminho para a lib ou seleciona da lib, e liga), `--shader-dir <pasta>`, `--smoke-shader`.
+
+```powershell
+# smoke dos shaders: pass solido, ISF solido, aliases Shadertoy (pack/), hot reload e erro de sintaxe
+dotnet "$out\Vj_S0le_0.dll" --smoke-shader --smoke-seconds 20 --smoke-exit --no-dialog
+```
+
+Medido nesta maquina: `shader=ok:lib=4:pass=ok:probe=px=51,204,102:isf=ok:isf_probe=px=25,51,229:alias=ok:alias_probe=px=255,255,255:hot=ok:hot_probe=px=229,51,25:fail=ok:persist=ok`, `fps_avg=84,50`, `shutdown clean`. O smoke grava shaders sinteticos em `%TEMP%\vj-shader-smoke` (incluindo `pack/alias.fs`), compila de verdade na GPU, reescreve `smoke-pass.fs` em disco para provar o hot reload (`hot reload active=smoke-pass.fs` no log). `--shader isf-gradient.isf` compilou a biblioteca real, a abertura seguinte sem args reativou o ISF persistido, e `--shader plasma.fs` idem. Regressoes `--smoke-audio`, `--smoke-midi` e `--smoke-piano` seguem `ok` em schema v7. O gate fisico e a validacao com projetor/saida real e shaders de autoria do artista.
+
+## Fase 11 - Arte Generativa (smoke ok; validacao artistica pendente)
+
+- Projeto em **schema v8**: bloco `generative` com `enabled`, `mode`, `speed`, `scale`, `seed`, `trail` e `alpha`. Projetos v7 migram automaticamente.
+- `Generative/GenerativeModule.cs`: quatro modos GLSL embutidos, sem dependencia de arquivos externos:
+  - **noise** — fbm com domain warp e paleta coseno; agudos aumentam brilho/azul.
+  - **geometry** — SDF procedural (caixas rotativas, triangulo, aneis pulsantes, grade); graves abrem o pulso, medios/agudos tingem a cor.
+  - **particles** — campo de particulas por hash em grade (3 camadas com oclusao suave); medios movem, agudos aumentam o tamanho.
+  - **feedback** — buffer anterior em FBO ping-pong com decay `trail` (0.80–0.985), rotacao/zoom sutil e injecao de ruido + audio; e o modo mais "vivo" para loops longos.
+- Contrato de uniforms compartilhado com a Fase 10: `u_time`, `u_delta`, `u_resolution`, `u_alpha`, `u_audio_low/mid/high`, mais `u_seed`, `u_scale`, `u_speed`, `u_trail` e `u_prev` (feedback). Mesmas bandas do `AudioModule`.
+- Render: `RenderModule` compila o fragment shader sob demanda por revisao, desenha o quad fullscreen com blend sobre a cena (e sob os shaders da Fase 10) e, no modo feedback, faz ping-pong em duas FBOs RGBA8 dedicadas antes de compor na tela. Nenhuma alocacao por frame.
+- Teclado: `G` cicla `off -> noise -> geometry -> particles -> feedback -> off` e persiste `enabled/mode`. HUD ganha a linha Generative (modo, estado de compilacao, alpha, speed).
+- Args: `--generative` (liga no modo persistido) e `--smoke-generative`.
+
+```powershell
+# smoke dos 4 modos + round-trip do schema v8
+dotnet "$out\Vj_S0le_0.dll" --smoke-generative --smoke-seconds 15 --smoke-exit --no-dialog
+```
+
+Smoke cobre compilacao real na GPU dos quatro fragment shaders, sonda de pixel central nao-preta em cada modo e persistencia `mode/speed/alpha` apos `SaveNow`+`Reload` (`generative=ok:modes=noise,geometry,particles,feedback:persist=ok`). O gate artistico e a curadoria dos presets e a validacao com projetor/saida real.
 
 ## Testes periodicos
 

@@ -1,0 +1,363 @@
+using System;
+using Vj_S0le_0.Core;
+using Vj_S0le_0.Project;
+
+namespace Vj_S0le_0.Generative;
+
+/// <summary>
+/// Built-in generative art modes. The GLSL lives here (not in the shader
+/// library) because the modes share one uniform contract and the feedback
+/// mode needs a dedicated FBO ping-pong in RenderModule.
+/// </summary>
+public sealed class GenerativeModule : IModule
+{
+    public static readonly string[] Modes = { "noise", "geometry", "particles", "feedback" };
+
+    private readonly ProjectModule _project;
+    private readonly ILogger _logger;
+    private readonly bool _forceEnable;
+
+    public GenerativeModule(ProjectModule project, ILogger logger, bool forceEnable = false)
+    {
+        _project = project;
+        _logger = logger;
+        _forceEnable = forceEnable;
+    }
+
+    public GenerativeSettings Settings => _project.Current.Generative;
+    public string Mode => NormalizeMode(Settings.Mode);
+    public bool Enabled => Settings.Enabled;
+    public bool RequiresFeedback => Mode == "feedback";
+    public string? ActiveSource => SourceForMode(Mode);
+    public bool ActiveCompiled { get; private set; }
+    public string ActiveLog { get; private set; } = "";
+    public int Revision { get; private set; }
+
+    public void Initialize()
+    {
+        try
+        {
+            if (!IsValidMode(Settings.Mode)) Settings.Mode = "noise";
+            if (_forceEnable && !Settings.Enabled)
+            {
+                Settings.Enabled = true;
+                _project.MarkDirty("generative");
+            }
+            if (Settings.Enabled) Revision++;
+            _logger.Info($"[Generative] ready mode={Mode} enabled={Enabled} feedback={RequiresFeedback}");
+        }
+        catch (Exception ex)
+        {
+            Health = ModuleHealth.Faulted;
+            LastError = ex.Message;
+            _logger.Error("[Generative] initialize failed", ex);
+        }
+    }
+
+    public void Update(double deltaTime) { }
+    public void Render() { }
+
+    public void Shutdown()
+    {
+        _logger.Info($"[Generative] shutdown mode={Mode} enabled={Enabled} compiled={ActiveCompiled}");
+    }
+
+    public bool SelectMode(string mode)
+    {
+        var normalized = NormalizeMode(mode);
+        if (!IsValidMode(normalized)) return false;
+        if (Mode == normalized && Settings.Enabled) return true;
+        Settings.Mode = normalized;
+        Settings.Enabled = true;
+        Revision++;
+        ActiveCompiled = false;
+        ActiveLog = "";
+        _project.MarkDirty("generative");
+        _logger.Info($"[Generative] mode={Mode}");
+        return true;
+    }
+
+    public string Cycle()
+    {
+        if (!Enabled || ActiveSource == null)
+        {
+            var first = Modes[0];
+            SelectMode(first);
+            return $"generative on {first}";
+        }
+
+        var index = Array.IndexOf(Modes, Mode);
+        var next = index + 1;
+        if (next >= Modes.Length || index < 0)
+        {
+            Settings.Enabled = false;
+            Revision++;
+            _project.MarkDirty("generative");
+            _logger.Info("[Generative] off");
+            return "generative off";
+        }
+
+        var mode = Modes[next];
+        SelectMode(mode);
+        return $"generative {mode}";
+    }
+
+    public void SetEnabled(bool enabled, bool markDirty = true)
+    {
+        if (Settings.Enabled == enabled) return;
+        Settings.Enabled = enabled;
+        if (enabled) Revision++;
+        if (markDirty) _project.MarkDirty("generative");
+        if (enabled) _logger.Info($"[Generative] on mode={Mode}");
+        else _logger.Info("[Generative] off");
+    }
+
+    public void SetCompileResult(bool ok, string log)
+    {
+        ActiveCompiled = ok;
+        ActiveLog = log ?? "";
+        if (ok)
+        {
+            Health = ModuleHealth.Healthy;
+            _logger.Info($"[Generative] compile ok mode={Mode}");
+        }
+        else
+        {
+            Health = ModuleHealth.Degraded;
+            LastError = log;
+            _logger.Warn($"[Generative] compile failed mode={Mode}: {log}");
+        }
+    }
+
+    public string Name => "Generative";
+    public ModuleHealth Health { get; private set; } = ModuleHealth.Healthy;
+    public string? LastError { get; private set; }
+
+    private static bool IsValidMode(string? mode) => NormalizeMode(mode ?? "") is var m && Array.IndexOf(Modes, m) >= 0;
+
+    private static string NormalizeMode(string mode)
+    {
+        var m = (mode ?? "").Trim().ToLowerInvariant();
+        return m switch
+        {
+            "fbm" or "value-noise" or "valuenoise" => "noise",
+            "geo" or "shapes" or "sdf" => "geometry",
+            "part" or "particle" or "particles" => "particles",
+            "fb" or "trail" or "temporal" => "feedback",
+            _ => m
+        };
+    }
+
+    private static string? SourceForMode(string mode) => mode switch
+    {
+        "noise" => NoiseSource,
+        "geometry" => GeometrySource,
+        "particles" => ParticlesSource,
+        "feedback" => FeedbackSource,
+        _ => null
+    };
+
+    private const string CommonUniforms = @"
+uniform float u_time;
+uniform vec2 u_resolution;
+uniform float u_delta;
+uniform float u_alpha;
+uniform float u_audio_low;
+uniform float u_audio_mid;
+uniform float u_audio_high;
+uniform float u_seed;
+uniform float u_scale;
+uniform float u_speed;
+uniform float u_trail;
+uniform sampler2D u_prev;
+varying vec2 vUV;
+";
+
+    private const string NoiseSource = @"#version 120
+" + CommonUniforms + @"
+float hash(vec2 p)
+{
+    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+}
+float noise(vec2 p)
+{
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
+               mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+float fbm(vec2 p)
+{
+    float v = 0.0;
+    float a = 0.5;
+    for (int i = 0; i < 5; i++)
+    {
+        v += a * noise(p);
+        p = p * 2.03 + vec2(17.3, 9.1);
+        a *= 0.5;
+    }
+    return v;
+}
+void main()
+{
+    vec2 uv = gl_FragCoord.xy / u_resolution;
+    vec2 p = (uv - 0.5) * u_scale * 2.0;
+    float t = u_time * u_speed + u_seed * 0.137;
+    vec2 q = vec2(fbm(p + vec2(0.0, t * 0.12)), fbm(p + vec2(5.2, 1.3) - t * 0.10));
+    vec2 r = vec2(fbm(p + 3.0 * q + vec2(1.7, 9.2) + t * 0.08),
+                  fbm(p + 3.0 * q + vec2(8.3, 2.8) - t * 0.06));
+    float n = fbm(p + 2.5 * r);
+    vec3 col = 0.5 + 0.5 * cos(6.2831853 * (n * 1.6 + vec3(0.0, 0.33, 0.67) + u_seed * 0.013 + t * 0.02));
+    col *= 0.75 + u_audio_low * 0.5 + u_audio_mid * 0.25 + u_audio_high * 0.15;
+    col += u_audio_high * 0.08 * vec3(0.4, 0.7, 1.0);
+    gl_FragColor = vec4(clamp(col, 0.0, 1.0), u_alpha);
+}";
+
+    private const string GeometrySource = @"#version 120
+" + CommonUniforms + @"
+float hash(vec2 p)
+{
+    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+}
+float sdCircle(vec2 p, float r)
+{
+    return length(p) - r;
+}
+float sdBox(vec2 p, vec2 b)
+{
+    vec2 d = abs(p) - b;
+    return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
+}
+float sdTri(vec2 p)
+{
+    const float k = 1.7320508;
+    p.x = abs(p.x) - 1.0;
+    p.y = p.y + 1.0 / k;
+    if (p.x + k * p.y > 0.0) p = vec2(p.x - k * p.y, -k * p.x - p.y) / 2.0;
+    p.x -= clamp(p.x, -2.0, 0.0);
+    return -length(p) * sign(p.y);
+}
+vec2 rot(vec2 p, float a)
+{
+    float c = cos(a);
+    float s = sin(a);
+    return vec2(c * p.x - s * p.y, s * p.x + c * p.y);
+}
+void main()
+{
+    vec2 uv = gl_FragCoord.xy / u_resolution;
+    vec2 p = (uv - 0.5) * vec2(u_resolution.x / u_resolution.y, 1.0) * u_scale;
+    float t = u_time * u_speed + u_seed * 0.071;
+    float m = 0.0;
+
+    for (int i = 0; i < 6; i++)
+    {
+        float fi = float(i);
+        float a = t * (0.12 + 0.03 * fi) + fi * 1.0471976;
+        vec2 q = rot(p - vec2(cos(fi * 2.1 + t) * 0.55, sin(fi * 1.7 - t) * 0.55), a);
+        float d = sdBox(q, vec2(0.16 + 0.04 * sin(t + fi), 0.055 + 0.02 * hash(vec2(fi, u_seed))));
+        m = max(m, smoothstep(0.018, 0.0, d));
+    }
+
+    vec2 c = rot(p, -t * 0.21);
+    float tri = sdTri(c * 1.35);
+    m = max(m, smoothstep(0.012, 0.0, abs(tri)) * 0.9);
+
+    float pulse = 0.22 + 0.10 * sin(t * 1.7) + u_audio_low * 0.18 + u_audio_mid * 0.08;
+    float ring = sdCircle(p, pulse);
+    m = max(m, smoothstep(0.010, 0.0, abs(ring)));
+    m = max(m, smoothstep(0.006, 0.0, abs(sdCircle(p, pulse * 0.55))) * 0.7);
+
+    vec2 gp = p * 4.0 + vec2(t * 0.05, -t * 0.04);
+    vec2 gd = abs(fract(gp) - 0.5);
+    float grid = min(0.5 - gd.x, 0.5 - gd.y);
+    m += smoothstep(0.02, 0.0, grid) * 0.25;
+
+    vec3 col = 0.5 + 0.5 * cos(6.2831853 * (m * 1.4 + vec3(0.0, 0.33, 0.67) + u_seed * 0.021));
+    col = mix(col * 0.25, col, clamp(m * 1.6, 0.0, 1.0));
+    col += u_audio_high * 0.06 * vec3(1.0, 0.5, 0.9);
+    gl_FragColor = vec4(clamp(col, 0.0, 1.0), u_alpha);
+}";
+
+    private const string ParticlesSource = @"#version 120
+" + CommonUniforms + @"
+float hash(vec2 p)
+{
+    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+}
+vec2 hash2(float n)
+{
+    return fract(vec2(n * 0.1031, n * 0.1030) * vec2(0.1031, 0.1030) + vec2(0.0973, 0.1097));
+}
+void main()
+{
+    vec2 uv = gl_FragCoord.xy / u_resolution;
+    vec2 aspect = vec2(u_resolution.x / u_resolution.y, 1.0);
+    vec2 p = (uv - 0.5) * aspect * u_scale;
+    float t = u_time * u_speed + u_seed * 0.149;
+    vec3 acc = vec3(0.0);
+    float alpha = 0.0;
+
+    for (int i = 0; i < 3; i++)
+    {
+        float fi = float(i);
+        vec2 cell = floor(uv * vec2(28.0, 16.0) * u_scale) + fi * 7.31;
+        float h = hash(cell + u_seed);
+        float h2 = hash(cell + u_seed + vec2(13.7, 7.1));
+        float ang = h * 6.2831853 + t * (0.25 + 0.55 * h2) + u_audio_mid * 2.0;
+        float rad = 0.18 + 0.30 * h2;
+        vec2 pos = 0.5 + 0.42 * vec2(cos(ang), sin(ang)) * rad;
+        vec2 f = fract(uv * vec2(28.0, 16.0) * u_scale + fi * 0.37) - 0.5;
+        float d = length(f - (pos - 0.5));
+        float size = 0.045 + 0.075 * h + u_audio_high * 0.04;
+        float dot = smoothstep(size, size * 0.25, d);
+        vec3 c = 0.5 + 0.5 * cos(6.2831853 * (h2 + vec3(0.0, 0.33, 0.67) + t * 0.03));
+        acc += c * dot;
+        alpha += dot;
+    }
+
+    acc = clamp(acc, 0.0, 1.0);
+    alpha = clamp(alpha, 0.0, 1.0) * u_alpha;
+    gl_FragColor = vec4(acc, alpha);
+}";
+
+    private const string FeedbackSource = @"#version 120
+" + CommonUniforms + @"
+float hash(vec2 p)
+{
+    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+}
+float noise(vec2 p)
+{
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
+               mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+void main()
+{
+    vec2 uv = gl_FragCoord.xy / u_resolution;
+    float t = u_time * u_speed + u_seed * 0.113;
+    vec2 p = (uv - 0.5) * u_scale * 2.0;
+
+    vec2 dir = uv - 0.5;
+    float ang = 0.035 * sin(t * 0.7) + u_audio_mid * 0.10;
+    float ca = cos(ang);
+    float sa = sin(ang);
+    vec2 ruv = 0.5 + vec2(ca * dir.x - sa * dir.y, sa * dir.x + ca * dir.y) * 1.0015;
+    vec4 prev = texture2D(u_prev, clamp(ruv, 0.0, 1.0));
+
+    float n = noise(p * 2.2 + vec2(t * 0.10, -t * 0.07));
+    float ring = smoothstep(0.012, 0.0, abs(length(p) - (0.35 + 0.18 * sin(t * 1.3))));
+    vec3 inject = 0.5 + 0.5 * cos(6.2831853 * (n * 1.5 + ring * 0.7 + vec3(0.0, 0.33, 0.67) + t * 0.015));
+    inject += u_audio_low * 0.18 * vec3(1.0, 0.45, 0.25);
+    inject += u_audio_high * 0.10 * vec3(0.35, 0.65, 1.0);
+
+    float decay = clamp(u_trail, 0.80, 0.985);
+    vec3 col = prev.rgb * decay + clamp(inject, 0.0, 1.0) * (1.0 - decay);
+    col = clamp(col, 0.0, 1.0);
+    gl_FragColor = vec4(col, 1.0);
+}";
+}

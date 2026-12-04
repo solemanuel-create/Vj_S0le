@@ -148,6 +148,19 @@ public interface IMIDIModule : IModule
 
 **Implementado em** `Audio/AudioInterop.cs` + `Audio/AudioModule.cs` (settings no schema v6, bloco `audio`).
 
+### 7. **Shader Module** (Fase 10)
+- Biblioteca de fragment shaders GLSL (`.fs/.frag/.glsl`) e ISF Generator (`.isf`)
+- Compilação/link sob demanda no contexto GL do `RenderModule`
+- Uniformes de tempo, resolução, alpha e bandas de áudio
+
+**Responsabilidades:**
+- Enumerar a biblioteca em `BaseDirectory/shaders`, importar por `--shader` e persistir o arquivo ativo
+- Parsear o header ISF (DESCRIPTION/CATEGORY/INPUTS) e montar o prólogo com `TIME`/`RENDERSIZE`/inputs
+- Reportar erros de compilação sem derrubar o render
+- Desenhar um quad fullscreen com blend sobre a cena
+
+**Implementado em** `Shaders/ShaderModule.cs` (estado/parse) + `RenderModule` (GL), settings no schema v7, bloco `shader`.
+
 ## Fluxo de Inicialização
 
 ```

@@ -6,11 +6,13 @@ using SharpGL;
 using SharpGL.WPF;
 using Vj_S0le_0.Audio;
 using Vj_S0le_0.Core;
+using Vj_S0le_0.Generative;
 using Vj_S0le_0.Mapping;
 using Vj_S0le_0.Media;
 using Vj_S0le_0.Piano;
 using Vj_S0le_0.Project;
 using Vj_S0le_0.Scenes;
+using Vj_S0le_0.Shaders;
 
 namespace Vj_S0le_0.Render;
 
@@ -120,6 +122,54 @@ void main()
     private MappingModule? _mapping;
     private PianoModule? _piano;
     private AudioModule? _audio;
+    private ShaderModule? _shader;
+    private GenerativeModule? _generative;
+
+    private uint _shaderProgram;
+    private int _shaderBuiltRevision = -1;
+    private readonly Dictionary<string, int> _shaderUniforms = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _shaderIntUniforms = new(StringComparer.Ordinal);
+    private readonly Stopwatch _shaderClock = new();
+    private bool _probeShaderRequested;
+    private int _probeShaderMinRevision = -1;
+    private int _shaderFrame;
+    private float _shaderLastTime = -1f;
+
+    /// <summary>Center-pixel sample taken after drawing the active shader.</summary>
+    public string? LastShaderProbe { get; private set; }
+
+    public void ResetShaderProbe(int minRevision = -1)
+    {
+        LastShaderProbe = null;
+        _probeShaderRequested = true;
+        _probeShaderMinRevision = minRevision;
+    }
+
+    private uint _genProgram;
+    private int _genBuiltRevision = -1;
+    private readonly Dictionary<string, int> _genUniforms = new(StringComparer.Ordinal);
+    private readonly Stopwatch _genClock = new();
+    private bool _probeGenRequested;
+    private int _probeGenMinRevision = -1;
+    private int _genFrame;
+    private float _genLastTime = -1f;
+    private readonly uint[] _genFboIds = new uint[2];
+    private readonly uint[] _genFboTexIds = new uint[2];
+    private int _genFboW;
+    private int _genFboH;
+    private int _genReadIndex;
+    private bool _genFboFailed;
+
+    /// <summary>Center-pixel sample taken after drawing the active generative pass.</summary>
+    public string? LastGenerativeProbe { get; private set; }
+
+    public void ResetGenerativeProbe(int minRevision = -1)
+    {
+        LastGenerativeProbe = null;
+        _probeGenRequested = true;
+        _probeGenMinRevision = minRevision;
+    }
+
     private readonly Dictionary<string, LayerTexture> _layerTex = new(StringComparer.OrdinalIgnoreCase);
     private readonly Stopwatch _uploadWatch = new();
 
@@ -238,6 +288,10 @@ void main()
 
     public void SetAudioModule(AudioModule audio) => _audio = audio;
 
+    public void SetShaderModule(ShaderModule shader) => _shader = shader;
+
+    public void SetGenerativeModule(GenerativeModule generative) => _generative = generative;
+
     public void Initialize()
     {
         try
@@ -250,6 +304,8 @@ void main()
             gl.Enable(OpenGL.GL_TEXTURE_2D);
             gl.Enable(OpenGL.GL_BLEND);
             gl.BlendFunc(OpenGL.GL_SRC_ALPHA, OpenGL.GL_ONE_MINUS_SRC_ALPHA);
+            _shaderClock.Start();
+            _genClock.Start();
 
             _nv12Ready = TryBuildNv12Program(gl);
             if (_nv12Ready)
@@ -318,6 +374,12 @@ void main()
             else
                 DrawMedia(gl);
 
+            if (_generative is { Enabled: true } generative)
+                DrawGenerative(gl, generative);
+
+            if (_shader is { Enabled: true } shader)
+                DrawShader(gl, shader);
+
             if (_piano is { Enabled: true } piano)
                 DrawPianoOverlay(gl, piano);
 
@@ -364,6 +426,481 @@ void main()
         // module primary source, preserving the pre-scene behavior.
         var src = _media?.PrimarySource;
         if (src != null) DrawLayer(gl, src, 1f);
+    }
+
+    private void DrawShader(OpenGL gl, ShaderModule shader)
+    {
+        if (shader.Revision != _shaderBuiltRevision)
+            EnsureShaderProgram(gl, shader);
+        if (_shaderProgram == 0) return;
+
+        gl.UseProgram(_shaderProgram);
+        gl.Disable(OpenGL.GL_TEXTURE_2D);
+
+        var time = (float)_shaderClock.Elapsed.TotalSeconds;
+        var delta = _shaderLastTime < 0f ? 0f : Math.Max(0f, time - _shaderLastTime);
+        _shaderLastTime = time;
+        _shaderFrame++;
+        var glow = _audio != null ? (float)Math.Clamp(_audio.LowBand, 0f, 1f) : 0f;
+        var gmid = _audio != null ? (float)Math.Clamp(_audio.MidBand, 0f, 1f) : 0f;
+        var ghigh = _audio != null ? (float)Math.Clamp(_audio.HighBand, 0f, 1f) : 0f;
+        var alpha = (float)Math.Clamp(shader.Settings.Alpha, 0.0, 1.0);
+
+        SetShaderUniform(gl, "u_time", time);
+        SetShaderUniform(gl, "u_delta", delta);
+        SetShaderUniform(gl, "u_alpha", alpha);
+        SetShaderUniform(gl, "u_audio_low", glow);
+        SetShaderUniform(gl, "u_audio_mid", gmid);
+        SetShaderUniform(gl, "u_audio_high", ghigh);
+        SetShaderUniform(gl, "TIME", time);
+        SetShaderIntUniform(gl, "PASSINDEX", 0);
+        SetShaderUniform(gl, "iTime", time);
+        SetShaderIntUniform(gl, "u_frame", _shaderFrame);
+        SetShaderIntUniform(gl, "iFrame", _shaderFrame);
+        if (_shaderUniforms.TryGetValue("u_resolution", out var resLoc) && resLoc >= 0)
+            gl.Uniform2(resLoc, (float)ViewportWidth, (float)ViewportHeight);
+        if (_shaderUniforms.TryGetValue("iResolution", out var iResLoc) && iResLoc >= 0)
+            gl.Uniform2(iResLoc, (float)ViewportWidth, (float)ViewportHeight);
+        if (_shaderUniforms.TryGetValue("RENDERSIZE", out var rsLoc) && rsLoc >= 0)
+            gl.Uniform2(rsLoc, (float)ViewportWidth, (float)ViewportHeight);
+        var now = DateTime.Now;
+        if (_shaderUniforms.TryGetValue("DATE", out var dateLoc) && dateLoc >= 0)
+            gl.Uniform4(dateLoc, now.Year, now.Month, now.Day, (float)now.TimeOfDay.TotalSeconds);
+        if (_shaderUniforms.TryGetValue("u_date", out var udateLoc) && udateLoc >= 0)
+            gl.Uniform4(udateLoc, now.Year, now.Month, now.Day, (float)now.TimeOfDay.TotalSeconds);
+        if (_shaderUniforms.TryGetValue("iDate", out var idateLoc) && idateLoc >= 0)
+            gl.Uniform4(idateLoc, now.Year, now.Month, now.Day, (float)now.TimeOfDay.TotalSeconds);
+
+        foreach (var input in shader.ActiveInputs)
+        {
+            if (!_shaderUniforms.TryGetValue(input.Name, out var loc) || loc < 0) continue;
+            if (input.Type == "bool" || input.Type == "int")
+                gl.Uniform1(loc, (int)input.Value);
+            else
+                gl.Uniform1(loc, input.Value);
+        }
+
+        gl.Begin(OpenGL.GL_QUADS);
+        gl.Vertex(-1f, -1f);
+        gl.Vertex(1f, -1f);
+        gl.Vertex(1f, 1f);
+        gl.Vertex(-1f, 1f);
+        gl.End();
+
+        gl.Enable(OpenGL.GL_TEXTURE_2D);
+        gl.UseProgram(0);
+        ProbeShader(gl);
+    }
+
+    private void EnsureShaderProgram(OpenGL gl, ShaderModule shader)
+    {
+        _shaderBuiltRevision = shader.Revision;
+        if (_shaderProgram != 0)
+        {
+            gl.DeleteProgram(_shaderProgram);
+            _shaderProgram = 0;
+        }
+        _shaderUniforms.Clear();
+        _shaderIntUniforms.Clear();
+
+        if (shader.ActiveParseError != null)
+        {
+            shader.SetCompileResult(false, shader.ActiveParseError);
+            return;
+        }
+        var source = shader.ActiveSource;
+        if (string.IsNullOrWhiteSpace(source))
+        {
+            shader.SetCompileResult(false, "empty shader source");
+            return;
+        }
+
+        uint vs = 0, fs = 0, program = 0;
+        try
+        {
+            vs = CompileShader(gl, OpenGL.GL_VERTEX_SHADER, Nv12VertexShader, out var vsLog);
+            if (vs == 0)
+            {
+                shader.SetCompileResult(false, "vertex: " + vsLog);
+                return;
+            }
+            fs = CompileShader(gl, OpenGL.GL_FRAGMENT_SHADER, source, out var fsLog);
+            if (fs == 0)
+            {
+                shader.SetCompileResult(false, fsLog);
+                return;
+            }
+
+            program = gl.CreateProgram();
+            gl.AttachShader(program, vs);
+            gl.AttachShader(program, fs);
+            gl.LinkProgram(program);
+            var status = new int[1];
+            gl.GetProgram(program, OpenGL.GL_LINK_STATUS, status);
+            if (status[0] == 0)
+            {
+                shader.SetCompileResult(false, GetProgramLog(gl, program));
+                gl.DeleteProgram(program);
+                return;
+            }
+
+            _shaderProgram = program;
+            CacheShaderUniforms(gl, program, shader);
+            shader.SetCompileResult(true, "");
+        }
+        catch (Exception ex)
+        {
+            shader.SetCompileResult(false, ex.Message);
+        }
+        finally
+        {
+            if (vs != 0) gl.DeleteShader(vs);
+            if (fs != 0) gl.DeleteShader(fs);
+        }
+    }
+
+    private void CacheShaderUniforms(OpenGL gl, uint program, ShaderModule shader)
+    {
+        string[] names =
+        {
+            "u_time", "u_delta", "u_frame", "u_date", "u_resolution", "u_alpha",
+            "u_audio_low", "u_audio_mid", "u_audio_high",
+            "TIME", "RENDERSIZE", "DATE", "PASSINDEX",
+            "iTime", "iFrame", "iDate", "iResolution"
+        };
+        foreach (var name in names)
+            _shaderUniforms[name] = gl.GetUniformLocation(program, name);
+        foreach (var input in shader.ActiveInputs)
+            _shaderUniforms[input.Name] = gl.GetUniformLocation(program, input.Name);
+
+        // Frame-like uniforms may be declared float (glslViewer style) or int
+        // (Shadertoy style); sending the wrong command silently leaves them 0.
+        var count = new int[1];
+        var maxLen = new int[1];
+        gl.GetProgram(program, OpenGL.GL_ACTIVE_UNIFORMS, count);
+        gl.GetProgram(program, OpenGL.GL_ACTIVE_UNIFORM_MAX_LENGTH, maxLen);
+        var buffer = Math.Max(maxLen[0], 64);
+        for (var i = 0; i < count[0]; i++)
+        {
+            gl.GetActiveUniform(program, (uint)i, buffer,
+                out _, out _, out var type, out var name);
+            if (type == OpenGL.GL_INT || type == OpenGL.GL_BOOL || type == OpenGL.GL_SAMPLER_2D)
+                _shaderIntUniforms.Add(name);
+        }
+    }
+
+    private void SetShaderUniform(OpenGL gl, string name, float value)
+    {
+        if (_shaderUniforms.TryGetValue(name, out var loc) && loc >= 0)
+            gl.Uniform1(loc, value);
+    }
+
+    private void SetShaderIntUniform(OpenGL gl, string name, int value)
+    {
+        if (!_shaderUniforms.TryGetValue(name, out var loc) || loc < 0) return;
+        if (_shaderIntUniforms.Contains(name))
+            gl.Uniform1(loc, value);
+        else
+            gl.Uniform1(loc, (float)value);
+    }
+
+    private void ProbeShader(OpenGL gl)
+    {
+        if (!_probeShaderRequested) return;
+        if (_shaderBuiltRevision < _probeShaderMinRevision) return;
+        _probeShaderRequested = false;
+        try
+        {
+            var px = new byte[4];
+            gl.ReadPixels(ViewportWidth / 2, ViewportHeight / 2, 1, 1,
+                OpenGL.GL_RGBA, OpenGL.GL_UNSIGNED_BYTE, px);
+            LastShaderProbe = $"px={px[0]},{px[1]},{px[2]}";
+            _logger.Info($"[SMOKE] shader {LastShaderProbe}");
+        }
+        catch (Exception ex)
+        {
+            LastShaderProbe = "error:" + ex.Message;
+            _logger.Warn($"[SMOKE] shader probe failed: {ex.Message}");
+        }
+    }
+
+    private void DrawGenerative(OpenGL gl, GenerativeModule gen)
+    {
+        if (gen.Revision != _genBuiltRevision)
+            EnsureGenerativeProgram(gl, gen);
+        if (_genProgram == 0) return;
+
+        var time = (float)_genClock.Elapsed.TotalSeconds;
+        var delta = _genLastTime < 0f ? 0f : Math.Max(0f, time - _genLastTime);
+        _genLastTime = time;
+        _genFrame++;
+
+        var low = _audio != null ? (float)Math.Clamp(_audio.LowBand, 0f, 1f) : 0f;
+        var mid = _audio != null ? (float)Math.Clamp(_audio.MidBand, 0f, 1f) : 0f;
+        var high = _audio != null ? (float)Math.Clamp(_audio.HighBand, 0f, 1f) : 0f;
+        var alpha = (float)Math.Clamp(gen.Settings.Alpha, 0.0, 1.0);
+
+        if (gen.RequiresFeedback)
+        {
+            DrawGenerativeFeedback(gl, gen, time, delta, alpha, low, mid, high);
+            ProbeGenerative(gl);
+            return;
+        }
+
+        gl.UseProgram(_genProgram);
+        gl.Disable(OpenGL.GL_TEXTURE_2D);
+        SetGenerativeUniforms(gl, time, delta, alpha,
+            ViewportWidth, ViewportHeight, low, mid, high, gen.Settings, hasPrev: false);
+        DrawFullscreenQuad(gl);
+        gl.Enable(OpenGL.GL_TEXTURE_2D);
+        gl.UseProgram(0);
+        ProbeGenerative(gl);
+    }
+
+    private void DrawGenerativeFeedback(OpenGL gl, GenerativeModule gen,
+        float time, float delta, float alpha, float low, float mid, float high)
+    {
+        if (!EnsureGenerativeFbos(gl)) return;
+
+        var write = 1 - _genReadIndex;
+        var read = _genReadIndex;
+        var restore = new int[1];
+        gl.GetInteger(OpenGL.GL_FRAMEBUFFER_BINDING_EXT, restore);
+
+        try
+        {
+            gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, _genFboIds[write]);
+            gl.Viewport(0, 0, _genFboW, _genFboH);
+            gl.Clear(OpenGL.GL_COLOR_BUFFER_BIT);
+
+            gl.UseProgram(_genProgram);
+            gl.Enable(OpenGL.GL_TEXTURE_2D);
+            gl.ActiveTexture(OpenGL.GL_TEXTURE0);
+            gl.BindTexture(OpenGL.GL_TEXTURE_2D, _genFboTexIds[read]);
+            SetGenerativeUniforms(gl, time, delta, alpha,
+                _genFboW, _genFboH, low, mid, high, gen.Settings, hasPrev: true);
+            DrawFullscreenQuad(gl);
+            gl.BindTexture(OpenGL.GL_TEXTURE_2D, 0);
+            gl.UseProgram(0);
+
+            _genReadIndex = write;
+
+            gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, (uint)restore[0]);
+            gl.Viewport(0, 0, ViewportWidth, ViewportHeight);
+            DrawFullscreenTexture(gl, _genFboTexIds[write], alpha);
+        }
+        finally
+        {
+            gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, (uint)restore[0]);
+            gl.Viewport(0, 0, ViewportWidth, ViewportHeight);
+            gl.BindTexture(OpenGL.GL_TEXTURE_2D, 0);
+        }
+    }
+
+    private static void DrawFullscreenQuad(OpenGL gl)
+    {
+        gl.Begin(OpenGL.GL_QUADS);
+        gl.Vertex(-1f, -1f);
+        gl.Vertex(1f, -1f);
+        gl.Vertex(1f, 1f);
+        gl.Vertex(-1f, 1f);
+        gl.End();
+    }
+
+    private void SetGenerativeUniforms(OpenGL gl, float time, float delta, float alpha,
+        int width, int height, float low, float mid, float high,
+        GenerativeSettings settings, bool hasPrev)
+    {
+        SetGenUniform(gl, "u_time", time);
+        SetGenUniform(gl, "u_delta", delta);
+        SetGenUniform(gl, "u_alpha", alpha);
+        SetGenUniform(gl, "u_audio_low", low);
+        SetGenUniform(gl, "u_audio_mid", mid);
+        SetGenUniform(gl, "u_audio_high", high);
+        SetGenUniform(gl, "u_seed", (float)settings.Seed);
+        SetGenUniform(gl, "u_scale", (float)Math.Clamp(settings.Scale, 0.1, 16.0));
+        SetGenUniform(gl, "u_speed", (float)Math.Clamp(settings.Speed, 0.05, 8.0));
+        SetGenUniform(gl, "u_trail", (float)Math.Clamp(settings.Trail, 0.80, 0.985));
+        if (_genUniforms.TryGetValue("u_resolution", out var resLoc) && resLoc >= 0)
+            gl.Uniform2(resLoc, (float)width, (float)height);
+        if (hasPrev && _genUniforms.TryGetValue("u_prev", out var prevLoc) && prevLoc >= 0)
+            gl.Uniform1(prevLoc, 0);
+    }
+
+    private void SetGenUniform(OpenGL gl, string name, float value)
+    {
+        if (_genUniforms.TryGetValue(name, out var loc) && loc >= 0)
+            gl.Uniform1(loc, value);
+    }
+
+    private void EnsureGenerativeProgram(OpenGL gl, GenerativeModule gen)
+    {
+        _genBuiltRevision = gen.Revision;
+        if (_genProgram != 0)
+        {
+            gl.DeleteProgram(_genProgram);
+            _genProgram = 0;
+        }
+        _genUniforms.Clear();
+
+        var source = gen.ActiveSource;
+        if (string.IsNullOrWhiteSpace(source))
+        {
+            gen.SetCompileResult(false, "empty generative source");
+            return;
+        }
+
+        uint vs = 0, fs = 0, program = 0;
+        try
+        {
+            vs = CompileShader(gl, OpenGL.GL_VERTEX_SHADER, Nv12VertexShader, out var vsLog);
+            if (vs == 0)
+            {
+                gen.SetCompileResult(false, "vertex: " + vsLog);
+                return;
+            }
+            fs = CompileShader(gl, OpenGL.GL_FRAGMENT_SHADER, source, out var fsLog);
+            if (fs == 0)
+            {
+                gen.SetCompileResult(false, fsLog);
+                return;
+            }
+
+            program = gl.CreateProgram();
+            gl.AttachShader(program, vs);
+            gl.AttachShader(program, fs);
+            gl.LinkProgram(program);
+            var status = new int[1];
+            gl.GetProgram(program, OpenGL.GL_LINK_STATUS, status);
+            if (status[0] == 0)
+            {
+                gen.SetCompileResult(false, GetProgramLog(gl, program));
+                gl.DeleteProgram(program);
+                return;
+            }
+
+            _genProgram = program;
+            foreach (var name in new[]
+            {
+                "u_time", "u_delta", "u_alpha", "u_resolution",
+                "u_audio_low", "u_audio_mid", "u_audio_high",
+                "u_seed", "u_scale", "u_speed", "u_trail", "u_prev"
+            })
+                _genUniforms[name] = gl.GetUniformLocation(program, name);
+            gen.SetCompileResult(true, "");
+        }
+        catch (Exception ex)
+        {
+            gen.SetCompileResult(false, ex.Message);
+        }
+        finally
+        {
+            if (vs != 0) gl.DeleteShader(vs);
+            if (fs != 0) gl.DeleteShader(fs);
+        }
+    }
+
+    private bool EnsureGenerativeFbos(OpenGL gl)
+    {
+        if (_genFboFailed || !_compositeReady || ViewportWidth <= 0 || ViewportHeight <= 0) return false;
+        if (_genFboIds[0] != 0 && _genFboW == ViewportWidth && _genFboH == ViewportHeight) return true;
+
+        var restore = new int[1];
+        gl.GetInteger(OpenGL.GL_FRAMEBUFFER_BINDING_EXT, restore);
+        try
+        {
+            DeleteGenerativeFbos(gl);
+            gl.GenTextures(2, _genFboTexIds);
+            gl.GenFramebuffersEXT(2, _genFboIds);
+            for (var i = 0; i < 2; i++)
+            {
+                gl.BindTexture(OpenGL.GL_TEXTURE_2D, _genFboTexIds[i]);
+                gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_MIN_FILTER, OpenGL.GL_LINEAR);
+                gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_MAG_FILTER, OpenGL.GL_LINEAR);
+                gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_WRAP_S, OpenGL.GL_CLAMP_TO_EDGE);
+                gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_WRAP_T, OpenGL.GL_CLAMP_TO_EDGE);
+                gl.TexImage2D(OpenGL.GL_TEXTURE_2D, 0, OpenGL.GL_RGBA8,
+                    ViewportWidth, ViewportHeight, 0, OpenGL.GL_RGBA, OpenGL.GL_UNSIGNED_BYTE, IntPtr.Zero);
+
+                gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, _genFboIds[i]);
+                gl.FramebufferTexture2DEXT(OpenGL.GL_FRAMEBUFFER_EXT, OpenGL.GL_COLOR_ATTACHMENT0_EXT,
+                    OpenGL.GL_TEXTURE_2D, _genFboTexIds[i], 0);
+                var status = gl.CheckFramebufferStatusEXT(OpenGL.GL_FRAMEBUFFER_EXT);
+                if (status != OpenGL.GL_FRAMEBUFFER_COMPLETE_EXT)
+                {
+                    _logger.Warn($"[Render] Generative FBO incomplete (status=0x{status:X})");
+                    DeleteGenerativeFbos(gl);
+                    _genFboFailed = true;
+                    return false;
+                }
+            }
+
+            // Start feedback from black instead of undefined texture memory.
+            gl.Viewport(0, 0, ViewportWidth, ViewportHeight);
+            gl.ClearColor(0f, 0f, 0f, 1f);
+            for (var i = 0; i < 2; i++)
+            {
+                gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, _genFboIds[i]);
+                gl.Clear(OpenGL.GL_COLOR_BUFFER_BIT);
+            }
+
+            _genFboW = ViewportWidth;
+            _genFboH = ViewportHeight;
+            _genReadIndex = 0;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _logger.Warn($"[Render] Generative FBO setup failed: {ex.Message}");
+            DeleteGenerativeFbos(gl);
+            _genFboFailed = true;
+            return false;
+        }
+        finally
+        {
+            gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, (uint)restore[0]);
+            gl.Viewport(0, 0, ViewportWidth, ViewportHeight);
+            gl.BindTexture(OpenGL.GL_TEXTURE_2D, 0);
+        }
+    }
+
+    private void DeleteGenerativeFbos(OpenGL gl)
+    {
+        if (_genFboIds[0] != 0 || _genFboIds[1] != 0)
+        {
+            gl.DeleteFramebuffersEXT(2, _genFboIds);
+            _genFboIds[0] = 0;
+            _genFboIds[1] = 0;
+        }
+        if (_genFboTexIds[0] != 0 || _genFboTexIds[1] != 0)
+        {
+            gl.DeleteTextures(2, _genFboTexIds);
+            _genFboTexIds[0] = 0;
+            _genFboTexIds[1] = 0;
+        }
+        _genFboW = 0;
+        _genFboH = 0;
+        _genReadIndex = 0;
+    }
+
+    private void ProbeGenerative(OpenGL gl)
+    {
+        if (!_probeGenRequested) return;
+        if (_genBuiltRevision < _probeGenMinRevision) return;
+        _probeGenRequested = false;
+        try
+        {
+            var px = new byte[4];
+            gl.ReadPixels(ViewportWidth / 2, ViewportHeight / 2, 1, 1,
+                OpenGL.GL_RGBA, OpenGL.GL_UNSIGNED_BYTE, px);
+            LastGenerativeProbe = $"px={px[0]},{px[1]},{px[2]}";
+            _logger.Info($"[SMOKE] generative {LastGenerativeProbe}");
+        }
+        catch (Exception ex)
+        {
+            LastGenerativeProbe = "error:" + ex.Message;
+            _logger.Warn($"[SMOKE] generative probe failed: {ex.Message}");
+        }
     }
 
     private void DrawPianoOverlay(OpenGL gl, PianoModule piano)
@@ -1189,7 +1726,18 @@ void main()
                 gl.DeleteProgram(_mappingProgram);
                 _mappingProgram = 0;
             }
+            if (_shaderProgram != 0)
+            {
+                gl.DeleteProgram(_shaderProgram);
+                _shaderProgram = 0;
+            }
+            if (_genProgram != 0)
+            {
+                gl.DeleteProgram(_genProgram);
+                _genProgram = 0;
+            }
             DeleteCrossfadeFbos(gl);
+            DeleteGenerativeFbos(gl);
             foreach (var tex in _layerTex.Values)
             {
                 if (tex.Ids[0] != 0 || tex.Ids[1] != 0)

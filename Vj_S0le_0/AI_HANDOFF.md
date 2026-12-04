@@ -9,9 +9,9 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 | Campo | Valor |
 |-------|-------|
 | **Data/Sessao** | 2026-12-04 |
-| **Fase Atual** | 9 - Audio Reativo (implementada e validada por smoke sintetico + captura real abrindo/fechando; pendente musica real) |
-| **Branch/Commits locais** | `main` (0.8.0 em `9b50198`, push feito; 0.9.0/Fase 9 ainda sem commit) |
-| **Status** | Gate 5 aprovado; Gate 6 parcial (8 quads e persistencia ok; falta teste fisico); Gate 7 parcial (APC40 fader ok via CC7; faltam pads, hot-plug e reabrir); Gate 8 smoke sintetico `piano=ok`, fisico pendente (camera + synth); Gate 9 smoke `audio=ok:onsets=8:bpm=120` + captura real `blocks=269`, fisico pendente (musica real); Gates 3/4 aguardam hardware |
+| **Fase Atual** | 11 - Arte Generativa (implementada; smoke local pendente de execucao completa; validacao artistica/projetor pendente) |
+| **Branch/Commits locais** | `main` (0.8.0 `9b50198` e 0.9.0 `eb317ba` com push; 0.10.0/Fase 10 e 0.11.0/Fase 11 em working tree) |
+| **Status** | Gate 5 aprovado; Gate 6 parcial (8 quads e persistencia ok; falta teste fisico); Gate 7 parcial (APC40 fader ok via CC7; faltam pads, hot-plug e reabrir); Gate 8 smoke sintetico `piano=ok`, fisico pendente (camera + synth); Gate 9 smoke `audio=ok:onsets=8:bpm=120` + captura real `blocks=269`, fisico pendente (musica real); Gate 10 smoke `shader=ok:lib=3:pass=ok:isf=ok:fail=ok:persist=ok`, fisico pendente (projetor/saida + shaders autorais); Gate 11 novo: schema v8, 4 modos GLSL embutidos + feedback FBO ping-pong, tecla `G`, smoke `--smoke-generative` |
 
 ---
 
@@ -92,6 +92,18 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - `RenderModule.DrawAudioOverlay`: 64 barras log-espacadas no rodape, cor azul->vermelha, alpha/altura pelo nivel; escala por `gain`; `SetAudioModule`.
 - UI: `A` alterna (persistido); HUD `AudioText` (taxa, fft, dispositivo, rms, bandas, onsets, BPM); args `--audio`, `--audio-in <indice|trecho>`, `--list-audio`, `--smoke-audio`.
 - `--smoke-audio`: 8 batidas a 120 BPM (80 Hz 100 ms por batida, acento 3 kHz em batidas pares) alimentadas em blocos de 50 ms; valida onsets 6–12, BPM 100–140, bandas (`low>5*high`, `low>0,05`), RMS, espectro de 1024 e persistencia v6 (gain 2,5 + overlay off + Enabled inalterado); restaura o snapshot.
+
+### Fase 10 - Shaders GLSL/ISF (implementada nesta sessao)
+- Schema JSON v7: bloco `shader` (`enabled`, `file`, `alpha`); migracao automatica v6->v7 (`AppVersion=0.10.0-phase10`).
+- `Shaders/ShaderModule.cs`: biblioteca em `BaseDirectory/shaders` (`.fs`, `.frag`, `.glsl`, `.isf`), ordenada por nome, recarregavel; `--shader <arquivo|nome>` copia o arquivo para a lib (se for caminho) ou seleciona, e liga; `--shader-dir` troca a pasta.
+- **GLSL comum**: fonte usada como esta; contrato `u_time`, `u_resolution`, `u_alpha`, `u_audio_low/mid/high`. **ISF**: header `/*{ DESCRIPTION, CATEGORY, INPUTS }*/` parseado (System.Text.Json), prologo com `#version 120`, `TIME`, `RENDERSIZE`, `DATE`, `PASSINDEX`, `u_alpha` e inputs escalares (`float`/`bool`/`long`); `CATEGORY` diferente de Generator ou input de imagem/audio/matriz -> `ParseError` com motivo e o shader nao e ativado.
+- Compilacao/link sob demanda no `RenderModule` (`EnsureShaderProgram`) quando `Revision` muda: reusa `Nv12VertexShader` (quad fullscreen via ftransform), `CompileShader`/`GetShaderLog`/`GetProgramLog`; uniform locations em cache (`_shaderUniforms`); falha reportada a `ShaderModule.SetCompileResult` (Health=Degraded, log no HUD); programa antigo liberado antes de compilar.
+- `DrawShader` desenha o quad `-1..1` com blend por cima da cena e antes dos overlays de piano/audio, alimenta bandas de audio da Fase 9 e faz `ReadPixels` quando `ResetShaderProbe()` foi chamado (evidencia de smoke). `ResetShaderProbe(minRevision)` segura a sonda ate o programa da revisao nova estar compilado (usado no hot reload).
+- **Biblioteca recursiva + hot reload**: `ScanStamps()` varre subpastas (packs), guarda caminho relativo com `/` e carimbo por arquivo; `Update(dt)` compara carimbos a cada ~1 s, recarrega a lib, religa o ativo por caminho relativo e faz `Revision++` -> recompilacao. Log `[Shader] hot reload active=...` / `library reloaded entries=...`.
+- **Aliases de compatibilidade**: `DrawShader` envia `u_delta`, `u_frame`, `u_date` (glslViewer) e `iTime`, `iResolution`, `iFrame`, `iDate` (Shadertoy) alem do contrato proprio/ISF. `CacheShaderUniforms` le `GL_ACTIVE_UNIFORMS` com `GetActiveUniform` e marca uniforms int/bool; `SetShaderIntUniform` usa `Uniform1i` so quando o tipo declarado e inteiro (uniform float com comando int ficava em 0 — pego pela sonda alias).
+- UI: `S` cicla `off -> 1..N -> off` (persiste arquivo/estado); HUD `ShaderText` (arquivo, GLSL/ISF, ok/erro/compilando, tamanho da lib, alpha); args `--shader`, `--shader-dir`, `--smoke-shader`.
+- Biblioteca de exemplo no repo e copiada para o output: `shaders/plasma.fs`, `audio-rings.fs`, `isf-gradient.isf` (ISF com `speed` float e `horizontal` bool).
+- `--smoke-shader` (5 estagios): grava em `%TEMP%\vj-shader-smoke` um pass solido (`51,204,102`), um ISF solido (`25,51,229` via RENDERSIZE/TIME), um alias Shadertoy em `pack/alias.fs` (branco `255,255,255` so se `iResolution`/`iTime`/`u_delta`/`iFrame` chegam), um hot reload (reescreve `smoke-pass.fs` para `230,51,26` e espera a recarga) e um fail com erro de sintaxe; sonda de pixel no centro, checagem de log e persistencia v7 (alpha 0,333 + desligado) com restauracao do snapshot.
 
 ---
 
@@ -194,6 +206,21 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - `--list-audio` -> 6 entradas: `0:Linha (Studio 24c)`, `1:Grupo de microfones (2- Realtek`, `2-5:Webcam N (NDI Webcam Audio)`.
 - Regressao `--smoke-midi` -> `midi=ok:in=3:out=4:maps=2:persist=ok:scene=ok:fader=ok:learn=ok:map=ok:name=ok:send=ok:lat_ms=2,430`; `--smoke-piano` -> `piano=ok:grid=8x6:...:decay_ticks=6`; ambos com `audio=na`, `shutdown clean`, schema v6.
 - Pendente Gate 9: musica real entrando pela interface, bandas/onsets/BPM coerentes ao vivo e overlay visivel.
+
+**[EXECUTADO]** Fase 10 - Shaders (build isolada `%TEMP%\vjdiag14`, `session-20261204-13*`):
+- `--smoke-shader --smoke-seconds 13` -> `shader=ok:lib=3:pass=ok:probe=px=51,204,102:isf=ok:isf_probe=px=25,51,229:fail=ok:persist=ok`, `fps_avg=83,95`, `shutdown clean`. O fail compilou com `ERROR: 0:5: ';' : syntax error` e o render continuou.
+- `--shader isf-gradient.isf --smoke-seconds 6` -> `[Shader] active=isf-gradient.isf ... inputs=2`, `compile ok`, `shutdown clean`.
+- Abertura seguinte sem args -> `[Shader] active=isf-gradient.isf` + `compile ok` (persistencia v7 do arquivo ativo).
+- Regressoes em schema v7: `--smoke-audio` -> `audio=ok:...:onsets=8:bpm=120,0`; `--smoke-midi` -> `midi=ok:...:lat_ms=2,553`; `--smoke-piano` -> `piano=ok:...:decay_ticks=6`; todas com `shutdown clean`.
+- Pendente Gate 10: projetor/saida real com shaders de autoria (o smoke usa cores solidas para prova de caminho).
+
+**[EXECUTADO]** Fase 10 - opcoes de comunidade (build isolada `%TEMP%\vjdiag15`, `session-20261204-14*`):
+- Build 0 avisos/0 erros. `--smoke-shader --smoke-seconds 20` -> `shader=ok:lib=4:pass=ok:probe=px=51,204,102:isf=ok:isf_probe=px=25,51,229:alias=ok:alias_probe=px=255,255,255:hot=ok:hot_probe=px=229,51,25:fail=ok:persist=ok`, `fps_avg=84,50`, `shutdown clean`.
+- Log do hot reload: `smoke-pass.fs` reescrito em disco -> `[Shader] hot reload active=smoke-pass.fs` + `library reloaded entries=4` e sonda do novo pixel `px=229,51,25`.
+- Alias Shadertoy: `pack/alias.fs` em subpasta devolve branco so com `iResolution`/`iTime`/`u_delta`/`iFrame` entregues; antes do ajuste de tipo a sonda caia para `255,255,0` (iFrame float recebendo comando int).
+- Biblioteca real intacta: `--shader plasma.fs` -> `library entries=3`, `compile ok`, `shutdown clean`.
+- Regressoes v7 no mesmo binario: `--smoke-audio` -> `audio=ok:...:onsets=8:bpm=120,0`; `--smoke-midi` -> `midi=ok:...:lat_ms=3,637`; `--smoke-piano` -> `piano=ok:...:decay_ticks=6`.
+- Empacotamento corrigido depois da revisao: `ShaderLibrary/**` virou `Content` explicito com `CopyToPublishDirectory`, filtro por extensao (`.fs/.frag/.glsl/.isf`) e `Link` preservando `%(RecursiveDir)` para packs. Build `%TEMP%\vjdiag-agent-fix` e publish `%TEMP%\vjdiag-agent-publish` contiveram `shaders/plasma.fs`, `audio-rings.fs` e `isf-gradient.isf`; `--shader plasma.fs --smoke-seconds 6` -> `library entries=3`, `compile ok`, `shutdown clean`.
 
 **[EXECUTADO]** Fase 3 smokes apos backend MF e refatoracao (sem `--media-file`):
 - `--smoke-media --smoke-video --smoke-webcam --smoke-seconds 15` -> `media=ok png=True jpg=True mp4=ok webm=n/a missing=True`, `video=ok:1114x598:MediaFoundationVideoSource`, `webcam=ok:1280x720`, `fps_avg=59,74`, `shutdown clean`.
@@ -337,4 +364,5 @@ dotnet run --project Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release -- --smoke-
 8. ~~Fase 7 (MIDI)~~ — implementada (winmm in/out, learn, schema v4, hot-plug); smoke local ok (`lat_ms=1,476`). MIDI MAP (`Ctrl+M`) implementado e smoke `map=ok`; teste fisico APC40 com fader ok (`Dirty: midi-fader`). Faltam pads (`Ctrl+2`+pad), hot-plug de cabo e reabrir com mapeamentos (Gate 7).
 9. ~~Fase 8 (Webcam Piano)~~ — implementada (schema v5, frame differencing 15 Hz, grade 8x6, all-notes-off); smoke sintetico `piano=ok`. Falta camera real + sintetizador (Gate 8).
 10. ~~Fase 9 (Audio Reativo)~~ — implementada (schema v6, waveIn 48 kHz, FFT 2048 Hann, bandas low/mid/high, onsets + BPM, overlay de espectro); smoke sintetico `audio=ok:onsets=8:bpm=120` e captura real `blocks=269` com fechamento limpo. Falta musica real (Gate 9).
-11. Proxima aprovavel: Fase 10 (Shaders GLSL/ISF), se o Gate 9 ficar para teste fisico.
+11. ~~Fase 10 (Shaders GLSL/ISF)~~ — implementada (schema v7, biblioteca `.fs/.frag/.glsl/.isf`, ISF Generator, uniformes de tempo/resolucao/alpha/bandas, tecla `S`); smoke `shader=ok:lib=3:pass=ok:isf=ok:fail=ok:persist=ok` e reabertura com ISF ativo. Falta validacao em saida real e shaders de autoria (Gate 10).
+12. Proxima aprovavel: Fase 11 (Arte Generativa), se os Gates 9/10 ficarem para teste fisico.

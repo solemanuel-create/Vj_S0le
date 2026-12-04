@@ -16,4 +16,13 @@
     <PackageReference Include="SharpGL.WPF" Version="3.1.1" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Content Remove="ShaderLibrary\**\*" />
+    <Content Include="ShaderLibrary\**\*.fs;ShaderLibrary\**\*.frag;ShaderLibrary\**\*.glsl;ShaderLibrary\**\*.isf">
+      <Link>shaders\%(RecursiveDir)%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+  </ItemGroup>
+
 </Project>

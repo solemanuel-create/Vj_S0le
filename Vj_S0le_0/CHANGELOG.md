@@ -2,6 +2,49 @@
 
 Historico de mudancas no formato Keep a Changelog.
 
+## [0.11.0-phase11-generative] - 2026-12
+
+### Added
+- **Arte Generativa** (Fase 11): `Generative/GenerativeModule.cs` com quatro modos GLSL embutidos — `noise` (fbm + domain warp + paleta coseno), `geometry` (SDF procedural: caixas rotativas, triangulo, aneis, grade), `particles` (campo de particulas por hash em grade, 3 camadas) e `feedback` (buffer anterior via FBO ping-pong RGBA8, decay `u_trail` 0.80-0.985 + injecao de ruido/audio).
+- Contrato de uniforms compartilhado com a Fase 10 (`u_time`, `u_delta`, `u_resolution`, `u_alpha`, `u_audio_low/mid/high`) mais `u_seed`, `u_scale`, `u_speed`, `u_trail` e `u_prev` (feedback). Bandas do `AudioModule` modulam cor/intensidade nos quatro modos.
+- `RenderModule`: compilacao sob demanda por `Revision`, desenho fullscreen com blend sobre a cena e sob os shaders, FBOs ping-pong dedicadas para feedback (separadas dos FBOs de crossfade), probe `ReadPixels` para smoke e limpeza no shutdown. Nenhuma alocacao por frame.
+- Tecla `G` cicla `off -> noise -> geometry -> particles -> feedback -> off` e persiste; HUD ganha linha Generative (modo, estado, alpha, speed).
+- Schema JSON **v8**: bloco `generative` (`enabled`, `mode`, `speed`, `scale`, `seed`, `trail`, `alpha`); migracao automatica v7->v8 (`AppVersion=0.11.0-phase11`).
+- Args: `--generative` (liga) e `--smoke-generative` (4 modos + sonda de pixel + round-trip do schema).
+- `REFERENCES.md`: secao "Fase 11" com Rotroscop-Art e Circle-000 (repos do artista) + ShaderToy/glslViewer/ISF/Fosfora/recur_web/TouchDesigner.
+- `COMUNIDADE.md`: texto de compartilhamento para forums/comunidades VJ e Patreon.
+
+### Verified
+- Build Release: 0 avisos, 0 erros.
+- `--smoke-generative --smoke-seconds 16` -> `generative=ok:modes=noise,geometry,particles,feedback:probes=px=62,190,33|px=64,17,17|px=80,102,127|px=12,0,18:persist=ok`, `fps_avg=88,00`, `shutdown clean`, GL 4.6.0 Intel UHD. O smoke pegou e corrigiu um erro de GLSL no modo geometry (`abs(vec2)` usado como float na grade) antes do commit.
+
+## [0.10.0-phase10-shaders] - 2026-12-04
+
+### Added
+- **Shaders GLSL/ISF** (Fase 10): `Shaders/ShaderModule.cs` com biblioteca em `BaseDirectory/shaders` (`.fs`, `.frag`, `.glsl`, `.isf`), recarregavel em runtime.
+- Contrato de fragment shader proprio: `u_time` (s), `u_resolution` (px), `u_alpha` (blend 0..1), `u_audio_low/mid/high` (bandas da Fase 9).
+- **ISF Generator**: header `/* { ... } */` parseado (DESCRIPTION, CATEGORY, INPUTS); `TIME`, `RENDERSIZE`, `DATE`, `PASSINDEX` e inputs `float`/`bool`/`long` viram uniforms; filtros com imagem/audio sao rejeitados com mensagem clara.
+- Compilacao/link sob demanda dentro de `RenderModule.Render()` (contexto GL atual), log do compilador exposto no `ShaderText` do HUD e no log; programa antigo e liberado ao trocar de shader.
+- Desenho fullscreen com blend sobre a cena (antes dos overlays de piano/audio), tecla `S` cicla a biblioteca (`off -> 1..N -> off`) e persiste o arquivo ativo.
+- **Biblioteca recursiva**: a varredura entra em subpastas (packs no estilo `ISF-Files`/colecoes), e o arquivo ativo e religado por caminho relativo apos a recarga.
+- **Hot reload** (~1 s): `ShaderModule.Update` compara carimbos de todos os arquivos e do diretorio; ao editar/salvar um shader a biblioteca recarrega, o ativo e recompilado e a cena segue rodando.
+- **Aliases de compatibilidade** no `RenderModule`: `u_delta`, `u_frame`, `u_date` (glslViewer) e `iTime`, `iResolution`, `iFrame`, `iDate` (Shadertoy), alem dos nomes do contrato proprio e do ISF; o tipo declarado (float vs int) e consultado com `GetActiveUniform` para enviar a chamada correta ao frame.
+- Schema JSON **v7**: bloco `shader` (`enabled`, `file`, `alpha`); migracao automatica v6->v7 (`AppVersion=0.10.0-phase10`).
+- Biblioteca de exemplo no repo (`ShaderLibrary/`) copiada para `shaders/` no output: `plasma.fs`, `audio-rings.fs`, `isf-gradient.isf`. O CSProj passou a usar `Content` explicito com `CopyToPublishDirectory`, limitado as extensoes de shader e preservando subpastas via `%(RecursiveDir)`.
+- Args: `--shader <arquivo|nome>` (importa do caminho ou seleciona da biblioteca e liga), `--shader-dir <pasta>`, `--smoke-shader`.
+- Smoke `--smoke-shader` com shaders sinteticos em pasta temporaria: pass (cor solida), ISF (cor solida via RENDERSIZE/TIME), **alias** em subpasta `pack/` (branco so se `iResolution`/`iTime`/`u_delta`/`iFrame` chegam), **hot reload** (arquivo reescrito em disco e sonda do novo pixel) e fail (erro de sintaxe), com sonda `ReadPixels` e checagem de persistencia.
+
+### Verified
+- Build isolada `%TEMP%\vjdiag14`: 0 avisos, 0 erros.
+- `--smoke-shader` (v1, `--smoke-seconds 13`) -> `shader=ok:lib=3:pass=ok:probe=px=51,204,102:isf=ok:isf_probe=px=25,51,229:fail=ok:persist=ok`, `fps_avg=83,95`, `shutdown clean`.
+- Build isolada `%TEMP%\vjdiag15` com recursao/hot reload/aliases: 0 avisos, 0 erros.
+- `--smoke-shader --smoke-seconds 20` -> `shader=ok:lib=4:pass=ok:probe=px=51,204,102:isf=ok:isf_probe=px=25,51,229:alias=ok:alias_probe=px=255,255,255:hot=ok:hot_probe=px=229,51,25:fail=ok:persist=ok`, `fps_avg=84,50`, `shutdown clean`; log mostra `hot reload active=smoke-pass.fs` + `library reloaded entries=4`.
+- `--shader isf-gradient.isf` -> `compile ok`, `shutdown clean`; abertura seguinte sem args reativou o ISF persistido (`active=isf-gradient.isf`) e recompilou limpo; `--shader plasma.fs` na biblioteca real (3 exemplos) idem.
+- Regressoes em schema v7: `--smoke-audio` -> `audio=ok:...:onsets=8:bpm=120,0`; `--smoke-midi` -> `midi=ok:...:lat_ms=3,637`; `--smoke-piano` -> `piano=ok:...:decay_ticks=6`.
+- Empacotamento revalidado apos tornar os shaders `Content` explicito: build isolada `%TEMP%\vjdiag-agent-fix` e `dotnet publish` para `%TEMP%\vjdiag-agent-publish` copiaram `shaders/plasma.fs`, `audio-rings.fs` e `isf-gradient.isf`; `--shader plasma.fs` -> `library entries=3`, `compile ok`, `shutdown clean`.
+- Ajuste de tipo: `iFrame`/`u_frame`/`PASSINDEX` declarados `float` recebem `glUniform1f`, declarados `int` recebem `glUniform1i` (antes um comando inteiro em uniform float deixava o valor em 0 e a sonda alias caia para `255,255,0`).
+- Gate fisico: validar shaders com projetor/saida real e criar shaders de autoria (a biblioteca atual e demonstrativa).
+
 ## [0.9.0-phase9-audio] - 2026-12-04
 
 ### Added

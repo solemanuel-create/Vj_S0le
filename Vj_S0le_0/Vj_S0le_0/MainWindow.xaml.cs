@@ -8,6 +8,7 @@ using System.Windows.Threading;
 using SharpGL.WPF;
 using Vj_S0le_0.Audio;
 using Vj_S0le_0.Core;
+using Vj_S0le_0.Generative;
 using Vj_S0le_0.Mapping;
 using Vj_S0le_0.Media;
 using Vj_S0le_0.Midi;
@@ -16,6 +17,7 @@ using Vj_S0le_0.Piano;
 using Vj_S0le_0.Project;
 using Vj_S0le_0.Render;
 using Vj_S0le_0.Scenes;
+using Vj_S0le_0.Shaders;
 using Forms = System.Windows.Forms;
 
 namespace Vj_S0le_0;
@@ -33,6 +35,31 @@ public partial class MainWindow : System.Windows.Window
     private MidiModule? _midi;
     private PianoModule? _piano;
     private AudioModule? _audio;
+    private ShaderModule? _shader;
+    private GenerativeModule? _generative;
+    private bool _smokeGenerative;
+    private bool _smokeGenerativeDone;
+    private string? _smokeGenerativeStatus;
+    private bool _generativeArg;
+    private bool _smokeShader;
+    private bool _smokeShaderDone;
+    private int _shaderSmokeStage;
+    private DateTimeOffset _shaderSmokeDeadline;
+    private string? _smokeShaderStatus;
+    private string? _shaderArg;
+    private string? _shaderDirArg;
+    private bool _shaderSmokeLibOk;
+    private bool _shaderSmokePassOk;
+    private bool _shaderSmokeIsfOk;
+    private bool _shaderSmokeAliasOk;
+    private bool _shaderSmokeHotOk;
+    private bool _shaderSmokeFailOk;
+    private bool _shaderSmokePersistOk;
+    private string _shaderSmokeProbe = "na";
+    private string _shaderSmokeIsfProbe = "na";
+    private string _shaderSmokeAliasProbe = "na";
+    private string _shaderSmokeHotProbe = "na";
+    private string _shaderSmokeOldJson = "";
     private bool _smokeAudio;
     private bool _smokeAudioDone;
     private string? _smokeAudioStatus;
@@ -225,6 +252,20 @@ public partial class MainWindow : System.Windows.Window
             StatusText.Text = on
                 ? $"Status: audio {_audio.SampleRate} Hz fft {_audio.FftSize} ({_audio.DeviceState}) (A sai)"
                 : "Status: audio off";
+            e.Handled = true;
+            return;
+        }
+
+        if (_shader != null && !ctrl && e.Key == System.Windows.Input.Key.S && !e.IsRepeat)
+        {
+            StatusText.Text = "Status: " + _shader.Cycle();
+            e.Handled = true;
+            return;
+        }
+
+        if (_generative != null && !ctrl && e.Key == System.Windows.Input.Key.G && !e.IsRepeat)
+        {
+            StatusText.Text = "Status: " + _generative.Cycle();
             e.Handled = true;
             return;
         }
@@ -652,6 +693,20 @@ public partial class MainWindow : System.Windows.Window
                 _smokePiano = true;
             else if (a.Equals("--smoke-audio", StringComparison.OrdinalIgnoreCase))
                 _smokeAudio = true;
+            else if (a.Equals("--smoke-shader", StringComparison.OrdinalIgnoreCase))
+                _smokeShader = true;
+            else if (a.Equals("--smoke-generative", StringComparison.OrdinalIgnoreCase))
+                _smokeGenerative = true;
+            else if (a.Equals("--generative", StringComparison.OrdinalIgnoreCase))
+                _generativeArg = true;
+            else if (a.Equals("--shader", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+                _shaderArg = args[++i];
+            else if (a.StartsWith("--shader=", StringComparison.OrdinalIgnoreCase))
+                _shaderArg = a.Split('=', 2)[1];
+            else if (a.Equals("--shader-dir", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+                _shaderDirArg = args[++i];
+            else if (a.StartsWith("--shader-dir=", StringComparison.OrdinalIgnoreCase))
+                _shaderDirArg = a.Split('=', 2)[1];
             else if (a.Equals("--audio", StringComparison.OrdinalIgnoreCase))
                 _audioArg = true;
             else if (a.Equals("--audio-in", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
@@ -718,7 +773,7 @@ public partial class MainWindow : System.Windows.Window
         var logDir = Path.Combine(AppContext.BaseDirectory, "logs");
         _logger = new FileLogger(logDir);
         _startedAt = DateTimeOffset.Now;
-        _logger.Info("=== Vj_S0le_0 Phase 9 startup ===");
+        _logger.Info("=== Vj_S0le_0 Phase 11 startup ===");
         _logger.Info($"OS: {Environment.OSVersion}");
         _logger.Info($".NET: {Environment.Version}");
         _logger.Info($"Args: {string.Join(' ', App.StartupArgs)}");
@@ -748,12 +803,19 @@ public partial class MainWindow : System.Windows.Window
         _piano = new PianoModule(_project, _media, _midi, _logger, pianoWebcam,
             autoEnable: !_smokePiano, forceEnable: _pianoArg);
         _audio = new AudioModule(_project, _logger, _audioInSpec, forceEnable: _audioArg);
+        var shaderDir = _smokeShader
+            ? PrepareShaderSmokeDir()
+            : _shaderDirArg;
+        _shader = new ShaderModule(_project, _logger, shaderDir, _shaderArg, forceEnable: _shaderArg != null);
+        _generative = new GenerativeModule(_project, _logger, forceEnable: _generativeArg || _smokeGenerative);
         _mapping = new MappingModule(_project, _media, _logger);
         _render.SetMediaModule(_media);
         _render.SetSceneModule(_scenes);
         _render.SetMappingModule(_mapping);
         _render.SetPianoModule(_piano);
         _render.SetAudioModule(_audio);
+        _render.SetShaderModule(_shader);
+        _render.SetGenerativeModule(_generative);
         _modules.Add(_output);
         _modules.Add(_project);
         _modules.Add(_media);
@@ -764,6 +826,8 @@ public partial class MainWindow : System.Windows.Window
         _modules.Add(_scenes);
         _modules.Add(_midi);
         _modules.Add(_audio);
+        _modules.Add(_shader);
+        _modules.Add(_generative);
         _modules.Add(_piano);
         _modules.Add(_mapping);
         BuildMappingOverlay();
@@ -849,6 +913,17 @@ public partial class MainWindow : System.Windows.Window
         if (_smokeAudio && !_smokeAudioDone && elapsed >= 3)
         {
             RunAudioSmoke();
+        }
+
+        if (_smokeShader && !_smokeShaderDone)
+        {
+            if (_shaderSmokeStage == 0 && elapsed >= 3) RunShaderSmoke();
+            else PollShaderSmoke();
+        }
+
+        if (_smokeGenerative && !_smokeGenerativeDone)
+        {
+            PollGenerativeSmoke(elapsed);
         }
 
         // Long-run soak: keep cycling scenes so transitions stay under load.
@@ -1560,6 +1635,288 @@ public partial class MainWindow : System.Windows.Window
         }
     }
 
+    private string PrepareShaderSmokeDir()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "vj-shader-smoke");
+        if (System.IO.Directory.Exists(dir)) System.IO.Directory.Delete(dir, true);
+        System.IO.Directory.CreateDirectory(dir);
+
+        File.WriteAllText(Path.Combine(dir, "smoke-pass.fs"),
+@"uniform float u_time;
+uniform vec2 u_resolution;
+uniform float u_alpha;
+uniform float u_audio_low;
+uniform float u_audio_mid;
+uniform float u_audio_high;
+void main()
+{
+    vec2 uv = gl_FragCoord.xy / u_resolution;
+    vec3 c = vec3(0.2, 0.8, 0.4)
+        + vec3(uv.x * 0.0 + u_time * 0.0 + u_audio_low * 0.0
+        + u_audio_mid * 0.0 + u_audio_high * 0.0);
+    gl_FragColor = vec4(c, u_alpha);
+}");
+
+        File.WriteAllText(Path.Combine(dir, "smoke-fail.fs"),
+@"uniform float u_time;
+void main()
+{
+    gl_FragColor = vec4(1.0, 0.0, 0.0;
+}");
+
+        File.WriteAllText(Path.Combine(dir, "smoke-isf.isf"),
+@"/*{
+    ""DESCRIPTION"": ""Smoke ISF"",
+    ""CATEGORY"": ""Generator"",
+    ""INPUTS"": [
+        { ""NAME"": ""speed"", ""TYPE"": ""float"", ""DEFAULT"": 1.0, ""MIN"": 0.0, ""MAX"": 4.0 }
+    ]
+}*/
+void main()
+{
+    vec2 uv = gl_FragCoord.xy / RENDERSIZE;
+    gl_FragColor = vec4(0.1, 0.2, 0.9 + 0.0 * speed * TIME + 0.0 * uv.x, u_alpha);
+}");
+
+        // Shadertoy-style aliases: the probe is white only if the renderer really
+        // pushed values into iResolution, iTime and iFrame (unset -> black).
+        var pack = Path.Combine(dir, "pack");
+        System.IO.Directory.CreateDirectory(pack);
+        File.WriteAllText(Path.Combine(pack, "alias.fs"),
+@"uniform vec2 iResolution;
+uniform float iTime;
+uniform float iFrame;
+uniform float u_delta;
+void main()
+{
+    float r = step(100.0, iResolution.x);
+    float g = step(0.001, iTime) * step(0.001, u_delta);
+    float b = step(0.5, iFrame);
+    gl_FragColor = vec4(r, g, b, 1.0);
+}");
+
+        _logger?.Info($"[Shader] smoke dir {dir}");
+        return dir;
+    }
+
+    private void RunShaderSmoke()
+    {
+        if (_shader == null || _project == null || _render == null)
+        {
+            _smokeShaderStatus = "no-shader-module";
+            _smokeShaderDone = true;
+            return;
+        }
+
+        try
+        {
+            _shaderSmokeOldJson = System.Text.Json.JsonSerializer.Serialize(
+                _project.Current.Shader, ProjectDocument.JsonOptions);
+            _shaderSmokeLibOk = _shader.Entries.Count >= 4
+                && _shader.Entries.Any(e => e.FileName.Contains('/'));
+
+            if (!_shader.SelectByFile("smoke-pass.fs"))
+            {
+                _smokeShaderStatus = "fail:missing-pass";
+                _smokeShaderDone = true;
+                return;
+            }
+            _render.ResetShaderProbe();
+            _shaderSmokeStage = 1;
+            _shaderSmokeDeadline = DateTimeOffset.Now.AddSeconds(2);
+            _logger?.Info($"[SMOKE] shader stage=pass lib={_shader.Entries.Count}");
+        }
+        catch (Exception ex)
+        {
+            _smokeShaderStatus = "error:" + ex.GetType().Name;
+            _smokeShaderDone = true;
+            _logger?.Error("[SMOKE] shader failed", ex);
+        }
+    }
+
+    private void PollShaderSmoke()
+    {
+        if (_smokeShaderDone || _shaderSmokeStage == 0 || _shader == null || _project == null || _render == null)
+            return;
+        if (DateTimeOffset.Now < _shaderSmokeDeadline) return;
+
+        try
+        {
+            switch (_shaderSmokeStage)
+            {
+                case 1:
+                    _shaderSmokeProbe = _render.LastShaderProbe ?? "na";
+                    _shaderSmokePassOk = _shader.ActiveCompiled
+                        && ProbeIs(_shaderSmokeProbe, 51, 204, 102);
+                    _shader.SelectByFile("smoke-isf.isf");
+                    _render.ResetShaderProbe();
+                    _shaderSmokeStage = 2;
+                    _shaderSmokeDeadline = DateTimeOffset.Now.AddSeconds(2);
+                    _logger?.Info($"[SMOKE] shader stage=isf probe={_shaderSmokeProbe} compiled={_shader.ActiveCompiled}");
+                    break;
+
+                case 2:
+                    _shaderSmokeIsfProbe = _render.LastShaderProbe ?? "na";
+                    _shaderSmokeIsfOk = _shader.ActiveCompiled
+                        && ProbeIs(_shaderSmokeIsfProbe, 26, 51, 230);
+                    _shader.SelectByFile("pack/alias.fs");
+                    _render.ResetShaderProbe();
+                    _shaderSmokeStage = 3;
+                    _shaderSmokeDeadline = DateTimeOffset.Now.AddSeconds(2);
+                    _logger?.Info($"[SMOKE] shader stage=alias isf_probe={_shaderSmokeIsfProbe} compiled={_shader.ActiveCompiled}");
+                    break;
+
+                case 3:
+                    _shaderSmokeAliasProbe = _render.LastShaderProbe ?? "na";
+                    _shaderSmokeAliasOk = _shader.ActiveCompiled
+                        && ProbeIs(_shaderSmokeAliasProbe, 255, 255, 255);
+                    // Hot reload: swap the file under the active shader and let the
+                    // ~1 s library poll pick it up without restarting.
+                    _shader.SelectByFile("smoke-pass.fs");
+                    _render.ResetShaderProbe(_shader.Revision + 1);
+                    File.WriteAllText(Path.Combine(_shader.Directory, "smoke-pass.fs"),
+@"uniform float u_alpha;
+void main()
+{
+    gl_FragColor = vec4(0.9, 0.2, 0.1, u_alpha);
+}");
+                    _shaderSmokeStage = 4;
+                    _shaderSmokeDeadline = DateTimeOffset.Now.AddSeconds(4);
+                    _logger?.Info($"[SMOKE] shader stage=hot alias_probe={_shaderSmokeAliasProbe} revision={_shader.Revision}");
+                    break;
+
+                case 4:
+                    _shaderSmokeHotProbe = _render.LastShaderProbe ?? "na";
+                    _shaderSmokeHotOk = _shader.ActiveCompiled
+                        && ProbeIs(_shaderSmokeHotProbe, 230, 51, 26);
+                    _shader.SelectByFile("smoke-fail.fs");
+                    _shaderSmokeStage = 5;
+                    _shaderSmokeDeadline = DateTimeOffset.Now.AddSeconds(2);
+                    _logger?.Info($"[SMOKE] shader stage=fail hot_probe={_shaderSmokeHotProbe} compiled={_shader.ActiveCompiled} revision={_shader.Revision}");
+                    break;
+
+                case 5:
+                    _shaderSmokeFailOk = !_shader.ActiveCompiled
+                        && !string.IsNullOrEmpty(_shader.ActiveLog);
+
+                    var s = _project.Current.Shader;
+                    s.Alpha = 0.333;
+                    _shader.SetEnabled(false);
+                    _project.SaveNow("shader-smoke");
+                    _project.Reload();
+                    var reloaded = _project.Current;
+                    _shaderSmokePersistOk = reloaded.SchemaVersion == ProjectDocument.CurrentSchemaVersion
+                        && Math.Abs(reloaded.Shader.Alpha - 0.333) < 1e-9
+                        && !reloaded.Shader.Enabled;
+
+                    var restored = System.Text.Json.JsonSerializer.Deserialize<ShaderSettings>(
+                        _shaderSmokeOldJson, ProjectDocument.JsonOptions) ?? new ShaderSettings();
+                    _project.Current.Shader = restored;
+                    _project.SaveNow("shader-smoke-restore");
+
+                    var ok = _shaderSmokeLibOk && _shaderSmokePassOk && _shaderSmokeIsfOk
+                        && _shaderSmokeAliasOk && _shaderSmokeHotOk
+                        && _shaderSmokeFailOk && _shaderSmokePersistOk;
+                    _smokeShaderStatus = $"{(ok ? "ok" : "fail")}:lib={_shader.Entries.Count}"
+                        + $":pass={(_shaderSmokePassOk ? "ok" : "fail")}:probe={_shaderSmokeProbe}"
+                        + $":isf={(_shaderSmokeIsfOk ? "ok" : "fail")}:isf_probe={_shaderSmokeIsfProbe}"
+                        + $":alias={(_shaderSmokeAliasOk ? "ok" : "fail")}:alias_probe={_shaderSmokeAliasProbe}"
+                        + $":hot={(_shaderSmokeHotOk ? "ok" : "fail")}:hot_probe={_shaderSmokeHotProbe}"
+                        + $":fail={(_shaderSmokeFailOk ? "ok" : "fail")}"
+                        + $":persist={(_shaderSmokePersistOk ? "ok" : "fail")}"
+                        + $":log={(_shader.ActiveLog.Length > 60 ? _shader.ActiveLog.Substring(0, 60) : _shader.ActiveLog).Replace('\n', ' ')}";
+                    _logger?.Info($"[SMOKE] shader {_smokeShaderStatus}");
+                    _smokeShaderDone = true;
+                    break;
+            }
+        }
+        catch (Exception ex)
+        {
+            _smokeShaderStatus = "error:" + ex.GetType().Name;
+            _smokeShaderDone = true;
+            _logger?.Error("[SMOKE] shader failed", ex);
+        }
+    }
+
+    private static bool ProbeIs(string probe, int r, int g, int b)
+    {
+        if (!probe.StartsWith("px=", StringComparison.Ordinal)) return false;
+        var parts = probe.Substring(3).Split(',');
+        if (parts.Length < 3) return false;
+        return int.TryParse(parts[0], out var pr)
+            && int.TryParse(parts[1], out var pg)
+            && int.TryParse(parts[2], out var pb)
+            && Math.Abs(pr - r) <= 8 && Math.Abs(pg - g) <= 8 && Math.Abs(pb - b) <= 8;
+    }
+
+    private int _genSmokeStage;
+    private DateTimeOffset _genSmokeDeadline;
+    private readonly System.Collections.Generic.List<string> _genSmokeProbes = new();
+    private readonly System.Collections.Generic.List<bool> _genSmokeCompiled = new();
+
+    private void PollGenerativeSmoke(int elapsed)
+    {
+        if (_generative == null || _project == null || _render == null) return;
+        if (_genSmokeStage == 0)
+        {
+            if (elapsed < 3) return;
+            _generative.SelectMode("noise");
+            _render.ResetGenerativeProbe();
+            _genSmokeStage = 1;
+            _genSmokeDeadline = DateTimeOffset.Now.AddSeconds(2);
+            return;
+        }
+        if (DateTimeOffset.Now < _genSmokeDeadline) return;
+
+        _genSmokeProbes.Add(_render.LastGenerativeProbe ?? "na");
+        _genSmokeCompiled.Add(_generative.ActiveCompiled);
+        var modes = GenerativeModule.Modes;
+        if (_genSmokeStage < modes.Length)
+        {
+            _generative.SelectMode(modes[_genSmokeStage]);
+            _render.ResetGenerativeProbe();
+            _genSmokeStage++;
+            _genSmokeDeadline = DateTimeOffset.Now.AddSeconds(2);
+            return;
+        }
+
+        var ok = _genSmokeCompiled.Count == modes.Length
+            && _genSmokeCompiled.All(c => c)
+            && _genSmokeProbes.All(ProbeNonBlack);
+
+        // Persist check: schema v8 must round-trip the generative block.
+        var g = _project.Current.Generative;
+        g.Mode = "feedback";
+        g.Speed = 1.5;
+        g.Alpha = 0.8;
+        _project.SaveNow("generative-smoke");
+        _project.Reload();
+        var reloaded = _project.Current;
+        var persisted = reloaded.SchemaVersion == ProjectDocument.CurrentSchemaVersion
+            && reloaded.Generative.Mode == "feedback"
+            && Math.Abs(reloaded.Generative.Speed - 1.5) < 1e-9
+            && Math.Abs(reloaded.Generative.Alpha - 0.8) < 1e-9;
+
+        _generative.SetEnabled(false);
+        _project.SaveNow("generative-smoke-off");
+
+        _smokeGenerativeStatus = $"{(ok && persisted ? "ok" : "fail")}:modes={string.Join(',', modes)}"
+            + $":probes={string.Join('|', _genSmokeProbes)}:persist={(persisted ? "ok" : "fail")}";
+        _logger?.Info($"[SMOKE] generative {_smokeGenerativeStatus}");
+        _smokeGenerativeDone = true;
+    }
+
+    private static bool ProbeNonBlack(string probe)
+    {
+        if (!probe.StartsWith("px=", StringComparison.Ordinal)) return false;
+        var parts = probe.Substring(3).Split(',');
+        if (parts.Length < 3) return false;
+        return int.TryParse(parts[0], out var r)
+            && int.TryParse(parts[1], out var g)
+            && int.TryParse(parts[2], out var b)
+            && r + g + b > 15;
+    }
+
     private void RunMappingSmoke()
     {
         if (_mapping == null)
@@ -2007,7 +2364,7 @@ public partial class MainWindow : System.Windows.Window
             _smokeLatencyStatus = samples > 0 ? $"p50_ms={p50:F2}:p95_ms={p95:F2}:samples={samples}" : "no-samples";
             _logger?.Info($"[SMOKE] gpu pipeline latency {_smokeLatencyStatus} (submit->glFinish, excludes present/scanout)");
         }
-        _logger?.Info($"[SMOKE-SUMMARY] elapsed_s={elapsed:F1} frames={_frameCount} fps_avg={avg:F2} fps_min={min:F2} fps_max={max:F2} samples={_fpsSamples} render_health={_render?.Health} project_health={_project?.Health} project_roundtrip={_smokeProjectStatus ?? "na"} autosave={_smokeAutosaveStatus ?? "na"} media={_smokeMediaStatus ?? "na"} webcam={_smokeWebcamStatus ?? "na"} video={_smokeVideoStatus ?? "na"} output={_smokeOutputStatus ?? "na"} latency={_smokeLatencyStatus ?? "na"} scenes={_smokeScenesStatus ?? "na"} mapping={_smokeMappingStatus ?? "na"} midi={_smokeMidiStatus ?? "na"} audio={_smokeAudioStatus ?? "na"} piano={_smokePianoStatus ?? "na"} gl={_render?.GlVersion}");
+        _logger?.Info($"[SMOKE-SUMMARY] elapsed_s={elapsed:F1} frames={_frameCount} fps_avg={avg:F2} fps_min={min:F2} fps_max={max:F2} samples={_fpsSamples} render_health={_render?.Health} project_health={_project?.Health} project_roundtrip={_smokeProjectStatus ?? "na"} autosave={_smokeAutosaveStatus ?? "na"} media={_smokeMediaStatus ?? "na"} webcam={_smokeWebcamStatus ?? "na"} video={_smokeVideoStatus ?? "na"} output={_smokeOutputStatus ?? "na"} latency={_smokeLatencyStatus ?? "na"} scenes={_smokeScenesStatus ?? "na"} mapping={_smokeMappingStatus ?? "na"} midi={_smokeMidiStatus ?? "na"} audio={_smokeAudioStatus ?? "na"} shader={_smokeShaderStatus ?? "na"} generative={_smokeGenerativeStatus ?? "na"} piano={_smokePianoStatus ?? "na"} gl={_render?.GlVersion}");
     }
 
     private void TryLoadDefaultMedia()
@@ -2145,6 +2502,35 @@ public partial class MainWindow : System.Windows.Window
                         AudioText.Text = $"AUDIO: on {a.SampleRate} Hz fft {a.FftSize} | {a.DeviceState}"
                             + $" | rms {a.Rms:F3} low {a.LowBand:F2} mid {a.MidBand:F2} high {a.HighBand:F2}"
                             + $" | onsets {a.OnsetCount} {bpmText}";
+                    }
+                }
+                if (ShaderText != null)
+                {
+                    var s = _shader;
+                    if (s == null)
+                        ShaderText.Text = "SHADER: --";
+                    else if (!s.Enabled || s.Active == null)
+                        ShaderText.Text = $"SHADER: off (S liga) | lib {s.Entries.Count}";
+                    else
+                    {
+                        var state = s.ActiveCompiled ? "ok"
+                            : s.ActiveLog.Length > 0 ? "erro" : "compilando";
+                        ShaderText.Text = $"SHADER: {s.ActiveFile} ({(s.Active.IsIsf ? "ISF" : "GLSL")})"
+                            + $" | {state} | lib {s.Entries.Count} | alpha {s.Settings.Alpha:F2}";
+                    }
+                }
+                if (GenerativeText != null)
+                {
+                    var g = _generative;
+                    if (g == null)
+                        GenerativeText.Text = "GENERATIVE: --";
+                    else if (!g.Enabled)
+                        GenerativeText.Text = "GENERATIVE: off (G liga)";
+                    else
+                    {
+                        var state = g.ActiveCompiled ? "ok" : g.ActiveLog.Length > 0 ? "erro" : "compilando";
+                        GenerativeText.Text = $"GENERATIVE: {g.Mode}{(g.RequiresFeedback ? " (feedback)" : "")}"
+                            + $" | {state} | alpha {g.Settings.Alpha:F2} | speed {g.Settings.Speed:F2}";
                     }
                 }
             });

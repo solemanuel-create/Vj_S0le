@@ -390,6 +390,25 @@ Captura e análise implementadas sem dependência nova; estas referências guiar
 
 ---
 
+## 🎛️ Shaders GLSL/ISF (Fase 10)
+
+Biblioteca e compilação próprias; estas referências fixaram o contrato de uniformes e o subconjunto ISF aceito.
+
+| Referência | Tipo | O que observar | Link |
+|-----------|------|----------------|------|
+| **ISF Spec (Vidvox)** | Especificação | Header JSON, `TIME`/`RENDERSIZE`, tipos de input e semântica de Generator/Filter | https://github.com/Vidvox/ISF-Spec |
+| **ISF (isf.video)** | Site oficial | Catálogo de shaders e convenções de autoria | https://isf.video |
+| **fand/veda** | Código aberto (TypeScript/WebGL) | Edição ao vivo de fragment shaders para VJ; referência de fluxo (Fase 10) | https://github.com/fand/veda |
+| **Shadertoy** | Comunidade GLSL | Ideias de shaders; atenção: Shadertoy usa GLSL ES e uniforms próprios, o código precisa ser adaptado ao contrato `u_*`/1.20 | https://www.shadertoy.com |
+| **The Book of Shaders** | Livro online | Fundamentos de fract/sin/uv para os geradores de exemplo | https://thebookofshaders.com |
+
+**Notas para o Vj_S0le_0 (Fase 10):**
+- Arquivos comuns usam o contrato `u_time`, `u_resolution`, `u_alpha` e `u_audio_low/mid/high`; ISF recebe `TIME`, `RENDERSIZE`, `DATE`, `PASSINDEX` e inputs escalares.
+- Só `CATEGORY: Generator` é aceito nesta fase; filtros com imagem/áudio ficam para quando houver cadeia de texturas de entrada.
+- O gate físico é um shader de autoria aprovado em projetor/saída real; o smoke usa cores sólidas apenas para provar compilação, blend e sonda de pixel.
+
+---
+
 ## 🧰 Toolchain Microsoft (MSVC) e suporte
 
 O Vj_S0le_0 hoje é 100% gerenciado (.NET 9/WPF), então **não redistribui MSVC**. Estas referências entram no radar quando houver dependência nativa (Spout/NDI, addons C++ na interoperabilidade) e para diagnosticar máquinas de show.
@@ -441,3 +460,23 @@ Encontrou novo recurso/comunidade? Abra PR em [REFERENCES.md](./REFERENCES.md).
 
 **Última atualização:** 2026-12-04  
 **Responsável:** @sole87
+
+---
+
+## 🎨 Varredura — Fase 11: Arte Generativa e shaders (2026-12)
+
+Referências usadas para desenhar o `GenerativeModule` (noise/geometry/particles/feedback) e o pipeline de shaders da Fase 10.
+
+| Referência | Stack | O que foi reaproveitado |
+|------------|-------|------------------------|
+| [sole87cv-coder/Rotroscop-Art](https://github.com/sole87cv-coder/Rotroscop-Art) | TypeScript/WebGL2 | Pipeline multi-passe com FBOs ping-pong (`memFbo`, `wetFbo`), memória temporal com `1 - exp(-dt/tau)`, seed fixa por preset, zero alocação por frame e uniforms de áudio (`uAudioRms`, `uAudioBands`, `uAudioOnset`) dirigindo parâmetros visuais. Inspirou o feedback FBO do modo `feedback` e o contrato de uniforms de áudio. |
+| [solemanuel-create/Circle-000](https://github.com/solemanuel-create/Circle-000) | C++/openFrameworks | "Mesmo instante para imagem e som": envelope único alimenta shader e áudio. Inspirou o uso das bandas de áudio (low/mid/high) como modulação direta dos parâmetros generativos, e a disciplina de contrato `uEffect`/tabela de efeitos verificada contra o shader. |
+| [ShaderToy](https://www.shadertoy.com) / [glslViewer](https://github.com/patriciogonzalezvivo/glslViewer) | GLSL | Convenções `u_time`/`u_resolution`/`u_delta`/`u_frame` e o padrão multipass com buffers de feedback. |
+| [ISF Files](https://isf.video) / [modV](https://github.com/vcync/modV) | GLSL/JS | Formato ISF Generator, presets empacotáveis e vocabulário de módulos. |
+| [Fosfora](https://github.com/kevinraymond/fosfora) / [recur_web](https://github.com/kotoak/recur_web) | Rust/JS | Feedback/persistência de frame anterior e reactive audio envelopes. |
+| [TouchDesigner](https://derivative.ca) | Node-based GPU | Modelo de cadeia de passes e buffers; referência conceitual, não dependência. |
+
+**Notas para o Vj_S0le_0:**
+- O modo `feedback` usa FBO ping-pong RGBA8 dedicado (`_genFboIds`), separado dos FBOs de crossfade, com decay `u_trail` (0.80–0.985) e injeção de ruído/áudio por frame.
+- Nenhuma alocação por frame: programas, uniforms e FBOs são reutilizados; troca de modo só recompila o fragment shader.
+- As bandas `u_audio_low/mid/high` vêm do `AudioModule` (Fase 9) e modulam cor/intensidade nos quatro modos.

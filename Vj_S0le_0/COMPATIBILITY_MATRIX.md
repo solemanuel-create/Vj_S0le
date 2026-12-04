@@ -39,6 +39,13 @@ Requisitos de sistema operacional, GPU, drivers e dispositivos por fase.
 - **Testado:** 6 entradas enumeradas (`--list-audio`: line-in `Studio 24c`, microfone Realtek, 4 áudios NDI); captura na `Linha (Studio 24c)` abriu/fechou limpa (269 buffers em ~5,7 s)
 - **[PENDENTE]** Música real (bandas/onsets/BPM ao vivo) e verificação com múltiplas placas de som
 
+### Fase 10 (Shaders GLSL/ISF)
+- **GLSL:** versão 1.20 (compatível com o contexto legado do SharpGL); `#version` opcional em arquivos comuns, obrigatório no prólogo ISF
+- **ISF:** somente `CATEGORY: Generator` com inputs `float`/`bool`/`long`; filtros com imagem/áudio são rejeitados nesta fase
+- **Testado:** Intel UHD Graphics (OpenGL 4.6) compilou GLSL e ISF e passou a sonda de pixel (`probe=px=51,204,102`, ISF `25,51,229`)
+- **Requisito:** OpenGL 2.0+ para `GLSL 1.20`; nenhuma dependência nova
+- **[PENDENTE]** Shaders de autoria em projetor/saída real
+
 ## Matriz de Compatibilidade Conhecida
 
 | Dispositivo | Versão | Fase | Status | Notas |

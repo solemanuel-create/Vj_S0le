@@ -202,9 +202,13 @@ public sealed class ProjectStore
             // (disabled), so nothing to backfill.
             // v5 -> v6: audio settings default through the deserializer
             // (disabled), so nothing to backfill.
+            // v6 -> v7: shader settings default through the deserializer
+            // (disabled), so nothing to backfill.
+            // v7 -> v8: generative settings default through the deserializer
+            // (disabled), so nothing to backfill.
             doc.SchemaVersion++;
         }
-        doc.AppVersion = "0.9.0-phase9";
+        doc.AppVersion = "0.11.0-phase11";
         return doc;
     }
 }
