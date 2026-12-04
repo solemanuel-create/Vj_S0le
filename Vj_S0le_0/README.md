@@ -59,10 +59,12 @@ O launcher `Vj_S0le_0/vj-test.bat` reune os cenarios de validacao — duplo cliq
 |---|---|---|
 | 1 Normal | `--no-dialog` | console windowed (padrao MadMapper: sempre abre com UI) |
 | 2 Audio real | `--audio --audio-in "Studio 24c"` | bandas/BPM/onsets com sinal de verdade |
-| 3 Camera + Piano | `--piano --midi-out "GS Wavetable"` | webcam (default) + notas MIDI audiveis |
-| 4 Generativo | `--generative --audio` | shader audio-reativo (`G` cicla modos; `precolombian` e o 5o) |
-| 5 Wall 1x2 | `--wall --wall-screens=0,1 --wall-console=0` | console na tela 1, saida limpa na tela 2 |
-| 6 Smokes | bateria `--smoke-*` | regressao automatica |
+| 3 Camera + Piano | `--piano --midi-out "LoopBe Internal MIDI"` | webcam (default) + notas MIDI via loopback |
+| 4 VITAL synth | piano + LoopBe in/out | VITAL standalone recebe as notas (MIDI input = LoopBe) |
+| 5 Ableton Live | `--piano --midi-out "LoopBe Internal MIDI"` | Live: Preferences > MIDI Ports, LoopBe como INPUT TRACK |
+| 6 Generativo | `--generative --audio` | shader audio-reativo (`G` cicla modos; `precolombian` e o 5o) |
+| 7 Wall 1x2 | `--wall --wall-screens=0,1 --wall-console=0` | console na tela 1, saida limpa na tela 2 |
+| 8 Smokes | bateria `--smoke-*` | regressao automatica |
 
 Equivalente manual: `Vj_S0le_0.exe --list-audio` / `--list-cameras` listam dispositivos; `--wall-console=N` escolhe qual tela fica com o console no modo wall.
 

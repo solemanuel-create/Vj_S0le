@@ -18,6 +18,7 @@ if not exist "%EXE%" (
 if /i "%~1"=="audio"   goto audio
 if /i "%~1"=="camera"  goto camera
 if /i "%~1"=="vital"   goto vital
+if /i "%~1"=="ableton" goto ableton
 if /i "%~1"=="gen"     goto gen
 if /i "%~1"=="wall"    goto wall
 if /i "%~1"=="smoke"   goto smoke
@@ -32,9 +33,10 @@ echo    1) Normal            console windowed
 echo    2) Audio real        entrada Studio 24c
 echo    3) Camera + Piano    webcam + notas MIDI
 echo    4) VITAL synth       notas -> LoopBe -> VITAL
-echo    5) Generativo        pre-colombiano audio-reativo
-echo    6) Wall 1x2          console tela1 + saida tela2
-echo    7) Smokes            bateria automatica
+echo    5) Ableton Live      notas -> LoopBe -> faixa MIDI do Live
+echo    6) Generativo        pre-colombiano audio-reativo
+echo    7) Wall 1x2          console tela1 + saida tela2
+echo    8) Smokes            bateria automatica
 echo    0) Sair
 echo   ============================================
 set /p C="Escolha: "
@@ -42,9 +44,10 @@ if "%C%"=="1" goto normal
 if "%C%"=="2" goto audio
 if "%C%"=="3" goto camera
 if "%C%"=="4" goto vital
-if "%C%"=="5" goto gen
-if "%C%"=="6" goto wall
-if "%C%"=="7" goto smoke
+if "%C%"=="5" goto ableton
+if "%C%"=="6" goto gen
+if "%C%"=="7" goto wall
+if "%C%"=="8" goto smoke
 if "%C%"=="0" exit /b 0
 goto menu
 
@@ -65,6 +68,13 @@ goto end
 REM VITAL standalone ouvindo "LoopBe Internal MIDI" recebe as notas do piano.
 REM Bônus: pads acendem | mova a mão na frente da EOS Webcam.
 "%EXE%" --no-dialog --piano --midi-out "LoopBe Internal MIDI" --midi-in "LoopBe Internal MIDI"
+goto end
+
+:ableton
+REM No Ableton: Preferences > Link, Tempo & MIDI > MIDI Ports,
+REM habilite "LoopBe Internal MIDI" como INPUT TRACK e/ou CONTROLS.
+REM Numa faixa MIDI, arme o monitor e o piano da EOS dispara as notas.
+"%EXE%" --no-dialog --piano --midi-out "LoopBe Internal MIDI"
 goto end
 
 :gen
