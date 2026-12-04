@@ -1,0 +1,25 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build-test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+
+      - name: Restore
+        run: dotnet restore Vj_S0le_0/Vj_S0le_0.slnx
+
+      - name: Build
+        run: dotnet build Vj_S0le_0/Vj_S0le_0.slnx -c Release --no-restore
+
+      - name: Test
+        run: dotnet test Vj_S0le_0/Vj_S0le_0.slnx -c Release --no-build
