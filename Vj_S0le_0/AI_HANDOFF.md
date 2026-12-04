@@ -9,15 +9,21 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 | Campo | Valor |
 |-------|-------|
 | **Data/Sessao** | 2026-12-03 |
-| **Fase Atual** | 3 - Midia/Codecs (smokes formatos ok); otimização vídeo/validação manual pendentes |
-| **Branch/Commits locais** | `main` sincronizado com `origin/main` ate docs Fase 1; novas mudancas locais de Fase 2 pendentes de commit/push |
-| **Status** | Em progresso - Gate 2 smoke fechado; Fase 3 scaffold iniciado |
+| **Fase Atual** | Gate 1 da Fase 1 segue aberto; a documentacao lista Fase 3 em andamento, mas a progressao formal esta bloqueada |
+| **Branch/Commits locais** | `solemanuel-create-phase-1-runtime-checks`, base `a9dcfec`; README, ROADMAP, plano/handoff, renderer GLWpfControl e harness com mudancas locais nao commitadas |
+| **Status** | Gate 1 permanece aberto. SharpGL continua padrao e falha o alvo em 1920x1080. Uma rodada controlada do GLWpfControl opt-in na GTX 1650 atingiu 60±2 FPS sob carga concorrente, com viewport e apresentacao visual confirmados; ainda faltam repeticoes comparaveis e validacao equivalente na Intel |
+
+## Regras de acompanhamento
+
+- Informar a fase atual e o estado do Gate em cada atualizacao de progresso.
+- Marcar fases como **Concluidas** somente quando todos os criterios e Gates tiverem evidencia verificavel; atualizar a tabela do README, o plano da fase e este handoff.
+- Fase atual de trabalho: Fase 1 — Motor Basico, Gate 1 aberto. A base da Fase 0 esta implementada, mas o Gate 0 ainda tem CI pendente; Fase 2 tambem tem roundtrip UI/manual pendente. Codigo de fases seguintes pode existir, mas nao declarar conclusao nem avancar formalmente enquanto Gates anteriores estiverem abertos.
 
 ---
 
 ## O Que Foi Feito
 
-### Fase 0 - Fundacao (base)
+### Fase 0 - Fundacao (base implementada; Gate 0 com CI pendente)
 - Estrutura, docs, `.gitignore`, `LICENSE`, stack C#/.NET9/WPF/SharpGL.
 
 ### Fase 1 - Motor Basico (implementada; Gate 1 parcialmente validado)
@@ -26,7 +32,7 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - `IModule`, `ModuleManager`, `FileLogger`, `FrameTimer`, `RenderModule`.
 - Smoke harness + `tools/smoke-phase1.ps1`.
 
-### Fase 2 - Projetos (iniciada nesta sessao)
+### Fase 2 - Projetos (implementada parcialmente; Gate 2 com roundtrip UI/manual pendente)
 - `Project/ProjectDocument.cs`: schema JSON `schema_version=1`, settings/scenes/metadata, `System.Text.Json`.
 - `Project/ProjectStore.cs`: save/load com escrita atomica, validacao, backup rotativo (5), recovery por backup, migracao vN->current (hook).
 - `Project/ProjectModule.cs`: modulo IModule com autosave 30s, dirty/debounce, save no shutdown, API `SaveNow/Reload/MarkDirty`.
@@ -50,6 +56,20 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 
 **[EXECUTADO nesta continuacao]** GTX 1650 testada em viewport 1920×1080, com preferencia Windows de alto desempenho aplicada temporariamente ao executavel de smoke e restaurada em seguida. Tres smokes de ~60 s no FBO usaram OpenGL 4.6.0 NVIDIA 621.14 / `NVIDIA GeForce GTX 1650/PCIe/SSE2`: medias 59.66, 59.66 e 57.36 FPS; min/max combinados 47.25–64.17, portanto Gate 1 segue aberto. No ultimo teste, `draw_callback_avg_ms=0.04`, max `9.74`, enquanto `render_call_avg_ms=9.26`, max `56.64`; a maior parte do custo fica fora do callback de desenho da aplicacao, compatível com readback/apresentacao SharpGL/WPF. Os tres processos terminaram com `shutdown clean`. `nvidia-smi` mostrou 17–25% de uso da GTX e 266–440 MiB de memoria durante as verificacoes; nao foi possivel certificar a GPU totalmente ociosa.
 
+**[EXECUTADO nesta continuacao]** Harness isolado OpenTK.GLWpfControl atualizado para desenhar uma textura BGRA estatica de 320×180 em quad fullscreen, com overlay WPF e pacing de 60 Hz. Build Release: 0 avisos/erros; smoke final de 5 s na Intel UHD: 59.90 FPS (58.90–60.97). Runs de 60 s em viewport confirmado de 1920×1080: Intel UHD / OpenGL 4.5.0, media 59.99 FPS e buckets 59.15–60.84; GTX 1650 / NVIDIA 621.14, media 60.00 FPS e buckets 58.83–60.91; ambos exit 0. A preferencia de alto desempenho do executavel foi restaurada. Estes sao callbacks de render do harness, nao validacao da aplicacao nem de apresentacao efetiva. `nvidia-smi` indicou 29% de uso antes do run GTX e os processos preexistentes nao foram encerrados, portanto a ausencia de carga concorrente nao esta certificada.
+
+**[EXECUTADO nesta continuacao]** O harness agora referencia a aplicacao para reutilizar `MediaModule`, `ImageMediaSource`, `ModuleManager` e `FrameTimer`; `OpenTkRenderModule` e um port isolado das operacoes de textura/aspect-fit do renderer. Nao instancia a `MainWindow` de producao nem o `RenderModule` SharpGL. Build Release passou com 0 avisos/erros; smoke Intel de 5 s: 59.97 FPS (59.66–60.22). Quatro runs de 60 s em 1920×1080: Intel media 60.00 nos dois, ranges 44.91–67.65 e 59.25–60.72; GTX media 59.99, ranges 57.95–61.86 e 58.90–61.32. As repeticoes ficaram dentro de 58–62, mas os primeiros outliers nao se repetiram; nao concluir estabilidade de producao. Testes terminaram exit 0; a preferencia por GPU de alto desempenho foi restaurada. `nvidia-smi` registrou 0% antes e 12–15% depois dos runs GTX; isso nao certifica ausencia de carga durante a medicao.
+
+**[EXECUTADO nesta continuacao]** Integrado `OpenTkRenderModule` como caminho opt-in da `MainWindow` via `--renderer=glwpf`; SharpGL permanece padrao. Novo `--smoke-size=1920x1080` usa janela sem moldura e registra `GetClientRect` e viewport. Build Release passou com 0 avisos/erros. Smoke GLWpf de 8 s em 1920x1080 teve 59.93 FPS (59.29–60.58), simulou falha de render isolada (`render_health=Healthy`) e encerrou limpo. Smoke de midia confirmou PNG/JPG/MP4, mas bloqueia sincronamente o dispatcher e nao foi usado para FPS. Smoke SharpGL padrao de 5 s a 1920x1080 teve 35.14 FPS (33.61–37.10). Smokes opt-in de 60 s: Intel 59.99 (59.28–60.69); GTX primeira rodada 59.99 (57.67–62.25), repeticao 59.99 (59.20–60.80); cliente/viewport 1920x1080 e shutdown limpo. Uma rodada GTX falhou as amostras 58–62; as demais passaram. GPU estava 0% antes das duas rodadas GTX e 15–35% depois, sem medicao durante; ausencia de carga concorrente nao certificada. Preferencia por GPU de alto desempenho restaurada.
+
+**[EXECUTADO nesta continuacao — carga concorrente]** Harness GLWpfControl fullscreen 1920x1080 (`--seconds 75`) iniciou 5 s antes da MainWindow real, tambem fullscreen 1920x1080; ambos renderizaram na Intel UHD / driver 32.0.101.7088. MainWindow: 60,7 s, media 59,96 FPS, 60 buckets de 1 s entre 55,91 e 64,50; viewport/cliente 1920x1080, `render_health=Healthy`, exit 0, `shutdown clean`. Harness: 75 s, media 60,00 FPS, buckets 56,57–63,27, exit 0. CPU total media 29,6%, pico 47%. `nvidia-smi` observou apenas a GTX 1650 (media ~0,06%, max 2%); nao mede a GPU Intel que os dois processos usaram. As janelas se sobrepuseram e nao houve captura visual; nao se pode afirmar carga GPU Intel/composicao efetiva. Gate segue aberto por buckets fora de 58–62 e falta da rodada GTX controlada. Os dois processos `Vj_S0le_0` que ja estavam ativos antes do teste nao foram encerrados.
+
+**[EXECUTADO nesta continuacao — telas separadas]** Carga concorrente sem sobreposicao: MainWindow real em 1920×1080 na secundaria (`x=-1920,y=0`) e harness em 1920×1080 na principal (`x=0,y=0`), ambos Intel UHD / driver 32.0.101.7088. MainWindow: media 42,60 FPS, buckets 33,95–51,87; harness: media 59,38, buckets 53,29–70,44. Ambos encerraram com exit 0; MainWindow `shutdown clean`. Apos isso, smoke isolado na secundaria: 60,0 s, viewport/cliente 1920×1080, media 59,99 FPS, buckets 55,55–64,64, OpenGL 4.5.0 / Intel UHD, exit 0 e `shutdown clean`. Verificacao visual confirmou viewport, overlay e controles na segunda tela. O sampler externo excedeu a janela do smoke (CPU medio 32,8%, max 64%, nao atribuivel apenas ao app). Consulta DXGI mapeou os contadores 3D do processo: LUID `0x00000000_0x00013ABF` = Intel UHD e `0x00000000_0x00013EED` = GTX 1650; 16 amostras/adaptador deram medias de 26,4% (max 30%) e 20,9% (max 48%), respectivamente. Isso confirma atividade nos dois adaptadores, mas nao identifica quanto corresponde ao render OpenGL versus composicao/interoperabilidade. O smoke teve media perto de 60, mas nao estabilidade em 58–62; Gate 1 continua aberto.
+
+**[EXECUTADO nesta continuacao — carga concorrente GTX + Intel]** MainWindow real em `--renderer=glwpf`, 1920×1080 na secundaria, com preferencia Windows de alto desempenho aplicada temporariamente apenas ao executavel isolado. OpenGL 4.6.0 / NVIDIA 621.14 / GTX 1650 confirmado no log; 60,7 s, 3.653 frames, media 59,99 FPS e 60 buckets de 1 s entre 59,17 e 60,73. A captura confirmou cena, overlay e controles; `shutdown clean`. Harness 1920×1080 na tela principal usando Intel UHD mediu 75 s, media 60,00 FPS, buckets 55,43–64,20; sobreposicao com o smoke da aplicacao por aproximadamente 58 s. Preferencia original ausente restaurada para ausente. Log da aplicacao: `%TEMP%\Vj_S0le_0-Gate1-GTX-20261203\app\logs\session-20261203-210736.log`; harness: `tools/glwpfcontrol-benchmark/bin/Release/net9.0-windows10.0.22621/benchmark-20261204-000834.log`. A coleta de GPU Engine por PID falhou por amostra invalida; nao ha percentuais de GPU confiaveis para esta rodada. CUDA Toolkit 13.4.92 e CUDA UMD 13.5 estao disponiveis, mas o renderer usa OpenGL e nao CUDA; CUDA nao ajuda este caminho de renderizacao atualmente. Resultado positivo para a aplicacao GTX sob carga, insuficiente para fechar Gate 1: o harness Intel teve outliers, SharpGL continua padrao e faltam repeticoes isoladas/Intel.
+
+**[PESQUISA CUDA / GTX 1650 — 2026-12-03]** Consulta local `nvidia-smi --query-gpu=name,compute_cap,memory.total,driver_version --format=csv,noheader` confirmou GTX 1650, CC 7.5, 4096 MiB e driver 621.14; UMD reporta CUDA 13.5 e `nvcc --version` CUDA Toolkit 13.4.92. `nvbandwidth`, `deviceQuery` e `bandwidthTest` nao estao instalados, e nao foi executado kernel CUDA; nao ha resultado local de throughput. A pesquisa NVIDIA indica que CUDA/OpenGL interop exige registrar/mapear recursos e sincronizar o acesso; `bandwidthTest` foi removido do CUDA Samples 12.9 e o repositorio recomenda `nvbandwidth`, enquanto `simpleGL` e um exemplo de interop. Como o projeto atual nao tem dependencia nem kernel CUDA, isso nao acelera automaticamente o renderer OpenGL; priorizar Gate 1 e so prototipar CUDA para um efeito de midia concreto, medindo kernel + interop + apresentacao. Fontes estao listadas na secao CUDA do README e no plano da Fase 1.
+
 **[EXPERIMENTO REVERTIDO]** Descartar backlog de fase com `% 1.0` apos stalls piorou um smoke GTX de 60,9 s para 52.03 FPS (42.92–56.30), com `DoRender` maximo de 61.89 ms. A mudanca foi revertida; o acumulador anterior permanece.
 
 **[EXECUTADO nesta continuacao]** Falha simulada aos 2 s -> `[FAIL] Render update` registrada, `render_health=Healthy`, exit 0 e `shutdown clean`.
@@ -63,9 +83,11 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 **[NAO EXECUTADO / PENDENTE]**
 - Teste dedicado de autosave: perda maxima < 30s.
 - Teste UI/manual guiado: criar -> salvar -> fechar -> abrir = estado identico.
-- Corrigir o gargalo do caminho FBO acelerado em 1920x1080. Na Intel UHD houve 37,79 FPS; na GTX 1650 a media ficou em 57,36–59,66, mas com amostras ate 47,25. O `OpenGLDraw` da aplicacao levou 0,04 ms em media, frente a `DoRender` em 9,26 ms; avaliar uma apresentacao acelerada que evite readback, sem trocar para `GDI Generic` por software.
+- Corrigir ou substituir o gargalo do caminho FBO acelerado SharpGL em 1920x1080. Na Intel UHD houve 37,79 FPS; na GTX 1650 a media ficou em 57,36–59,66, mas com amostras ate 47,25. O `OpenGLDraw` da aplicacao levou 0,04 ms em media, frente a `DoRender` em 9,26 ms; avaliar uma apresentacao acelerada que evite readback, sem trocar para `GDI Generic` por software.
+- Repetir, sem carga concorrente, o smoke de 60 s do caminho opt-in na GTX e na Intel, com viewport de 1920×1080 e registro de todas as amostras; a rodada GTX sob carga foi positiva, mas o harness Intel teve buckets fora de 58–62. Uma nova mudanca nas preferencias graficas do Windows precisa de autorizacao explicita e restauracao ao valor anterior.
 - Fazer soak adicional se for necessario comprovar estabilidade longa: o smoke de 90 s teve amostras marginais fora de 58–62, apesar da media de 59,99.
 - CI GitHub Actions.
+- Migrar do .NET 9 para .NET 10 LTS antes do release; a política Microsoft registra fim de suporte do .NET 9 em 2026-11-10: https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core.
 
 ---
 
@@ -81,11 +103,11 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 ### Gate 1
 - [x] Loop compila/roda
 - [x] FPS dentro de 60±2 em 1280x720 por 60 s (media 59,96; faixa 58,12–61,75)
-- [ ] FPS dentro de 60±2 em 1920x1080 (Intel UHD: 37,79 FPS; GTX 1650: medias 57,36–59,66 e amostras 47,25–64,17)
+- [ ] FPS dentro de 60±2 em 1920x1080 na aplicacao de producao (FBO Intel UHD: 37,79 FPS; GTX 1650: medias 57,36–59,66 e amostras 47,25–64,17; harness alternativo nao conta como evidencia do Gate)
 - [x] Falha simulada isolada
 - [x] 10 open/close shutdown limpo (smoke direto, 5 s cada)
 - [x] Threads/handles observados por 90 s; contagens estaveis apos inicializacao
-- [ ] Atingir FPS-alvo em 1920x1080 no caminho acelerado e certificar ausencia de carga concorrente; viewport exato foi medido em Intel UHD e GTX 1650, mas o alvo/amostras falharam e o uso da GTX esteve em 17–25%. Visual maximo local em 1920x1057 sem erros.
+- [ ] Atingir FPS-alvo em 1920x1080 no caminho padrao e repetir o caminho acelerado sem carga concorrente. A rodada opt-in GTX mais recente passou 60 buckets (59,17–60,73) sob carga cruzada, mas o harness Intel ficou em 55,43–64,20; SharpGL padrao ainda falha e a Intel precisa de validacao equivalente.
 
 ### Gate 2
 - [x] JSON parse/serialize valido
@@ -102,6 +124,7 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - Persistencia usa JSON + escrita atomica; backups locais em `projects/backups`.
 - Autosave roda no `Update()` do ProjectModule (30s, dirty, debounce 1s).
 - Referentes de comunidade foram adicionados ao README (Vorce, awesome-vjing, hydra, ossia score, OpenVJ) como pesquisa, sem acoplamento.
+- Pesquisa periodica: no inicio de cada fase, em Gate bloqueado, antes de decisao de arquitetura e ao menos mensalmente enquanto ativo, revisar docs oficiais, upstream, issues/discussoes GitHub e projetos similares. Registrar links, evidencias e incertezas no README/plano da fase; ver a regra no README. A pesquisa do Gate 1 confirmou o readback FBO->DIB->WPF no SharpGL 3.1.1; Khronos PBO e OpenTK.GLWpfControl sao hipoteses, nao solucoes validadas.
 
 ---
 
@@ -119,7 +142,8 @@ dotnet run --project Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release -- --smoke-
 
 ## Proximo Passo
 
-1. Reduzir o custo do readback FBO->DIB->WPF sem perder aceleracao por hardware; `DIBSection` usa `GDI Generic` por software e nao e adequado como solucao final.
-2. Isolar picos do provider/apresentacao (DoRender maximo 56,64 ms, callback da aplicacao maximo 9,74 ms) e repetir o benchmark apos uma correcao.
-3. Revalidar 1920×1080 em Intel UHD e GTX 1650 com atividade de GPU controlada; a preferencia de alto desempenho usada no teste foi restaurada.
-4. Confirmar o resultado final de `phase2-project-tests.ps1`, o teste dedicado de autosave e o roundtrip manual guiado; seguir para Fase 3 apos os Gates correspondentes.
+1. Repetir `--renderer=glwpf` em smoke isolado de 60 s na GTX 1650 e na Intel UHD; a rodada GTX sob carga cruzada passou, mas o harness concorrente Intel teve outliers. O teste mais recente confirmou viewport, apresentacao visual e renderer GTX.
+2. Nao alterar o padrao do renderer com base em uma rodada. SharpGL/FBO ainda falha em 1920×1080; revisar ADR-001/ADR-005 depois que houver resultados repetidos e comparaveis. CUDA esta instalado (GTX 1650 CC 7.5), mas nao ha kernel no projeto nem evidencia de ganho para o caminho OpenGL.
+3. Qualquer nova alteracao temporaria das preferencias graficas do Windows precisa de autorizacao explicita e deve restaurar o estado anterior (que estava ausente para o executavel de teste).
+4. Manter Gate 1 aberto ate o caminho aprovado atender 60±2 FPS por 60 s em Intel UHD e GTX 1650, com viewport exato, verificacao visual e condicoes de carga documentadas.
+5. Confirmar o resultado final de `phase2-project-tests.ps1`, o teste dedicado de autosave e o roundtrip manual guiado; seguir para Fase 3 apos os Gates correspondentes.

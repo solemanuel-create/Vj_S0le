@@ -6,7 +6,7 @@ Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 
 ### Fase 0 - Fundacao
 
-**Status:** Concluida (base tecnica validada localmente; CI pendente)
+**Status:** Base implementada; Gate de Fase 0 aberto (CI basico pendente)
 
 **Tarefas:**
 - [x] Criar estrutura de repositorio
@@ -25,13 +25,13 @@ Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 - [x] Clone limpo + build validado no workspace
 - [ ] CI passa primeira vez
 
-**Proxima:** Fase 2 (apos consolidar Gate 1 em maquina alvo)
+**Proxima:** Fechar CI do Gate 0 e Gate 1 da Fase 1; manter os Gates abertos ate haver evidencia
 
 ---
 
 ### Fase 1 - Motor Basico
 
-**Status:** Implementada; Gate 1 parcialmente validado (1280x720 passou; em 1920x1080 o FBO teve 37,79 FPS na Intel UHD e medias de 57,36–59,66 na GTX 1650, com amostras instaveis)
+**Status:** Implementada; Gate 1 parcialmente validado (FBO padrao em 1920x1080 falha; uma rodada GLWpfControl opt-in passou na GTX sob carga cruzada, mas faltam repeticoes isoladas e na Intel)
 
 **Tarefas:**
 - [x] Criar janela WPF com OpenGL viewport (SharpGL.WPF, FBO)
@@ -46,7 +46,7 @@ Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 - [x] 10 ciclos open/close com shutdown clean (smoke automatizado)
 - [x] Falha simulada de modulo nao derruba core
 - [x] Amostras de 1 s entre 58 e 62 FPS durante 60 s em 1280x720 (media 59,96; faixa 58,12–61,75)
-- [ ] Atingir 60±2 FPS em 1920x1080 (Intel UHD: 37,79; GTX 1650: medias 57,36–59,66, amostras 47,25–64,17; `DoRender` maximo 56,64 ms)
+- [ ] Atingir 60±2 FPS em 1920x1080 no caminho padrao (Intel UHD: 37,79; GTX 1650: medias 57,36–59,66, amostras 47,25–64,17). GLWpfControl opt-in passou uma rodada GTX sob carga (59,17–60,73), mas faltam repeticoes comparaveis.
 - [x] Contagens de threads/handles estaveis apos inicializacao (amostragem externa por 90 s)
 - [x] Logs registrados em arquivo
 
@@ -55,16 +55,16 @@ Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 - [x] FPS log valido por 70s
 - [x] Sem crash ao simular erro de modulo
 - [ ] Validacao de vazamento de handles/threads em monitoramento externo (Process Explorer/PerfMon)
-- [ ] Validacao visual/manual em maquina alvo (GTX 1650 / projetor)
+- [ ] Validacao visual/manual completa em maquina alvo/projetor (GTX 1650 foi verificada visualmente na tela secundaria; projetor ainda pendente)
 - [x] AI_HANDOFF.md atualizado
 
-**Proxima:** Fase 2
+**Proxima:** Fase 2, apos fechar Gate 1
 
 ---
 
 ### Fase 2 - Projetos
 
-**Status:** Concluida em smoke local (validacao UI/manual guiada pendente)
+**Status:** Implementada parcialmente; Gate de Fase 2 aberto (roundtrip UI/manual pendente); progressao formal depende do Gate 1
 
 **Tarefas:**
 - [x] Save/Load JSON (schema_version 1)
@@ -85,7 +85,7 @@ Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 - [x] Autosave evita perda > 30s (smoke dedicado utosave=ok)
 - [ ] Criar -> Salvar -> Fechar -> Abrir = estado identico (teste UI/manual guiado)
 
-**Proxima:** Fase 3
+**Proxima:** Fase 3, apos fechar Gate 1 e Gate 2
 
 ---
 

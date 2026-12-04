@@ -2,23 +2,29 @@
 
 **Plataforma audiovisual modular profissional para VJ, videoarte, videodanca, performance, instalacoes interativas, iluminacao cenica, Video Mapping e cinema ao vivo.**
 
-**Status atual:** Fase 3 (Midia/Codecs) em andamento; 60 FPS passou em 1280×720. Em 1920×1080, o FBO teve 37,79 FPS na Intel UHD e medias de 57,36–59,66 na GTX 1650, mas com amostras instaveis; Gate 1 permanece aberto.
+**Fase de trabalho atual:** Fase 1 — Motor Basico; Gate 1 aberto. Gate 0 ainda tem CI pendente, portanto a progressao formal nao esta liberada. O FBO SharpGL padrao mediu 35,14 FPS em smoke a 1920×1080 (historico de 37,79 na Intel e 57,36–59,66 na GTX). Em 2026-12-03, uma rodada concorrente cruzada usou `--renderer=glwpf` na GTX 1650, em 1920×1080 na tela secundaria: 60,7 s, media 59,99 FPS e 60 amostras de 1 s entre 59,17 e 60,73; a verificacao visual e o shutdown foram bem-sucedidos. O harness simultaneo na Intel UHD teve media 60,00, mas buckets de 55,43–64,20. A preferencia temporaria do Windows foi restaurada. A pesquisa CUDA local identificou GTX 1650, compute capability 7.5, 4096 MiB, driver 621.14, CUDA UMD 13.5 e Toolkit 13.4.92; o renderer atual usa OpenGL e nao consome CUDA. O caminho GLWpfControl segue experimental; veja `PHASE1_PLAN.md`. O Gate continua aberto porque SharpGL permanece padrao e falha o alvo, e ainda falta repetibilidade controlada na Intel e em teste sem carga.
 **Stack:** C# / .NET 9.0 / WPF / SharpGL 3.1.1 / OpenGL 4.5+ / Windows 11 / GPL-3.0.
 
 ## Estado por fase (roteiro)
 
 | Fase | Nome | Status | Evidencia |
 |---|---|---:|---|
-| 0 | Fundacao | Concluida (base) | Build Release OK, docs base, `.gitignore`, `LICENSE`, SharpGL fixado em 3.1.1 |
-| 1 | Motor Basico | Gate 1 parcialmente validado | 1280×720 atingiu alvo; FBO em 1920×1080: Intel UHD 37,79 FPS; GTX 1650 57,36–59,66 de media, mas amostras 47,25–64,17 |
-| 2 | Projetos | Em andamento | `ProjectDocument` JSON schema v1, `ProjectStore` save/load atomico, backup rotativo, autosave 30s, recovery de corrupcao, smoke roundtrip |
+| 0 | Fundacao | Base implementada; Gate 0 aberto | Build local e documentos base prontos; CI basico e consolidacao de riscos ainda pendentes |
+| 1 | Motor Basico | Gate 1 parcialmente validado | 1280×720 atingiu alvo; FBO 1920×1080 falha; uma rodada GLWpfControl opt-in passou na GTX sob carga concorrente, mas o harness Intel teve buckets fora da faixa e falta repetibilidade |
+| 2 | Projetos | Implementada parcialmente; Gate 2 aberto | Persistencia/autosave/recovery e smokes prontos; roundtrip UI/manual ainda pendente, progressao formal aguarda Gate 1 |
 | 3 | Midia/Codecs | Em andamento | MediaModule scaffold, fallback placeholder para midia ausente, smoke --smoke-media |
 | 4-7 | MVP restante | Pendente | Saidas, cenas/presets, mapping, MIDI |
+
+## Regra de acompanhamento de fases
+
+- Toda atualizacao de progresso deve informar explicitamente a fase atual e o estado do Gate que a bloqueia ou libera.
+- Marcar uma fase como **Concluida** somente quando todos os criterios e Gates daquela fase tiverem evidencia verificavel; refletir a conclusao nesta tabela, no plano da fase e em `AI_HANDOFF.md`.
+- Nao avancar formalmente nem marcar fases seguintes como concluidas enquanto um Gate anterior estiver aberto. A base da Fase 0 esta implementada, mas Gate 0 ainda tem CI pendente; Fase 2 tem implementacao, mas Gate 2 tambem esta aberto. Pode haver codigo de fases seguintes, mas o foco de trabalho continua Fase 1, Gate 1 aberto, ate os Gates anteriores serem fechados.
 
 ## Fase 1 - base estavel
 
 - Janela WPF com viewport OpenGL via `SharpGL.WPF.OpenGLControl` (`RenderContextType=FBO`, `RenderTrigger=Manual`).
-- Loop de render com `DispatcherTimer` (prioridade Render) e acumulador de fase a 60 Hz, chamando `GlControl.DoRender()` manualmente. Smoke de 60 s em 1280×720 mediu 59,96 FPS. Em 1920×1080, o FBO mediu 37,79 FPS na Intel UHD; na GTX 1650, tres smokes ficaram em 57,36–59,66 de media, com amostras ate 47,25–64,17. O callback de desenho levou 0,04 ms em media, contra 9,26 ms de `DoRender`; o FBO faz readback para DIB/WPF. `DIBSection` usa `GDI Generic` por software e nao foi mantido.
+- Loop de render padrao SharpGL usa `DispatcherTimer` e acumulador de fase a 60 Hz. O modo experimental `--renderer=glwpf` usa a `MainWindow`, `ModuleManager`, `MediaModule` e `ProjectModule` reais com `OpenTkRenderModule`; o default continua SharpGL. Em uma rodada concorrente cruzada, a aplicacao na secundaria selecionou GTX 1650 e passou os 60 buckets de 1 s (59,17–60,73 FPS); o harness na primaria selecionou Intel UHD, mas teve buckets de 55,43–64,20. A verificacao visual na GTX confirmou viewport, overlay e controles. O resultado e positivo para uma rodada, mas nao encerra o Gate: o SharpGL padrao falha em 1920×1080 e falta repetibilidade controlada na Intel e sem carga.
 - `IModule`, `ModuleManager`, `FileLogger`, `FrameTimer`.
 - Overlay de FPS/dt/OpenGL/status e simulacao de falha de modulo.
 - Smoke args: `--smoke-seconds`, `--simulate-failure-at`, `--smoke-exit`, `--no-dialog`.
@@ -55,6 +61,17 @@ dotnet run --project Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release
 # Fase 1: 10 ciclos open/close
 powershell -ExecutionPolicy Bypass -File tools/smoke-phase1.ps1 -Iterations 10 -SmokeSeconds 5 -Configuration Release
 
+# Prototipo experimental de apresentacao WPF/OpenGL (nao e evidencia de Gate)
+# Usa MediaModule/ModuleManager da aplicacao e um port OpenTK do RenderModule
+# Resultados e limitacoes atuais descritos em PHASE1_PLAN.md
+dotnet run --project tools\glwpfcontrol-benchmark\glwpfcontrol-benchmark.csproj -c Release -- --seconds 60
+
+# MainWindow real com backend alternativo opt-in; SharpGL continua como padrao
+dotnet run --project Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release -- --renderer=glwpf --smoke-size=1920x1080 --smoke-seconds=60 --smoke-exit --no-dialog
+
+# Exemplo para monitor secundario com origem virtual em x=-1920, y=0 (viewport registrado no log)
+dotnet run --project Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release -- --renderer=glwpf --smoke-size=1920x1080 --smoke-position=-1920,0 --smoke-seconds=60 --smoke-exit --no-dialog
+
 # Fase 2: roundtrip + corrupcao/recovery
 powershell -ExecutionPolicy Bypass -File tools/phase2-project-tests.ps1 -Configuration Release
 
@@ -76,6 +93,20 @@ Usados como referencia de ecossistema e praticas (nao como dependencia direta):
 | [awesome-vjing](https://github.com/LimeLimeW/awesome-vjing) | Curadoria | Lista de softwares, ferramentas e comunidades VJ/visuals |
 | [hydra](https://github.com/hydra-synth/hydra) | JS/WebGL, open source | Live coding visual, comunidade ativa |
 | [ossia score](https://github.com/ossia/score) | C++/Qt, open source | Sequenciamento/interop midia, modelo de projeto e automacao |
+
+## Regra de pesquisa periodica
+
+- Revisar documentacao oficial, codigo upstream, issues/discussoes GitHub e projetos/comunidades similares no inicio de cada fase, quando um Gate bloquear o roteiro, antes de uma decisao de arquitetura e pelo menos uma vez por mes enquanto o projeto estiver ativo.
+- Priorizar fontes da versao e plataforma em uso; separar claramente fatos de codigo/documentacao, relatos de issues e resultados medidos localmente.
+- Registrar data, links, conclusoes, incertezas e proximo experimento no plano da fase e em `AI_HANDOFF.md`. Pesquisa externa orienta hipoteses, mas nao substitui testes locais nem aprova Gates.
+
+## Pesquisa de desempenho CUDA / GTX 1650 (2026-12-03)
+
+- **Hardware e software locais:** `nvidia-smi --query-gpu=name,compute_cap,memory.total,driver_version` reportou `NVIDIA GeForce GTX 1650`, compute capability **7.5**, **4096 MiB** e driver **621.14**. O driver anuncia CUDA UMD **13.5**; `nvcc --version` reporta CUDA Toolkit **13.4.92**. Isto confirma capacidade e ferramentas presentes, nao mede throughput de kernels.
+- **Aplicabilidade ao projeto:** o renderer existente usa OpenGL (SharpGL ou OpenTK.GLWpfControl); nao ha dependencia, kernel ou caminho CUDA no codigo atual. Instalar CUDA ou ter CC 7.5 nao acelera automaticamente o render OpenGL/FPS. Nenhum benchmark de kernel CUDA foi executado; `nvbandwidth`, `deviceQuery` e `bandwidthTest` nao estao instalados.
+- **Conclusao de desempenho:** CUDA pode ser util para efeitos de imagem/video realmente limitados por computacao, mas e uma investigacao separada do Gate 1 atual. Para interoperar com OpenGL, CUDA precisa registrar e mapear os recursos, executar o kernel e desmapear antes de o OpenGL voltar a usa-los; custos de sincronizacao e movimentacao podem eliminar o ganho. Qualquer prototipo deve medir o tempo ponta-a-ponta (kernel + interop + apresentacao) contra o caminho OpenGL atual, nao apenas FPS do loop ou uso percentual da GPU.
+- **Experimento futuro, se surgir um efeito CUDA concreto:** usar `deviceQuery` para inventariar o dispositivo e `nvbandwidth` para medir largura de banda bruta; depois medir o efeito real e a interoperabilidade no mesmo frame. `bandwidthTest` foi removido do CUDA Samples 12.9 por estar desatualizado; o repositorio recomenda `nvbandwidth`.
+- **Fontes:** [NVIDIA CUDA GPUs / Compute Capability](https://developer.nvidia.com/cuda-gpus), [CUDA Compute Capabilities](https://docs.nvidia.com/cuda/cuda-programming-guide/05-appendices/compute-capabilities.html), [CUDA/OpenGL Graphics Interoperability](https://docs.nvidia.com/cuda/cuda-programming-guide/04-special-topics/graphics-interop.html), [CUDA Samples Utilities](https://github.com/NVIDIA/cuda-samples/blob/master/cpp/1_Utilities/README.md), [CUDA Samples `simpleGL`](https://github.com/NVIDIA/cuda-samples/tree/master/cpp/5_Domain_Specific/simpleGL), [NVIDIA nvbandwidth](https://github.com/NVIDIA/nvbandwidth).
 
 ## Documentacao
 

@@ -1,0 +1,17 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net9.0-windows10.0.22621</TargetFramework>
+    <RootNamespace>glwpfcontrol_benchmark</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="OpenTK.GLWpfControl" Version="4.3.6" />
+    <ProjectReference Include="..\..\Vj_S0le_0\Vj_S0le_0\Vj_S0le_0.csproj" />
+  </ItemGroup>
+
+</Project>

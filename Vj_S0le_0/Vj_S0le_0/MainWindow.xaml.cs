@@ -3,9 +3,13 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
+using OpenTK.Windowing.Common;
+using OpenTK.Wpf;
 using SharpGL.WPF;
 using Vj_S0le_0.Core;
 using Vj_S0le_0.Media;
@@ -18,7 +22,7 @@ public partial class MainWindow : Window
 {
     private FileLogger? _logger;
     private ModuleManager? _modules;
-    private RenderModule? _render;
+    private IRenderModule? _render;
     private ProjectModule? _project;
     private MediaModule? _media;
     private readonly FrameTimer _timer = new(1.0);
@@ -29,12 +33,14 @@ public partial class MainWindow : Window
     };
     private bool _initialized;
     private bool _renderLoopActive;
+    private bool _useOpenTk;
     private long _previousRenderingTimestamp;
     private double _renderPhase;
     private long _frameCount;
     private double _lastFpsLog;
     private DateTimeOffset _startedAt;
     private long _renderTimerTickCount;
+    private long _renderCallbackCount;
     private long _renderCallDurationTicks;
     private long _maxRenderCallDurationTicks;
     private long _renderCallCount;
@@ -42,6 +48,11 @@ public partial class MainWindow : Window
     private long _maxDrawCallbackDurationTicks;
     private long _drawCallbackCount;
     private int _smokeSeconds;
+    private int _smokeWidth;
+    private int _smokeHeight;
+    private int _smokeLeft;
+    private int _smokeTop;
+    private bool _smokePositionSet;
     private int _simulateFailureAt = -1;
     private bool _smokeExit;
     private bool _failureSimulated;
@@ -70,6 +81,32 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         ParseArgs(App.StartupArgs);
+        if (_smokeWidth > 0 && _smokeHeight > 0)
+        {
+            Width = _smokeWidth;
+            Height = _smokeHeight;
+            WindowStyle = WindowStyle.None;
+            ResizeMode = ResizeMode.NoResize;
+            WindowStartupLocation = _smokePositionSet
+                ? WindowStartupLocation.Manual
+                : WindowStartupLocation.CenterScreen;
+            if (_smokePositionSet)
+            {
+                Left = _smokeLeft;
+                Top = _smokeTop;
+            }
+        }
+        GlControl.Visibility = _useOpenTk ? Visibility.Collapsed : Visibility.Visible;
+        OpenTkControl.Visibility = _useOpenTk ? Visibility.Visible : Visibility.Collapsed;
+        if (_useOpenTk)
+        {
+            OpenTkControl.Start(new GLWpfControlSettings
+            {
+                MajorVersion = 4,
+                MinorVersion = 5,
+                Profile = ContextProfile.Compatability
+            });
+        }
     }
 
     private void ParseArgs(string[] args)
@@ -77,7 +114,19 @@ public partial class MainWindow : Window
         for (int i = 0; i < args.Length; i++)
         {
             var a = args[i];
-            if (a.Equals("--smoke-seconds", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+            if (a.Equals("--renderer", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+                _useOpenTk = args[++i].Equals("glwpf", StringComparison.OrdinalIgnoreCase);
+            else if (a.StartsWith("--renderer=", StringComparison.OrdinalIgnoreCase))
+                _useOpenTk = a.Split('=', 2)[1].Equals("glwpf", StringComparison.OrdinalIgnoreCase);
+            else if (a.Equals("--smoke-size", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+                TryParseSmokeSize(args[++i]);
+            else if (a.StartsWith("--smoke-size=", StringComparison.OrdinalIgnoreCase))
+                TryParseSmokeSize(a.Split('=', 2)[1]);
+            else if (a.Equals("--smoke-position", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+                TryParseSmokePosition(args[++i]);
+            else if (a.StartsWith("--smoke-position=", StringComparison.OrdinalIgnoreCase))
+                TryParseSmokePosition(a.Split('=', 2)[1]);
+            else if (a.Equals("--smoke-seconds", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
                 int.TryParse(args[++i], NumberStyles.Integer, CultureInfo.InvariantCulture, out _smokeSeconds);
             else if (a.StartsWith("--smoke-seconds=", StringComparison.OrdinalIgnoreCase))
                 int.TryParse(a.Split('=', 2)[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out _smokeSeconds);
@@ -111,12 +160,15 @@ public partial class MainWindow : Window
         _logger.Info($"OS: {Environment.OSVersion}");
         _logger.Info($".NET: {Environment.Version}");
         _logger.Info($"Args: {string.Join(' ', App.StartupArgs)}");
+        _logger.Info($"RendererBackend={(_useOpenTk ? "OpenTK.GLWpfControl" : "SharpGL.WPF")}");
         _logger.Info($"SmokeSeconds={_smokeSeconds} SimulateFailureAt={_simulateFailureAt} SmokeExit={_smokeExit} ProjectRoundtrip={_smokeProjectRoundtrip} Autosave={_smokeAutosave}");
 
         _modules = new ModuleManager(_logger);
         _project = new ProjectModule(_logger);
         _media = new MediaModule(_logger);
-        _render = new RenderModule(GlControl, _logger);
+        _render = _useOpenTk
+            ? new OpenTkRenderModule(OpenTkControl, _logger)
+            : new RenderModule(GlControl, _logger);
         _render.SetMediaModule(_media);
         _modules.Add(_project);
         _modules.Add(_media);
@@ -125,7 +177,8 @@ public partial class MainWindow : Window
         _smokeTimer.Tick += SmokeTimer_Tick;
         _smokeTimer.Start();
 
-        TryInitialize();
+        if (!_useOpenTk)
+            TryInitialize();
     }
 
     private void SmokeTimer_Tick(object? sender, EventArgs e)
@@ -452,7 +505,8 @@ public partial class MainWindow : Window
             ? _drawCallbackDurationTicks * 1000.0 / Stopwatch.Frequency / _drawCallbackCount
             : 0;
         var drawCallbackMaxMs = _maxDrawCallbackDurationTicks * 1000.0 / Stopwatch.Frequency;
-        _logger?.Info($"[SMOKE-SUMMARY] elapsed_s={elapsed:F1} render_timer_ticks={_renderTimerTickCount} frames={_frameCount} fps_avg={avg:F2} fps_min={min:F2} fps_max={max:F2} samples={_fpsSamples} render_call_avg_ms={renderCallAvgMs:F2} render_call_max_ms={renderCallMaxMs:F2} render_calls={_renderCallCount} draw_callback_avg_ms={drawCallbackAvgMs:F2} draw_callback_max_ms={drawCallbackMaxMs:F2} draw_callback_calls={_drawCallbackCount} render_health={_render?.Health} project_health={_project?.Health} project_roundtrip={_smokeProjectStatus ?? "na"} autosave={_smokeAutosaveStatus ?? "na"} media={_smokeMediaStatus ?? "na"} webcam={_smokeWebcamStatus ?? "na"} video={_smokeVideoStatus ?? "na"} gl={_render?.GlVersion}");
+        _logger?.Info($"[SMOKE-SUMMARY] backend={(_useOpenTk ? "OpenTK.GLWpfControl" : "SharpGL.WPF")} elapsed_s={elapsed:F1} render_timer_ticks={_renderTimerTickCount} render_callbacks={_renderCallbackCount} frames={_frameCount} fps_avg={avg:F2} fps_min={min:F2} fps_max={max:F2} samples={_fpsSamples} render_call_avg_ms={renderCallAvgMs:F2} render_call_max_ms={renderCallMaxMs:F2} render_calls={_renderCallCount} draw_callback_avg_ms={drawCallbackAvgMs:F2} draw_callback_max_ms={drawCallbackMaxMs:F2} draw_callback_calls={_drawCallbackCount} render_health={_render?.Health} project_health={_project?.Health} project_roundtrip={_smokeProjectStatus ?? "na"} autosave={_smokeAutosaveStatus ?? "na"} media={_smokeMediaStatus ?? "na"} webcam={_smokeWebcamStatus ?? "na"} video={_smokeVideoStatus ?? "na"} gl={_render?.GlVersion}");
+        _logger?.Info($"[SMOKE-CLIENT] size_px={GetClientSize()} viewport={_render?.ViewportWidth}x{_render?.ViewportHeight}");
     }
 
     private void TryLoadDefaultMedia()
@@ -505,15 +559,21 @@ public partial class MainWindow : Window
         _previousRenderingTimestamp = 0;
         _renderPhase = 0;
         _renderTimerTickCount = 0;
+        _renderCallbackCount = 0;
         _renderCallDurationTicks = 0;
         _maxRenderCallDurationTicks = 0;
         _renderCallCount = 0;
         _drawCallbackDurationTicks = 0;
         _maxDrawCallbackDurationTicks = 0;
         _drawCallbackCount = 0;
+        _renderLoopActive = true;
+        if (_useOpenTk)
+        {
+            _logger?.Info("Render loop: OpenTK.GLWpfControl callback + 60 Hz pacing");
+            return;
+        }
         _renderTimer.Tick += OnRenderTimerTick;
         _renderTimer.Start();
-        _renderLoopActive = true;
         _logger?.Info("Render loop: 1 ms DispatcherTimer + 60 Hz pacing + OpenGLControl.DoRender (Manual)");
     }
 
@@ -562,34 +622,7 @@ public partial class MainWindow : Window
         var callbackStartedAt = Stopwatch.GetTimestamp();
         try
         {
-            if (!_initialized || _modules == null) return;
-
-            var report = _timer.Tick();
-            var dt = _timer.DeltaTime;
-            _frameCount++;
-
-            _modules.UpdateAll(dt);
-            _modules.RenderAll();
-
-            if (report)
-            {
-                _lastFpsLog = _timer.Fps;
-                _fpsSamples++;
-                _fpsSum += _lastFpsLog;
-                if (_lastFpsLog < _fpsMin) _fpsMin = _lastFpsLog;
-                if (_lastFpsLog > _fpsMax) _fpsMax = _lastFpsLog;
-
-                Dispatcher.BeginInvoke(() =>
-                {
-                    FpsText.Text = $"FPS: {_lastFpsLog:F1}";
-                    FrameText.Text = $"dt: {dt * 1000.0:F2} ms | frames: {_frameCount}";
-                    var elapsed = (int)(DateTimeOffset.Now - _startedAt).TotalSeconds;
-                    var smoke = _smokeSeconds > 0 ? $" | smoke {elapsed}/{_smokeSeconds}s" : "";
-                    var proj = _project != null ? $" | proj {(_project.IsDirty ? "dirty" : "saved")}" : "";
-                    StatusText.Text = (_render?.Health == ModuleHealth.Healthy ? "Status: rodando" : $"Status: {_render?.Health} {_render?.LastError}") + smoke + proj;
-                });
-                _logger?.Debug($"FPS {_lastFpsLog:F1} dt_ms {(dt * 1000.0):F2} frames {_frameCount} health {_render?.Health} proj {_project?.Health}/{_project?.IsDirty}");
-            }
+            RenderModulesFrame();
         }
         finally
         {
@@ -598,6 +631,75 @@ public partial class MainWindow : Window
             _maxDrawCallbackDurationTicks = Math.Max(_maxDrawCallbackDurationTicks, callbackDurationTicks);
             _drawCallbackCount++;
         }
+    }
+
+    private void OpenTkControl_Render(TimeSpan delta)
+    {
+        _renderCallbackCount++;
+        if (!_initialized)
+        {
+            TryInitialize();
+            return;
+        }
+        if (!_renderLoopActive || _modules == null) return;
+
+        var now = Stopwatch.GetTimestamp();
+        if (_previousRenderingTimestamp == 0)
+        {
+            _previousRenderingTimestamp = now;
+            return;
+        }
+
+        var elapsed = (now - _previousRenderingTimestamp) / (double)Stopwatch.Frequency;
+        _previousRenderingTimestamp = now;
+        _renderPhase += elapsed * 60.0;
+        if (_renderPhase < 1.0) return;
+        _renderPhase -= 1.0;
+
+        var renderStartedAt = Stopwatch.GetTimestamp();
+        try
+        {
+            RenderModulesFrame();
+        }
+        finally
+        {
+            var durationTicks = Stopwatch.GetTimestamp() - renderStartedAt;
+            _renderCallDurationTicks += durationTicks;
+            _maxRenderCallDurationTicks = Math.Max(_maxRenderCallDurationTicks, durationTicks);
+            _renderCallCount++;
+            _drawCallbackDurationTicks += durationTicks;
+            _maxDrawCallbackDurationTicks = Math.Max(_maxDrawCallbackDurationTicks, durationTicks);
+            _drawCallbackCount++;
+        }
+    }
+
+    private void RenderModulesFrame()
+    {
+        if (!_initialized || _modules == null) return;
+
+        var report = _timer.Tick();
+        var dt = _timer.DeltaTime;
+        _frameCount++;
+        _modules.UpdateAll(dt);
+        _modules.RenderAll();
+
+        if (!report) return;
+        _lastFpsLog = _timer.Fps;
+        _fpsSamples++;
+        _fpsSum += _lastFpsLog;
+        if (_lastFpsLog < _fpsMin) _fpsMin = _lastFpsLog;
+        if (_lastFpsLog > _fpsMax) _fpsMax = _lastFpsLog;
+
+        Dispatcher.BeginInvoke(() =>
+        {
+            FpsText.Text = $"FPS: {_lastFpsLog:F1}";
+            FrameText.Text = $"dt: {dt * 1000.0:F2} ms | frames: {_frameCount}";
+            var elapsed = (int)(DateTimeOffset.Now - _startedAt).TotalSeconds;
+            var smoke = _smokeSeconds > 0 ? $" | smoke {elapsed}/{_smokeSeconds}s" : "";
+            var proj = _project != null ? $" | proj {(_project.IsDirty ? "dirty" : "saved")}" : "";
+            StatusText.Text = (_render?.Health == ModuleHealth.Healthy ? "Status: rodando" : $"Status: {_render?.Health} {_render?.LastError}") + smoke + proj;
+        });
+        _logger?.Debug($"FPS {_lastFpsLog:F1} dt_ms {(dt * 1000.0):F2} frames {_frameCount} health {_render?.Health} proj {_project?.Health}/{_project?.IsDirty}");
     }
 
     private void GlControl_Resized(object sender, OpenGLRoutedEventArgs args) { }
@@ -647,5 +749,51 @@ public partial class MainWindow : Window
             _logger?.Dispose();
             _logger = null;
         }
+        }
+
+        private void TryParseSmokeSize(string value)
+        {
+            var dimensions = value.Split('x', 'X');
+            if (dimensions.Length == 2 &&
+                int.TryParse(dimensions[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var width) &&
+                int.TryParse(dimensions[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var height) &&
+                width > 0 && height > 0)
+            {
+                _smokeWidth = width;
+                _smokeHeight = height;
+            }
+        }
+
+        private void TryParseSmokePosition(string value)
+        {
+            var coordinates = value.Split(',');
+            if (coordinates.Length == 2 &&
+                int.TryParse(coordinates[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var left) &&
+                int.TryParse(coordinates[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var top))
+            {
+                _smokeLeft = left;
+                _smokeTop = top;
+                _smokePositionSet = true;
+            }
+        }
+
+    private string GetClientSize()
+    {
+        if (!GetClientRect(new WindowInteropHelper(this).Handle, out var rect))
+            throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+
+        return $"{rect.Right - rect.Left}x{rect.Bottom - rect.Top}";
+    }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool GetClientRect(IntPtr hWnd, out NativeRect rect);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeRect
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
     }
 }

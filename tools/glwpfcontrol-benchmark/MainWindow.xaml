@@ -1,0 +1,20 @@
+<Window x:Class="glwpfcontrol_benchmark.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:gl="clr-namespace:OpenTK.Wpf;assembly=GLWpfControl"
+        Title="GLWpfControl benchmark - 60 FPS target" Height="1080" Width="1920"
+        WindowStyle="None" ResizeMode="NoResize"
+        WindowStartupLocation="CenterScreen" Background="#111111"
+        Closed="Window_Closed">
+    <Grid>
+        <gl:GLWpfControl x:Name="GlControl" Render="GlControl_OnRender" />
+        <Border Background="#AA000000" CornerRadius="4" Padding="10" Margin="10"
+                HorizontalAlignment="Left" VerticalAlignment="Top" IsHitTestVisible="False">
+            <StackPanel>
+                <TextBlock Text="GLWpfControl integration - production media/module path" FontWeight="Bold" FontSize="14"/>
+                <TextBlock x:Name="StatusText" Text="Initializing..." FontFamily="Consolas"
+                           Foreground="#7CFC00" Margin="0,4,0,0"/>
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>

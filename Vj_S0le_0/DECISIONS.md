@@ -23,7 +23,7 @@ Projeto audiovisual para VJ, videoarte, instalações e performance requer:
 
 | Alternativa | Vantagens | Riscos | Decisão |
 |-------------|-----------|--------|---------|
-| **C# / .NET 9 + WPF + OpenGL (SharpGL)** | UI nativa Windows, renderização customizável, integração periféricos, comunidade .NET forte, LTS | SharpGL é comunidade mantida; menos documentação que Unity | ✅ Escolhida |
+| **C# / .NET 9 + WPF + OpenGL (SharpGL)** | UI nativa Windows, renderização customizável, integração periféricos, comunidade .NET forte | .NET 9 saiu de suporte em 2026-11-10; SharpGL é comunidade mantida | ✅ Atual (framework requer migração) |
 | **C++ / Qt + OpenGL** | Performance bruta, multiplataforma | Curva aprendizado, build complex, CI mais pesado | ❌ Rejeitada |
 | **Unity / Unreal** | Pronta, profissional | Black box, overhead runtime, licenças complexas | ❌ Rejeitada (projeto artístico próprio) |
 | **Python + PyQt + OpenGL** | Prototipagem rápida | Performance insuficiente para live VJ; deployment complexo | ❌ Rejeitada |
@@ -31,14 +31,16 @@ Projeto audiovisual para VJ, videoarte, instalações e performance requer:
 
 ### Decisão
 
-**Implementar com C# / .NET 9.0 + WPF + OpenGL (SharpGL v2.6.1)**
+**Implementar com C# / .NET 9.0 + WPF + OpenGL (SharpGL 3.1.1)**
 
 - **Linguagem:** C#
-- **Framework:** .NET 9.0 LTS (suporte até 2026-11)
+- **Framework:** .NET 9.0; suporte encerrado em 2026-11-10. Migrar para .NET 10 LTS antes do release. Fonte: [política de suporte .NET da Microsoft](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core).
 - **UI:** WPF (Windows Presentation Foundation)
-- **Renderização:** OpenGL via SharpGL v2.6.1 (MIT licensed)
+- **Renderização padrão:** OpenGL via SharpGL 3.1.1 (MIT licensed)
 - **SO Alvo:** Windows 11+
 - **GPU Referência:** NVIDIA GTX 1650 4GB
+
+O GLWpfControl/OpenTK 4.3.6 foi adicionado apenas como backend experimental opt-in (`--renderer=glwpf`); a decisão do renderer padrão não foi alterada e depende do Gate 1.
 
 ### Consequências
 
@@ -195,6 +197,34 @@ Derivações devem permanecer GPL v3 (copyleft). SharpGL (MIT) é compatível.
 ⚠️ **Restrições:**
 - Plugins/extensões precisam ser GPL v3 também
 - Incompatível com Apache 2.0
+
+---
+
+## ADR-005: Backend WPF/OpenGL Experimental
+
+**Data:** 2026-12-03
+
+**Status:** 🧪 Proposto (não adotado como padrão)
+
+**Responsável:** @sole87
+
+### Contexto
+
+O caminho FBO do SharpGL apresenta readback para DIB/WPF e não atingiu 60±2 FPS em 1920x1080 na Intel UHD. A pesquisa de upstream identificou o [OpenTK.GLWpfControl](https://github.com/opentk/GLWpfControl) como alternativa de composição WPF/OpenGL; issues e resultados locais indicam riscos que ainda exigem validação.
+
+### Decisão experimental
+
+Adicionar OpenTK.GLWpfControl 4.3.6 e um backend selecionável apenas por `--renderer=glwpf`. SharpGL continua sendo o padrão. O protótipo não deve ser promovido até haver runs repetíveis de 60 s nas GPUs alvo, amostras 58–62, viewport 1920x1080 confirmado, apresentação visual verificada e carga concorrente controlada. Ver evidências e limitações em `PHASE1_PLAN.md`.
+
+### Consequências
+
+- Permite testar o fluxo real da `MainWindow`, mantendo o caminho SharpGL disponível.
+- Acrescenta uma dependência e um perfil OpenGL de compatibilidade para o renderer experimental.
+- O modo experimental ainda não valida frames efetivamente apresentados nem aprova o Gate 1.
+
+### Reversão
+
+Omitir `--renderer=glwpf`; o caminho SharpGL permanece como padrão.
 
 ---
 

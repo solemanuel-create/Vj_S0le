@@ -6,7 +6,17 @@ using Vj_S0le_0.Media;
 
 namespace Vj_S0le_0.Render;
 
-public sealed class RenderModule : IModule
+public interface IRenderModule : IModule
+{
+    bool SimulateFailure { get; set; }
+    int ViewportWidth { get; }
+    int ViewportHeight { get; }
+    string GlVersion { get; }
+    string GlRenderer { get; }
+    void SetMediaModule(MediaModule media);
+}
+
+public sealed class RenderModule : IRenderModule
 {
     private readonly OpenGLControl _control;
     private readonly ILogger _logger;
