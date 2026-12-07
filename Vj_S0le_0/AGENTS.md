@@ -1,19 +1,47 @@
 # Regras do projeto
 
-## Pesquisa obrigatória ao encontrar problemas
+## 🥇 Regra de ouro: pesquisa de referentes nas comunidades (periódica)
 
-Sempre que surgir um bug, crash, comportamento inesperado ou decisão de design
-não trivial, pesquisar referências ANTES de implementar:
+**Toda decisão técnica não trivial — e obrigatoriamente todo bug/crash —
+começa por pesquisar referentes nas comunidades VJ e no GitHub ANTES de
+implementar.** Isso não é opcional nem "quando dá tempo": é o método de
+trabalho do projeto.
+
+**Gatilhos (o que obriga a varredura):**
+
+1. **Erro / crash / comportamento inesperado** — qualquer exceção, divergência
+   visual, regressão ou resultado "estranho". Antes de tentar a primeira
+   correção, buscar como os projetos de referência resolvem o mesmo problema.
+2. **Decisão de design não trivial** — nova estrutura de dados, mudança de
+   pipeline, escolha de algoritmo/API.
+3. **Periodicamente** — a cada fase concluída do `ROADMAP.md` e pelo menos uma
+   vez por ciclo de desenvolvimento, mesmo sem bug, para captar o que a
+   comunidade passou a fazer.
+
+**Onde pesquisar (em ordem):**
 
 1. Web geral e documentação oficial (Microsoft Learn, docs de drivers/APIs).
 2. GitHub — issues e código de projetos similares (VJ software, OpenGL/GLSL,
-   Media Foundation, WPF).
-3. Comunidades VJ (Resolume forum, VDJS, MIT/AV communities).
+   Media Foundation, WPF). Inclui os pares diretos do projeto: Vorce,
+   openvj, OpenFrameworks, Cinder, OBS Studio, TouchDesigner, Resolume.
+3. Comunidades VJ (Resolume forum, VJ forum, VDJS, MIT/AV communities).
 4. Comunidades de desenvolvedores visuais (ShaderToy, ISF, TouchDesigner,
-   openFrameworks, Cinder).
+   openFrameworks, Discord/fóruns de VJ).
 
-Aplicar somente o que for coerente com a arquitetura existente; registrar as
-referências usadas em `REFERENCES.md` e decisões em `DECISIONS.md`/`ROADMAP.md`.
+**O que fazer com o que foi encontrado:**
+
+- Aplicar **somente** o que for coerente com a arquitetura existente — uma
+  referência não é um mandato para reescrever o projeto.
+- Registrar **sempre** as fontes consultadas em `REFERENCES.md` (com o link e
+  *o que* foi observado nele, não só o nome).
+- Registrar a decisão e os trade-offs em `DECISIONS.md` (ADR) e refletir o
+  efeito em `ROADMAP.md`.
+- Se a pesquisa não trouxe nada aplicável, dizer isso explicitamente — "pesquisei
+  e não havia nada melhor" é um resultado válido e protege a decisão.
+
+**Anti-padrão:** corrigir por tentativa e erro (chutar valores, "vamos ver se
+resolve") sem consultar referentes. Se a correção funciona mas não se sabe *por
+que* a comunidade não faz assim, a correção ainda não está pronta.
 
 ## Verificação
 
@@ -21,6 +49,10 @@ referências usadas em `REFERENCES.md` e decisões em `DECISIONS.md`/`ROADMAP.md
 - Smokes: `Vj_S0le_0.exe --smoke-<nome> --smoke-seconds N --smoke-exit`
   (ver `MainWindow.xaml.cs` ParseArgs para a lista completa)
 - Nunca commitar com `TEMP-DEBUG` ou flags de debug temporárias no código.
+- Testes: `dotnet test Vj_S0le_0/Vj_S0le_0.Tests/Vj_S0le_0.Tests.csproj -c Release`.
+  Atualmente 29 testes; adicionar um teste de regressão para cada bug corrigido.
+- Antes de commitar: build Release sem avisos + suíte verde. Push periódico
+  (ver `README.md` → "CI e politica de publicacao").
 
 ## Princípio de produto
 

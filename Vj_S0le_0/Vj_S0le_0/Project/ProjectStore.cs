@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -371,6 +371,7 @@ public sealed class ProjectStore
     {
         var fixes = new List<string>();
         NormalizeCollections(doc, fixes);
+        NormalizeMediaPaths(doc, fixes);
         double ClampV(string name, double value, double min, double max, double fallback)
         {
             if (double.IsNaN(value) || double.IsInfinity(value))
@@ -481,6 +482,88 @@ public sealed class ProjectStore
 
         if (fixes.Count > 0)
             _logger.Warn($"[Project] Sanitized {fixes.Count} field(s): {string.Join("; ", fixes)}");
+    }
+    /// <summary>
+    /// Rewrites media paths that point inside the application directory to
+    /// forward-slash paths relative to it. Without this a project file captures
+    /// absolute build-directory paths (…/bin/Debug/…/media/clip.mp4), so the same
+    /// project breaks when the build moves to Release, when the repo is cloned
+    /// elsewhere, or when it is opened on another machine (video art projects are
+    /// meant to travel). Relative paths resolve against
+    /// <see cref="AppContext.BaseDirectory"/> through <see cref="ResolveMediaPath"/>.
+    /// Only paths under the app directory are rewritten: media that lives elsewhere
+    /// stays absolute, because it genuinely cannot be made portable.
+    /// </summary>
+    private static void NormalizeMediaPaths(ProjectDocument doc, List<string> fixes)
+    {
+        foreach (var scene in doc.Scenes ?? new List<SceneData>())
+        {
+            if (scene.Layers == null) continue;
+            foreach (var layer in scene.Layers)
+            {
+                if (layer == null) continue;
+                var before = layer.MediaUri;
+                var after = ToPortableMediaPath(before);
+                if (string.Equals(before, after, StringComparison.Ordinal)) continue;
+                layer.MediaUri = after;
+                fixes.Add($"layer.{layer.Name}.media_uri -> {after}");
+            }
+        }
+    }
+
+    /// <summary>Build-output path separators that precede a configuration directory.</summary>
+    private static readonly string[] BinMarkers = { "\\bin\\", "/bin/" };
+
+    /// <summary>Makes an absolute path under the app directory relative; returns it unchanged otherwise.</summary>
+    public static string ToPortableMediaPath(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return path;
+        if (!Path.IsPathFullyQualified(path)) return path;
+        try
+        {
+            var full = Path.GetFullPath(path);
+
+            // Current build: the path is directly under the app directory.
+            var baseDir = Path.GetFullPath(AppContext.BaseDirectory);
+            if (full.StartsWith(baseDir, StringComparison.OrdinalIgnoreCase))
+            {
+                var rel = Path.GetRelativePath(baseDir, full);
+                if (!rel.StartsWith("..", StringComparison.Ordinal)) return rel.Replace('\\', '/');
+            }
+
+            // Sibling build: a project saved by Debug then opened from Release (or
+            // the reverse) carries .../bin/<Config>/<TFM>/media/... Detach from the
+            // app root above "bin" so the path becomes portable again instead of
+            // silently surviving as an absolute path that only works on this box.
+            foreach (var marker in BinMarkers)
+            {
+                var i = full.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
+                if (i <= 0) continue;
+                // The app root is the directory that owns "bin": the build output
+                // lives below it, source folders beside it. Requiring that shape
+                // keeps an unrelated .../bin/... path from being rewritten.
+                var appRoot = full[..i];
+                if (!Directory.Exists(Path.Combine(appRoot, "bin"))) continue;
+                var rel = Path.GetRelativePath(appRoot, full);
+                if (rel.StartsWith("..", StringComparison.Ordinal)) continue;
+                return rel.Replace('\\', '/');
+            }
+
+            return path;
+        }
+        catch
+        {
+            return path;
+        }
+    }
+
+    /// <summary>Resolves a stored media path: relative paths are anchored to the app directory.</summary>
+    public static string ResolveMediaPath(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return path;
+        return Path.IsPathFullyQualified(path)
+            ? path
+            : Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, path));
     }
 }
 

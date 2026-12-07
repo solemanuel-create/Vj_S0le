@@ -1,7 +1,8 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using Vj_S0le_0.Core;
+using Vj_S0le_0.Project;
 
 namespace Vj_S0le_0.Media;
 
@@ -76,6 +77,11 @@ public sealed class MediaModule : IModule
 
     public IMediaSource Resolve(string uri)
     {
+        // Projects store paths relative to the app directory so they survive a
+        // build-config change or a clone on another machine (see
+        // ProjectStore.ToPortableMediaPath). Resolve once, here: every media
+        // source in the app is opened through this method.
+        uri = ProjectStore.ResolveMediaPath(uri);
         var key = Normalize(uri);
         lock (_gate)
         {

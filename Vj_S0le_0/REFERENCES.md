@@ -456,6 +456,13 @@ Varredura dos tópicos [github.com/topics/vj](https://github.com/topics/vj) (432
 
 Encontrou novo recurso/comunidade? Abra PR em [REFERENCES.md](./REFERENCES.md).
 
+> **Regra de ouro (ver `AGENTS.md`):** a pesquisa aqui não é só contribuição —
+> é **obrigatória e periódica**. Todo bug/crash e toda decisão de design não
+> trivial começa por uma varredura nas comunidades VJ e no GitHub, e toda
+> varredura que influenciou código deixa registro nesta página com **o que** foi
+> observado. Última varredura registrada: **2026-12-07** (PREVIEW/COMPOSITION,
+> ADR-002).
+
 ---
 
 **Última atualização:** 2026-12-04  
