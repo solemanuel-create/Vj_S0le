@@ -502,14 +502,18 @@ void main()
     /// <summary>Program rect in GL bottom-up coords, or null when identity.</summary>
     private (int X, int Y, int Width, int Height)? OutputRect()
     {
-        if (ViewportWidth <= 0 || ViewportHeight <= 0) return null;
+        // Transform is applied at the final present, so it always lives in
+        // backbuffer (screen) space — never in the supersampled FBO space.
+        var vw = _screenW > 0 ? _screenW : ViewportWidth;
+        var vh = _screenH > 0 ? _screenH : ViewportHeight;
+        if (vw <= 0 || vh <= 0) return null;
         if (Math.Abs(_outScale - 1.0) < 0.001 && Math.Abs(_outOffX) < 0.001 && Math.Abs(_outOffY) < 0.001)
             return null;
-        var w = Math.Max(1, (int)Math.Round(ViewportWidth * _outScale));
-        var h = Math.Max(1, (int)Math.Round(ViewportHeight * _outScale));
-        var x = (int)Math.Round((ViewportWidth - w) / 2.0 + _outOffX * ViewportWidth);
-        var yTop = (int)Math.Round((ViewportHeight - h) / 2.0 + _outOffY * ViewportHeight);
-        return (x, ViewportHeight - yTop - h, w, h);
+        var w = Math.Max(1, (int)Math.Round(vw * _outScale));
+        var h = Math.Max(1, (int)Math.Round(vh * _outScale));
+        var x = (int)Math.Round((vw - w) / 2.0 + _outOffX * vw);
+        var yTop = (int)Math.Round((vh - h) / 2.0 + _outOffY * vh);
+        return (x, vh - yTop - h, w, h);
     }
 
     public int ViewportWidth { get; private set; }
@@ -721,16 +725,6 @@ void main()
             }
             else
             {
-                var t = OutputRect();
-                var transformed = t.HasValue;
-                if (transformed)
-                {
-                    var r = t!.Value;
-                    gl.Enable(OpenGL.GL_SCISSOR_TEST);
-                    gl.Scissor(r.X, r.Y, r.Width, r.Height);
-                    gl.Viewport(r.X, r.Y, r.Width, r.Height);
-                }
-
                 DrawMedia(gl);
 
                 if (_generative is { Enabled: true } generative)
@@ -738,16 +732,6 @@ void main()
 
                 if (_shader is { Enabled: true } shader)
                     DrawShader(gl, shader);
-
-                if (transformed)
-                {
-                    gl.Disable(OpenGL.GL_SCISSOR_TEST);
-                    gl.Viewport(0, 0, ViewportWidth, ViewportHeight);
-                    gl.MatrixMode(OpenGL.GL_PROJECTION);
-                    gl.LoadIdentity();
-                    gl.MatrixMode(OpenGL.GL_MODELVIEW);
-                    gl.LoadIdentity();
-                }
 
                 if (_piano is { Enabled: true } piano)
                     DrawPianoOverlay(gl, piano);
@@ -766,7 +750,7 @@ void main()
                 gl.LoadIdentity();
                 gl.MatrixMode(OpenGL.GL_MODELVIEW);
                 gl.LoadIdentity();
-                DrawCompositionTexture(gl);
+                DrawCompositionPresent(gl);
                 MirrorCompositionToMaster(gl);
             }
 
@@ -1561,7 +1545,7 @@ void main()
                 _screenH > 0 ? _screenH : ViewportHeight);
         }
 
-        DrawCompositionTexture(gl);
+        DrawCompositionPresent(gl);
         if (advanced.TestCardEnabled) DrawAdvancedTestCard(gl);
     }
 
@@ -1645,6 +1629,34 @@ void main()
         }
     }
 
+    /// <summary>Present the composition texture with the OUTPUT TRANSFORM
+    /// applied — scale/offset live in backbuffer space and affect every path
+    /// (normal, advanced non-remap, UV remap) uniformly at the final blit.</summary>
+    private void DrawCompositionPresent(OpenGL gl)
+    {
+        var t = OutputRect();
+        var transformed = t.HasValue;
+        if (transformed)
+        {
+            var r = t!.Value;
+            gl.Enable(OpenGL.GL_SCISSOR_TEST);
+            gl.Scissor(r.X, r.Y, r.Width, r.Height);
+            gl.Viewport(r.X, r.Y, r.Width, r.Height);
+        }
+        DrawCompositionTexture(gl);
+        if (transformed)
+        {
+            gl.Disable(OpenGL.GL_SCISSOR_TEST);
+            var vw = _screenW > 0 ? _screenW : ViewportWidth;
+            var vh = _screenH > 0 ? _screenH : ViewportHeight;
+            gl.Viewport(0, 0, vw, vh);
+            gl.MatrixMode(OpenGL.GL_PROJECTION);
+            gl.LoadIdentity();
+            gl.MatrixMode(OpenGL.GL_MODELVIEW);
+            gl.LoadIdentity();
+        }
+    }
+
     private void DrawCompositionTexture(OpenGL gl)
     {
         gl.UseProgram(0);
@@ -1713,7 +1725,22 @@ void main()
             gl.LoadIdentity();
             gl.MatrixMode(OpenGL.GL_MODELVIEW);
             gl.LoadIdentity();
+            // Mirror what the screen actually shows: apply the output
+            // transform when master and backbuffer share dimensions.
+            var t = _masterW == _screenW && _masterH == _screenH ? OutputRect() : null;
+            if (t.HasValue)
+            {
+                var r = t!.Value;
+                gl.Enable(OpenGL.GL_SCISSOR_TEST);
+                gl.Scissor(r.X, r.Y, r.Width, r.Height);
+                gl.Viewport(r.X, r.Y, r.Width, r.Height);
+            }
             DrawFullscreenTexture(gl, _compositionTex[0], 1f);
+            if (t.HasValue)
+            {
+                gl.Disable(OpenGL.GL_SCISSOR_TEST);
+                gl.Viewport(0, 0, _masterW, _masterH);
+            }
         }
         finally
         {

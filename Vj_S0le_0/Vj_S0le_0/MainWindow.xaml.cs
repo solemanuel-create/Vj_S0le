@@ -367,6 +367,13 @@ public partial class MainWindow : System.Windows.Window
             return;
         }
 
+        if (!ctrl && e.Key == System.Windows.Input.Key.Escape && _output?.WallActive == true)
+        {
+            ToggleWall();
+            e.Handled = true;
+            return;
+        }
+
         if (_piano != null && !ctrl && e.Key == System.Windows.Input.Key.P && !e.IsRepeat)
         {
             var on = _piano.Toggle();
