@@ -921,9 +921,18 @@ public partial class MainWindow : System.Windows.Window
         var surface = surfaces[index];
         var remapFeed = _advancedOutput is { Enabled: true, UseUvRemap: true, HasRenderableSlices: true }
             && (_scenes?.Layers.Count ?? 0) > 0;
+        // Shoelace area: warn when the quad collapses toward a line/point —
+        // the surface would render (almost) nothing and look like a bug.
+        var c0 = surface.Corners;
+        var quadArea = c0.Count >= 4
+            ? Math.Abs((c0[0].X * c0[1].Y + c0[1].X * c0[2].Y + c0[2].X * c0[3].Y + c0[3].X * c0[0].Y)
+                     - (c0[1].X * c0[0].Y + c0[2].X * c0[1].Y + c0[3].X * c0[2].Y + c0[0].X * c0[3].Y)) / 2.0
+            : 0.0;
+        var degenerate = quadArea < 0.002;
         MappingHintText.Text =
             $"Superfície {index + 1}/{surfaces.Count}: {surface.Name} | mask={surface.MaskMode}\n" +
             "Arraste os cantos. A nova | Del remove | K máscara | Esc sai\n" +
+            (degenerate ? "ATENÇÃO: quad degenerada (área ~0) — a superfície mal renderiza.\n" : "") +
             (remapFeed
                 ? "NOTA: UV remap ativo — o feed é o programa da cena; cantos/máscara de surface só valem no modo legado. Use Tab para editar slices."
                 : "");
