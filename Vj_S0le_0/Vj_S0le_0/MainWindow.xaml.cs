@@ -144,6 +144,8 @@ public partial class MainWindow : System.Windows.Window
     private int _smokeSeconds;
     private int _simulateFailureAt = -1;
     private bool _smokeExit;
+    private byte[]? _smokeProjectSnapshot;
+    private string? _smokeProjectSnapshotPath;
     private bool _failureSimulated;
     private double _fpsMin = double.MaxValue;
     private double _fpsMax = double.MinValue;
@@ -3610,6 +3612,7 @@ void main()
         try
         {
             _modules.InitializeAll();
+            CaptureSmokeProjectSnapshot();
             if (_uvRemapArg && _advancedOutput != null)
             {
                 _advancedOutput.AddScreen("UV Remap", "", 1920, 1080);
@@ -5299,6 +5302,58 @@ void main()
         _project.MarkDirty("ui-output");
     }
 
+    /// <summary>
+    /// Args de teste (smokes e force-enables) sujam o documento em memória e o
+    /// autosave/shutdown save persistia esse estado — surfaces "Smoke",
+    /// cinema ligado etc. sobreviviam ao teste. Snapshot do arquivo antes de
+    /// rodar e restauração no fechamento; smokes de persistência
+    /// (roundtrip/autosave) são excluídos porque testam o save de propósito.
+    /// </summary>
+    private void CaptureSmokeProjectSnapshot()
+    {
+        if (_project == null || _smokeProjectRoundtrip || _smokeAutosave) return;
+        var ephemeral = _smokeSeconds > 0 || _simulateFailureAt >= 0 || _soakSwitchSeconds > 0 ||
+            _smokeCinema || _smokeGenerative || _smokeVideoArt || _smokeShader || _smokeAudio ||
+            _smokePiano || _smokeMidi || _smokeRecord || _smokeMedia || _smokeWebcam ||
+            _smokeVideo || _smokeOutput || _smokeLatency || _smokeScenes || _smokeMapping ||
+            _smokeWall ||
+            _pianoArg || _audioArg || _shaderArg != null || _generativeArg || _cinemaArg ||
+            _uvRemapArg || _wallRequested;
+        if (!ephemeral) return;
+        try
+        {
+            var path = _project.ProjectPath;
+            _smokeProjectSnapshotPath = path;
+            _smokeProjectSnapshot = File.Exists(path) ? File.ReadAllBytes(path) : null;
+            _logger?.Info($"[SMOKE] project snapshot armed ({_smokeProjectSnapshot?.Length ?? 0} bytes)");
+        }
+        catch (Exception ex)
+        {
+            _logger?.Warn($"[SMOKE] project snapshot failed: {ex.Message}");
+        }
+    }
+
+    private void RestoreSmokeProjectSnapshot()
+    {
+        if (_smokeProjectSnapshotPath == null) return;
+        try
+        {
+            if (_smokeProjectSnapshot == null)
+            {
+                if (File.Exists(_smokeProjectSnapshotPath)) File.Delete(_smokeProjectSnapshotPath);
+            }
+            else
+            {
+                File.WriteAllBytes(_smokeProjectSnapshotPath, _smokeProjectSnapshot);
+            }
+            _logger?.Info("[SMOKE] project file restored to pre-run snapshot");
+        }
+        catch (Exception ex)
+        {
+            _logger?.Warn($"[SMOKE] project snapshot restore failed: {ex.Message}");
+        }
+    }
+
     private void Window_Closed(object sender, EventArgs e)
     {
         try
@@ -5312,6 +5367,7 @@ void main()
         }
         finally
         {
+            RestoreSmokeProjectSnapshot();
             _logger?.Dispose();
             _logger = null;
         }
