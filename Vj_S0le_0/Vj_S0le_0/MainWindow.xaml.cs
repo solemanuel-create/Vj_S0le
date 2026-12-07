@@ -4394,7 +4394,9 @@ void main()
             : "--";
         var surfaceName = _mapping?.Surfaces.ElementAtOrDefault(_mapping.SelectedIndex)?.Name ?? "--";
         var sliceName = _advancedOutput?.SelectedSlice?.Name ?? "--";
-        MappingSelectionText.Text = $"L{_selectedLayerIndex + 1:D2} {layerName} · {surfaceName} · {sliceName}";
+        var noSurfaces = _mapping == null || _mapping.Surfaces.Count == 0;
+        MappingSelectionText.Text = $"L{_selectedLayerIndex + 1:D2} {layerName} · {surfaceName} · {sliceName}" +
+            (noSurfaces ? "  ·  sem surfaces — M para mapear" : "");
         RefreshMappingRoute();
         RefreshMappingInspector();
     }
