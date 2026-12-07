@@ -222,6 +222,7 @@ public partial class MainWindow : System.Windows.Window
     private bool _smokeMediaMissingOk;
     private bool _smokeMediaPngOk;
     private bool _smokeMediaJpgOk;
+    private bool _smokeMediaUhdOk;
     private string _smokeMediaMp4 = "no-sample";
     private string _smokeMediaWebm = "n/a";
 
@@ -3437,6 +3438,25 @@ void main()
             var jpg = _media.Resolve(jpgPath);
             _smokeMediaJpgOk = jpg.State == Vj_S0le_0.Media.MediaSourceState.Ready && jpg.PixelsBgra != null;
 
+            // 4K gate: generated here so it never depends on a sample being
+            // present on the machine. Catches texture-size limits and the
+            // 3840*2160*4 = 31 MB copy path, which 64x64 assets cannot.
+            var uhdPath = Path.Combine(baseDir, "smoke-uhd.png");
+            try
+            {
+                CreateSmokePng(uhdPath, 3840, 2160);
+                var uhd = _media.Resolve(uhdPath);
+                _smokeMediaUhdOk = uhd.State == Vj_S0le_0.Media.MediaSourceState.Ready &&
+                                   uhd.PixelsBgra != null && uhd.Width == 3840 && uhd.Height == 2160;
+                if (!_smokeMediaUhdOk)
+                    _logger?.Warn($"[SMOKE] uhd: state={uhd.State} {uhd.Width}x{uhd.Height} err={uhd.LastError}");
+            }
+            catch (Exception ex)
+            {
+                _smokeMediaUhdOk = false;
+                _logger?.Warn($"[SMOKE] uhd probe failed: {ex.Message}");
+            }
+
             // Video and WebM need the render loop to pump frames, so check them
             // from the smoke timer instead of blocking the UI thread here.
             var mp4 = _mediaFile ?? FindSmokeVideo();
@@ -3485,11 +3505,11 @@ void main()
                 if (_smokeMediaWebm == "pending") _smokeMediaWebm = "timeout";
             }
 
-            var ok = _smokeMediaMissingOk && _smokeMediaPngOk && _smokeMediaJpgOk &&
+            var ok = _smokeMediaMissingOk && _smokeMediaPngOk && _smokeMediaJpgOk && _smokeMediaUhdOk &&
                      (_smokeMediaMp4 == "ok" || _smokeMediaMp4 == "no-sample");
-            _smokeMediaStatus = ok
-                ? $"ok png={_smokeMediaPngOk} jpg={_smokeMediaJpgOk} mp4={_smokeMediaMp4} webm={_smokeMediaWebm} missing={_smokeMediaMissingOk}"
-                : $"fail png={_smokeMediaPngOk} jpg={_smokeMediaJpgOk} mp4={_smokeMediaMp4} webm={_smokeMediaWebm} missing={_smokeMediaMissingOk}";
+            var detail = $"png={_smokeMediaPngOk} jpg={_smokeMediaJpgOk} uhd={_smokeMediaUhdOk} " +
+                         $"mp4={_smokeMediaMp4} webm={_smokeMediaWebm} missing={_smokeMediaMissingOk}";
+            _smokeMediaStatus = ok ? $"ok {detail}" : $"fail {detail}";
             _logger?.Info($"[SMOKE] media {_smokeMediaStatus}");
         }
         catch (Exception ex)

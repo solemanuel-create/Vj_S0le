@@ -205,6 +205,7 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 
 **Criterio de Pronto:**
 - [x] Imagem renderiza > 60 FPS (1920x1080 PNG -> `fps_avg=98,35`)
+- [x] **4K (3840x2160) carrega e vai para a GPU** — probe gerado pelo próprio smoke (`media/smoke-uhd.png`, sem depender de sample externo): `uhd=True`, `Image loaded: smoke-uhd.png 3840x2160`. O backend MF negocia o tamanho por `MF_MT_FRAME_SIZE` sem teto artificial. **Pendente:** FPS com *vídeo* 4K (não imagem) — exige clipe 2160p que o host não tem.
 - [x] Video reproduz no ritmo dos timestamps (SourceReader agenda por duracao do sample) — sincronia com audio fica para a Fase 9
 - [ ] Webcam lag < 100ms (medido apenas por FPS de smoke; falta instrumentar latencia real)
 - [x] Midia ausente -> placeholder visual (nao crash)
