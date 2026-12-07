@@ -29,6 +29,9 @@ internal static class MediaFoundationInterop
     public static readonly Guid MF_MT_INTERLACE_MODE = new("e2724bb8-e676-4806-b4b2-a8d6efb44ccd");
     public static readonly Guid MF_MT_FRAME_RATE = new("c459a2e8-3d2c-4e44-b132-fee5156c7bb0");
     public static readonly Guid MF_MT_YUV_MATRIX = new("3e23d450-2c75-4d25-a00e-b91670d12327");
+    public static readonly Guid MF_MT_AVG_BITRATE = new("20332624-fb0d-4d9e-bd0d-cbf6786c102e");
+    public static readonly Guid MF_MT_PIXEL_ASPECT_RATIO = new("c6376a1e-8d0a-4027-be45-6d9a0ad39bb6");
+    public static readonly Guid MFVideoFormat_H264 = new("34363248-0000-0010-8000-00aa00389b71");
     public static readonly Guid MF_MT_VIDEO_NOMINAL_RANGE = new("c21b8ee5-b956-4071-8daf-325edf5cab11");
     public static readonly Guid MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING_GUID = new("fb394f3d-ccf1-42ee-bbb3-f9b845d5681d");
     public static readonly Guid MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS = new("a634a91c-822b-41b9-a494-4de4643612b0");
@@ -56,6 +59,21 @@ internal static class MediaFoundationInterop
         string pwszURL,
         IMFAttributes? pAttributes,
         out IMFSourceReader ppSourceReader);
+
+    // Sink writer = the "record" side of Media Foundation. Same Windows
+    // component Resolume-style apps use for the Record button; no ffmpeg.
+    [DllImport("mfreadwrite.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    public static extern int MFCreateSinkWriterFromURL(
+        string? pwszOutputURL,
+        IntPtr pByteStream,
+        IMFAttributes? pAttributes,
+        out IMFSinkWriter ppSinkWriter);
+
+    [DllImport("mfplat.dll", ExactSpelling = true)]
+    public static extern int MFCreateMemoryBuffer(uint cbMaxLength, out IMFMediaBuffer ppBuffer);
+
+    [DllImport("mfplat.dll", ExactSpelling = true)]
+    public static extern int MFCreateSample(out IMFSample ppIMFSample);
 
     public static string HResultMessage(int hr) => Marshal.GetExceptionForHR(hr)?.Message ?? $"HRESULT 0x{hr:X8}";
 }
@@ -270,4 +288,24 @@ internal interface IMFSourceReader
     [PreserveSig] int Flush(uint dwStreamIndex);
     [PreserveSig] int GetServiceForStream(uint dwStreamIndex, Guid guidService, ref Guid riid, out IntPtr ppvObject);
     [PreserveSig] int GetPresentationAttribute(uint dwStreamIndex, Guid guidAttribute, IntPtr pvarAttribute);
+}
+
+// IMFMediaType/IMFSample/IMFMediaBuffer are reused above; the sink writer
+// encodes RGB32 frames into H.264 inside an MP4 container.
+[ComImport]
+[Guid("3137f1cd-fe5e-4805-a5d8-fb477448cb3d")]
+[InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+internal interface IMFSinkWriter
+{
+    [PreserveSig] int AddStream(IMFMediaType pTargetMediaType, out uint pdwStreamIndex);
+    [PreserveSig] int SetInputMediaType(uint dwStreamIndex, IMFMediaType pInputMediaType, IMFAttributes? pEncodingParameters);
+    [PreserveSig] int BeginWriting();
+    [PreserveSig] int WriteSample(uint dwStreamIndex, IMFSample pSample);
+    [PreserveSig] int SendStreamTick(uint dwStreamIndex, long llTimestamp);
+    [PreserveSig] int PlaceMarker(uint dwStreamIndex, IntPtr pvContext);
+    [PreserveSig] int NotifyEndOfSegment(uint dwStreamIndex);
+    [PreserveSig] int Flush(uint dwStreamIndex);
+    // Finalize is a reserved method name in .NET; the vtable position is what matters.
+    [PreserveSig] int Finalize_();
+    [PreserveSig] int GetServiceForStream(uint dwStreamIndex, Guid guidService, ref Guid riid, out IntPtr ppvObject);
 }

@@ -19,6 +19,7 @@ public sealed class MediaFoundationVideoSource : IMediaSource, INv12Source, IVid
     public static bool PreferNv12 { get; set; }
 
     private readonly ILogger _logger;
+    private readonly bool _preferNv12;
     private readonly object _gate = new();
     private IMFSourceReader? _reader;
     private byte[]? _latest;
@@ -48,11 +49,12 @@ public sealed class MediaFoundationVideoSource : IMediaSource, INv12Source, IVid
     private bool _finished;
     private bool _transportDirty;
 
-    public MediaFoundationVideoSource(string id, string uri, ILogger logger)
+    public MediaFoundationVideoSource(string id, string uri, ILogger logger, bool? preferNv12 = null)
     {
         Id = id;
         Uri = uri;
         _logger = logger;
+        _preferNv12 = preferNv12 ?? PreferNv12;
     }
 
     private readonly Stopwatch _readWatch = new();
@@ -256,10 +258,10 @@ public sealed class MediaFoundationVideoSource : IMediaSource, INv12Source, IVid
             }
         }
 
-        _isNv12 = PreferNv12 && TrySetType(reader, MediaFoundationInterop.MFVideoFormat_NV12, nv12: true, nativeWidth, nativeHeight);
+        _isNv12 = _preferNv12 && TrySetType(reader, MediaFoundationInterop.MFVideoFormat_NV12, nv12: true, nativeWidth, nativeHeight);
         if (!_isNv12)
         {
-            if (PreferNv12)
+            if (_preferNv12)
                 _logger.Warn($"[Media] MF NV12 unavailable, using RGB32: {Path.GetFileName(Uri)}");
             if (!TrySetType(reader, MediaFoundationInterop.MFVideoFormat_RGB32, nv12: false, nativeWidth, nativeHeight))
                 throw new InvalidOperationException("No supported video output type");
@@ -633,11 +635,13 @@ public sealed class MediaFoundationVideoSource : IMediaSource, INv12Source, IVid
 
     public void Close()
     {
+        var watch = Stopwatch.StartNew();
         try
         {
             if (_reader != null)
             {
                 try { _reader.Flush(MediaFoundationInterop.MF_SOURCE_READER_FIRST_VIDEO_STREAM); } catch { }
+                _logger.Debug($"[MF] close flush {watch.ElapsedMilliseconds}ms");
                 Marshal.ReleaseComObject(_reader);
                 _reader = null;
             }
@@ -645,7 +649,9 @@ public sealed class MediaFoundationVideoSource : IMediaSource, INv12Source, IVid
         catch { }
         finally
         {
+            _logger.Debug($"[MF] close reader {watch.ElapsedMilliseconds}ms");
             ReleaseRuntime();
+            _logger.Debug($"[MF] close runtime {watch.ElapsedMilliseconds}ms");
             lock (_gate)
             {
                 _latest = null;

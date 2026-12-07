@@ -1,6 +1,9 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 
 namespace Vj_S0le_0.Project;
@@ -35,6 +38,9 @@ public sealed class ProjectDocument
 
     [JsonPropertyName("surfaces")]
     public List<SurfaceData> Surfaces { get; set; } = new();
+
+    [JsonPropertyName("mapping_routes")]
+    public List<MappingRouteData> MappingRoutes { get; set; } = new();
 
     [JsonPropertyName("midi")]
     public MidiSettings Midi { get; set; } = new();
@@ -90,6 +96,35 @@ public sealed class ProjectDocument
         var json = ToJson();
         return FromJson(json) ?? new ProjectDocument();
     }
+
+    /// <summary>
+    /// Canonical JSON of everything that defines the project state. Volatile
+    /// bookkeeping is excluded: <c>modified_at</c> is stamped with "now" on
+    /// every save, so counting it would make an unchanged project look
+    /// different after a reopen. This is the save-state-checksum idea from
+    /// the community: compare state, not wall-clock noise.
+    /// </summary>
+    public string StateJson()
+    {
+        var node = JsonNode.Parse(ToJson());
+        if (node is JsonObject obj) obj.Remove("modified_at");
+        return node?.ToJsonString() ?? "{}";
+    }
+
+    /// <summary>
+    /// Short SHA-256 of <see cref="StateJson"/>. Shown in the log/UI so a
+    /// human can compare "before close" and "after open" numbers instead of
+    /// trusting their eyes. Equal fingerprint = identical state.
+    /// </summary>
+    public string Fingerprint()
+    {
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(StateJson()));
+        return Convert.ToHexString(hash)[..12].ToLowerInvariant();
+    }
+
+    /// <summary>Full state comparison (order-sensitive canonical JSON).</summary>
+    public bool StateEquals(ProjectDocument other) =>
+        string.Equals(StateJson(), other.StateJson(), StringComparison.Ordinal);
 }
 
 /// <summary>
@@ -396,6 +431,21 @@ public sealed class SurfaceData
         }
         return true;
     }
+}
+
+public sealed class MappingRouteData
+{
+    [JsonPropertyName("layer_id")]
+    public string LayerId { get; set; } = "";
+
+    [JsonPropertyName("surface_id")]
+    public string SurfaceId { get; set; } = "";
+
+    [JsonPropertyName("screen_id")]
+    public string ScreenId { get; set; } = "";
+
+    [JsonPropertyName("slice_id")]
+    public string SliceId { get; set; } = "";
 }
 
 public sealed class MidiSettings

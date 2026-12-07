@@ -45,6 +45,24 @@ public class ProjectStoreTests : IDisposable
     }
 
     [Fact]
+    public void Save_SanitizesStateBeforePersistence()
+    {
+        var store = new ProjectStore(new NullLogger());
+        var path = Path.Combine(_dir, "sanitize-on-save.vjs0le.json");
+        var doc = new ProjectDocument();
+        doc.Generative.Trail = 0.99;
+        doc.OutputTransform.Scale = 99;
+
+        store.Save(doc, path);
+        var loaded = store.Load(path);
+
+        Assert.Equal(0.985, doc.Generative.Trail);
+        Assert.Equal(8.0, doc.OutputTransform.Scale);
+        Assert.Equal(doc.Generative.Trail, loaded.Generative.Trail);
+        Assert.Equal(doc.OutputTransform.Scale, loaded.OutputTransform.Scale);
+    }
+
+    [Fact]
     public void LoadOrCreate_ReturnsFactoryWhenMissing()
     {
         var store = new ProjectStore(new NullLogger());
@@ -87,7 +105,8 @@ public class ProjectStoreTests : IDisposable
         Assert.Equal(-1, loaded.Wall.ConsoleScreen);
         Assert.True(loaded.Wall.Enabled);
         Assert.Equal(1.0, loaded.Scenes.Single().Layers.Single().Opacity);
-        Assert.Equal(1.0, loaded.Cinema.Bpm);
+        // bpm 0 is valid: it means "free-running seconds", not a tempo.
+        Assert.Equal(0.0, loaded.Cinema.Bpm);
     }
 
     [Fact]

@@ -209,7 +209,18 @@
                     </StackPanel>
                 </StackPanel>
 
-                <Button x:Name="WallBtn" Grid.Column="5" Style="{StaticResource PanelBtn}" Margin="0,0,6,0"
+                <StackPanel Grid.Column="5" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0">
+                    <Button x:Name="LiveWorkspaceBtn" Style="{StaticResource SegBtnOn}" Padding="7,2"
+                            Click="WorkspaceModeBtn_Click" Tag="live" ToolTip="Workspace de composição e preview">
+                        <TextBlock Text="LIVE" FontFamily="Consolas" FontSize="9" FontWeight="Bold"/>
+                    </Button>
+                    <Button x:Name="MappingWorkspaceBtn" Style="{StaticResource SegBtn}" Padding="7,2"
+                            Click="WorkspaceModeBtn_Click" Tag="mapping" ToolTip="Mapping Stage [M]">
+                        <TextBlock Text="MAP" FontFamily="Consolas" FontSize="9" FontWeight="Bold"/>
+                    </Button>
+                </StackPanel>
+
+                <Button x:Name="WallBtn" Grid.Column="6" Style="{StaticResource PanelBtn}" Margin="0,0,6,0"
                         Click="WallBtn_Click" ToolTip="Video wall / multi-screen [W]">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="WALL" FontFamily="Consolas" FontSize="10" FontWeight="Bold"
@@ -219,7 +230,7 @@
                     </StackPanel>
                 </Button>
 
-                <Button x:Name="PanicBtn" Grid.Column="6" Click="PanicBtn_Click"
+                <Button x:Name="PanicBtn" Grid.Column="7" Click="PanicBtn_Click"
                         Background="{StaticResource Red}" Foreground="White" BorderThickness="0"
                         Padding="18,0" Margin="0,0,10,0" Cursor="Hand" ToolTip="Panic: desliga overlays">
                     <StackPanel Orientation="Horizontal">
@@ -233,7 +244,7 @@
         <!-- ================= APP ================= -->
         <Grid x:Name="ChromeApp" Grid.Row="1">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="232"/>
+                <ColumnDefinition Width="280"/>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="252"/>
             </Grid.ColumnDefinitions>
@@ -245,18 +256,75 @@
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
                         <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
                     <Border Padding="12,9" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1">
                         <DockPanel>
-                            <TextBlock Text="// SCENES" Style="{StaticResource Lbl}" VerticalAlignment="Center"/>
-                            <TextBlock Text="[1-9]" Style="{StaticResource Mono}" FontSize="9"
-                                       Foreground="{StaticResource Faint}" HorizontalAlignment="Right"/>
+                            <TextBlock Text="// SCENES / COLUMNS" Style="{StaticResource Lbl}" VerticalAlignment="Center"/>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                <TextBlock Text="MON" Style="{StaticResource Mono}" FontSize="8"
+                                           Foreground="{StaticResource Faint}" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                <Button x:Name="MonitorSizeSmallBtn" Content="S" Tag="small" Style="{StaticResource PanelBtn}"
+                                        Padding="4,1" FontSize="8" Click="MonitorSizeBtn_Click" ToolTip="Monitores compactos"/>
+                                <Button x:Name="MonitorSizeMediumBtn" Content="M" Tag="medium" Style="{StaticResource PanelBtn}"
+                                        Padding="4,1" FontSize="8" Click="MonitorSizeBtn_Click" ToolTip="Monitores medios"/>
+                                <Button x:Name="MonitorSizeLargeBtn" Content="L" Tag="large" Style="{StaticResource PanelBtn}"
+                                        Padding="4,1" FontSize="8" Click="MonitorSizeBtn_Click" ToolTip="Monitores grandes"/>
+                            </StackPanel>
                         </DockPanel>
                     </Border>
                     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
                         <StackPanel x:Name="SceneListPanel" Margin="6"/>
                     </ScrollViewer>
-                    <Border Grid.Row="2" Padding="12,8" BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,0">
+                    <Grid x:Name="DualMonitorPanel" Grid.Row="2" Height="312" Margin="6,6,6,0"
+                          HorizontalAlignment="Stretch" IsHitTestVisible="False">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="6"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <Border x:Name="PreviewMonitorCard" Grid.Row="0" Background="#C90E1218"
+                                BorderBrush="{StaticResource Hairline}" BorderThickness="1" CornerRadius="3" Padding="6">
+                            <Grid>
+                                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                <DockPanel>
+                                    <TextBlock Text="PREVIEW" Style="{StaticResource Lbl}" Foreground="{StaticResource Acc}"/>
+                                    <TextBlock Text="PRIVATE / EDIT" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}" HorizontalAlignment="Right"/>
+                                </DockPanel>
+                                <Border Grid.Row="1" Margin="0,5" Background="#331F2B38" BorderBrush="#334455" BorderThickness="1">
+                                    <Grid>
+                                        <Image x:Name="PreviewMonitorImage" Stretch="UniformToFill" Opacity="0.86" IsHitTestVisible="False"/>
+                                        <TextBlock Text="SOURCE + FX" Style="{StaticResource Mono}" FontSize="9" Foreground="{StaticResource Muted}"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        <Border Width="18" Height="18" HorizontalAlignment="Left" VerticalAlignment="Top" BorderBrush="{StaticResource Acc}" BorderThickness="1,0,0,1"/>
+                                        <Border Width="18" Height="18" HorizontalAlignment="Right" VerticalAlignment="Bottom" BorderBrush="{StaticResource Acc}" BorderThickness="0,1,1,0"/>
+                                    </Grid>
+                                </Border>
+                                <TextBlock x:Name="PreviewMonitorText" Grid.Row="2" Text="scene -- · no source" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis"/>
+                            </Grid>
+                        </Border>
+                        <Border x:Name="CompositionMonitorCard" Grid.Row="2" Background="#C90E1218"
+                                BorderBrush="{StaticResource AccDim}" BorderThickness="1" CornerRadius="3" Padding="6">
+                            <Grid>
+                                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                <DockPanel>
+                                    <TextBlock Text="COMPOSITION" Style="{StaticResource Lbl}" Foreground="{StaticResource Acc}"/>
+                                    <TextBlock Text="MASTER / LIVE" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}" HorizontalAlignment="Right"/>
+                                </DockPanel>
+                                <Border Grid.Row="1" Margin="0,5" Background="#33202E29" BorderBrush="#3D625A4A" BorderThickness="1">
+                                    <Grid>
+                                        <Image x:Name="CompositionMonitorImage" Stretch="UniformToFill" Opacity="0.86" IsHitTestVisible="False"/>
+                                        <TextBlock Text="MAPPING OUTPUT" Style="{StaticResource Mono}" FontSize="9" Foreground="{StaticResource Muted}"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        <Border Width="18" Height="18" HorizontalAlignment="Left" VerticalAlignment="Top" BorderBrush="{StaticResource AccDim}" BorderThickness="1,0,0,1"/>
+                                        <Border Width="18" Height="18" HorizontalAlignment="Right" VerticalAlignment="Bottom" BorderBrush="{StaticResource AccDim}" BorderThickness="0,1,1,0"/>
+                                    </Grid>
+                                </Border>
+                                <TextBlock x:Name="CompositionMonitorText" Grid.Row="2" Text="master · output standby" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis"/>
+                            </Grid>
+                        </Border>
+                    </Grid>
+                    <Border Grid.Row="3" Padding="12,8" BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,0">
                         <TextBlock x:Name="SceneBankText" Style="{StaticResource Mono}" FontSize="9"
                                    Foreground="{StaticResource Faint}" Text="0 scenes"/>
                     </Border>
@@ -274,11 +342,11 @@
                 <!-- video vem do OutputLayer atras; aqui fica so o header flutuante -->
                 <Border VerticalAlignment="Top" Background="#B30E1218" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1">
                     <DockPanel Margin="12,7">
-                        <TextBlock Text="PROGRAM" FontSize="10" FontWeight="Bold"
+                                    <TextBlock x:Name="WorkspaceModeText" Text="LIVE OUTPUT" FontSize="10" FontWeight="Bold"
                                    Foreground="{StaticResource Acc}" VerticalAlignment="Center"/>
-                        <TextBlock x:Name="OutInfoText" Style="{StaticResource Mono}" FontSize="9"
+                                    <TextBlock x:Name="OutInfoText" Style="{StaticResource Mono}" FontSize="9"
                                    Foreground="{StaticResource Muted}" HorizontalAlignment="Right"
-                                   Text="OUT → preview"/>
+                                   Text="composition → preview → output"/>
                     </DockPanel>
                 </Border>
 
@@ -365,7 +433,7 @@
                                 </StackPanel>
                                 <StackPanel Grid.Column="2" Margin="0,0,8,0">
                                     <DockPanel><TextBlock Text="TRAIL" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/><TextBlock x:Name="GenTrailVal" Text="0.92" Style="{StaticResource Mono}" FontSize="9" HorizontalAlignment="Right"/></DockPanel>
-                                    <Slider x:Name="GenTrailSlider" Style="{StaticResource ThinSlider}" Minimum="0.5" Maximum="0.99" Value="0.92" ValueChanged="GenParamSlider_ValueChanged" Tag="trail"/>
+                                    <Slider x:Name="GenTrailSlider" Style="{StaticResource ThinSlider}" Minimum="0.5" Maximum="0.985" Value="0.92" ValueChanged="GenParamSlider_ValueChanged" Tag="trail"/>
                                 </StackPanel>
                                 <StackPanel Grid.Column="3">
                                     <DockPanel><TextBlock Text="SEED" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/><TextBlock x:Name="GenSeedVal" Text="0" Style="{StaticResource Mono}" FontSize="9" HorizontalAlignment="Right"/></DockPanel>
@@ -421,10 +489,84 @@
                         <StackPanel>
                             <Border Padding="12,8" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1">
                                 <DockPanel>
-                                    <TextBlock Text="// LAYERS" Style="{StaticResource Lbl}"/>
+                                    <TextBlock Text="// LAYERS / INSPECTOR" Style="{StaticResource Lbl}"/>
                                     <TextBlock x:Name="LayerSceneText" Text="scene --" Style="{StaticResource Mono}" FontSize="9"
                                                Foreground="{StaticResource Faint}" HorizontalAlignment="Right"/>
                                 </DockPanel>
+                            </Border>
+                            <Border Padding="12,7" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1">
+                                <DockPanel>
+                                    <TextBlock Text="// MATRIX" Style="{StaticResource Lbl}"/>
+                                    <TextBlock x:Name="MatrixInfoText" Text="0×0" Style="{StaticResource Mono}" FontSize="9"
+                                               Foreground="{StaticResource Faint}" HorizontalAlignment="Right"/>
+                                </DockPanel>
+                            </Border>
+                            <StackPanel x:Name="LayerMatrixPanel" Margin="8,5,8,6"/>
+                            <Border Padding="10,6" Background="#12000000" BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,1">
+                                <TextBlock x:Name="MappingRouteText" Text="Layer → Surface → Slice: --" Style="{StaticResource Mono}"
+                                           FontSize="8" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
+                            </Border>
+                            <Border Padding="10,7" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1">
+                                <StackPanel>
+                                    <TextBlock Text="// MAPPING CONTEXT" Style="{StaticResource Lbl}"/>
+                                    <TextBlock x:Name="MappingSelectionText" Text="Layer -- · Surface -- · Slice --"
+                                               Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Muted}"
+                                               Margin="0,4,0,5" TextWrapping="Wrap"/>
+                                    <TextBlock Text="SURFACES" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/>
+                                    <StackPanel x:Name="SurfaceSelectionPanel" Orientation="Horizontal" Margin="0,3,0,5"/>
+                                    <TextBlock Text="SLICES" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/>
+                                    <StackPanel x:Name="SliceSelectionPanel" Orientation="Horizontal" Margin="0,3,0,0"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Padding="10,7" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1">
+                                <StackPanel x:Name="MappingInspectorPanel">
+                                    <TextBlock Text="// CONTEXT INSPECTOR" Style="{StaticResource Lbl}"/>
+                                    <DockPanel Margin="0,5,0,2">
+                                        <TextBlock Text="SURFACE OPACITY" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/>
+                                        <TextBlock x:Name="SurfaceOpacityText" Text="--" Style="{StaticResource Mono}" FontSize="8" HorizontalAlignment="Right"/>
+                                    </DockPanel>
+                                    <Slider x:Name="SurfaceOpacitySlider" Style="{StaticResource ThinSlider}" Minimum="0" Maximum="1"
+                                            ValueChanged="MappingInspectorSlider_ValueChanged" Tag="surface-opacity"/>
+                                    <StackPanel Orientation="Horizontal" Margin="0,4,0,5">
+                                        <Button x:Name="SurfaceVisibleBtn" Style="{StaticResource SegBtn}" Padding="6,2"
+                                                Click="MappingInspectorBtn_Click" Tag="surface-visible"><TextBlock Text="SURFACE" FontSize="8"/></Button>
+                                        <Button x:Name="SurfaceMaskBtn" Style="{StaticResource SegBtn}" Padding="6,2"
+                                                Click="MappingInspectorBtn_Click" Tag="surface-mask"><TextBlock Text="MASK" FontSize="8"/></Button>
+                                    </StackPanel>
+                                    <DockPanel Margin="0,0,0,2">
+                                        <TextBlock Text="SLICE OPACITY" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/>
+                                        <TextBlock x:Name="SliceOpacityText" Text="--" Style="{StaticResource Mono}" FontSize="8" HorizontalAlignment="Right"/>
+                                    </DockPanel>
+                                    <Slider x:Name="SliceOpacitySlider" Style="{StaticResource ThinSlider}" Minimum="0" Maximum="1"
+                                            ValueChanged="MappingInspectorSlider_ValueChanged" Tag="slice-opacity"/>
+                                    <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                                        <Button x:Name="SliceVisibleBtn" Style="{StaticResource SegBtn}" Padding="6,2"
+                                                Click="MappingInspectorBtn_Click" Tag="slice-visible"><TextBlock Text="SLICE" FontSize="8"/></Button>
+                                        <Button x:Name="SliceMaskBtn" Style="{StaticResource SegBtn}" Padding="6,2"
+                                                Click="MappingInspectorBtn_Click" Tag="slice-mask"><TextBlock Text="MASK" FontSize="8"/></Button>
+                                        <Button x:Name="InputModeBtn" Style="{StaticResource SegBtn}" Padding="6,2"
+                                                Click="MappingInspectorBtn_Click" Tag="input-mode"><TextBlock Text="INPUT" FontSize="8"/></Button>
+                                        <Button x:Name="OutputModeBtn" Style="{StaticResource SegBtn}" Padding="6,2"
+                                                Click="MappingInspectorBtn_Click" Tag="output-mode"><TextBlock Text="OUTPUT" FontSize="8"/></Button>
+                                    </StackPanel>
+                                    <DockPanel Margin="0,6,0,2">
+                                        <TextBlock Text="GRID MESH" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/>
+                                        <TextBlock x:Name="GridMeshText" Text="-- × --" Style="{StaticResource Mono}" FontSize="8" HorizontalAlignment="Right"/>
+                                    </DockPanel>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0" Margin="0,0,5,0">
+                                            <TextBlock Text="COLS" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/>
+                                            <Slider x:Name="GridColumnsSlider" Style="{StaticResource ThinSlider}" Minimum="2" Maximum="16" TickFrequency="1"
+                                                    IsSnapToTickEnabled="True" ValueChanged="MappingInspectorSlider_ValueChanged" Tag="grid-columns"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Margin="5,0,0,0">
+                                            <TextBlock Text="ROWS" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/>
+                                            <Slider x:Name="GridRowsSlider" Style="{StaticResource ThinSlider}" Minimum="2" Maximum="16" TickFrequency="1"
+                                                    IsSnapToTickEnabled="True" ValueChanged="MappingInspectorSlider_ValueChanged" Tag="grid-rows"/>
+                                        </StackPanel>
+                                    </Grid>
+                                </StackPanel>
                             </Border>
                             <StackPanel x:Name="LayerListPanel" Margin="6,4"/>
 
@@ -547,8 +689,23 @@
                 <TextBlock x:Name="FooterText" Text="Vj_S0le_0 — console" Style="{StaticResource Mono}" FontSize="9"
                            Foreground="{StaticResource Faint}" VerticalAlignment="Center"/>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                    <Button x:Name="TouchProjectBtn" Content="Marcar projeto" Style="{StaticResource PanelBtn}" Padding="6,1" FontSize="9" Margin="0,0,4,0" Click="TouchProjectBtn_Click"/>
-                    <Button x:Name="SaveProjectBtn" Content="Salvar" Style="{StaticResource PanelBtn}" Padding="6,1" FontSize="9" Margin="0,0,4,0" Click="SaveProjectBtn_Click"/>
+                    <TextBlock x:Name="ProjectFpText" Text="fp --" Style="{StaticResource Mono}" FontSize="9"
+                               Foreground="{StaticResource Faint}" Margin="0,0,8,0" VerticalAlignment="Center"
+                               ToolTip="Impressao digital do estado do projeto; igual antes e depois de Abrir = roundtrip identico"/>
+                    <Button x:Name="NewProjectBtn" Content="Novo" Style="{StaticResource PanelBtn}" Padding="6,1" FontSize="9" Margin="0,0,4,0" Click="NewProjectBtn_Click"
+                            ToolTip="Projeto novo em branco (Salvar depois pede o nome)"/>
+                    <Button x:Name="OpenProjectBtn" Content="Abrir..." Style="{StaticResource PanelBtn}" Padding="6,1" FontSize="9" Margin="0,0,4,0" Click="OpenProjectBtn_Click"
+                            ToolTip="Abrir um arquivo .vjs0le.json do disco"/>
+                    <Button x:Name="SaveProjectBtn" Content="Salvar" Style="{StaticResource PanelBtn}" Padding="6,1" FontSize="9" Margin="0,0,4,0" Click="SaveProjectBtn_Click"
+                            ToolTip="Salvar no arquivo atual (pede o nome se o projeto for novo)"/>
+                    <Button x:Name="SaveProjectAsBtn" Content="Salvar como" Style="{StaticResource PanelBtn}" Padding="6,1" FontSize="9" Margin="0,0,4,0" Click="SaveProjectAsBtn_Click"
+                            ToolTip="Salvar uma copia com outro nome/pasta"/>
+                    <Button x:Name="ReopenProjectBtn" Content="Reverter" Style="{StaticResource PanelBtn}" Padding="6,1" FontSize="9" Margin="0,0,4,0" Click="ReopenProjectBtn_Click"
+                            ToolTip="Reverter para o que esta salvo no disco (descarta alteracoes nao salvas)"/>
+                    <Button x:Name="RecordBtn" Content="REC" Style="{StaticResource PanelBtn}" Padding="6,1" FontSize="9" Margin="0,0,4,0" Click="RecordBtn_Click"
+                            ToolTip="Gravar a saida em MP4 H.264 (Ctrl+R)"/>
+                    <Button x:Name="TouchProjectBtn" Content="Marcar" Style="{StaticResource PanelBtn}" Padding="6,1" FontSize="9" Margin="0,0,4,0" Click="TouchProjectBtn_Click"
+                            ToolTip="Marca o projeto como modificado (teste do autosave)"/>
                     <Button x:Name="SimFailBtn" Content="Simular falha" Style="{StaticResource PanelBtn}" Padding="6,1" FontSize="9" Click="SimFailBtn_Click"/>
                 </StackPanel>
             </DockPanel>

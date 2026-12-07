@@ -122,6 +122,67 @@ public sealed class AdvancedOutputModule : IModule
         _project.MarkDirty("advanced-output-test-card");
     }
 
+    public void SetSliceOpacity(AdvancedSliceData slice, double opacity)
+    {
+        if (slice == null) return;
+        slice.Opacity = Math.Clamp(opacity, 0.0, 1.0);
+        _project.MarkDirty("advanced-output-slice-opacity");
+        BakeRevision++;
+    }
+
+    public bool SetMeshPoint(AdvancedSliceData slice, int index, double x, double y)
+    {
+        if (slice?.OutputMesh?.Vertices is not { } vertices || index < 0 || index >= vertices.Count)
+            return false;
+        vertices[index].X = Math.Clamp(x, 0.0, 1.0);
+        vertices[index].Y = Math.Clamp(y, 0.0, 1.0);
+        _project.MarkDirty("advanced-output-mesh-point");
+        BakeRevision++;
+        return true;
+    }
+
+    public void SetSliceMaskEnabled(AdvancedSliceData slice, bool enabled)
+    {
+        if (slice == null) return;
+        slice.Mask ??= new AdvancedMaskData();
+        slice.Mask.Enabled = enabled;
+        _project.MarkDirty("advanced-output-slice-mask");
+        BakeRevision++;
+    }
+
+    public void SetMeshGrid(AdvancedSliceData slice, int columns, int rows)
+    {
+        if (slice == null) return;
+        slice.OutputMesh ??= new AdvancedMeshData();
+        columns = Math.Clamp(columns, 2, 32);
+        rows = Math.Clamp(rows, 2, 32);
+        slice.OutputMesh.Columns = columns;
+        slice.OutputMesh.Rows = rows;
+        slice.OutputMesh.Vertices = new List<AdvancedPoint>(columns * rows);
+        for (var row = 0; row < rows; row++)
+        {
+            var y = row / (double)(rows - 1);
+            for (var column = 0; column < columns; column++)
+            {
+                slice.OutputMesh.Vertices.Add(new AdvancedPoint
+                {
+                    X = column / (double)(columns - 1),
+                    Y = y
+                });
+            }
+        }
+        _project.MarkDirty("advanced-output-mesh-grid");
+        BakeRevision++;
+    }
+
+    public void SetSliceVisible(AdvancedSliceData slice, bool visible)
+    {
+        if (slice == null) return;
+        slice.Visible = visible;
+        _project.MarkDirty("advanced-output-slice-visible");
+        BakeRevision++;
+    }
+
     public bool SetInputRect(AdvancedSliceData slice, double x, double y, double width, double height)
     {
         if (slice == null) return false;

@@ -139,6 +139,14 @@ public sealed class MappingModule : IModule
         _project.MarkDirty("surface-visible");
     }
 
+    public void SetOpacity(int surfaceIndex, double opacity)
+    {
+        var surfaces = _project.Current.Surfaces;
+        if (surfaceIndex < 0 || surfaceIndex >= surfaces.Count) return;
+        surfaces[surfaceIndex].Opacity = Math.Clamp(opacity, 0.0, 1.0);
+        _project.MarkDirty("surface-opacity");
+    }
+
     public bool RemoveSurface(int surfaceIndex)
     {
         var surfaces = _project.Current.Surfaces;

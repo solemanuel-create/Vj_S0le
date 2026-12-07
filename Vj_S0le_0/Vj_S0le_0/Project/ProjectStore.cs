@@ -8,8 +8,7 @@ using Vj_S0le_0.Generative;
 namespace Vj_S0le_0.Project;
 
 public sealed class ProjectStore
-{
-    private readonly ILogger _logger;
+{    private readonly ILogger _logger;
     private readonly object _gate = new();
     private readonly int _maxBackups;
 
@@ -23,6 +22,8 @@ public sealed class ProjectStore
     {
         lock (_gate)
         {
+            // Persist only canonical state so save/reopen compares the same values.
+            ValidateAndSanitize(doc);
             doc.ModifiedAt = DateTimeOffset.UtcNow;
             var dir = Path.GetDirectoryName(path);
             if (!string.IsNullOrWhiteSpace(dir)) Directory.CreateDirectory(dir);
@@ -61,6 +62,7 @@ public sealed class ProjectStore
                 var recovered = TryRecoverFromBackups(path);
                 if (recovered != null)
                 {
+                    ValidateAndSanitize(recovered);
                     // Restore recovered backup as main file for safety.
                     AtomicWrite(path, recovered.ToJson());
                     _logger.Warn($"[Project] Recovered project from backup into {path}");
@@ -77,6 +79,21 @@ public sealed class ProjectStore
         var doc = factory();
         Save(doc, path);
         return doc;
+    }
+
+    /// <summary>
+    /// Save → reopen through a brand-new store (same as a fresh process
+    /// reading the file) → compare state. Nothing from memory is reused, so
+    /// a field that is not really written cannot pass this check.
+    /// </summary>
+    public ProjectRoundTripResult VerifyRoundTrip(ProjectDocument doc, string path)
+    {
+        Save(doc, path);
+        var expected = doc.Fingerprint();
+        var reopened = new ProjectStore(_logger, _maxBackups).Load(path);
+        var actual = reopened.Fingerprint();
+        var ok = string.Equals(expected, actual, StringComparison.Ordinal) && reopened.StateEquals(doc);
+        return new ProjectRoundTripResult(ok, expected, actual, path);
     }
 
     private void Backup(string path)
@@ -321,10 +338,31 @@ public sealed class ProjectStore
             }
         }
 
+        doc.MappingRoutes ??= new List<MappingRouteData>();
+        doc.MappingRoutes.RemoveAll(route => route is null || string.IsNullOrWhiteSpace(route.LayerId));
+        foreach (var route in doc.MappingRoutes)
+        {
+            route.SurfaceId ??= "";
+            route.ScreenId ??= "";
+            route.SliceId ??= "";
+            if (route.LayerId.Length > 128) route.LayerId = route.LayerId[..128];
+            if (route.SurfaceId.Length > 128) route.SurfaceId = route.SurfaceId[..128];
+            if (route.ScreenId.Length > 128) route.ScreenId = route.ScreenId[..128];
+            if (route.SliceId.Length > 128) route.SliceId = route.SliceId[..128];
+        }
+
         var cinema = doc.Cinema ??= new CinemaSettings();
-        if (cinema.Bpm is { } bpm) cinema.Bpm = ClampV("cinema.bpm", bpm, 1, 999, 120);
+        // 0 means "free-running seconds" (see CinemaSettings.Bpm), so it is valid.
+        if (cinema.Bpm is { } bpm) cinema.Bpm = ClampV("cinema.bpm", bpm, 0, 999, 0);
 
         if (fixes.Count > 0)
             _logger.Warn($"[Project] Sanitized {fixes.Count} field(s): {string.Join("; ", fixes)}");
     }
 }
+
+/// <summary>Result of a save → reopen → compare cycle.</summary>
+public sealed record ProjectRoundTripResult(
+    bool Ok,
+    string ExpectedFingerprint,
+    string ActualFingerprint,
+    string Path);

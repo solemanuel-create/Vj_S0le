@@ -334,6 +334,7 @@ void main()
     private int _uMapMaskMode = -1;
     private int _uMapFeather = -1;
     private bool _probeMappingRequested;
+    private bool _recordSizeWarned;
     private readonly float[] _homography = new float[9];
 
     private uint _uvBakeProgram;
@@ -359,8 +360,23 @@ void main()
     private int _masterH;
     private bool _masterFailed;
 
+    private readonly uint[] _compositionFbo = new uint[1];
+    private readonly uint[] _compositionTex = new uint[1];
+    private int _compositionW;
+    private int _compositionH;
+    private bool _compositionFailed;
+    private readonly Stopwatch _monitorCaptureClock = new();
+    private byte[]? _monitorPreviewBuffer;
+    private byte[]? _monitorCompositionBuffer;
+
+    public event Action<byte[], byte[], int, int>? MonitorFramesReady;
+
     /// <summary>Center-pixel sample taken while surfaces are mapped, for smoke evidence.</summary>
     public string? LastMappingProbe { get; private set; }
+
+    public bool MasterCompositionReady => _masterFbo[0] != 0 && !_masterFailed;
+
+    public bool CompositionOutputReady => _compositionFbo[0] != 0 && !_compositionFailed;
 
     public void ResetMappingProbe()
     {
@@ -510,6 +526,9 @@ void main()
 
     public void SetGenerativeModule(GenerativeModule generative) => _generative = generative;
 
+    /// <summary>Optional recorder fed with the final composited frame.</summary>
+    public VideoRecorder? Recorder { get; set; }
+
     public void Initialize()
     {
         try
@@ -655,12 +674,16 @@ void main()
             }
 
             gl.Flush();
+            CaptureMonitorFrames(gl);
             if (MeasureLatency)
             {
                 gl.Finish();
                 _latencyWatch.Stop();
                 if (_latencyMs.Count < 60000) _latencyMs.Add(_latencyWatch.Elapsed.TotalMilliseconds);
             }
+            // Capture happens after the latency probe on purpose: the readback
+            // stall must not be counted as GPU render time.
+            if (Recorder is { IsRecording: true } recorder) CaptureForRecording(gl, recorder);
             if (Health == ModuleHealth.Degraded) Health = ModuleHealth.Healthy;
         }
         catch (Exception ex)
@@ -668,6 +691,78 @@ void main()
             Health = ModuleHealth.Faulted;
             LastError = ex.Message;
             _logger.Error("Render failed", ex);
+        }
+    }
+
+    private void CaptureMonitorFrames(OpenGL gl)
+    {
+        if (!MasterCompositionReady || !CompositionOutputReady || ViewportWidth <= 0 || ViewportHeight <= 0)
+            return;
+        if (_monitorCaptureClock.IsRunning && _monitorCaptureClock.ElapsedMilliseconds < 250)
+            return;
+
+        _monitorCaptureClock.Restart();
+        var size = checked(ViewportWidth * ViewportHeight * 4);
+        if (_monitorPreviewBuffer == null || _monitorPreviewBuffer.Length != size)
+            _monitorPreviewBuffer = new byte[size];
+        if (_monitorCompositionBuffer == null || _monitorCompositionBuffer.Length != size)
+            _monitorCompositionBuffer = new byte[size];
+
+        var previous = new int[1];
+        gl.GetInteger(OpenGL.GL_FRAMEBUFFER_BINDING_EXT, previous);
+        try
+        {
+            gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, _masterFbo[0]);
+            gl.ReadPixels(0, 0, ViewportWidth, ViewportHeight, OpenGL.GL_BGRA,
+                OpenGL.GL_UNSIGNED_BYTE, _monitorPreviewBuffer);
+            gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, _compositionFbo[0]);
+            gl.ReadPixels(0, 0, ViewportWidth, ViewportHeight, OpenGL.GL_BGRA,
+                OpenGL.GL_UNSIGNED_BYTE, _monitorCompositionBuffer);
+        }
+        catch (Exception ex)
+        {
+            _logger.Warn($"[Render] monitor frame capture skipped: {ex.Message}");
+            return;
+        }
+        finally
+        {
+            gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, (uint)previous[0]);
+        }
+
+        MonitorFramesReady?.Invoke(_monitorPreviewBuffer, _monitorCompositionBuffer, ViewportWidth, ViewportHeight);
+    }
+
+    /// <summary>
+    /// Copy the finished framebuffer into a recorder buffer. GL pixels are
+    /// bottom-up; VideoRecorder flips the rows before encoding so the MP4 is
+    /// upright. Skipped silently (counted as drops) when the encoder is behind.
+    /// </summary>
+    private void CaptureForRecording(OpenGL gl, VideoRecorder recorder)
+    {
+        var w = ViewportWidth & ~1;
+        var h = ViewportHeight & ~1;
+        if (w < 16 || h < 16) return;
+        if (w != recorder.Width || h != recorder.Height)
+        {
+            if (!_recordSizeWarned)
+            {
+                _recordSizeWarned = true;
+                _logger.Warn($"[Recorder] viewport {w}x{h} differs from recorded {recorder.Width}x{recorder.Height}; resize mid-recording is not captured");
+            }
+            return;
+        }
+
+        var buffer = recorder.TryRentFrame();
+        if (buffer == null) return;
+        try
+        {
+            gl.ReadPixels(0, 0, w, h, OpenGL.GL_BGRA, OpenGL.GL_UNSIGNED_BYTE, buffer);
+            recorder.SubmitFrame(buffer);
+        }
+        catch (Exception ex)
+        {
+            recorder.ReturnFrame(buffer);
+            _logger.Warn("[Recorder] capture failed: " + ex.Message);
         }
     }
 
@@ -1310,7 +1405,32 @@ void main()
 
     private void DrawUvRemappedOutput(OpenGL gl, AdvancedOutputModule advanced, MappingModule mapping)
     {
-        if (!EnsureMasterComposition(gl, mapping) || !EnsureUvLookupMap(gl, advanced)) return;
+        if (!EnsureMasterComposition(gl, mapping) || !EnsureUvLookupMap(gl, advanced) ||
+            !EnsureCompositionOutput(gl)) return;
+
+        var previous = new int[1];
+        gl.GetInteger(OpenGL.GL_FRAMEBUFFER_BINDING_EXT, previous);
+        try
+        {
+            gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, _compositionFbo[0]);
+            gl.Viewport(0, 0, _compositionW, _compositionH);
+            gl.Disable(OpenGL.GL_SCISSOR_TEST);
+            gl.ClearColor(0f, 0f, 0f, 0f);
+            gl.Clear(OpenGL.GL_COLOR_BUFFER_BIT);
+            DrawUvRemapPass(gl, advanced);
+        }
+        finally
+        {
+            gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, (uint)previous[0]);
+            gl.Viewport(0, 0, ViewportWidth, ViewportHeight);
+        }
+
+        DrawCompositionTexture(gl);
+        if (advanced.TestCardEnabled) DrawAdvancedTestCard(gl);
+    }
+
+    private void DrawUvRemapPass(OpenGL gl, AdvancedOutputModule advanced)
+    {
 
         gl.UseProgram(_remapProgram);
         gl.ActiveTexture(OpenGL.GL_TEXTURE0);
@@ -1338,7 +1458,85 @@ void main()
         gl.ActiveTexture(OpenGL.GL_TEXTURE1); gl.BindTexture(OpenGL.GL_TEXTURE_2D, 0);
         gl.ActiveTexture(OpenGL.GL_TEXTURE0); gl.BindTexture(OpenGL.GL_TEXTURE_2D, 0);
         gl.UseProgram(0);
-        if (advanced.TestCardEnabled) DrawAdvancedTestCard(gl);
+    }
+
+    private bool EnsureCompositionOutput(OpenGL gl)
+    {
+        if (_compositionFailed || ViewportWidth <= 0 || ViewportHeight <= 0) return false;
+        if (_compositionFbo[0] != 0 && _compositionW == ViewportWidth && _compositionH == ViewportHeight)
+            return true;
+
+        var restore = new int[1];
+        gl.GetInteger(OpenGL.GL_FRAMEBUFFER_BINDING_EXT, restore);
+        try
+        {
+            DeleteCompositionOutput(gl);
+            gl.GenTextures(1, _compositionTex);
+            gl.GenFramebuffersEXT(1, _compositionFbo);
+            gl.BindTexture(OpenGL.GL_TEXTURE_2D, _compositionTex[0]);
+            gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_MIN_FILTER, OpenGL.GL_LINEAR);
+            gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_MAG_FILTER, OpenGL.GL_LINEAR);
+            gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_WRAP_S, OpenGL.GL_CLAMP_TO_EDGE);
+            gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_WRAP_T, OpenGL.GL_CLAMP_TO_EDGE);
+            gl.TexImage2D(OpenGL.GL_TEXTURE_2D, 0, OpenGL.GL_RGBA, ViewportWidth, ViewportHeight, 0,
+                OpenGL.GL_RGBA, OpenGL.GL_UNSIGNED_BYTE, IntPtr.Zero);
+            gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, _compositionFbo[0]);
+            gl.FramebufferTexture2DEXT(OpenGL.GL_FRAMEBUFFER_EXT, OpenGL.GL_COLOR_ATTACHMENT0_EXT,
+                OpenGL.GL_TEXTURE_2D, _compositionTex[0], 0);
+            var status = gl.CheckFramebufferStatusEXT(OpenGL.GL_FRAMEBUFFER_EXT);
+            if (status != OpenGL.GL_FRAMEBUFFER_COMPLETE_EXT)
+            {
+                _logger.Warn($"[Render] composition output FBO incomplete (status=0x{status:X})");
+                DeleteCompositionOutput(gl);
+                _compositionFailed = true;
+                return false;
+            }
+            _compositionW = ViewportWidth;
+            _compositionH = ViewportHeight;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _logger.Warn($"[Render] composition output FBO setup failed: {ex.Message}");
+            DeleteCompositionOutput(gl);
+            _compositionFailed = true;
+            return false;
+        }
+        finally
+        {
+            gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, (uint)restore[0]);
+            gl.BindTexture(OpenGL.GL_TEXTURE_2D, 0);
+        }
+    }
+
+    private void DrawCompositionTexture(OpenGL gl)
+    {
+        gl.UseProgram(0);
+        gl.Enable(OpenGL.GL_TEXTURE_2D);
+        gl.BindTexture(OpenGL.GL_TEXTURE_2D, _compositionTex[0]);
+        gl.Begin(OpenGL.GL_QUADS);
+        gl.TexCoord(0f, 0f); gl.Vertex(-1f, -1f);
+        gl.TexCoord(1f, 0f); gl.Vertex(1f, -1f);
+        gl.TexCoord(1f, 1f); gl.Vertex(1f, 1f);
+        gl.TexCoord(0f, 1f); gl.Vertex(-1f, 1f);
+        gl.End();
+        gl.BindTexture(OpenGL.GL_TEXTURE_2D, 0);
+    }
+
+    private void DeleteCompositionOutput(OpenGL gl)
+    {
+        if (_compositionFbo[0] != 0)
+        {
+            gl.DeleteFramebuffersEXT(1, _compositionFbo);
+            _compositionFbo[0] = 0;
+        }
+        if (_compositionTex[0] != 0)
+        {
+            gl.DeleteTextures(1, _compositionTex);
+            _compositionTex[0] = 0;
+        }
+        _compositionW = 0;
+        _compositionH = 0;
     }
 
     private bool EnsureMasterComposition(OpenGL gl, MappingModule mapping)
@@ -1479,12 +1677,7 @@ void main()
                 {
                     if (!slice.Visible || slice.Opacity <= 0.001 || slice.OutputQuad.Count != 4) continue;
                     var rect = slice.InputRect;
-                    gl.Begin(OpenGL.GL_QUADS);
-                    gl.TexCoord((float)rect.X, (float)rect.Y); gl.Vertex((float)(slice.OutputQuad[0].X * 2 - 1), (float)(1 - slice.OutputQuad[0].Y * 2));
-                    gl.TexCoord((float)(rect.X + rect.Width), (float)rect.Y); gl.Vertex((float)(slice.OutputQuad[1].X * 2 - 1), (float)(1 - slice.OutputQuad[1].Y * 2));
-                    gl.TexCoord((float)(rect.X + rect.Width), (float)(rect.Y + rect.Height)); gl.Vertex((float)(slice.OutputQuad[2].X * 2 - 1), (float)(1 - slice.OutputQuad[2].Y * 2));
-                    gl.TexCoord((float)rect.X, (float)(rect.Y + rect.Height)); gl.Vertex((float)(slice.OutputQuad[3].X * 2 - 1), (float)(1 - slice.OutputQuad[3].Y * 2));
-                    gl.End();
+                    DrawUvLookupSlice(gl, slice, rect);
                 }
             }
             gl.UseProgram(0);
@@ -1507,6 +1700,69 @@ void main()
             gl.Viewport(0, 0, ViewportWidth, ViewportHeight);
             gl.BindTexture(OpenGL.GL_TEXTURE_2D, 0);
         }
+    }
+
+    private static void DrawUvLookupSlice(OpenGL gl, AdvancedSliceData slice, AdvancedRect rect)
+    {
+        var mesh = slice.OutputMesh;
+        var columns = mesh?.Columns ?? 0;
+        var rows = mesh?.Rows ?? 0;
+        var vertices = mesh?.Vertices;
+        var hasMesh = columns >= 2 && rows >= 2 && vertices is { Count: >= 4 } &&
+                      vertices.Count >= columns * rows;
+
+        gl.Begin(OpenGL.GL_QUADS);
+        if (!hasMesh)
+        {
+            EmitUvLookupVertex(gl, slice.OutputQuad[0], rect.X, rect.Y);
+            EmitUvLookupVertex(gl, slice.OutputQuad[1], rect.X + rect.Width, rect.Y);
+            EmitUvLookupVertex(gl, slice.OutputQuad[2], rect.X + rect.Width, rect.Y + rect.Height);
+            EmitUvLookupVertex(gl, slice.OutputQuad[3], rect.X, rect.Y + rect.Height);
+            gl.End();
+            return;
+        }
+
+        for (var row = 0; row < rows - 1; row++)
+        {
+            for (var column = 0; column < columns - 1; column++)
+            {
+                var topLeft = vertices![row * columns + column];
+                var topRight = vertices[row * columns + column + 1];
+                var bottomRight = vertices[(row + 1) * columns + column + 1];
+                var bottomLeft = vertices[(row + 1) * columns + column];
+                EmitUvLookupMeshVertex(gl, slice.OutputQuad, topLeft, rect);
+                EmitUvLookupMeshVertex(gl, slice.OutputQuad, topRight, rect);
+                EmitUvLookupMeshVertex(gl, slice.OutputQuad, bottomRight, rect);
+                EmitUvLookupMeshVertex(gl, slice.OutputQuad, bottomLeft, rect);
+            }
+        }
+        gl.End();
+    }
+
+    private static void EmitUvLookupMeshVertex(OpenGL gl, IReadOnlyList<AdvancedPoint> quad,
+        AdvancedPoint uv, AdvancedRect rect)
+    {
+        var point = BilinearQuadPoint(quad, uv.X, uv.Y);
+        EmitUvLookupVertex(gl, point, rect.X + uv.X * rect.Width, rect.Y + uv.Y * rect.Height);
+    }
+
+    private static void EmitUvLookupVertex(OpenGL gl, AdvancedPoint output, double u, double v)
+    {
+        gl.TexCoord((float)u, (float)v);
+        gl.Vertex((float)(output.X * 2 - 1), (float)(1 - output.Y * 2));
+    }
+
+    private static AdvancedPoint BilinearQuadPoint(IReadOnlyList<AdvancedPoint> quad, double u, double v)
+    {
+        var topX = quad[0].X + (quad[1].X - quad[0].X) * u;
+        var topY = quad[0].Y + (quad[1].Y - quad[0].Y) * u;
+        var bottomX = quad[3].X + (quad[2].X - quad[3].X) * u;
+        var bottomY = quad[3].Y + (quad[2].Y - quad[3].Y) * u;
+        return new AdvancedPoint
+        {
+            X = topX + (bottomX - topX) * v,
+            Y = topY + (bottomY - topY) * v
+        };
     }
 
     private void DeleteUvLookupMap(OpenGL gl)
@@ -1589,9 +1845,12 @@ void main()
         gl.Uniform1(_uMapContrast, (float)slice.ColorCorrection.Contrast);
         gl.Uniform3(_uMapColorRgb, (float)slice.ColorCorrection.Red,
             (float)slice.ColorCorrection.Green, (float)slice.ColorCorrection.Blue);
-        gl.Uniform4(_uMapMask, 0f, 0f, 1f, 1f);
-        gl.Uniform1(_uMapMaskMode, 0f);
-        gl.Uniform1(_uMapFeather, 0f);
+        var mask = slice.Mask ?? new AdvancedMaskData();
+        var maskRect = MaskBounds(mask);
+        gl.Uniform4(_uMapMask, (float)maskRect.Left, (float)maskRect.Top,
+            (float)maskRect.Right, (float)maskRect.Bottom);
+        gl.Uniform1(_uMapMaskMode, mask.Enabled ? 1f : 0f);
+        gl.Uniform1(_uMapFeather, (float)Math.Clamp(mask.Feather, 0.0, 1.0));
 
         gl.Begin(OpenGL.GL_QUADS);
         foreach (var point in slice.OutputQuad)
@@ -1602,6 +1861,17 @@ void main()
         gl.ActiveTexture(OpenGL.GL_TEXTURE0);
         gl.BindTexture(OpenGL.GL_TEXTURE_2D, 0);
         gl.UseProgram(0);
+    }
+
+    private static (double Left, double Top, double Right, double Bottom) MaskBounds(AdvancedMaskData mask)
+    {
+        if (mask.Polygon is not { Count: >= 3 }) return (0, 0, 1, 1);
+        var left = mask.Polygon.Min(point => point.X);
+        var top = mask.Polygon.Min(point => point.Y);
+        var right = mask.Polygon.Max(point => point.X);
+        var bottom = mask.Polygon.Max(point => point.Y);
+        return (Math.Clamp(left, 0, 1), Math.Clamp(top, 0, 1),
+            Math.Clamp(right, 0, 1), Math.Clamp(bottom, 0, 1));
     }
 
     private static void DrawAdvancedTestCard(OpenGL gl)
@@ -2391,6 +2661,7 @@ void main()
             DeleteGenerativeFbos(gl);
             DeleteUvLookupMap(gl);
             DeleteMasterComposition(gl);
+            DeleteCompositionOutput(gl);
             foreach (var tex in _layerTex.Values)
             {
                 if (tex.Ids[0] != 0 || tex.Ids[1] != 0)

@@ -200,6 +200,31 @@ public sealed class SceneModule : IModule
         return scenes.Count;
     }
 
+    /// <summary>
+    /// Re-commit the scene saved in the project document without a crossfade
+    /// and without marking the document dirty. Used after reloading the project
+    /// from disk so the layers on screen match the file that was just opened.
+    /// </summary>
+    public void Reapply()
+    {
+        lock (_gate)
+        {
+            var scenes = _project.Current.Scenes;
+            if (scenes.Count == 0)
+            {
+                _logger.Warn("[Scenes] reapply skipped: no scenes");
+                return;
+            }
+            var index = Math.Clamp(_project.Current.Settings.ActiveScene, 0, scenes.Count - 1);
+            _outgoing.Clear();
+            Commit(index, markDirty: false);
+            Phase = TransitionPhase.None;
+            TransitionProgress = 1.0;
+            InvalidateWallCache();
+            _logger.Info($"[Scenes] reapply -> {index} ({scenes[index].Name}) layers={_layers.Count}");
+        }
+    }
+
     public bool CapturePreset(string name)
     {
         if (string.IsNullOrWhiteSpace(name)) return false;
@@ -314,7 +339,7 @@ public sealed class SceneModule : IModule
         }
     }
 
-    private void Commit(int index)
+    private void Commit(int index, bool markDirty = true)
     {
         var scenes = _project.Current.Scenes;
         if (index < 0 || index >= scenes.Count) return;
@@ -329,7 +354,7 @@ public sealed class SceneModule : IModule
             LastSwitchMs = _switchWatch.Elapsed.TotalMilliseconds;
         }
 
-        _project.MarkDirty("scene-switch");
+        if (markDirty) _project.MarkDirty("scene-switch");
         _logger.Info($"[Scenes] committed index={index} name={scenes[index].Name} layers={_layers.Count} switch_ms={LastSwitchMs:F1}");
     }
 

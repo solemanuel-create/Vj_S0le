@@ -37,6 +37,27 @@ public class ProjectDocumentTests
     }
 
     [Fact]
+    public void JsonRoundTrip_PreservesMappingRoutes()
+    {
+        var doc = new ProjectDocument();
+        doc.MappingRoutes.Add(new MappingRouteData
+        {
+            LayerId = "layer-1",
+            SurfaceId = "surface-1",
+            ScreenId = "screen-1",
+            SliceId = "slice-1"
+        });
+
+        var back = ProjectDocument.FromJson(doc.ToJson());
+
+        var route = Assert.Single(back!.MappingRoutes);
+        Assert.Equal("layer-1", route.LayerId);
+        Assert.Equal("surface-1", route.SurfaceId);
+        Assert.Equal("screen-1", route.ScreenId);
+        Assert.Equal("slice-1", route.SliceId);
+    }
+
+    [Fact]
     public void V11Json_WithoutOutputTransform_GetsDefaults()
     {
         var json = """

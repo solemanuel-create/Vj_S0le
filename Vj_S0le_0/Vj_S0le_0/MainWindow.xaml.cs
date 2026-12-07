@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using Button = System.Windows.Controls.Button;
@@ -11,6 +12,7 @@ using Color = System.Windows.Media.Color;
 using FontFamily = System.Windows.Media.FontFamily;
 using Orientation = System.Windows.Controls.Orientation;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using SharpGL.WPF;
 using Vj_S0le_0.Audio;
@@ -107,6 +109,7 @@ public partial class MainWindow : System.Windows.Window
     private long _midiSmokeLearnStart;
     private readonly System.Collections.Generic.List<System.Windows.Shapes.Ellipse> _mappingHandles = new();
     private readonly System.Collections.Generic.List<System.Windows.Shapes.Ellipse> _advancedOutputHandles = new();
+    private readonly System.Collections.Generic.List<System.Windows.Shapes.Ellipse> _advancedMeshHandles = new();
     private bool _mappingOverlayBuilt;
     private bool _advancedOutputOverlayBuilt;
     private bool _midiMapOpen;
@@ -114,6 +117,7 @@ public partial class MainWindow : System.Windows.Window
     private readonly System.Collections.Generic.List<(string Action, int Target, string Label)> _midiMapItems = new();
     private int _dragCorner = -1;
     private int _advancedDragPoint = -1;
+    private int _advancedDragMeshPoint = -1;
     private bool _advancedPanning;
     private System.Windows.Point _advancedPanStart;
     private double _advancedZoom = 1.0;
@@ -125,6 +129,10 @@ public partial class MainWindow : System.Windows.Window
     private readonly List<Button> _genModeButtons = new();
     private string _sceneSig = "";
     private string _layerSig = "";
+    private string _matrixSig = "";
+    private string _workspaceMode = "live";
+     private string _monitorSize = "medium";
+    private int _selectedLayerIndex;
     private bool _uiSync;
     private bool _initialized;
     private bool _renderLoopActive;
@@ -151,6 +159,13 @@ public partial class MainWindow : System.Windows.Window
     private bool _smokeSummaryLogged;
     private bool _smokeProjectRoundtrip;
     private bool _smokeProjectRoundtripDone;
+    private bool _smokeRecord;
+    private bool _smokeRecordDone;
+    private string? _smokeRecordStatus;
+    private int _smokeRecordStartElapsed = -1;
+    private string? _recordArg;
+    private bool _cliRecordStarted;
+    private Vj_S0le_0.Media.VideoRecorder? _recorder;
     private bool _smokeAutosave;
     private bool _smokeAutosaveDone;
     private bool _smokeMedia;
@@ -229,6 +244,12 @@ public partial class MainWindow : System.Windows.Window
         }
 
         var ctrl = (System.Windows.Input.Keyboard.Modifiers & System.Windows.Input.ModifierKeys.Control) != 0;
+        if (ctrl && e.Key == System.Windows.Input.Key.R)
+        {
+            if (!e.IsRepeat) ToggleRecording();
+            e.Handled = true;
+            return;
+        }
         if (_scenes != null && _mapping is not { Editing: true } && !ctrl && !e.IsRepeat && HandleVideoTransportKey(e.Key))
         {
             e.Handled = true;
@@ -827,6 +848,13 @@ public partial class MainWindow : System.Windows.Window
 
     private void AdvancedOutputHandle_MouseLeftButtonDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
     {
+        if (sender is System.Windows.Shapes.Ellipse { Tag: MeshHandleTag meshHandle })
+        {
+            _advancedDragMeshPoint = meshHandle.Index;
+            AdvancedOutputOverlay.CaptureMouse();
+            e.Handled = true;
+            return;
+        }
         if (sender is System.Windows.Shapes.Ellipse { Tag: int point })
         {
             _advancedDragPoint = point;
@@ -845,7 +873,7 @@ public partial class MainWindow : System.Windows.Window
             RefreshAdvancedOutputOverlay();
             return;
         }
-        if (_advancedOutput == null || _advancedDragPoint < 0) return;
+        if (_advancedOutput == null || (_advancedDragPoint < 0 && _advancedDragMeshPoint < 0)) return;
         var slice = _advancedOutput.SelectedSlice;
         var w = AdvancedOutputOverlay.ActualWidth;
         var h = AdvancedOutputOverlay.ActualHeight;
@@ -853,6 +881,18 @@ public partial class MainWindow : System.Windows.Window
         var pos = e.GetPosition(AdvancedOutputOverlay);
         var x = Math.Clamp((pos.X - _advancedPan.X) / w / _advancedZoom, 0, 1);
         var y = Math.Clamp((pos.Y - _advancedPan.Y) / h / _advancedZoom, 0, 1);
+        if (_advancedDragMeshPoint >= 0 && slice.OutputMesh is { } mesh && slice.OutputQuad.Count == 4)
+        {
+            var left = slice.OutputQuad.Min(point => point.X);
+            var right = slice.OutputQuad.Max(point => point.X);
+            var top = slice.OutputQuad.Min(point => point.Y);
+            var bottom = slice.OutputQuad.Max(point => point.Y);
+            var u = Math.Abs(right - left) < 1e-6 ? 0.0 : (x - left) / (right - left);
+            var v = Math.Abs(bottom - top) < 1e-6 ? 0.0 : (y - top) / (bottom - top);
+            _advancedOutput.SetMeshPoint(slice, _advancedDragMeshPoint, u, v);
+            RefreshAdvancedOutputOverlay();
+            return;
+        }
         if (_advancedOutput.EditorMode == AdvancedOutputEditorMode.OutputTransformation)
         {
             _advancedOutput.SetOutputPoint(slice, _advancedDragPoint, x, y);
@@ -879,8 +919,9 @@ public partial class MainWindow : System.Windows.Window
 
     private void AdvancedOutputOverlay_MouseLeftButtonUp(object sender, System.Windows.Input.MouseButtonEventArgs e)
     {
-        if (_advancedDragPoint < 0) return;
+        if (_advancedDragPoint < 0 && _advancedDragMeshPoint < 0) return;
         _advancedDragPoint = -1;
+        _advancedDragMeshPoint = -1;
         AdvancedOutputOverlay.ReleaseMouseCapture();
         e.Handled = true;
     }
@@ -924,7 +965,35 @@ public partial class MainWindow : System.Windows.Window
         {
             AdvancedOutputWireframe.Points = new PointCollection();
             foreach (var handle in _advancedOutputHandles) handle.Visibility = Visibility.Collapsed;
+            foreach (var handle in _advancedMeshHandles) handle.Visibility = Visibility.Collapsed;
             AdvancedOutputHintText.Text = "Sem slice. Use o modelo JSON para criar uma ou pressione Tab novamente.";
+            return;
+        }
+
+        var mesh = slice.OutputMesh;
+        var hasMesh = mesh?.Columns >= 2 && mesh.Rows >= 2 &&
+                      mesh.Vertices.Count >= mesh.Columns * mesh.Rows;
+        EnsureAdvancedMeshHandles(hasMesh ? mesh!.Columns * mesh.Rows : 0);
+        foreach (var handle in _advancedOutputHandles) handle.Visibility = hasMesh ? Visibility.Collapsed : Visibility.Visible;
+        foreach (var handle in _advancedMeshHandles) handle.Visibility = Visibility.Collapsed;
+
+        if (hasMesh)
+        {
+            for (var index = 0; index < mesh!.Columns * mesh.Rows; index++)
+            {
+                var vertex = mesh.Vertices[index];
+                var point = BilinearOutputPoint(slice.OutputQuad, vertex.X, vertex.Y);
+                var x = point.X * w * _advancedZoom + _advancedPan.X;
+                var y = point.Y * h * _advancedZoom + _advancedPan.Y;
+                Canvas.SetLeft(_advancedMeshHandles[index], x - 5);
+                Canvas.SetTop(_advancedMeshHandles[index], y - 5);
+                _advancedMeshHandles[index].Visibility = Visibility.Visible;
+            }
+            AdvancedOutputWireframe.Points = new PointCollection();
+            AdvancedOutputHintText.Text =
+                $"Tela {_advancedOutput.SelectedScreenIndex + 1} | Slice {_advancedOutput.SelectedSliceIndex + 1} | " +
+                $"mesh={mesh.Columns}×{mesh.Rows} | modo={_advancedOutput.EditorMode}\n" +
+                "Arraste os pontos da malha. Roda do mouse = zoom | botão direito = pan";
             return;
         }
 
@@ -954,11 +1023,52 @@ public partial class MainWindow : System.Windows.Window
             "Arraste os vértices. Roda do mouse = zoom | botão direito = pan | Tab alterna modo";
     }
 
+    private sealed class MeshHandleTag
+    {
+        public int Index { get; init; }
+    }
+
+    private void EnsureAdvancedMeshHandles(int count)
+    {
+        while (_advancedMeshHandles.Count < count)
+        {
+            var index = _advancedMeshHandles.Count;
+            var handle = new System.Windows.Shapes.Ellipse
+            {
+                Width = 10,
+                Height = 10,
+                Fill = new SolidColorBrush(Color.FromArgb(230, 255, 190, 64)),
+                Stroke = Brushes.Black,
+                StrokeThickness = 1,
+                Tag = new MeshHandleTag { Index = index },
+                Cursor = System.Windows.Input.Cursors.SizeAll,
+                Visibility = Visibility.Collapsed
+            };
+            handle.MouseLeftButtonDown += AdvancedOutputHandle_MouseLeftButtonDown;
+            _advancedMeshHandles.Add(handle);
+            AdvancedOutputHandles.Children.Add(handle);
+        }
+    }
+
+    private static AdvancedPoint BilinearOutputPoint(IReadOnlyList<AdvancedPoint> quad, double u, double v)
+    {
+        var topX = quad[0].X + (quad[1].X - quad[0].X) * u;
+        var topY = quad[0].Y + (quad[1].Y - quad[0].Y) * u;
+        var bottomX = quad[3].X + (quad[2].X - quad[3].X) * u;
+        var bottomY = quad[3].Y + (quad[2].Y - quad[3].Y) * u;
+        return new AdvancedPoint
+        {
+            X = topX + (bottomX - topX) * v,
+            Y = topY + (bottomY - topY) * v
+        };
+    }
+
     private int _screenIndex = -1;
     private bool _fullscreenRequested;
     private bool _wallRequested;
     private bool _wallQuadsRequested;
     private string? _dataDirArg;
+    private string? _projectFileArg;
     private List<int>? _wallScreensArg;
     private int? _wallConsoleArg;
     private List<int>? _wallScenesArg;
@@ -984,6 +1094,12 @@ public partial class MainWindow : System.Windows.Window
                 _smokeExit = true;
             else if (a.Equals("--smoke-project-roundtrip", StringComparison.OrdinalIgnoreCase))
                 _smokeProjectRoundtrip = true;
+            else if (a.Equals("--smoke-record", StringComparison.OrdinalIgnoreCase))
+                _smokeRecord = true;
+            else if (a.Equals("--record", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+                _recordArg = args[++i];
+            else if (a.StartsWith("--record=", StringComparison.OrdinalIgnoreCase))
+                _recordArg = a.Split('=', 2)[1];
             else if (a.Equals("--smoke-autosave", StringComparison.OrdinalIgnoreCase))
                 _smokeAutosave = true;
             else if (a.Equals("--smoke-media", StringComparison.OrdinalIgnoreCase))
@@ -1105,6 +1221,10 @@ public partial class MainWindow : System.Windows.Window
                 _dataDirArg = args[++i];
             else if (a.StartsWith("--data-dir=", StringComparison.OrdinalIgnoreCase))
                 _dataDirArg = a.Split('=', 2)[1];
+            else if (a.Equals("--project", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+                _projectFileArg = args[++i];
+            else if (a.StartsWith("--project=", StringComparison.OrdinalIgnoreCase))
+                _projectFileArg = a.Split('=', 2)[1];
             else if (a.Equals("--smoke-wall", StringComparison.OrdinalIgnoreCase))
             {
                 _smokeWall = true;
@@ -1299,10 +1419,13 @@ public partial class MainWindow : System.Windows.Window
         if (_smokeScenes) EnsureSmokeSceneAssets(out _, out _);
 
         _modules = new ModuleManager(_logger);
-        _project = new ProjectModule(_logger,
-            Path.Combine(DataDir, "projects", "default.vjs0le.json"));
+        var defaultProjectPath = Path.Combine(DataDir, "projects", "default.vjs0le.json");
+        _project = new ProjectModule(_logger, _projectFileArg ?? defaultProjectPath,
+            rememberRecent: _projectFileArg == null);
+        _logger.Info($"[Project] Requested path: {_projectFileArg ?? defaultProjectPath} remember={_projectFileArg == null}");
         _media = new MediaModule(_logger);
         _render = new RenderModule(GlControl, _logger);
+         _render.MonitorFramesReady += OnMonitorFramesReady;
         // glFinish-based: measures submit->GPU-complete, stalls the pipeline,
         // so it only runs for the dedicated latency smoke.
         _render.MeasureLatency = _smokeLatency;
@@ -1372,6 +1495,8 @@ public partial class MainWindow : System.Windows.Window
         if (!_initialized) return;
         var elapsed = (int)(DateTimeOffset.Now - _startedAt).TotalSeconds;
 
+        TickCliRecord();
+
         if (!_failureSimulated && _simulateFailureAt >= 0 && elapsed >= _simulateFailureAt)
         {
             _failureSimulated = true;
@@ -1379,7 +1504,13 @@ public partial class MainWindow : System.Windows.Window
             _logger?.Warn($"[SMOKE] simulated failure triggered at {elapsed}s");
         }
 
-        if (_smokeProjectRoundtrip && !_smokeProjectRoundtripDone && elapsed >= 2)
+        // Record first when both smokes are on: the project roundtrip restores
+        // the operator document, and the recording should capture the visible
+        // media, not the smoke's temporary blank state.
+        if (_smokeRecord && !_smokeRecordDone) TickRecordSmoke(elapsed);
+
+        if (_smokeProjectRoundtrip && !_smokeProjectRoundtripDone && elapsed >= 2
+            && (!_smokeRecord || _smokeRecordDone))
         {
             RunProjectSmokeRoundtrip();
         }
@@ -1493,6 +1624,15 @@ public partial class MainWindow : System.Windows.Window
         }
     }
 
+    /// <summary>
+    /// Phase 2 gate: "create -> save -> close -> open = identical state".
+    /// Two paths, both compared by state fingerprint:
+    /// 1) deep: every persisted section is mutated, saved and reopened by a
+    ///    brand-new store (the same thing a new process reading the file does);
+    /// 2) UI: the real slider handler dirties the project, then the Salvar and
+    ///    Abrir button handlers save/reopen it.
+    /// The original document is restored (and saved) at the end.
+    /// </summary>
     private void RunProjectSmokeRoundtrip()
     {
         _smokeProjectRoundtripDone = true;
@@ -1503,21 +1643,153 @@ public partial class MainWindow : System.Windows.Window
             return;
         }
 
+        ProjectDocument? original = null;
+        var threads0 = System.Diagnostics.Process.GetCurrentProcess().Threads.Count;
         try
         {
-            var name = $"Smoke_{DateTimeOffset.UtcNow:yyyyMMddHHmmss}";
-            _project.Current.Name = name;
-            _project.MarkDirty("smoke-roundtrip");
-            _project.SaveNow("smoke-roundtrip");
-            _project.Reload();
-            var ok = string.Equals(_project.Current.Name, name, StringComparison.Ordinal);
-            _smokeProjectStatus = ok ? "ok" : "mismatch";
-            _logger?.Info($"[SMOKE] project roundtrip {(_smokeProjectStatus)} path={_project.ProjectPath} name={_project.Current.Name}");
+            original = _project.Current.Clone();
+            var stamp = DateTimeOffset.UtcNow.ToString("yyyyMMddHHmmss");
+            var doc = _project.Current;
+
+            // 1 settings + 2 scenes/layers
+            doc.Name = $"Smoke_{stamp}";
+            var scene = new SceneData { Name = $"Smoke scene {stamp}" };
+            scene.Layers.Add(new LayerData
+            {
+                Name = "smoke-fg",
+                MediaUri = "smoke-fg.png",
+                Opacity = 0.42,
+                Loop = "pingpong",
+                InPoint = 0.5,
+                OutPoint = 2.5,
+                Speed = 1.5
+            });
+            scene.Layers.Add(new LayerData { Name = "smoke-bg", MediaUri = "smoke-bg.png", Opacity = 0.75, Visible = false });
+            doc.Scenes.Add(scene);
+            doc.Settings.ActiveScene = doc.Scenes.Count - 1;
+
+            // 3 presets
+            var preset = new PresetData { Name = $"Smoke preset {stamp}", SceneId = scene.Id };
+            preset.Layers.Add(new PresetLayerData { LayerId = scene.Layers[0].Id, Opacity = 0.33, Visible = true });
+            doc.Presets.Add(preset);
+
+            // 4 surfaces
+            doc.Surfaces.Add(new SurfaceData
+            {
+                Name = "smoke-surface",
+                MediaUri = "smoke-surface.png",
+                Opacity = 0.9,
+                Corners = SurfaceCorner.Inset(0.1, 0.2, 0.9, 0.8),
+                MaskMode = "feather",
+                MaskFeather = 0.11
+            });
+
+            // 5 midi
+            doc.Midi.InputDevice = "smoke-midi-in";
+            doc.Midi.Mappings.Add(new MidiMappingData { Control = "cc", Number = 77, Channel = 3, Action = "layer.opacity", Target = "0" });
+
+            // 6 piano
+            doc.Piano.Enabled = true;
+            doc.Piano.GridX = 5;
+            doc.Piano.RootNote = 48;
+            doc.Piano.Decay = 0.3;
+
+            // 7 audio
+            doc.Audio.Enabled = true;
+            doc.Audio.InputDevice = "smoke-audio";
+            doc.Audio.Gain = 1.7;
+            doc.Audio.FftSize = 1024;
+
+            // 8 shader
+            doc.Shader.Enabled = true;
+            doc.Shader.File = "smoke.frag";
+            doc.Shader.Alpha = 0.6;
+
+            // 9 generative
+            doc.Generative.Enabled = true;
+            doc.Generative.Mode = "feedback";
+            doc.Generative.Speed = 2.5;
+            doc.Generative.Seed = 4242;
+
+            // 10 cinema
+            doc.Cinema.Enabled = true;
+            doc.Cinema.Position = 12.5;
+            doc.Cinema.Bpm = 128;
+            doc.Cinema.Cues.Add(new CinemaCueData { Time = 2, Action = "layer.opacity", Target = "0", Value = 0.25, Lead = 0.1 });
+
+            // 11 wall
+            doc.Wall.Screens = new System.Collections.Generic.List<int> { 0, 1 };
+            doc.Wall.Scenes = new System.Collections.Generic.List<int> { 1, 0 };
+            doc.Wall.ConsoleScreen = 0;
+
+            // 12 output transform
+            doc.OutputTransform.Scale = 0.87;
+            doc.OutputTransform.OffsetX = 0.11;
+            doc.OutputTransform.OffsetY = -0.07;
+
+            // 13 advanced output
+            doc.AdvancedOutput.Enabled = true;
+            doc.AdvancedOutput.EditorMode = "input";
+            doc.AdvancedOutput.TestCard = true;
+            var screen = new AdvancedScreenData { Name = "smoke-out", Width = 1280, Height = 720 };
+            screen.Slices.Add(new AdvancedSliceData
+            {
+                Name = "smoke-slice",
+                Opacity = 0.66,
+                SourceSurfaceId = "smoke-surface",
+                InputRect = new AdvancedRect { X = 0.1, Y = 0.2, Width = 0.6, Height = 0.5 }
+            });
+            doc.AdvancedOutput.Screens.Add(screen);
+
+            // 14 media bank + 15 metadata
+            doc.MediaBank.Add(new MediaBankEntry { Uri = "smoke-bank.png", Name = "smoke-bank" });
+            doc.Metadata["smoke_roundtrip"] = stamp;
+
+            // Deep path: save, reopen with a fresh store (new process equivalent), compare.
+            var deep = _project.VerifyRoundTrip("smoke-roundtrip-deep");
+            _logger?.Info($"[SMOKE] project roundtrip deep={(deep.Ok ? "ok" : "mismatch")} expected={deep.ExpectedFingerprint} actual={deep.ActualFingerprint} sections=15 path={deep.Path}");
+            _logger?.Debug($"[SMOKE] threads after deep: {threads0} -> {System.Diagnostics.Process.GetCurrentProcess().Threads.Count}");
+
+            // UI path: the same handlers a person triggers with the mouse.
+            OutScaleSlider_ValueChanged(OutScaleSlider, new RoutedPropertyChangedEventArgs<double>(0.87, 0.93));
+            var uiBefore = _project.Current.Fingerprint();
+            SaveProjectBtn_Click(this, new RoutedEventArgs());
+            ReopenProjectBtn_Click(this, new RoutedEventArgs());
+            var uiAfter = _project.Current.Fingerprint();
+            var uiOk = string.Equals(uiBefore, uiAfter, StringComparison.Ordinal);
+            _logger?.Info($"[SMOKE] project roundtrip ui={(uiOk ? "ok" : "mismatch")} before={uiBefore} after={uiAfter} (slider->Salvar->Abrir)");
+            _logger?.Debug($"[SMOKE] threads after ui: {threads0} -> {System.Diagnostics.Process.GetCurrentProcess().Threads.Count}");
+
+            // Restore the document the user had before the smoke.
+            _project.Replace(original, "smoke-roundtrip-restore");
+            _project.SaveNow("smoke-roundtrip-restore");
+            var reopened = new ProjectStore(_logger!).Load(_project.ProjectPath);
+            var restoreOk = reopened.StateEquals(original);
+            _logger?.Info($"[SMOKE] project roundtrip restore={(restoreOk ? "ok" : "mismatch")} fp={reopened.Fingerprint()}");
+            _logger?.Debug($"[SMOKE] threads after restore: {threads0} -> {System.Diagnostics.Process.GetCurrentProcess().Threads.Count}");
+
+            var ok = deep.Ok && uiOk && restoreOk;
+            _smokeProjectStatus = ok
+                ? $"ok:fp={reopened.Fingerprint()}:sections=15:ui=ok"
+                : $"mismatch:deep={deep.ExpectedFingerprint}/{deep.ActualFingerprint}:ui={uiBefore}/{uiAfter}:restore={restoreOk}";
+            _logger?.Info($"[SMOKE] project roundtrip {_smokeProjectStatus} path={_project.ProjectPath}");
         }
         catch (Exception ex)
         {
             _smokeProjectStatus = "error:" + ex.GetType().Name;
             _logger?.Error("[SMOKE] project roundtrip failed", ex);
+            if (original != null)
+            {
+                try
+                {
+                    _project.Replace(original, "smoke-roundtrip-restore-error");
+                    _project.SaveNow("smoke-roundtrip-restore-error");
+                }
+                catch (Exception restoreEx)
+                {
+                    _logger?.Error("[SMOKE] project roundtrip restore failed", restoreEx);
+                }
+            }
         }
     }
 
@@ -3084,7 +3356,7 @@ void main()
         enc.Save(fs);
     }
 
-    private void RunAutosaveSmoke()
+    private async void RunAutosaveSmoke()
     {
         _smokeAutosaveDone = true;
         if (_project == null)
@@ -3102,8 +3374,8 @@ void main()
             var deadline = DateTimeOffset.UtcNow.AddSeconds(45);
             while (DateTimeOffset.UtcNow < deadline)
             {
-                Dispatcher.Invoke(() => { }, DispatcherPriority.Normal);
-                System.Threading.Thread.Sleep(250);
+                await Task.Delay(250).ConfigureAwait(false);
+                _project.Update(0);
                 var onDisk = File.ReadAllText(_project.ProjectPath);
                 if (onDisk.Contains(marker, StringComparison.Ordinal))
                 {
@@ -3161,7 +3433,7 @@ void main()
             _logger?.Info($"[SMOKE] gpu pipeline latency {_smokeLatencyStatus} (submit->glFinish, excludes present/scanout)");
         }
         _logger?.Info($"[SMOKE] resources samples={_resourceSamples} handles first={_handleFirst} last={_handleLast} min={_handleMin} max={_handleMax} delta={_handleLast - _handleFirst} threads first={_threadFirst} last={_threadLast} min={_threadMin} max={_threadMax}");
-        _logger?.Info($"[SMOKE-SUMMARY] elapsed_s={elapsed:F1} frames={_frameCount} fps_avg={avg:F2} fps_min={min:F2} fps_max={max:F2} samples={_fpsSamples} handles={_handleLast}:{_handleFirst}:{_handleLast - _handleFirst} threads={_threadLast}:{_threadFirst} render_health={_render?.Health} project_health={_project?.Health} project_roundtrip={_smokeProjectStatus ?? "na"} autosave={_smokeAutosaveStatus ?? "na"} media={_smokeMediaStatus ?? "na"} webcam={_smokeWebcamStatus ?? "na"} video={_smokeVideoStatus ?? "na"} output={_smokeOutputStatus ?? "na"} latency={_smokeLatencyStatus ?? "na"} scenes={_smokeScenesStatus ?? "na"} mapping={_smokeMappingStatus ?? "na"} midi={_smokeMidiStatus ?? "na"} audio={_smokeAudioStatus ?? "na"} shader={_smokeShaderStatus ?? "na"} generative={_smokeGenerativeStatus ?? "na"} cinema={_smokeCinemaStatus ?? "na"} videoart={_smokeVideoArtStatus ?? "na"} wall={_smokeWallStatus ?? "na"} piano={_smokePianoStatus ?? "na"} gl={_render?.GlVersion}");
+        _logger?.Info($"[SMOKE-SUMMARY] elapsed_s={elapsed:F1} frames={_frameCount} fps_avg={avg:F2} fps_min={min:F2} fps_max={max:F2} samples={_fpsSamples} handles={_handleLast}:{_handleFirst}:{_handleLast - _handleFirst} threads={_threadLast}:{_threadFirst} render_health={_render?.Health} project_health={_project?.Health} project_roundtrip={_smokeProjectStatus ?? "na"} record={_smokeRecordStatus ?? "na"} autosave={_smokeAutosaveStatus ?? "na"} media={_smokeMediaStatus ?? "na"} webcam={_smokeWebcamStatus ?? "na"} video={_smokeVideoStatus ?? "na"} output={_smokeOutputStatus ?? "na"} latency={_smokeLatencyStatus ?? "na"} scenes={_smokeScenesStatus ?? "na"} mapping={_smokeMappingStatus ?? "na"} midi={_smokeMidiStatus ?? "na"} audio={_smokeAudioStatus ?? "na"} shader={_smokeShaderStatus ?? "na"} generative={_smokeGenerativeStatus ?? "na"} cinema={_smokeCinemaStatus ?? "na"} videoart={_smokeVideoArtStatus ?? "na"} wall={_smokeWallStatus ?? "na"} piano={_smokePianoStatus ?? "na"} gl={_render?.GlVersion}");
     }
 
     private void TryLoadDefaultMedia()
@@ -3215,6 +3487,7 @@ void main()
             StartRenderLoop();
             _uiTimer.Tick += (_, _) => RefreshConsoleUi();
             _uiTimer.Start();
+            UpdateRecordUi();
         }
         catch (Exception ex)
         {
@@ -3274,7 +3547,8 @@ void main()
                 var elapsed = (int)(DateTimeOffset.Now - _startedAt).TotalSeconds;
                 var smoke = _smokeSeconds > 0 ? $" | smoke {elapsed}/{_smokeSeconds}s" : "";
                 var proj = _project != null ? $" | proj {(_project.IsDirty ? "dirty" : "saved")}" : "";
-                StatusText.Text = (_render?.Health == ModuleHealth.Healthy ? "Status: rodando" : $"Status: {_render?.Health} {_render?.LastError}") + smoke + proj;
+                var rec = _recorder is { IsRecording: true } recording ? $" | REC {recording.Seconds:F0}s" : "";
+                StatusText.Text = (_render?.Health == ModuleHealth.Healthy ? "Status: rodando" : $"Status: {_render?.Health} {_render?.LastError}") + rec + smoke + proj;
                 if (MidiText != null)
                 {
                     var learn = _midi is { Learn: not MidiLearnTarget.None } ? " | LEARN" : "";
@@ -3379,12 +3653,90 @@ void main()
         StatusText.Text = "Status: falha simulada solicitada";
     }
 
-    private void SaveProjectBtn_Click(object sender, RoutedEventArgs e)
+    private bool _projectUntitled;
+
+    private void NewProjectBtn_Click(object sender, RoutedEventArgs e)
     {
+        if (_project == null) return;
+        _project.NewProject("ui-new");
+        _projectUntitled = true;
+        ApplyProjectToRuntime();
+        StatusText.Text = "Status: projeto novo (sem titulo) - Salvar pede o nome";
+    }
+
+    private void OpenProjectBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_project == null) return;
+        var dlg = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Abrir projeto Vj_S0le_0",
+            Filter = "Projeto Vj_S0le_0 (*.vjs0le.json)|*.vjs0le.json|JSON (*.json)|*.json|Todos (*.*)|*.*",
+            CheckFileExists = true,
+            InitialDirectory = Path.GetDirectoryName(_project.ProjectPath) ?? DataDir
+        };
+        if (dlg.ShowDialog(this) != true) return;
         try
         {
-            _project?.SaveNow("ui-button");
-            StatusText.Text = "Status: projeto salvo";
+            _project.OpenFrom(dlg.FileName);
+            _projectUntitled = false;
+            ApplyProjectToRuntime();
+            StatusText.Text = $"Status: aberto {Path.GetFileName(dlg.FileName)} | fp {_project.Current.Fingerprint()}";
+        }
+        catch (Exception ex)
+        {
+            _logger?.Error("Open project failed", ex);
+            StatusText.Text = "Status: erro ao abrir projeto";
+        }
+    }
+
+    private void SaveProjectAsBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_project == null) return;
+        var dlg = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = "Salvar projeto como",
+            Filter = "Projeto Vj_S0le_0 (*.vjs0le.json)|*.vjs0le.json|JSON (*.json)|*.json",
+            FileName = SafeFileName(_project.Current.Name),
+            DefaultExt = ".vjs0le.json",
+            AddExtension = true,
+            InitialDirectory = Path.GetDirectoryName(_project.ProjectPath) ?? DataDir
+        };
+        if (dlg.ShowDialog(this) != true) return;
+        try
+        {
+            _project.SaveAs(dlg.FileName, "ui-save-as");
+            _projectUntitled = false;
+            UpdateProjectFingerprint();
+            StatusText.Text = $"Status: salvo como {Path.GetFileName(dlg.FileName)} | fp {_project.Current.Fingerprint()}";
+        }
+        catch (Exception ex)
+        {
+            _logger?.Error("Save project as failed", ex);
+            StatusText.Text = "Status: erro ao salvar como";
+        }
+    }
+
+    private static string SafeFileName(string? name)
+    {
+        var fallback = "projeto";
+        if (string.IsNullOrWhiteSpace(name)) return fallback;
+        var cleaned = new string(name.Trim().Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c).ToArray());
+        return cleaned.Length == 0 ? fallback : cleaned;
+    }
+
+    private void SaveProjectBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_project == null) return;
+        if (_projectUntitled)
+        {
+            SaveProjectAsBtn_Click(sender, e);
+            return;
+        }
+        try
+        {
+            _project.SaveNow("ui-button");
+            UpdateProjectFingerprint();
+            StatusText.Text = $"Status: projeto salvo | fp {_project.Current.Fingerprint()}";
         }
         catch (Exception ex)
         {
@@ -3393,12 +3745,292 @@ void main()
         }
     }
 
+    /// <summary>
+    /// "Reverter": reload the project from disk (discarding unsaved changes)
+    /// and re-apply it to the running modules.
+    /// </summary>
+    private void ReopenProjectBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_project == null) return;
+        try
+        {
+            _project.Reload();
+            _projectUntitled = false;
+            ApplyProjectToRuntime();
+            var fp = _project.Current.Fingerprint();
+            _logger?.Info($"[Project] Reopen ui fingerprint={fp} path={_project.ProjectPath}");
+            StatusText.Text = $"Status: projeto revertido do disco | fp {fp}";
+        }
+        catch (Exception ex)
+        {
+            _logger?.Error("Manual reopen failed", ex);
+            StatusText.Text = "Status: erro ao abrir projeto";
+        }
+    }
+
+    /// <summary>Push the project document into the running modules and UI.</summary>
+    private void ApplyProjectToRuntime()
+    {
+        if (_project == null) return;
+        _scenes?.Reapply();
+        _mapping?.Rebuild();
+        ApplyWallConfig();
+        ApplyOutputTransform();
+        _generative?.SetEnabled(_project.Current.Generative.Enabled, markDirty: false);
+        SyncOutputTransformUi();
+        RefreshConsoleUi();
+        UpdateProjectFingerprint();
+    }
+
+    /// <summary>Footer chip: fingerprint (12 hex) + "*" while there are unsaved changes.</summary>
+    private void UpdateProjectFingerprint()
+    {
+        if (ProjectFpText == null) return;
+        if (_project?.Current == null)
+        {
+            ProjectFpText.Text = "fp --";
+            return;
+        }
+        ProjectFpText.Text = $"fp {_project.Current.Fingerprint()}{(_project.IsDirty ? "*" : "")}";
+        ProjectFpText.ToolTip = _project.IsDirty
+            ? "Estado atual (nao salvo). O * some depois de Salvar."
+            : "Impressao digital do estado salvo. Igual antes e depois de Abrir = roundtrip identico.";
+    }
+
     private void TouchProjectBtn_Click(object sender, RoutedEventArgs e)
     {
         if (_project == null) return;
         _project.Current.Metadata["last_touch"] = DateTimeOffset.UtcNow.ToString("O");
         _project.MarkDirty("ui-touch");
+        UpdateProjectFingerprint();
         StatusText.Text = "Status: projeto modificado (autosave pendente)";
+    }
+
+    // ================= Recording (saida em H.264 MP4) =================
+
+    private void RecordBtn_Click(object sender, RoutedEventArgs e) => ToggleRecording();
+
+    private void ToggleRecording()
+    {
+        if (_recorder is { IsRecording: true } active)
+        {
+            var seconds = active.Seconds;
+            active.Stop();
+            UpdateRecordUi();
+            _logger?.Info($"[Recorder] ui stop seconds={seconds:F2} bytes={active.Bytes} path={active.Path}");
+            StatusText.Text = $"Status: gravacao salva ({seconds:F1}s, {active.Bytes / 1024 / 1024} MB) | {Path.GetFileName(active.Path)}";
+            return;
+        }
+
+        var name = SafeFileName(_project?.Current.Name ?? "vj");
+        var path = Path.Combine(DataDir, "recordings", $"{name}_{DateTimeOffset.Now:yyyyMMdd-HHmmss}.mp4");
+        if (StartRecording(path, "ui"))
+            StatusText.Text = $"Status: gravando {Path.GetFileName(path)} (Ctrl+R ou REC para parar)";
+        else
+            StatusText.Text = $"Status: falha ao gravar: {_recorder?.LastError ?? "sem viewport"}";
+    }
+
+    /// <summary>Start recording the composited GL viewport (Ctrl+R / REC / --record).</summary>
+    private bool StartRecording(string path, string reason)
+    {
+        if (_render == null)
+        {
+            _logger?.Warn("[Recorder] no render module");
+            return false;
+        }
+        if (_recorder is { IsRecording: true }) return false;
+
+        var w = _render.ViewportWidth;
+        var h = _render.ViewportHeight;
+        if (w < 16 || h < 16)
+        {
+            _logger?.Warn($"[Recorder] viewport too small: {w}x{h}");
+            return false;
+        }
+
+        _recorder ??= new VideoRecorder(_logger!);
+        _render.Recorder = _recorder;
+        if (!_recorder.Start(path, w, h, 60))
+        {
+            _logger?.Error($"[Recorder] start failed ({reason}): {_recorder.LastError}");
+            return false;
+        }
+
+        _logger?.Info($"[Recorder] start ({reason}) {path}");
+        UpdateRecordUi();
+        return true;
+    }
+
+    /// <summary>
+    /// --record <arquivo>: start as soon as the GL viewport has a real size.
+    /// The CLI path cannot start in TryInitialize because the control is still
+    /// 0x0 there; waiting for the first frames also avoids a black opening.
+    /// </summary>
+    private void TickCliRecord()
+    {
+        if (_recordArg == null || _cliRecordStarted || _smokeRecord) return;
+        if (_render == null || _render.ViewportWidth < 16 || _render.ViewportHeight < 16) return;
+        _cliRecordStarted = true;
+        if (!StartRecording(_recordArg, "cli"))
+            _logger?.Error($"[Recorder] CLI record failed: {_recorder?.LastError ?? "unknown"}");
+        else
+            _logger?.Info($"[Recorder] CLI recording -> {_recordArg}");
+    }
+
+    private void UpdateRecordUi()
+    {
+        if (RecordBtn == null) return;
+        var recording = _recorder is { IsRecording: true };
+        RecordBtn.Content = recording ? "PARAR" : "REC";
+        RecordBtn.Foreground = recording
+            ? Brushes.OrangeRed
+            : (Brush)(TryFindResource("Acc") ?? Brushes.White);
+        RecordBtn.ToolTip = recording
+            ? "Parar e salvar o MP4"
+            : "Gravar a saida em MP4 H.264 (Ctrl+R)";
+    }
+
+    /// <summary>
+    /// Non-blocking smoke: starts a 4 s recording on the render loop, then
+    /// finalizes, decodes the file with the app's own Media Foundation reader
+    /// and compares the top-left/bottom-left pixels with the live framebuffer.
+    /// That proves the MP4 is readable and upright, not just that a file exists.
+    /// </summary>
+    private void TickRecordSmoke(int elapsed)
+    {
+        if (_render == null || !_initialized) return;
+        if (_smokeRecordStartElapsed < 0)
+        {
+            if (elapsed < 3) return;
+            var path = Path.Combine(DataDir, "recordings", $"smoke_{DateTimeOffset.UtcNow:yyyyMMddHHmmss}.mp4");
+            if (!StartRecording(path, "smoke"))
+            {
+                _smokeRecordDone = true;
+                _smokeRecordStatus = "start-fail:" + (_recorder?.LastError ?? "unknown");
+                return;
+            }
+            _smokeRecordStartElapsed = elapsed;
+            _logger?.Info($"[SMOKE] record start {path} {_render.ViewportWidth}x{_render.ViewportHeight}");
+            return;
+        }
+
+        if (elapsed - _smokeRecordStartElapsed < 4) return;
+        FinishSmokeRecording();
+    }
+
+    private void FinishSmokeRecording()
+    {
+        _smokeRecordDone = true;
+        var recorder = _recorder;
+        if (recorder == null)
+        {
+            _smokeRecordStatus = "no-recorder";
+            return;
+        }
+
+        var expectedTop = recorder.LastTopCenter;
+        var expectedBottom = recorder.LastBottomCenter;
+        var expectedW = recorder.Width;
+        var expectedH = recorder.Height;
+        var path = recorder.Path;
+        var submitted = recorder.FramesSubmitted;
+        recorder.Stop();
+        var bytes = recorder.Bytes;
+        var frames = recorder.FramesWritten;
+        var dropped = recorder.FramesDropped;
+        var skipped = recorder.FramesSkipped;
+        var encodeError = recorder.LastError;
+
+        if (encodeError != null)
+        {
+            _smokeRecordStatus = "encode-fail:" + encodeError;
+            _logger?.Error($"[SMOKE] record encode failed: {encodeError}");
+            return;
+        }
+        if (!File.Exists(path) || bytes < 50_000)
+        {
+            _smokeRecordStatus = $"no-file:bytes={bytes}";
+            _logger?.Error($"[SMOKE] record file missing or too small: {path} bytes={bytes}");
+            return;
+        }
+
+        try
+        {
+            var handles0 = System.Diagnostics.Process.GetCurrentProcess().HandleCount;
+            var first = DecodeCheck(path, expectedTop, expectedBottom, expectedW, expectedH);
+            if (first.Fail != null)
+            {
+                _smokeRecordStatus = first.Fail;
+                _logger?.Error($"[SMOKE] record {first.Fail}");
+                return;
+            }
+            var handles1 = System.Diagnostics.Process.GetCurrentProcess().HandleCount;
+
+            // Second pass: opening and closing a clip twice must not grow the
+            // process by a fixed amount each time, i.e. no leak per playback.
+            var second = DecodeCheck(path, expectedTop, expectedBottom, expectedW, expectedH);
+            var handles2 = System.Diagnostics.Process.GetCurrentProcess().HandleCount;
+            _logger?.Info($"[SMOKE] record decode cycles: first={(first.Ok ? "ok" : "fail")} second={(second.Ok ? "ok" : "fail")}"
+                          + $" handles={handles0}->{handles1}->{handles2} (per cycle: {handles1 - handles0}, {handles2 - handles1})");
+
+            var orientOk = first.Ok && second.Ok;
+            _smokeRecordStatus = $"{(orientOk ? "ok" : "orient-fail")}:bytes={bytes}:frames={frames}/{submitted}:dropped={dropped}:skipped={skipped}"
+                                 + $":size={first.Width}x{first.Height}:orient={(orientOk ? "ok" : $"top={first.TopDiff},bottom={first.BottomDiff}")}:signal={first.Signal}";
+            _logger?.Info($"[SMOKE] record {_smokeRecordStatus} path={path}"
+                          + $" top_gl=({expectedTop.B},{expectedTop.G},{expectedTop.R}) top_mp4=({first.Top.B},{first.Top.G},{first.Top.R})"
+                          + $" bottom_gl=({expectedBottom.B},{expectedBottom.G},{expectedBottom.R}) bottom_mp4=({first.Bottom.B},{first.Bottom.G},{first.Bottom.R})");
+            if (!orientOk) _logger?.Error("[SMOKE] recorded video is not upright or colors are off");
+        }
+        catch (Exception ex)
+        {
+            _smokeRecordStatus = "decode-error:" + ex.GetType().Name;
+            _logger?.Error("[SMOKE] record verify failed", ex);
+        }
+    }
+
+    /// <summary>
+    /// Open the recorded MP4 with the app's own reader and compare the top and
+    /// bottom center pixels with the live framebuffer sample. Returns the diffs
+    /// so a flip (top/bottom swapped) shows up as a mismatch, not a guess.
+    /// </summary>
+    private (bool Ok, string? Fail, int Width, int Height, int Signal, int TopDiff, int BottomDiff,
+        Vj_S0le_0.Media.VideoRecorder.PixelSample Top, Vj_S0le_0.Media.VideoRecorder.PixelSample Bottom)
+        DecodeCheck(string path, Vj_S0le_0.Media.VideoRecorder.PixelSample expectedTop,
+            Vj_S0le_0.Media.VideoRecorder.PixelSample expectedBottom, int expectedW, int expectedH)
+    {
+        try
+        {
+            using var source = new MediaFoundationVideoSource("smoke-record", path, _logger!, preferNv12: false);
+            source.Open();
+            var px = source.PixelsBgra;
+            if (source.State != MediaSourceState.Ready || px == null)
+                return (false, "decode-fail:" + (source.LastError ?? source.State.ToString()), 0, 0, 0, 0, 0, default, default);
+
+            var w = source.Width;
+            var h = source.Height;
+            if (w != expectedW || h != expectedH)
+                return (false, $"size-fail:{w}x{h}!={expectedW}x{expectedH}", w, h, 0, 0, 0, default, default);
+
+            var topIndex = (w / 2) * 4;
+            var bottomIndex = ((h - 1) * w + w / 2) * 4;
+            if (px.Length < bottomIndex + 4)
+                return (false, $"buffer-fail:{px.Length}", w, h, 0, 0, 0, default, default);
+
+            static int Diff(int a, int b) => Math.Abs(a - b);
+            var topDiff = Math.Max(Diff(expectedTop.B, px[topIndex]), Math.Max(Diff(expectedTop.G, px[topIndex + 1]), Diff(expectedTop.R, px[topIndex + 2])));
+            var bottomDiff = Math.Max(Diff(expectedBottom.B, px[bottomIndex]),
+                Math.Max(Diff(expectedBottom.G, px[bottomIndex + 1]), Diff(expectedBottom.R, px[bottomIndex + 2])));
+            var orientOk = topDiff <= 56 && bottomDiff <= 56;
+            var signal = Math.Max(Diff(expectedTop.G, expectedBottom.G), Diff(expectedTop.B, expectedBottom.B));
+            var top = new Vj_S0le_0.Media.VideoRecorder.PixelSample(px[topIndex], px[topIndex + 1], px[topIndex + 2]);
+            var bottom = new Vj_S0le_0.Media.VideoRecorder.PixelSample(px[bottomIndex], px[bottomIndex + 1], px[bottomIndex + 2]);
+            return (orientOk, null, w, h, signal, topDiff, bottomDiff, top, bottom);
+        }
+        catch (Exception ex)
+        {
+            _logger?.Error("[SMOKE] record verify failed", ex);
+            return (false, "decode-error:" + ex.GetType().Name, 0, 0, 0, 0, 0, default, default);
+        }
     }
 
     // ================= Console UI (mockup vj-console-ui) =================
@@ -3419,18 +4051,125 @@ void main()
     private void RefreshConsoleUi()
     {
         UpdateChromeVisibility();
+        RefreshWorkspaceMode();
         if (_project?.Current != null)
             ProjectNameText.Text = _project.Current.Name;
 
+        UpdateProjectFingerprint();
+        UpdateRecordUi();
         RefreshSceneList();
         RefreshLayers();
+        RefreshLayerMatrix();
+        RefreshMappingContext();
         RefreshTransport();
         RefreshGenerativePanel();
         RefreshCinemaPanel();
         RefreshAudioPanel();
         RefreshTopReadouts();
+        RefreshDualMonitors();
         SyncChromeBounds();
         SyncOutputTransformUi();
+    }
+
+    private void WorkspaceModeBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string mode }) return;
+        _workspaceMode = string.Equals(mode, "mapping", StringComparison.OrdinalIgnoreCase)
+            ? "mapping"
+            : "live";
+        if (_workspaceMode == "mapping")
+        {
+            ToggleAdvancedOutputOverlay(true);
+            StatusText.Text = "Status: Mapping Stage ativo";
+        }
+        else
+        {
+            ToggleAdvancedOutputOverlay(false);
+            StatusText.Text = "Status: Live Output ativo";
+        }
+        RefreshWorkspaceMode();
+        RefreshMappingContext();
+    }
+
+    private void RefreshWorkspaceMode()
+    {
+        var mapping = string.Equals(_workspaceMode, "mapping", StringComparison.OrdinalIgnoreCase);
+        if (LiveWorkspaceBtn == null || MappingWorkspaceBtn == null) return;
+        LiveWorkspaceBtn.Style = (Style)FindResource(mapping ? "SegBtn" : "SegBtnOn");
+        MappingWorkspaceBtn.Style = (Style)FindResource(mapping ? "SegBtnOn" : "SegBtn");
+        if (WorkspaceModeText != null)
+            WorkspaceModeText.Text = mapping ? "MAPPING STAGE" : "LIVE OUTPUT";
+        if (OutInfoText != null)
+            OutInfoText.Text = mapping
+                ? "source → slice → mesh → output"
+                : "composition → preview → output";
+        RefreshDualMonitors();
+    }
+
+    private void RefreshDualMonitors()
+    {
+        if (DualMonitorPanel == null) return;
+        var mapping = string.Equals(_workspaceMode, "mapping", StringComparison.OrdinalIgnoreCase);
+        DualMonitorPanel.Visibility = mapping ? Visibility.Collapsed : Visibility.Visible;
+        if (mapping) return;
+
+        var scene = _project?.Current.Scenes.ElementAtOrDefault(_scenes?.ActiveSceneIndex ?? -1);
+        if (scene == null)
+        {
+            PreviewMonitorText.Text = _render?.MasterCompositionReady == true
+                ? "scene -- · master FBO ready"
+                : "scene -- · preview standby";
+        }
+        else
+        {
+            var source = scene.Layers.Count == 0
+                ? "no source"
+                : $"{scene.Layers.Count} layer(s) · private preview";
+            var previewState = _render?.MasterCompositionReady == true ? "FBO ready" : "FBO standby";
+            PreviewMonitorText.Text = $"{scene.Name} · {source} · {previewState}";
+        }
+
+        var advanced = _advancedOutput;
+        var compositionState = advanced?.UseUvRemap == true
+            ? "master · UV remap active"
+            : advanced?.Enabled == true
+                ? "master · advanced output"
+                : "master · live composition";
+        var compositionFboState = _render?.CompositionOutputReady == true ? "FBO ready" : "FBO standby";
+        CompositionMonitorText.Text = $"{compositionState} · {compositionFboState}";
+    }
+
+    private void MonitorSizeBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string size }) return;
+        _monitorSize = size.ToLowerInvariant();
+        DualMonitorPanel.Height = _monitorSize switch
+        {
+            "small" => 216,
+            "large" => 380,
+            _ => 312
+        };
+        MonitorSizeSmallBtn.Style = (Style)FindResource(_monitorSize == "small" ? "SegBtnOn" : "PanelBtn");
+        MonitorSizeMediumBtn.Style = (Style)FindResource(_monitorSize == "medium" ? "SegBtnOn" : "PanelBtn");
+        MonitorSizeLargeBtn.Style = (Style)FindResource(_monitorSize == "large" ? "SegBtnOn" : "PanelBtn");
+    }
+
+    private void OnMonitorFramesReady(byte[] preview, byte[] composition, int width, int height)
+    {
+        PreviewMonitorImage.Source = CreateMonitorBitmap(preview, width, height);
+        CompositionMonitorImage.Source = CreateMonitorBitmap(composition, width, height);
+    }
+
+    private static BitmapSource CreateMonitorBitmap(byte[] bottomUpBgra, int width, int height)
+    {
+        var stride = width * 4;
+        var topDown = new byte[bottomUpBgra.Length];
+        for (var y = 0; y < height; y++)
+            Buffer.BlockCopy(bottomUpBgra, (height - 1 - y) * stride, topDown, y * stride, stride);
+
+        var bitmap = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgra32, null, topDown, stride);
+        bitmap.Freeze();
+        return bitmap;
     }
 
     /// <summary>
@@ -3538,8 +4277,400 @@ void main()
         if (sender is Button { Tag: int idx } && _scenes != null)
         {
             _scenes.SwitchTo(idx);
+            _selectedLayerIndex = 0;
             _sceneSig = "";
         }
+    }
+
+    private sealed class MatrixCellSelection
+    {
+        public int SceneIndex { get; init; }
+        public int LayerIndex { get; init; }
+    }
+
+    private void MatrixCell_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: MatrixCellSelection selection } || _scenes == null) return;
+        _scenes.SwitchTo(selection.SceneIndex);
+        _selectedLayerIndex = selection.LayerIndex;
+        _sceneSig = "";
+        _layerSig = "";
+        _matrixSig = "";
+        RefreshConsoleUi();
+    }
+
+    private void RefreshMappingContext()
+    {
+        if (_project == null || _scenes == null) return;
+        var scenes = _project.Current.Scenes;
+        var sceneIndex = _scenes.ActiveSceneIndex;
+        var scene = sceneIndex >= 0 && sceneIndex < scenes.Count ? scenes[sceneIndex] : null;
+        if (scene == null)
+        {
+            MappingSelectionText.Text = "Layer -- · Surface -- · Slice --";
+            SurfaceSelectionPanel.Children.Clear();
+            SliceSelectionPanel.Children.Clear();
+            RefreshMappingRoute();
+            return;
+        }
+
+        if (scene.Layers.Count == 0) _selectedLayerIndex = 0;
+        else _selectedLayerIndex = Math.Clamp(_selectedLayerIndex, 0, scene.Layers.Count - 1);
+        RestorePersistedMappingRoute(scene.Layers.ElementAtOrDefault(_selectedLayerIndex));
+
+        SurfaceSelectionPanel.Children.Clear();
+        if (_mapping != null && _mapping.Surfaces.Count > 0)
+        {
+            for (var index = 0; index < _mapping.Surfaces.Count; index++)
+            {
+                var surface = _mapping.Surfaces[index];
+                var button = new Button
+                {
+                    Content = (index + 1).ToString("D2"),
+                    Width = 34,
+                    Height = 20,
+                    Padding = new Thickness(0),
+                    Margin = new Thickness(1),
+                    Tag = index,
+                    ToolTip = surface.Name,
+                    Style = (Style)FindResource(index == _mapping.SelectedIndex ? "SegBtnOn" : "SegBtn")
+                };
+                button.Click += SurfaceSelectionBtn_Click;
+                SurfaceSelectionPanel.Children.Add(button);
+            }
+        }
+        else
+        {
+            SurfaceSelectionPanel.Children.Add(new TextBlock
+            {
+                Text = "sem surfaces",
+                Style = (Style)FindResource("Mono"),
+                FontSize = 8,
+                Foreground = (Brush)FindResource("Faint")
+            });
+        }
+
+        SliceSelectionPanel.Children.Clear();
+        var slices = _advancedOutput?.SelectedScreen?.Slices;
+        if (slices is { Count: > 0 })
+        {
+            for (var index = 0; index < slices.Count; index++)
+            {
+                var button = new Button
+                {
+                    Content = (index + 1).ToString("D2"),
+                    Width = 34,
+                    Height = 20,
+                    Padding = new Thickness(0),
+                    Margin = new Thickness(1),
+                    Tag = index,
+                    ToolTip = slices[index].Name,
+                    Style = (Style)FindResource(index == _advancedOutput!.SelectedSliceIndex ? "SegBtnOn" : "SegBtn")
+                };
+                button.Click += SliceSelectionBtn_Click;
+                SliceSelectionPanel.Children.Add(button);
+            }
+        }
+        else
+        {
+            SliceSelectionPanel.Children.Add(new TextBlock
+            {
+                Text = "sem slices",
+                Style = (Style)FindResource("Mono"),
+                FontSize = 8,
+                Foreground = (Brush)FindResource("Faint")
+            });
+        }
+
+        var layerName = scene.Layers.Count > 0
+            ? scene.Layers[_selectedLayerIndex].Name
+            : "--";
+        var surfaceName = _mapping?.Surfaces.ElementAtOrDefault(_mapping.SelectedIndex)?.Name ?? "--";
+        var sliceName = _advancedOutput?.SelectedSlice?.Name ?? "--";
+        MappingSelectionText.Text = $"L{_selectedLayerIndex + 1:D2} {layerName} · {surfaceName} · {sliceName}";
+        RefreshMappingRoute();
+        RefreshMappingInspector();
+    }
+
+    private void RefreshMappingInspector()
+    {
+        var surface = _mapping?.Surfaces.ElementAtOrDefault(_mapping.SelectedIndex);
+        var slice = _advancedOutput?.SelectedSlice;
+        var hasSurface = surface != null;
+        var hasSlice = slice != null;
+
+        _uiSync = true;
+        try
+        {
+            SurfaceOpacitySlider.IsEnabled = hasSurface;
+            SurfaceVisibleBtn.IsEnabled = hasSurface;
+            SurfaceMaskBtn.IsEnabled = hasSurface;
+            SurfaceOpacitySlider.Value = surface?.Opacity ?? 0;
+            SurfaceOpacityText.Text = hasSurface ? $"{surface!.Opacity:0%}" : "--";
+            SurfaceVisibleBtn.Style = (Style)FindResource(hasSurface && surface!.Visible ? "SegBtnOn" : "SegBtn");
+            SurfaceMaskBtn.Style = (Style)FindResource(hasSurface && !string.Equals(surface!.MaskMode, "none", StringComparison.OrdinalIgnoreCase)
+                ? "SegBtnOn" : "SegBtn");
+
+            SliceOpacitySlider.IsEnabled = hasSlice;
+            SliceVisibleBtn.IsEnabled = hasSlice;
+            SliceMaskBtn.IsEnabled = hasSlice;
+            InputModeBtn.IsEnabled = hasSlice;
+            OutputModeBtn.IsEnabled = hasSlice;
+            GridColumnsSlider.IsEnabled = hasSlice;
+            GridRowsSlider.IsEnabled = hasSlice;
+            SliceOpacitySlider.Value = slice?.Opacity ?? 0;
+            SliceOpacityText.Text = hasSlice ? $"{slice!.Opacity:0%}" : "--";
+            GridColumnsSlider.Value = slice?.OutputMesh?.Columns ?? 2;
+            GridRowsSlider.Value = slice?.OutputMesh?.Rows ?? 2;
+            GridMeshText.Text = hasSlice ? $"{slice!.OutputMesh?.Columns ?? 2} × {slice.OutputMesh?.Rows ?? 2}" : "-- × --";
+            SliceVisibleBtn.Style = (Style)FindResource(hasSlice && slice!.Visible ? "SegBtnOn" : "SegBtn");
+            SliceMaskBtn.Style = (Style)FindResource(hasSlice && slice!.Mask?.Enabled == true ? "SegBtnOn" : "SegBtn");
+            InputModeBtn.Style = (Style)FindResource(hasSlice && _advancedOutput!.EditorMode == AdvancedOutputEditorMode.InputSelection
+                ? "SegBtnOn" : "SegBtn");
+            OutputModeBtn.Style = (Style)FindResource(hasSlice && _advancedOutput!.EditorMode == AdvancedOutputEditorMode.OutputTransformation
+                ? "SegBtnOn" : "SegBtn");
+        }
+        finally
+        {
+            _uiSync = false;
+        }
+    }
+
+    private void MappingInspectorSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_uiSync || _project == null || sender is not Slider { Tag: string target }) return;
+        if (target == "surface-opacity" && _mapping != null)
+            _mapping.SetOpacity(_mapping.SelectedIndex, e.NewValue);
+        else if (target == "slice-opacity" && _advancedOutput?.SelectedSlice is { } slice)
+            _advancedOutput.SetSliceOpacity(slice, e.NewValue);
+        else if (target is "grid-columns" or "grid-rows" && _advancedOutput?.SelectedSlice is { } meshSlice)
+        {
+            var columns = target == "grid-columns"
+                ? (int)Math.Round(e.NewValue)
+                : meshSlice.OutputMesh?.Columns ?? 2;
+            var rows = target == "grid-rows"
+                ? (int)Math.Round(e.NewValue)
+                : meshSlice.OutputMesh?.Rows ?? 2;
+            _advancedOutput.SetMeshGrid(meshSlice, columns, rows);
+        }
+        RefreshMappingContext();
+    }
+
+    private void MappingInspectorBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string target }) return;
+        var surface = _mapping?.Surfaces.ElementAtOrDefault(_mapping.SelectedIndex);
+        var slice = _advancedOutput?.SelectedSlice;
+        switch (target)
+        {
+            case "surface-visible" when surface != null && _mapping != null:
+                _mapping.SetVisible(_mapping.SelectedIndex, !surface.Visible);
+                break;
+            case "surface-mask" when surface != null && _mapping != null:
+                var nextMask = surface.MaskMode switch
+                {
+                    "none" => "rect",
+                    "rect" => "ellipse",
+                    "ellipse" => "none",
+                    _ => "rect"
+                };
+                _mapping.SetMaskMode(_mapping.SelectedIndex, nextMask);
+                break;
+            case "slice-visible" when slice != null && _advancedOutput != null:
+                _advancedOutput.SetSliceVisible(slice, !slice.Visible);
+                break;
+            case "slice-mask" when slice != null && _advancedOutput != null:
+                _advancedOutput.SetSliceMaskEnabled(slice, !(slice.Mask?.Enabled == true));
+                break;
+            case "input-mode" when _advancedOutput != null:
+                _advancedOutput.EditorMode = AdvancedOutputEditorMode.InputSelection;
+                ToggleAdvancedOutputOverlay(true);
+                break;
+            case "output-mode" when _advancedOutput != null:
+                _advancedOutput.EditorMode = AdvancedOutputEditorMode.OutputTransformation;
+                ToggleAdvancedOutputOverlay(true);
+                break;
+        }
+        RefreshMappingContext();
+    }
+
+    private void RestorePersistedMappingRoute(LayerData? layer)
+    {
+        if (layer == null || _project == null) return;
+        var route = _project.Current.MappingRoutes.FirstOrDefault(item => item.LayerId == layer.Id);
+        if (route == null) return;
+
+        if (_mapping != null && !string.IsNullOrWhiteSpace(route.SurfaceId))
+        {
+            var surfaceIndex = -1;
+            for (var index = 0; index < _mapping.Surfaces.Count; index++)
+            {
+                if (_mapping.Surfaces[index].Id != route.SurfaceId) continue;
+                surfaceIndex = index;
+                break;
+            }
+            if (surfaceIndex >= 0) _mapping.SelectedIndex = surfaceIndex;
+        }
+
+        if (_advancedOutput != null && !string.IsNullOrWhiteSpace(route.SliceId))
+        {
+            for (var screenIndex = 0; screenIndex < _advancedOutput.Settings.Screens.Count; screenIndex++)
+            {
+                var sliceIndex = _advancedOutput.Settings.Screens[screenIndex].Slices
+                    .FindIndex(slice => slice.Id == route.SliceId);
+                if (sliceIndex < 0) continue;
+                _advancedOutput.SelectedScreenIndex = screenIndex;
+                _advancedOutput.SelectedSliceIndex = sliceIndex;
+                break;
+            }
+        }
+    }
+
+    private void PersistMappingRoute()
+    {
+        if (_project == null || _scenes == null) return;
+        var scene = _project.Current.Scenes.ElementAtOrDefault(_scenes.ActiveSceneIndex);
+        var layer = scene?.Layers.ElementAtOrDefault(_selectedLayerIndex);
+        if (layer == null) return;
+
+        var route = _project.Current.MappingRoutes.FirstOrDefault(item => item.LayerId == layer.Id);
+        if (route == null)
+        {
+            route = new MappingRouteData { LayerId = layer.Id };
+            _project.Current.MappingRoutes.Add(route);
+        }
+
+        route.SurfaceId = _mapping?.Surfaces.ElementAtOrDefault(_mapping.SelectedIndex)?.Id ?? "";
+        route.ScreenId = _advancedOutput?.SelectedScreen?.Id ?? "";
+        route.SliceId = _advancedOutput?.SelectedSlice?.Id ?? "";
+        _project.MarkDirty("mapping-route");
+    }
+
+    private void SurfaceSelectionBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_mapping == null || sender is not Button { Tag: int index }) return;
+        _mapping.SelectedIndex = Math.Clamp(index, 0, Math.Max(0, _mapping.Surfaces.Count - 1));
+        PersistMappingRoute();
+        if (_mapping.Editing) RefreshMappingOverlay();
+        RefreshMappingContext();
+    }
+
+    private void SliceSelectionBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_advancedOutput == null || sender is not Button { Tag: int index }) return;
+        _advancedOutput.SelectedSliceIndex = Math.Clamp(index, 0,
+            Math.Max(0, _advancedOutput.SelectedScreen?.Slices.Count - 1 ?? 0));
+        PersistMappingRoute();
+        ToggleAdvancedOutputOverlay(true);
+        RefreshMappingContext();
+    }
+
+    private void RefreshLayerMatrix()
+    {
+        if (_scenes == null || _project == null) return;
+        var scenes = _project.Current.Scenes;
+        var maxLayers = scenes.Count == 0 ? 0 : scenes.Max(scene => scene.Layers.Count);
+        var sig = $"{_scenes.ActiveSceneIndex}|{_selectedLayerIndex}|{scenes.Count}|{maxLayers}|" +
+            string.Join('|', scenes.Select(scene => string.Join(',', scene.Layers.Select(layer =>
+                $"{layer.Name}:{layer.MediaUri}:{layer.Opacity:F2}:{layer.Visible}"))));
+        MatrixInfoText.Text = $"{scenes.Count}×{maxLayers}";
+        if (sig == _matrixSig) return;
+        _matrixSig = sig;
+        LayerMatrixPanel.Children.Clear();
+        if (scenes.Count == 0 || maxLayers == 0)
+        {
+            LayerMatrixPanel.Children.Add(new TextBlock
+            {
+                Text = "sem colunas ou layers",
+                Style = (Style)FindResource("Mono"),
+                FontSize = 8,
+                Foreground = (Brush)FindResource("Faint")
+            });
+            RefreshMappingRoute();
+            return;
+        }
+
+        var header = new StackPanel { Orientation = Orientation.Horizontal };
+        header.Children.Add(new TextBlock
+        {
+            Text = "LAYER",
+            Width = 42,
+            Style = (Style)FindResource("Mono"),
+            FontSize = 8,
+            Foreground = (Brush)FindResource("Faint"),
+            VerticalAlignment = VerticalAlignment.Center
+        });
+        for (var sceneIndex = 0; sceneIndex < scenes.Count; sceneIndex++)
+        {
+            var sceneButton = new Button
+            {
+                Content = (sceneIndex + 1).ToString("D2"),
+                Width = 38,
+                Height = 20,
+                Padding = new Thickness(0),
+                Margin = new Thickness(1, 0, 1, 2),
+                Tag = sceneIndex,
+                Style = (Style)FindResource(sceneIndex == _scenes.ActiveSceneIndex ? "SegBtnOn" : "SegBtn"),
+                ToolTip = scenes[sceneIndex].Name
+            };
+            sceneButton.Click += SceneBtn_Click;
+            header.Children.Add(sceneButton);
+        }
+        LayerMatrixPanel.Children.Add(header);
+
+        for (var layerIndex = 0; layerIndex < maxLayers; layerIndex++)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            row.Children.Add(new TextBlock
+            {
+                Text = $"L{layerIndex + 1:D2}",
+                Width = 42,
+                Style = (Style)FindResource("Mono"),
+                FontSize = 8,
+                Foreground = (Brush)FindResource("Muted"),
+                VerticalAlignment = VerticalAlignment.Center
+            });
+            for (var sceneIndex = 0; sceneIndex < scenes.Count; sceneIndex++)
+            {
+                var exists = layerIndex < scenes[sceneIndex].Layers.Count;
+                var cell = new Button
+                {
+                    Content = exists ? "●" : "·",
+                    Width = 38,
+                    Height = 20,
+                    Padding = new Thickness(0),
+                    Margin = new Thickness(1),
+                    Tag = new MatrixCellSelection { SceneIndex = sceneIndex, LayerIndex = layerIndex },
+                    IsEnabled = exists,
+                    Style = (Style)FindResource(sceneIndex == _scenes.ActiveSceneIndex &&
+                        layerIndex == _selectedLayerIndex && exists ? "SegBtnOn" : "SegBtn"),
+                    ToolTip = exists ? $"{scenes[sceneIndex].Name} · Layer {layerIndex + 1}" : "slot vazio"
+                };
+                cell.Click += MatrixCell_Click;
+                row.Children.Add(cell);
+            }
+            LayerMatrixPanel.Children.Add(row);
+        }
+        RefreshMappingRoute();
+    }
+
+    private void RefreshMappingRoute()
+    {
+        if (_scenes == null || _project == null || _scenes.ActiveSceneIndex < 0 ||
+            _scenes.ActiveSceneIndex >= _project.Current.Scenes.Count)
+        {
+            MappingRouteText.Text = "Layer → Surface → Slice: --";
+            return;
+        }
+
+        var scene = _project.Current.Scenes[_scenes.ActiveSceneIndex];
+        var layerName = scene.Layers.Count > 0
+            ? scene.Layers[0].Name ?? Path.GetFileName(scene.Layers[0].MediaUri)
+            : "sem layer";
+        var slice = _advancedOutput?.SelectedSlice;
+        var sliceName = slice?.Name ?? "sem slice";
+        var surface = string.IsNullOrWhiteSpace(slice?.SourceSurfaceId) ? "surface --" : slice.SourceSurfaceId;
+        MappingRouteText.Text = $"{layerName} → {surface} → {sliceName}";
     }
 
     private void RefreshLayers()
@@ -3729,7 +4860,7 @@ void main()
         _uiSync = true;
         GenSpeedSlider.Value = Math.Clamp(s.Speed, 0, 4);
         GenScaleSlider.Value = Math.Clamp(s.Scale, 0.1, 4);
-        GenTrailSlider.Value = Math.Clamp(s.Trail, 0.5, 0.99);
+        GenTrailSlider.Value = Math.Clamp(s.Trail, 0.5, 0.985);
         GenSeedSlider.Value = Math.Clamp(s.Seed, 0, 999);
         GenSpeedVal.Text = $"{s.Speed:F2}";
         GenScaleVal.Text = $"{s.Scale:F2}";
@@ -3977,6 +5108,7 @@ void main()
         {
             StopRenderLoop();
             _smokeTimer.Stop();
+            _recorder?.Stop();
             if (_fpsSamples > 0) LogSmokeSummary();
             _modules?.ShutdownAll();
             _logger?.Info("=== shutdown clean ===");

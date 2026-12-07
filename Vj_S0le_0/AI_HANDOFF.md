@@ -9,14 +9,15 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 | Campo | Valor |
 |-------|-------|
 | **Data/Sessao** | 2026-12-07 |
-| **Fase Atual** | Consolidação dos gates do MVP; Fase 1 com monitoramento de handles/threads; Fases 2–13 e Extensão 20 implementadas localmente |
+| **Fase Atual** | Fase 2 concluída no software; próximo bloco P1: Mapping Workspace; Fases 3–13 e Extensão 20 aguardam gates físicos/artísticos |
 | **Branch/Commits locais** | `main`; último commit `6642f04` (Fase 0 fechada) |
-| **Status** | Build Release sem avisos; suíte xUnit 11/11. **Fase 1 concluída**: smoke 10/10 `clean` com `handles_delta=0`, GPU `p50=0,38 ms`, 96 FPS na GTX 1650 e validação visual numa saída externa (controlador 2x2) e em canvas 4K. |
+| **Status** | Build Release sem avisos; suíte xUnit 16/16. **Fase 1 concluída**: smoke 10/10 `clean` com `handles_delta=0`, GPU `p50=0,38 ms`, 96 FPS na GTX 1650 e validação visual numa saída externa (controlador 2x2) e em canvas 4K. **Fase 2 concluída no software**. |
 
 ### Mapa canônico de prontidão
 
 - **Concluídas:** Fase 0 (fundação/gate remoto OK), **Fase 1 (motor + smoke + handles/threads + validação visual na GTX 1650)** e Fase 5 (software + soak de uma hora).
-- **Prontas para gate físico:** Fases 2–4 e 6–13; os bloqueios restantes estão listados no `ROADMAP.md`.
+- **Concluída no software:** Fase 2 — Projetos, incluindo roundtrip UI por handlers reais, autosave e recovery.
+- **Prontas para gate físico:** Fases 3, 4 e 6–13; os bloqueios restantes estão listados no `ROADMAP.md`.
 - **Extensão pronta para gate:** Fase 20 — Video Wall; faltam 3–4 telas e controller dedicado.
 - **Planejadas:** Fases 14–19; não iniciar antes de fechar o MVP.
 - **Gates físicos prioritários:** projetor/mapping, saída, MIDI, câmera + sintetizador, áudio real, shaders/arte e wall.
@@ -39,14 +40,16 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - **Evidência:** 10/10 ciclos `clean`, `handles_delta=0`; 70 s fullscreen 1080p `fps_avg=56,07` na saída 2x2 e `59,77` na primária; 4K@30 `59,28`; GPU `p50=0,38 ms`. Windowed na GTX 1650: `96,27` FPS (vs `66,68` na Intel UHD).
 - **Hardware:** Notebook tem Intel UHD + GTX 1650. Preferência de GPU em `HKCU\Software\Microsoft\DirectX\UserGpuPreferences` (`GpuPreference=2;` para o exe). Saída externa: controlador 2x2 MacroSilicon = uma tela 1920x1080@60 (4K só 24–30 Hz); serve para validação visual, não para duas telas independentes.
 
-### Fase 2 - Projetos (implementada; gate manual pendente)
+### Fase 2 - Projetos (concluída no software; gates físicos externos pendentes)
 - `Project/ProjectDocument.cs`: schema JSON `schema_version=1`, settings/scenes/metadata, `System.Text.Json`.
 - `Project/ProjectStore.cs`: save/load com escrita atomica, validacao, backup rotativo (5), recovery por backup, migracao vN->current (hook).
+- `Project/ProjectStore.cs`: sanitização também ocorre antes de salvar, garantindo estado canônico no save/reopen.
 - `Project/ProjectModule.cs`: modulo IModule com autosave 30s, dirty/debounce, save no shutdown, API `SaveNow/Reload/MarkDirty`.
 - `MainWindow` integra ProjectModule, botoes Marcar/Salvar projeto, smoke arg `--smoke-project-roundtrip`.
 - `tools/phase2-project-tests.ps1`: roundtrip + corrupcao/recovery.
 - `ProjectStore.ValidateAndSanitize`: limites inválidos são corrigidos no load, incluindo seções JSON explicitamente nulas.
 - `--data-dir <pasta>` separa `projects/` e `logs/` do diretório do executável; smoke validado em diretório temporário.
+- Gate validado em 2026-12-07: build Release, 16 testes, roundtrip profundo/UI/restauração `ok`, autosave `ok` e recovery `True` com 5 backups preservados.
 - `GenerativeModule` agora oferece sete modos persistidos: `noise`, `geometry`, `particles`, `feedback`, `precolombian`, `rotoscope` e `signals`. Os dois últimos usam somente GLSL interno e preservam o fallback dos modos anteriores.
 
 ### Fase 3 - Midia/Codecs (implementada; gate físico pendente)
@@ -375,9 +378,13 @@ dotnet run --project Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release -- --smoke-
 
 ## Próximo Passo
 
-1. Executar os gates físicos na ordem: saída/projetor e mapping; MIDI; webcam + sintetizador; áudio real; shaders/arte; Video Wall.
-2. Registrar cada execução em `ROADMAP.md` e neste arquivo com `[EXECUTADO]`, `[ESCRITO]` ou `[SUPOSTO]`.
-3. Advanced Output agora tem editor WPF de quad com handles, Input/Output, zoom e pan, além de `UvLookupMapFbo` RGBA32F + shader Remap opt-in (`R`/`--uv-remap`); permanecem como P1 as abas visuais, mesh Bezier, composição mestre/FBO e múltiplas saídas.
-4. Manter como próximos itens de código P1: Console UI WPF, controller do wall, edição visual de cues/videoarte e timecode externo.
-5. Não iniciar as Fases 14–19 antes da aprovação do MVP e do teste de uma hora no hardware de referência.
-6. Build normal confirmado: 0 erros; testes: 11/11; smoke OpenGL confirmou compilação dos shaders UV/remap e execução em Intel UHD/OpenGL 4.6.
+1. **[EXECUTADO — primeiro incremento]** Mapping Workspace: seletor `LIVE/MAP`, nomenclatura `Scenes/Columns` e `Layers/Inspector`, matriz inicial `Columns × Layers`, seleção contextual de `Layer/Surface/Slice`, rota persistente `Layer → Surface → Slice`, inspetor editável de opacidade/visibilidade/máscara, `Grid Mesh` conectado ao UV Remap e edição visual de vértices com fallback para quad.
+2. **[EXECUTADO — dual monitor técnico]** Monitores `PREVIEW` privado e `COMPOSITION` master ficam abaixo de `// SCENES / COLUMNS`, na coluna esquerda do workspace `LIVE`, sem sobrepor o Live Output; o caminho UV Remap usa FBO/textura de composição separados do FBO mestre, com fallback explícito e cleanup no shutdown.
+3. **[EXECUTADO — frames nos monitores]** Cards WPF exibem o FBO mestre no `PREVIEW` e o FBO de composição no `COMPOSITION`, com escala `S/M/L`; a captura atual é limitada a 4 Hz para proteger o FPS do Live Output.
+4. Continuar o Bloco P1 — substituir o readback limitado por PBO/ponte gráfica assíncrona, adicionar fontes visuais independentes, máscaras poligonais e validação com projetor.
+3. Executar os gates físicos na ordem: saída/projetor e mapping; MIDI; webcam + sintetizador; áudio real; shaders/arte; Video Wall.
+4. Registrar cada execução em `ROADMAP.md` e neste arquivo com `[EXECUTADO]`, `[ESCRITO]` ou `[SUPOSTO]`.
+5. Advanced Output agora tem editor WPF de quad com handles, Input/Output, zoom e pan, além de `UvLookupMapFbo` RGBA32F + shader Remap opt-in (`R`/`--uv-remap`) e FBO de composição de saída separado; permanecem como P1 as abas visuais, mesh Bezier, exposição das texturas aos monitores, máscaras poligonais e múltiplas saídas.
+6. Manter como próximos itens de código pós-gates: controller do wall, edição visual de cues/videoarte e timecode externo.
+7. Não iniciar as Fases 14–19 antes da aprovação do MVP e do teste de uma hora no hardware de referência.
+8. Build Release confirmado: 0 erros; testes de regressão aprovados (17); smoke de roundtrip e autosave aprovados.

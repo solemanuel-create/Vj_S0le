@@ -2,11 +2,12 @@
 
 Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 
-## Estado canônico em 2026-12-04
+## Estado canônico em 2026-12-07
 
 O código das fases abaixo está implementado e validado por build/testes/smoke locais:
 
 - **Fases 0–13:** implementação local disponível; Fases 3, 4, 6–13 ainda têm gates físicos, artísticos ou de operação ao vivo.
+- **Fase 2 — Projetos:** concluída no software; roundtrip profundo/UI, autosave e recovery aprovados.
 - **Fase 20 — Video Wall:** implementação local disponível; validação com 3–4 telas e controller dedicado pendentes.
 - **Fase 5 — Performance VJ:** gate de software concluído, incluindo soak de uma hora.
 - **Fases 14–19:** ainda planejadas; não iniciar antes de fechar os gates do MVP.
@@ -17,6 +18,14 @@ O código das fases abaixo está implementado e validado por build/testes/smoke 
 - **Pronta para gate:** não há bloqueio conhecido de software; falta validação externa definida na seção da fase.
 - **Concluída:** todos os critérios e gates aplicáveis foram executados e registrados.
 - **Planejada:** ainda não implementada; permanece no backlog técnico.
+
+### Regra de ouro de pesquisa
+
+Antes de escolher uma arquitetura, protocolo, interação ou solução de performance,
+consultar periodicamente referentes de VJ, creative coding, projection mapping e
+open source. Registrar a data, a fonte, a licença e a decisão resultante em
+`REFERENCES.md`. A pesquisa informa o projeto, mas não substitui testes locais,
+validação artística nem o fluxo criativo do artista.
 
 O MVP só será declarado concluído após os gates físicos de projetor, saída, MIDI, câmera/áudio e wall, além do teste de uma hora no hardware de referência.
 
@@ -35,6 +44,10 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 
 ### P1 — Próximo código
 
+- [x] **Dual monitor:** `PREVIEW` privado e `COMPOSITION` master empilhados de forma compacta abaixo de `// SCENES / COLUMNS`, na coluna lateral esquerda do workspace `LIVE`, sem sobrepor o Live Output; FBO de composição separado do FBO mestre e apresentação final preservada no canvas OpenGL.
+- [x] **Monitores alimentados por frames:** cards WPF exibem o FBO mestre (`PREVIEW`) e o FBO de composição (`COMPOSITION`), com escala `S/M/L` e captura limitada a 4 Hz para preservar o render principal.
+- [ ] **Captura assíncrona:** substituir o readback limitado por PBO/ponte gráfica não bloqueante para reduzir ainda mais a latência do preview.
+- [x] **Mapping Workspace — shell incremental:** seletor `LIVE/MAP`, nomenclatura explícita `Scenes/Columns` e `Layers/Inspector`, matriz inicial `Columns × Layers`, seleção contextual de `Layer/Surface/Slice`, rota persistente `Layer → Surface → Slice`, inspetor editável de opacidade/visibilidade/máscara, `Grid Mesh` conectado ao UV Remap e edição visual de vértices com fallback para quad.
 - [ ] **Console UI WPF:** traduzir `mockups/vj-live-deck/` (clip grid, monitores PREVIEW/PROGRAM, crossfader A/B, XY pad, faders, tap tempo) para o `MainWindow` real. Base já existe em `mockups/vj-console-ui/`.
 - [x] **Output transform:** escala/posição global do programa (schema v12, seção `// OUTPUT TRANSFORM` no inspector) — base do "Transform" do Resolume; falta warp por cantos (= mapping `M`, já existe).
 - [ ] **Wall por célula:** UI para atribuir cena por tela; overlays (generative/shader) por célula; edge blending.
@@ -129,7 +142,7 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 
 ### Fase 2 - Projetos
 
-**Status:** Pronta para gate (smoke local concluído; roundtrip UI/manual guiado pendente)
+**Status:** Concluída no software (gate de roundtrip, UI, autosave e recovery verde; gates físicos continuam externos)
 
 **Tarefas:**
 - [x] Save/Load JSON (schema_version 1)
@@ -138,7 +151,7 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 - [x] Backup rotativo (ultimos 5)
 - [x] Deteccao de corrupcao e recovery por backup
 - [x] Smoke roundtrip de projeto no app (--smoke-project-roundtrip)
- [x] Script de teste Fase 2 (`tools/phase2-project-tests.ps1`)
+- [x] Script de teste Fase 2 (`tools/phase2-project-tests.ps1`)
 - [x] Smoke autosave dedicado (--smoke-autosave, janela < 45s verificada)
 - [x] Migrações entre versões até o schema atual (v12)
 
@@ -147,10 +160,17 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 - [x] Recovery de corrupcao testado (smoke local)
 - [x] Backup rotativo funcional
 - [x] Schema versionado (schema_version)
-- [x] Autosave evita perda > 30s (smoke dedicado utosave=ok)
-- [ ] Criar -> Salvar -> Fechar -> Abrir = estado identico (teste UI/manual guiado)
+- [x] Autosave evita perda > 30s (smoke dedicado `autosave=ok`)
+- [x] Criar -> Salvar -> Fechar -> Abrir = estado identico (handlers reais de Salvar/Abrir + fingerprint)
 
-**Proxima:** Fase 3
+### Ordem recomendada após a Fase 2
+
+1. **Bloco P1 — Mapping Workspace:** matriz Layers/Colunas, Preview + Live Output, Mapping Stage central e inspetor contextual, reutilizando Advanced Output/UV Remap.
+2. **Fase 3 — Midia/Codecs:** fechar validação física de vídeo, webcam e codecs.
+3. **Fase 4 — Saidas:** fechar projetor, segunda tela e fullscreen.
+4. **Fase 6 — Video Mapping:** validar fisicamente quads, slices, máscaras e mesh.
+5. **Integrações abertas:** OSC/MIDI, GLSL/ISF, Spout; NDI e Syphon como adapters posteriores.
+6. **Só depois:** Fases 14–19 e extensões maiores, com os gates do MVP registrados.
 
 ---
 

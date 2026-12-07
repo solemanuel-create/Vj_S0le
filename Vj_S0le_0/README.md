@@ -2,8 +2,12 @@
 
 **Plataforma audiovisual modular profissional para VJ, videoarte, videodanca, performance, instalacoes interativas, iluminacao cenica, Video Mapping e cinema ao vivo.**
 
-**Status atual (2026-12-04):** Fases 0–13, a Extensão 20 (Video Wall) e a fundação do Advanced Output estão implementadas localmente. O roteamento por superfície e a composição mestre em FBO do Remap UV foram adicionados; o próximo marco é fechar os gates físicos do MVP. As Fases 14–19 continuam planejadas. Consulte o [ROADMAP.md](ROADMAP.md) para o estado canônico.  
+**Status atual (2026-12-07):** Fase 2 concluída no software; o próximo bloco P1 é o Mapping Workspace, seguido pelos gates físicos do MVP. Fases 0–13, a Extensão 20 (Video Wall) e a fundação do Advanced Output estão implementadas localmente. As Fases 14–19 continuam planejadas. Consulte o [ROADMAP.md](ROADMAP.md) para o estado canônico.  
 **Stack:** C# / .NET 9.0 / WPF / SharpGL 3.1.1 / OpenGL 4.5+ / Windows 11 / GPL-3.0.
+
+**Regra de ouro:** antes de decisões de arquitetura, UX, protocolos ou performance,
+consultar periodicamente comunidades VJ, creative coding, projection mapping e
+open source; registrar fonte, licença e decisão em `REFERENCES.md`.
 
 ## Estado por fase (roteiro)
 
@@ -11,7 +15,7 @@
 |---|---|---:|---|
 | 0 | Fundacao | ✅ Concluída | Build Release, `RISKS.md`, CI `ci` verde no GitHub (`b30fb50`) |
 | 1 | Motor Basico | ✅ Concluída | Smoke 10/10 `clean`, `handles_delta=0`, GPU `p50=0,38ms`, 96 FPS na GTX 1650 e validação visual na saída 2x2/4K |
-| 2 | Projetos | Pronta para gate | JSON versionado, save/load atômico, backups, autosave, recovery e validator |
+| 2 | Projetos | ✅ Concluída no software | Roundtrip UI por handlers reais, JSON versionado, backups, autosave e recovery |
 | 3 | Midia/Codecs | Pronta para gate físico | PNG/JPG/BMP, webcam, MF/NV12 na GPU; 1080p medido a ~91 FPS |
 | 4 | Saidas | Pronta para gate físico | Preview/fullscreen/segunda tela, hot-plug e latência GPU p95 ~2,2ms |
 | 5 | Performance VJ | Concluída | Cenas, crossfade, presets, banco e soak de 1h (`fps_avg=110,10`) |
@@ -73,15 +77,16 @@ Se o aparelho não estiver disponível, o teste fica registrado como **pendente 
 
 **Controlador 2x2 (MacroSilicon):** o Windows enxerga **uma** tela. Em 1920x1080 roda a 60 Hz; em 4K (3840x2160) só 24–30 Hz. Serve para validar a imagem numa saída externa; não substitui duas telas independentes.
 
-## Fase 2 - Projetos
+## Fase 2 - Projetos (concluída no software)
 
 - **Formato:** JSON versionado (`schema_version=12`) com `System.Text.Json`.
 - **Persistencia:** escrita atomica (`.tmp` + replace/move), validacao de parse antes de aceitar.
 - **Autosave:** a cada 30s quando ha alteracao dirty (debounce de 1s).
 - **Backups:** copia rotativa em `projects/backups/` (max 5 por padrao).
 - **Recuperação:** falha de load tenta backups mais recentes; backup válido restaura o arquivo principal.
-- **Validação:** valores fora dos limites são sanitizados no carregamento e propriedades aninhadas nulas recebem defaults seguros.
-- **Smoke:** `--smoke-project-roundtrip` valida save/reload no runtime.
+- **Validação:** valores fora dos limites são sanitizados no carregamento e antes do save; propriedades aninhadas nulas recebem defaults seguros.
+- **Gate validado:** 16 testes aprovados, smoke profundo/UI/restauração com fingerprints idênticos, autosave `ok` e recovery com 5 backups.
+- **Smoke:** `--smoke-project-roundtrip` valida save/reload no runtime; `--smoke-autosave` valida persistência automática.
 
 Arquivo padrão: `bin/.../projects/default.vjs0le.json`.
 Para separar dados do executável, use `--data-dir <pasta>`; somente `projects/` e `logs/` são redirecionados.
