@@ -54,7 +54,9 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 - [x] **Mapping Workspace — shell incremental:** seletor `LIVE/MAP`, nomenclatura explícita `Scenes/Columns` e `Layers/Inspector`, matriz inicial `Columns × Layers`, seleção contextual de `Layer/Surface/Slice`, rota persistente `Layer → Surface → Slice`, inspetor editável de opacidade/visibilidade/máscara, `Grid Mesh` conectado ao UV Remap e edição visual de vértices com fallback para quad.
 - [ ] **Console UI WPF:** traduzir `mockups/vj-live-deck/` (clip grid, monitores PREVIEW/PROGRAM, crossfader A/B, XY pad, faders, tap tempo) para o `MainWindow` real. Base já existe em `mockups/vj-console-ui/`.
 - [x] **Output transform:** escala/posição global do programa (schema v12, seção `// OUTPUT TRANSFORM` no inspector) — base do "Transform" do Resolume; falta warp por cantos (= mapping `M`, já existe).
-- [ ] **Wall por célula:** UI para atribuir cena por tela; overlays (generative/shader) por célula; edge blending.
+- [x] **Wall por célula — atribuição de cena:** seção `// WALL` no inspector lista as células ativas e permite atribuir uma cena a cada tela (persiste em `wall.Scenes`, invalida cache de layers).
+- [x] **Wall por célula — overlays vivos:** generative e shader desenham por célula (clipados pelo scissor de cada tela); antes as células só compunham mídia estática da cena.
+- [ ] **Wall por célula — restante:** overlays *distintos* por célula (modo generative diferente por tela — exige schema/módulo por cena), edge blending.
 - [ ] **Fase 12:** timecode externo (MTC/LTC), setlist real, speed multiplier, UI de edição de cues.
 - [ ] **Fase 13:** ping-pong com vídeo real em hardware; UI de in/out points; atalho de teclado para transport. (Smoke `--smoke-videoart` verde; bug NV12 resolvido — ver KNOWN_ISSUES.)
 
@@ -502,7 +504,8 @@ Saída em 3ª/4ª tela e muro de vídeo (ex.: 2x2).
 **Implementado (schema v11):** `WallSettings` (`enabled`, `screens[]`, `scenes[]`, `quadrants`). `OutputModule.SetWall` estica a janela sobre a união das telas e expõe `WallCells` (retângulo por tela); `RenderModule.SetWallCells`/`RenderWall` renderiza um viewport+scissor por célula, cada uma compondo uma cena via `SceneModule.LayersForScene` (cache por índice + transporte aplicado). Modo `quadrants` divide o viewport atual em 4 células sem precisar de telas extras. Tecla `W` liga/desliga, args `--wall`/`--wall-screens`/`--wall-scenes`/`--wall-quads`, config persistida (liga sozinha na próxima sessão). Smoke `--smoke-wall` (`wall=ok:cells=4`).
 
 **Pendente (gates):**
-- [ ] Wall controller UI dedicada (atribuir cena por célula na interface — hoje via JSON/args)
+- [x] Wall controller UI dedicada — seção `// WALL` no inspector atribui cena por célula (além de JSON/args `--wall-scenes`)
+- [x] Overlays generative/shader por célula (mesmo modo global, clipado por scissor)
 - [ ] Overlays globais por célula (generative/shader/piano hoje só no modo single-view)
 - [ ] Edge blending/warp por célula para projeções físicas
 - [ ] Validação com 3-4 telas reais (máquina atual tem 2)
