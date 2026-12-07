@@ -704,9 +704,6 @@
                             ToolTip="Reverter para o que esta salvo no disco (descarta alteracoes nao salvas)"/>
                     <Button x:Name="RecordBtn" Content="REC" Style="{StaticResource PanelBtn}" Padding="6,1" FontSize="9" Margin="0,0,4,0" Click="RecordBtn_Click"
                             ToolTip="Gravar a saida em MP4 H.264 (Ctrl+R)"/>
-                    <Button x:Name="TouchProjectBtn" Content="Marcar" Style="{StaticResource PanelBtn}" Padding="6,1" FontSize="9" Margin="0,0,4,0" Click="TouchProjectBtn_Click"
-                            ToolTip="Marca o projeto como modificado (teste do autosave)"/>
-                    <Button x:Name="SimFailBtn" Content="Simular falha" Style="{StaticResource PanelBtn}" Padding="6,1" FontSize="9" Click="SimFailBtn_Click"/>
                 </StackPanel>
             </DockPanel>
         </Border>

@@ -3669,14 +3669,6 @@ void main()
 
     private void GlControl_Resized(object sender, OpenGLRoutedEventArgs args) { }
 
-    private void SimFailBtn_Click(object sender, RoutedEventArgs e)
-    {
-        if (_render == null) return;
-        _render.SimulateFailure = true;
-        _logger?.Warn("Simulated failure requested by user");
-        StatusText.Text = "Status: falha simulada solicitada";
-    }
-
     private bool _projectUntitled;
 
     private void NewProjectBtn_Click(object sender, RoutedEventArgs e)
@@ -3819,15 +3811,6 @@ void main()
         ProjectFpText.ToolTip = _project.IsDirty
             ? "Estado atual (nao salvo). O * some depois de Salvar."
             : "Impressao digital do estado salvo. Igual antes e depois de Abrir = roundtrip identico.";
-    }
-
-    private void TouchProjectBtn_Click(object sender, RoutedEventArgs e)
-    {
-        if (_project == null) return;
-        _project.Current.Metadata["last_touch"] = DateTimeOffset.UtcNow.ToString("O");
-        _project.MarkDirty("ui-touch");
-        UpdateProjectFingerprint();
-        StatusText.Text = "Status: projeto modificado (autosave pendente)";
     }
 
     // ================= Recording (saida em H.264 MP4) =================

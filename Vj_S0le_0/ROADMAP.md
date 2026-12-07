@@ -41,6 +41,7 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 - [ ] **Gate C — Música real:** tocar faixa na entrada `Studio 24c` e ver bandas LOW/MID/HIGH + BPM reagirem (entrada já captura — verificado; falta sinal).
 - [ ] **Gate D — Câmera + som:** `vj-test.bat` opção 3 — mover a mão na EOS e ouvir notas no synth (notas MIDI já saem; falta confirmação auditiva).
 - [ ] **Gate E — 2x2 wall:** só com 4 telas; hoje 1x2 validado (`--wall --wall-screens=0,1`).
+- [ ] **Fase 3 residual:** instrumentar latência real webcam→ framebuffer (hoje só FPS de smoke); validar crash-free em desconexão física da EOS; WebM depende de codec (n/a no host).
 
 ### P1 — Próximo código
 
@@ -64,7 +65,10 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 - [ ] **Curadoria:** shaders ISF de terceiros; validação visual com projetor; conteúdo de mapping (±10px).
 - [x] **Suíte `dotnet test`:** `Vj_S0le_0.Tests` (xunit, 8 testes) — schema v12, roundtrip Wall/OutputTransform, migração v11→defaults, ProjectStore save/load e sanitização de entrada.
 - [x] **OpenGL < 4.5:** detectado no startup, warn no log + marca `(!<4.5)` no HUD.
-- [x] **Geral — CI:** `.github/workflows/ci.yml` builda e roda `dotnet test` no Windows runner.
+- [x] **Geral — CI:** `.github/workflows/ci.yml` restaurado da branch `solemanuel-create-gate-1-implementation` (build Release + `dotnet test` no slnx).
+- [x] **Mapping — máscaras no UV remap:** o bake da lookup agora grava `alpha = opacity × máscara` por slice (antes ignorava mask/opacity/cor entirely → conteúdo vazava fora da máscara). `MASK` em slice sem polígono semeia retângulo inset 6% para ter efeito visível.
+- [x] **UI — coerência:** removidos botões de debug da interface de performance ("Marcar", "Simular falha"); handlers de smoke continuam via args.
+- [ ] **Branches legadas:** `solemanuel-create-gate-1-implementation` e `solemanuel-create-phase-1-runtime-checks` têm commits não mergeados (renderer OpenTK experimental `OpenTkRenderModule`, `tools/glwpfcontrol-benchmark`, perfil GTX 1650, docs de gate). Avaliar merge seletivo ou arquivar.
 - [x] **Geral — dados fora do exe:** `--data-dir <pasta>` redireciona `projects/` e `logs/` (ex.: `%LOCALAPPDATA%\Vj_S0le_0`); `media/` e `shaders/` continuam junto ao exe (conteúdo, não dado de usuário). Padrão segue portátil/opt-in.
 - [ ] **Geral — packaging/instalador:** MSI/Inno Setup ou portable zip assinado.
 - [x] **Geral — `ProjectValidator`:** `ProjectStore.Load`/`LoadOrCreate` sanitizam o documento após `ParseAndMigrate` (paths inválidos clampados, arrays truncados, strings limitadas).

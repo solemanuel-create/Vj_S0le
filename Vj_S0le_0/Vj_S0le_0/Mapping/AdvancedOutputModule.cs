@@ -146,6 +146,20 @@ public sealed class AdvancedOutputModule : IModule
         if (slice == null) return;
         slice.Mask ??= new AdvancedMaskData();
         slice.Mask.Enabled = enabled;
+        // A mask with no polygon covers the full frame, which is invisible to
+        // the operator. Seed an inset rectangle so enabling MASK has a
+        // visible feathered edge; the polygon editor can reshape it later.
+        if (enabled && slice.Mask.Polygon.Count < 3)
+        {
+            const double inset = 0.06;
+            slice.Mask.Polygon = new List<AdvancedPoint>
+            {
+                new() { X = inset, Y = inset },
+                new() { X = 1.0 - inset, Y = inset },
+                new() { X = 1.0 - inset, Y = 1.0 - inset },
+                new() { X = inset, Y = 1.0 - inset }
+            };
+        }
         _project.MarkDirty("advanced-output-slice-mask");
         BakeRevision++;
     }

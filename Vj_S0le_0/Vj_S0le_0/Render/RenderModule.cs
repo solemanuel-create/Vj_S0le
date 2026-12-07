@@ -124,17 +124,35 @@ void main()
 
     private const string UvBakeVertexShader = @"#version 120
 varying vec2 vUv;
+varying vec4 vColor;
 void main()
 {
     gl_Position = ftransform();
     vUv = gl_MultiTexCoord0.xy;
+    vColor = gl_Color;
 }";
 
+    // lookup.rg = source UV, lookup.a = slice opacity * mask coverage.
+    // vColor.rg carries the slice-space coordinate (0..1 across the slice)
+    // so the mask can be evaluated per slice in the same pass.
     private const string UvBakeFragmentShader = @"#version 120
 varying vec2 vUv;
+varying vec4 vColor;
+uniform vec4 maskRect;
+uniform float maskMode;
+uniform float feather;
+uniform float sliceAlpha;
 void main()
 {
-    gl_FragColor = vec4(vUv, 0.0, 1.0);
+    vec2 suv = vColor.rg;
+    float m = 1.0;
+    if (maskMode > 0.5)
+    {
+        float edge = min(min(suv.x - maskRect.x, maskRect.z - suv.x),
+                         min(suv.y - maskRect.y, maskRect.w - suv.y));
+        m = smoothstep(0.0, max(feather, 0.0001), edge);
+    }
+    gl_FragColor = vec4(vUv, 0.0, sliceAlpha * m);
 }";
 
     private const string RemapVertexShader = @"#version 120
@@ -186,7 +204,13 @@ void main()
                 return false;
             }
             _uvBakeProgram = LinkProgram(gl, vs, fs, "UV bake");
-            return _uvBakeProgram != 0;
+            if (_uvBakeProgram == 0) return false;
+            _uBakeMask = gl.GetUniformLocation(_uvBakeProgram, "maskRect");
+            _uBakeMaskMode = gl.GetUniformLocation(_uvBakeProgram, "maskMode");
+            _uBakeFeather = gl.GetUniformLocation(_uvBakeProgram, "feather");
+            _uBakeSliceAlpha = gl.GetUniformLocation(_uvBakeProgram, "sliceAlpha");
+            return _uBakeMask >= 0 && _uBakeMaskMode >= 0 &&
+                   _uBakeFeather >= 0 && _uBakeSliceAlpha >= 0;
         }
         finally
         {
@@ -338,6 +362,10 @@ void main()
     private readonly float[] _homography = new float[9];
 
     private uint _uvBakeProgram;
+    private int _uBakeMask = -1;
+    private int _uBakeMaskMode = -1;
+    private int _uBakeFeather = -1;
+    private int _uBakeSliceAlpha = -1;
     private bool _uvBakeReady;
     private uint _remapProgram;
     private bool _remapReady;
@@ -1676,8 +1704,17 @@ void main()
                 foreach (var slice in screen.Slices)
                 {
                     if (!slice.Visible || slice.Opacity <= 0.001 || slice.OutputQuad.Count != 4) continue;
-                    var rect = slice.InputRect;
-                    DrawUvLookupSlice(gl, slice, rect);
+                    var mask = slice.Mask;
+                    var maskOn = mask is { Enabled: true } && mask.Polygon is { Count: >= 3 };
+                    var maskRect = maskOn
+                        ? MaskBounds(mask!)
+                        : (Left: 0.0, Top: 0.0, Right: 1.0, Bottom: 1.0);
+                    gl.Uniform4(_uBakeMask, (float)maskRect.Left, (float)maskRect.Top,
+                        (float)maskRect.Right, (float)maskRect.Bottom);
+                    gl.Uniform1(_uBakeMaskMode, maskOn ? 1f : 0f);
+                    gl.Uniform1(_uBakeFeather, (float)Math.Clamp(mask?.Feather ?? 0.0, 0.0, 1.0));
+                    gl.Uniform1(_uBakeSliceAlpha, (float)Math.Clamp(slice.Opacity, 0.0, 1.0));
+                    DrawUvLookupSlice(gl, slice, slice.InputRect);
                 }
             }
             gl.UseProgram(0);
@@ -1714,10 +1751,10 @@ void main()
         gl.Begin(OpenGL.GL_QUADS);
         if (!hasMesh)
         {
-            EmitUvLookupVertex(gl, slice.OutputQuad[0], rect.X, rect.Y);
-            EmitUvLookupVertex(gl, slice.OutputQuad[1], rect.X + rect.Width, rect.Y);
-            EmitUvLookupVertex(gl, slice.OutputQuad[2], rect.X + rect.Width, rect.Y + rect.Height);
-            EmitUvLookupVertex(gl, slice.OutputQuad[3], rect.X, rect.Y + rect.Height);
+            EmitUvLookupVertex(gl, slice.OutputQuad[0], 0.0, 0.0, rect.X, rect.Y);
+            EmitUvLookupVertex(gl, slice.OutputQuad[1], 1.0, 0.0, rect.X + rect.Width, rect.Y);
+            EmitUvLookupVertex(gl, slice.OutputQuad[2], 1.0, 1.0, rect.X + rect.Width, rect.Y + rect.Height);
+            EmitUvLookupVertex(gl, slice.OutputQuad[3], 0.0, 1.0, rect.X, rect.Y + rect.Height);
             gl.End();
             return;
         }
@@ -1743,11 +1780,13 @@ void main()
         AdvancedPoint uv, AdvancedRect rect)
     {
         var point = BilinearQuadPoint(quad, uv.X, uv.Y);
-        EmitUvLookupVertex(gl, point, rect.X + uv.X * rect.Width, rect.Y + uv.Y * rect.Height);
+        EmitUvLookupVertex(gl, point, uv.X, uv.Y, rect.X + uv.X * rect.Width, rect.Y + uv.Y * rect.Height);
     }
 
-    private static void EmitUvLookupVertex(OpenGL gl, AdvancedPoint output, double u, double v)
+    private static void EmitUvLookupVertex(OpenGL gl, AdvancedPoint output,
+        double sliceU, double sliceV, double u, double v)
     {
+        gl.Color((float)sliceU, (float)sliceV, 0f, 1f);
         gl.TexCoord((float)u, (float)v);
         gl.Vertex((float)(output.X * 2 - 1), (float)(1 - output.Y * 2));
     }
