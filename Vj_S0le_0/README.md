@@ -2,14 +2,14 @@
 
 **Plataforma audiovisual modular profissional para VJ, videoarte, videodanca, performance, instalacoes interativas, iluminacao cenica, Video Mapping e cinema ao vivo.**
 
-**Status atual:** Fases 0–13, a Extensão 20 (Video Wall) e a fundação do Advanced Output estão implementadas localmente. O próximo marco é fechar os gates físicos do MVP; as Fases 14–19 continuam planejadas. Consulte o [ROADMAP.md](ROADMAP.md) para o estado canônico.  
+**Status atual (2026-12-04):** Fases 0–13, a Extensão 20 (Video Wall) e a fundação do Advanced Output estão implementadas localmente. O roteamento por superfície e a composição mestre em FBO do Remap UV foram adicionados; o próximo marco é fechar os gates físicos do MVP. As Fases 14–19 continuam planejadas. Consulte o [ROADMAP.md](ROADMAP.md) para o estado canônico.  
 **Stack:** C# / .NET 9.0 / WPF / SharpGL 3.1.1 / OpenGL 4.5+ / Windows 11 / GPL-3.0.
 
 ## Estado por fase (roteiro)
 
 | Fase | Nome | Status | Evidencia |
 |---|---|---:|---|
-| 0 | Fundacao | Pronta para gate | Build Release, documentos-base, CI configurado e riscos registrados |
+| 0 | Fundacao | ✅ Concluída | Build Release, `RISKS.md`, CI `ci` verde no GitHub (`b30fb50`) |
 | 1 | Motor Basico | Pronta para gate | WPF/OpenGL, loop, módulos, logs, falha isolada e smoke de ciclos |
 | 2 | Projetos | Pronta para gate | JSON versionado, save/load atômico, backups, autosave, recovery e validator |
 | 3 | Midia/Codecs | Pronta para gate físico | PNG/JPG/BMP, webcam, MF/NV12 na GPU; 1080p medido a ~91 FPS |
@@ -178,10 +178,12 @@ Medido nesta maquina: `mapping=ok:surfaces=8:persist=ok:probe=px=255,0,0:fps8=86
 ### Advanced Output (fundação integrada)
 
 - Modelo JSON hierárquico `advanced_output -> screens -> slices`, com retângulo de entrada, quad de saída, malha/máscara e correção de cor por slice.
-- Pipeline aditivo: quando habilitado, a composição usa a primeira camada visível como fonte mestre e desenha os slices com homografia inversa, recorte UV e correção de cor; o mapping legado continua sendo o fallback.
-- Pipeline experimental `RGBA32F` UV Lookup + Remap disponível com `R` ou `--uv-remap`: o mapa é reconstruído apenas quando a geometria/UV muda e o vídeo é desenhado por um único shader de lookup.
+- Pipeline aditivo: quando habilitado, a composição usa a primeira camada visível como fallback e desenha os slices com homografia inversa, recorte UV e correção de cor; cada slice pode apontar para uma superfície específica por `source_surface_id`; o mapping legado continua sendo o fallback.
+- Pipeline experimental `RGBA32F` UV Lookup + Remap disponível com `R` ou `--uv-remap`: o mapa é reconstruído apenas quando a geometria/UV muda e a composição mestre é desenhada por um único shader de lookup.
+- O roteamento por `source_surface_id` está ativo no caminho geométrico legado/Advanced Output. No Remap UV, as superfícies visíveis são compostas primeiro em um FBO RGBA8 e depois remapeadas pelo mapa UV.
 - `Tab` alterna `InputSelection`/`OutputTransformation`; `T` alterna a grade de calibração (test card). O snap magnético e a matemática de homografia ficam disponíveis no `AdvancedOutputModule`.
 - Editor WPF de quad já disponível com handles, alternância Input/Output (`Tab`), zoom e pan; abas visuais, handles de aresta/centro e mesh Bezier permanecem como gate de UX.
+- Validação de hoje: build Release aprovado, 6 testes aprovados e shaders UV/Remap compilados em OpenGL 4.6. O smoke de mapping foi executado, mas permanece `mapping=pending` por timing do harness e não é tratado como gate concluído.
 
 ## Fase 7 - MIDI (pronta para gate físico)
 
@@ -225,7 +227,7 @@ Medido nesta maquina: `piano=ok:grid=8x6:scale=pentatonic:note=36:on=ok:off=ok:r
 - FFT radix-2 propria (sem NuGet novo) com janela Hann; **bandas** low 20-250 Hz, mid 250-2000 Hz, high 2000-8000 Hz; **12 bandas logaritmicas** 30 Hz-20 kHz (`AudioModule.LogBands`, suavizadas) para fontes full-range (violao, microfone); nivel RMS; **onsets** por spectral flux com limiar adaptativo e cooldown de 150 ms; **BPM** pela mediana dos ultimos 8 intervalos.
 - Overlay GL: 64 barras log-espacadas no rodape (escala por `gain`), desenhado quando o audio esta ativo e `show_overlay` esta ligado. HUD ganha a linha Audio (taxa, fft, rms, bandas, onsets, BPM).
 - Teclado: `A` alterna a entrada de audio (persistido no projeto). Fechamento do dispositivo usa `_closing` + espera do callback em voo antes de `waveInReset` (re-adicionar buffer durante reset trava a winmm).
-- Args: `--audio` (liga na abertura), `--audio-in <indice|trecho>` (dispositivo; liga junto), `--list-audio` (lista entradas sem abrir), `--smoke-audio` (sinal sintetico, sem hardware).
+- Args: `--audio` (liga na apertura), `--audio-in <indice|trecho>` (dispositivo; liga junto), `--list-audio` (lista entradas sem abrir), `--smoke-audio` (sinal sintetico, sem hardware).
 
 ```powershell
 # smoke do audio: onsets/BPM e bandas com 120 BPM sintetico (80 Hz + acento 3 kHz)
@@ -266,7 +268,7 @@ Medido nesta maquina: `shader=ok:lib=4:pass=ok:probe=px=51,204,102:isf=ok:isf_pr
 - Contrato de uniforms compartilhado com a Fase 10: `u_time`, `u_delta`, `u_resolution`, `u_alpha`, `u_audio_low/mid/high`, mais `u_beat` (pulso 0..1 no onset, decai ~3.5/s), `u_bands[12]` (bandas log 30 Hz-20 kHz — cada registro do fret pre-colombiano ressoa na sua faixa), `u_seed`, `u_scale`, `u_speed`, `u_trail` e `u_prev` (feedback). Mesmas bandas do `AudioModule`.
 - Render: `RenderModule` compila o fragment shader sob demanda por revisao, desenha o quad fullscreen com blend sobre a cena (e sob os shaders da Fase 10) e, no modo feedback, faz ping-pong em duas FBOs RGBA8 dedicadas antes de compor na tela. Nenhuma alocacao por frame.
 - Teclado: `G` cicla `off -> noise -> geometry -> particles -> feedback -> precolombian -> rotoscope -> signals -> off` e persiste `enabled/mode`. Aliases aceitos no projeto/API incluem `aquarela`/`watercolor` e `silhouette`/`circle-000`. HUD ganha a linha Generative (modo, estado de compilacao, alpha, speed).
-- Args: `--generative` (liga no modo persistido) e `--smoke-generative`.
+- Args: `--generative` (liga no modo persistida) e `--smoke-generative`.
 
 ```powershell
 # smoke dos 7 modos + round-trip do schema v12

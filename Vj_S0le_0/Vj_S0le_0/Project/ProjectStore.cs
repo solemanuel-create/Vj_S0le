@@ -291,6 +291,12 @@ public sealed class ProjectStore
                 if (slice.OutputQuad.Count != 4) slice.OutputQuad = AdvancedPoint.UnitSquare();
                 slice.Mask ??= new AdvancedMaskData();
                 slice.ColorCorrection ??= new AdvancedColorCorrection();
+                slice.SourceSurfaceId ??= "";
+                if (slice.SourceSurfaceId.Length > 128)
+                {
+                    fixes.Add("advanced_output.source_surface_id truncated");
+                    slice.SourceSurfaceId = slice.SourceSurfaceId[..128];
+                }
                 slice.Opacity = ClampV("advanced_output.slice.opacity", slice.Opacity, 0.0, 1.0, 1.0);
                 slice.InputRect.X = ClampV("advanced_output.input_rect.x", slice.InputRect.X, 0.0, 1.0, 0.0);
                 slice.InputRect.Y = ClampV("advanced_output.input_rect.y", slice.InputRect.Y, 0.0, 1.0, 0.0);

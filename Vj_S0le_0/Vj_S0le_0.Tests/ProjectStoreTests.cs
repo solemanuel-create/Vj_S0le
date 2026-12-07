@@ -141,6 +141,7 @@ public class ProjectStoreTests : IDisposable
         var screen = new AdvancedScreenData { Name = "Projector", Width = 1280, Height = 720 };
         screen.Slices.Add(new AdvancedSliceData
         {
+            SourceSurfaceId = "surface-a",
             InputRect = new AdvancedRect { X = 0.1, Y = 0.2, Width = 0.4, Height = 0.5 },
             OutputQuad = AdvancedPoint.UnitSquare(),
             ColorCorrection = new AdvancedColorCorrection { Brightness = 1.2, Red = 0.8 }
@@ -155,6 +156,7 @@ public class ProjectStoreTests : IDisposable
         Assert.True(loaded.AdvancedOutput.UseUvRemap);
         Assert.Equal(1280, loaded.AdvancedOutput.Screens[0].Width);
         Assert.Equal(0.4, slice.InputRect.Width);
+        Assert.Equal("surface-a", slice.SourceSurfaceId);
         Assert.Equal(0.8, slice.ColorCorrection.Red);
     }
 

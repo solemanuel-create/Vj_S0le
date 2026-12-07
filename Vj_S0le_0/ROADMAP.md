@@ -62,7 +62,7 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 
 ### Fase 0 - Fundacao
 
-**Status:** Pronta para gate (implementação local validada; aprovação de CI remoto e riscos documentados pendente)
+**Status:** ✅ Concluída (build local, riscos registrados em `RISKS.md`, CI remoto verde)
 
 **Tarefas:**
 - [x] Criar estrutura de repositorio
@@ -79,9 +79,9 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 - [x] DECISIONS.md com stack confirmada
 - [x] dotnet build -c Release compila sem erro
 - [x] Clone limpo + build validado no workspace
-- [ ] CI remoto passa no GitHub
+- [x] CI remoto passa no GitHub (`ci` success no commit `b30fb50`, 2026-12-04)
 
-**Próxima:** fechar o Gate 0 remoto e executar os gates externos do MVP conforme disponibilidade de hardware.
+**Próxima:** executar os gates externos do MVP conforme disponibilidade de hardware.
 
 ---
 
@@ -261,8 +261,10 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 - [x] Sanitização e testes de roundtrip/valores inválidos.
 - [x] Editor WPF de quad com handles, alternância Input/Output, zoom e pan.
 - [x] `UvLookupMapFbo` em `RGBA32F` e shader Remap opt-in (`R`/`--uv-remap`), com fallback geométrico.
+- [x] Roteamento de slice para superfície de origem por `source_surface_id`, com fallback compatível para a primeira superfície visível.
+- [x] Composição mestre em FBO RGBA8 antes do Remap UV, com reconstrução por resolução e liberação no shutdown.
 - [ ] Abas visuais, handles de aresta/centro e mesh Bezier.
-- [ ] Gate físico com composição mestre/FBO e múltiplas saídas.
+- [ ] Gate físico com projetor e múltiplas saídas.
 
 **Próxima:** Fase 7
 

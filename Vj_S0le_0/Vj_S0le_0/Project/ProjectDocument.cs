@@ -152,6 +152,9 @@ public sealed class AdvancedSliceData
     [JsonPropertyName("opacity")]
     public double Opacity { get; set; } = 1.0;
 
+    [JsonPropertyName("source_surface_id")]
+    public string SourceSurfaceId { get; set; } = "";
+
     [JsonPropertyName("input_rect")]
     public AdvancedRect InputRect { get; set; } = new();
 

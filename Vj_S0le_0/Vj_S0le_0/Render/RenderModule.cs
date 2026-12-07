@@ -353,6 +353,12 @@ void main()
     private int _uvLookupRevision = -1;
     private bool _uvLookupFailed;
 
+    private readonly uint[] _masterFbo = new uint[1];
+    private readonly uint[] _masterTex = new uint[1];
+    private int _masterW;
+    private int _masterH;
+    private bool _masterFailed;
+
     /// <summary>Center-pixel sample taken while surfaces are mapped, for smoke evidence.</summary>
     public string? LastMappingProbe { get; private set; }
 
@@ -1304,40 +1310,22 @@ void main()
 
     private void DrawUvRemappedOutput(OpenGL gl, AdvancedOutputModule advanced, MappingModule mapping)
     {
-        MappingLayer? sourceLayer = null;
-        foreach (var layer in mapping.Layers)
-        {
-            if (layer.Data.Visible && layer.Data.Opacity > 0.001 && layer.Source != null)
-            {
-                sourceLayer = layer;
-                break;
-            }
-        }
-        if (sourceLayer == null || !EnsureUvLookupMap(gl, advanced)) return;
-
-        var tex = GetOrCreateTexture(sourceLayer.Source);
-        EnsureTextureData(gl, tex, sourceLayer.Source);
-        if (tex.W <= 0 || tex.H <= 0) return;
+        if (!EnsureMasterComposition(gl, mapping) || !EnsureUvLookupMap(gl, advanced)) return;
 
         gl.UseProgram(_remapProgram);
         gl.ActiveTexture(OpenGL.GL_TEXTURE0);
         gl.Enable(OpenGL.GL_TEXTURE_2D);
-        gl.BindTexture(OpenGL.GL_TEXTURE_2D, tex.Ids[0]);
+        gl.BindTexture(OpenGL.GL_TEXTURE_2D, _masterTex[0]);
         gl.ActiveTexture(OpenGL.GL_TEXTURE1);
         gl.Enable(OpenGL.GL_TEXTURE_2D);
-        gl.BindTexture(OpenGL.GL_TEXTURE_2D, tex.Nv12 ? tex.Ids[1] : tex.Ids[0]);
+        gl.BindTexture(OpenGL.GL_TEXTURE_2D, _masterTex[0]);
         gl.ActiveTexture(OpenGL.GL_TEXTURE2);
         gl.Enable(OpenGL.GL_TEXTURE_2D);
         gl.BindTexture(OpenGL.GL_TEXTURE_2D, _uvLookupTex[0]);
         gl.Uniform1(_uRemapVideo, 0);
         gl.Uniform1(_uRemapVideoUv, 1);
         gl.Uniform1(_uRemapLookup, 2);
-        gl.Uniform1(_uRemapNv12, tex.Nv12 ? 1f : 0f);
-        if (tex.Nv12)
-        {
-            gl.Uniform3(_uRemapOffset, tex.OffsetR, tex.OffsetG, tex.OffsetB);
-            gl.UniformMatrix3(_uRemapMatrix, 1, true, tex.Matrix);
-        }
+        gl.Uniform1(_uRemapNv12, 0f);
 
         gl.Begin(OpenGL.GL_QUADS);
         gl.TexCoord(0f, 0f); gl.Vertex(-1f, -1f);
@@ -1351,6 +1339,101 @@ void main()
         gl.ActiveTexture(OpenGL.GL_TEXTURE0); gl.BindTexture(OpenGL.GL_TEXTURE_2D, 0);
         gl.UseProgram(0);
         if (advanced.TestCardEnabled) DrawAdvancedTestCard(gl);
+    }
+
+    private bool EnsureMasterComposition(OpenGL gl, MappingModule mapping)
+    {
+        if (_masterFailed || !_compositeReady || ViewportWidth <= 0 || ViewportHeight <= 0) return false;
+        if (_masterFbo[0] == 0 || _masterW != ViewportWidth || _masterH != ViewportHeight)
+        {
+            var restore = new int[1];
+            gl.GetInteger(OpenGL.GL_FRAMEBUFFER_BINDING_EXT, restore);
+            try
+            {
+                DeleteMasterComposition(gl);
+                gl.GenTextures(1, _masterTex);
+                gl.GenFramebuffersEXT(1, _masterFbo);
+                gl.BindTexture(OpenGL.GL_TEXTURE_2D, _masterTex[0]);
+                gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_MIN_FILTER, OpenGL.GL_LINEAR);
+                gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_MAG_FILTER, OpenGL.GL_LINEAR);
+                gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_WRAP_S, OpenGL.GL_CLAMP_TO_EDGE);
+                gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_WRAP_T, OpenGL.GL_CLAMP_TO_EDGE);
+                gl.TexImage2D(OpenGL.GL_TEXTURE_2D, 0, OpenGL.GL_RGBA, ViewportWidth, ViewportHeight, 0,
+                    OpenGL.GL_RGBA, OpenGL.GL_UNSIGNED_BYTE, IntPtr.Zero);
+                gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, _masterFbo[0]);
+                gl.FramebufferTexture2DEXT(OpenGL.GL_FRAMEBUFFER_EXT, OpenGL.GL_COLOR_ATTACHMENT0_EXT,
+                    OpenGL.GL_TEXTURE_2D, _masterTex[0], 0);
+                var status = gl.CheckFramebufferStatusEXT(OpenGL.GL_FRAMEBUFFER_EXT);
+                if (status != OpenGL.GL_FRAMEBUFFER_COMPLETE_EXT)
+                {
+                    _logger.Warn($"[Render] master composition FBO incomplete (status=0x{status:X})");
+                    DeleteMasterComposition(gl);
+                    _masterFailed = true;
+                    return false;
+                }
+
+                _masterW = ViewportWidth;
+                _masterH = ViewportHeight;
+            }
+            catch (Exception ex)
+            {
+                _logger.Warn($"[Render] master composition FBO setup failed: {ex.Message}");
+                DeleteMasterComposition(gl);
+                _masterFailed = true;
+                return false;
+            }
+            finally
+            {
+                gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, (uint)restore[0]);
+                gl.BindTexture(OpenGL.GL_TEXTURE_2D, 0);
+            }
+        }
+
+        var previous = new int[1];
+        gl.GetInteger(OpenGL.GL_FRAMEBUFFER_BINDING_EXT, previous);
+        try
+        {
+            gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, _masterFbo[0]);
+            gl.Viewport(0, 0, _masterW, _masterH);
+            gl.Disable(OpenGL.GL_SCISSOR_TEST);
+            gl.ClearColor(0f, 0f, 0f, 0f);
+            gl.Clear(OpenGL.GL_COLOR_BUFFER_BIT);
+            gl.MatrixMode(OpenGL.GL_PROJECTION);
+            gl.LoadIdentity();
+            gl.MatrixMode(OpenGL.GL_MODELVIEW);
+            gl.LoadIdentity();
+            foreach (var layer in mapping.Layers)
+            {
+                if (layer.Data.Visible && layer.Data.Opacity > 0.001)
+                    DrawLayer(gl, layer.Source, (float)layer.Data.Opacity);
+            }
+            return true;
+        }
+        finally
+        {
+            gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, (uint)previous[0]);
+            gl.Viewport(0, 0, ViewportWidth, ViewportHeight);
+            gl.MatrixMode(OpenGL.GL_PROJECTION);
+            gl.LoadIdentity();
+            gl.MatrixMode(OpenGL.GL_MODELVIEW);
+            gl.LoadIdentity();
+        }
+    }
+
+    private void DeleteMasterComposition(OpenGL gl)
+    {
+        if (_masterFbo[0] != 0)
+        {
+            gl.DeleteFramebuffersEXT(1, _masterFbo);
+            _masterFbo[0] = 0;
+        }
+        if (_masterTex[0] != 0)
+        {
+            gl.DeleteTextures(1, _masterTex);
+            _masterTex[0] = 0;
+        }
+        _masterW = 0;
+        _masterH = 0;
     }
 
     private bool EnsureUvLookupMap(OpenGL gl, AdvancedOutputModule advanced)
@@ -1437,27 +1520,43 @@ void main()
 
     private void DrawAdvancedOutput(OpenGL gl, AdvancedOutputModule advanced, MappingModule mapping)
     {
-        MappingLayer? sourceLayer = null;
-        foreach (var layer in mapping.Layers)
-        {
-            if (layer.Data.Visible && layer.Data.Opacity > 0.001 && layer.Source != null)
-            {
-                sourceLayer = layer;
-                break;
-            }
-        }
-
-        if (sourceLayer == null) return;
+        var fallback = FindFirstVisibleMappingLayer(mapping);
+        if (fallback == null) return;
         foreach (var screen in advanced.Settings.Screens)
         {
             foreach (var slice in screen.Slices)
             {
                 if (!slice.Visible || slice.Opacity <= 0.001 || slice.OutputQuad.Count != 4) continue;
-                DrawAdvancedSlice(gl, slice, sourceLayer.Source, (float)slice.Opacity);
+                var source = FindMappingLayer(mapping, slice.SourceSurfaceId) ?? fallback;
+                DrawAdvancedSlice(gl, slice, source.Source, (float)slice.Opacity);
             }
         }
 
         if (advanced.TestCardEnabled) DrawAdvancedTestCard(gl);
+    }
+
+    private static MappingLayer? FindFirstVisibleMappingLayer(MappingModule mapping)
+    {
+        foreach (var layer in mapping.Layers)
+        {
+            if (layer.Data.Visible && layer.Data.Opacity > 0.001 && layer.Source != null)
+                return layer;
+        }
+
+        return null;
+    }
+
+    private static MappingLayer? FindMappingLayer(MappingModule mapping, string sourceSurfaceId)
+    {
+        if (string.IsNullOrWhiteSpace(sourceSurfaceId)) return null;
+        foreach (var layer in mapping.Layers)
+        {
+            if (string.Equals(layer.Data.Id, sourceSurfaceId, StringComparison.OrdinalIgnoreCase) &&
+                layer.Data.Visible && layer.Data.Opacity > 0.001 && layer.Source != null)
+                return layer;
+        }
+
+        return null;
     }
 
     private void DrawAdvancedSlice(OpenGL gl, AdvancedSliceData slice, IMediaSource src, float alpha)
@@ -2291,6 +2390,7 @@ void main()
             DeleteCrossfadeFbos(gl);
             DeleteGenerativeFbos(gl);
             DeleteUvLookupMap(gl);
+            DeleteMasterComposition(gl);
             foreach (var tex in _layerTex.Values)
             {
                 if (tex.Ids[0] != 0 || tex.Ids[1] != 0)

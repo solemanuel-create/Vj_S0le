@@ -15,8 +15,8 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 
 ### Mapa canônico de prontidão
 
-- **Concluída:** Fase 5 (software + soak de uma hora).
-- **Prontas para gate:** Fases 0–4 e 6–13; a implementação local está disponível e os bloqueios restantes estão listados no `ROADMAP.md`.
+- **Concluídas:** Fase 0 (fundação/gate remoto OK) e Fase 5 (software + soak de uma hora).
+- **Prontas para gate:** Fases 1–4 e 6–13; a implementação local está disponível e os bloqueios restantes estão listados no `ROADMAP.md`.
 - **Extensão pronta para gate:** Fase 20 — Video Wall; faltam 3–4 telas e controller dedicado.
 - **Planejadas:** Fases 14–19; não iniciar antes de fechar o MVP.
 - **Gates físicos prioritários:** projetor/mapping, saída, MIDI, câmera + sintetizador, áudio real, shaders/arte e wall.
@@ -50,6 +50,7 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - `MediaFoundationVideoSource`: SourceReader com NV12 preferido (planos Y/UV) + RGB32 como fallback; le matriz/range do media type nativo/negociado; stride/orientacao normalizados; fallback WPF automatico.
 - `INv12Source`: contrato `TryConsumeNv12`/`UsesBt709`/`UsesFullRange`; `IMediaSource.HasFrame` para fontes sem BGRA.
 - `RenderModule`: shader GLSL `#version 120` converte NV12->RGB na GPU; texturas Y (luminance) e UV (luminance/alpha); matriz BT.601/BT.709 com range limited/full; caminho BGRA mantido.
+- Advanced Output: cada slice pode selecionar uma superfície de origem por `source_surface_id`; IDs vazios preservam o fallback para a primeira superfície visível. O Remap UV compõe as superfícies visíveis em FBO RGBA8 antes do lookup.
 - `MediaFoundationInterop`: interfaces COM achatadas; runtime MFStartup/MFShutdown com contador; GUIDs NV12/matriz/range.
 - Loop de render: upload GL + quad aspect-fit; timestamp de decode/copia/upload no log de FPS.
 - Smokes nao bloqueantes (timer Normal + polling), `--media-file`, `--screen`.
@@ -220,7 +221,7 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - `--audio` com entrada real `Linha (Studio 24c)`: `Input open ... rate=48000 buffers=3x1024`, `First capture buffer received` (~14 ms), `blocks=269` em ~5,7 s, `Input closed`, `shutdown clean`. Linha sem sinal -> `onsets=0` (esperado).
 - Bug de fechamento encontrado no primeiro teste real: o processo travava apos `Piano shutdown` (Audio nunca fechava) porque o callback re-adicionava o buffer durante `waveInReset`. Correcao: `_closing` + contador `_inCallback` (espera limitada de 200 ms) + `waveInStop` antes do reset; reteste fechou em ~30 ms.
 - `--list-audio` -> 6 entradas: `0:Linha (Studio 24c)`, `1:Grupo de microfones (2- Realtek`, `2-5:Webcam N (NDI Webcam Audio)`.
-- Regressao `--smoke-midi` -> `midi=ok:in=3:out=4:maps=2:persist=ok:scene=ok:fader=ok:learn=ok:map=ok:name=ok:send=ok:lat_ms=2,430`; `--smoke-piano` -> `piano=ok:grid=8x6:...:decay_ticks=6`; ambos com `audio=na`, `shutdown clean`, schema v6.
+- Regressao `--smoke-midi` -> `midi=ok:...:lat_ms=2,553`; `--smoke-piano` -> `piano=ok:...:decay_ticks=6`; ambos com `audio=na`, `shutdown clean`, schema v6.
 - Pendente Gate 9: musica real entrando pela interface, bandas/onsets/BPM coerentes ao vivo e overlay visivel.
 
 **[EXECUTADO]** Fase 10 - Shaders (build isolada `%TEMP%\vjdiag14`, `session-20261204-13*`):
