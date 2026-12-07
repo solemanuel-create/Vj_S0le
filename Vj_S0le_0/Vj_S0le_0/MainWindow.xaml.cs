@@ -122,6 +122,8 @@ public partial class MainWindow : System.Windows.Window
     private System.Windows.Point _advancedPanStart;
     private double _advancedZoom = 1.0;
     private System.Windows.Point _advancedPan;
+    private readonly System.Collections.Generic.List<System.Windows.Shapes.Rectangle> _mappingHitRects = new();
+    private readonly System.Collections.Generic.List<System.Windows.Shapes.Rectangle> _advancedHitRects = new();
     private readonly FrameTimer _timer = new(1.0);
     private readonly DispatcherTimer _smokeTimer = new(DispatcherPriority.Normal) { Interval = TimeSpan.FromSeconds(1) };
     private readonly DispatcherTimer _uiTimer = new(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(120) };
@@ -343,6 +345,15 @@ public partial class MainWindow : System.Windows.Window
             }
         }
 
+        if (_advancedOutput != null && !ctrl
+            && AdvancedOutputOverlay.Visibility == Visibility.Visible
+            && e.Key == System.Windows.Input.Key.Escape)
+        {
+            CloseAdvancedOutputOverlay();
+            e.Handled = true;
+            return;
+        }
+
         if (_piano != null && !ctrl && e.Key == System.Windows.Input.Key.P && !e.IsRepeat)
         {
             var on = _piano.Toggle();
@@ -529,6 +540,7 @@ public partial class MainWindow : System.Windows.Window
         MappingOverlay.Visibility = _mapping.Editing ? Visibility.Visible : Visibility.Collapsed;
         if (_mapping.Editing)
         {
+            SyncOverlayHitRects();
             RefreshMappingOverlay();
             StatusText.Text = "Status: mapping editor (M sai)";
         }
@@ -773,7 +785,79 @@ public partial class MainWindow : System.Windows.Window
         e.Handled = true;
     }
 
-    private void MappingOverlay_SizeChanged(object sender, SizeChangedEventArgs e) => RefreshMappingOverlay();
+    private void MappingOverlay_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        SyncOverlayHitRects();
+        RefreshMappingOverlay();
+    }
+
+    private void MappingOverlayExitBtn_Click(object sender, RoutedEventArgs e) => ToggleMappingEditor();
+
+    private void SyncOverlayHitRects()
+    {
+        var regions = GetOverlayRegions();
+        ApplyHitRects(MappingOverlay, _mappingHitRects, regions);
+        ApplyHitRects(AdvancedOutputOverlay, _advancedHitRects, regions);
+    }
+
+    private System.Collections.Generic.List<System.Windows.Rect> GetOverlayRegions()
+    {
+        var regions = new System.Collections.Generic.List<System.Windows.Rect>();
+        var w = ActualWidth;
+        var h = ActualHeight;
+        if (w <= 0 || h <= 0) return regions;
+
+        if (_output?.IsFullscreen != true && LiveOutputArea is { ActualWidth: > 0, ActualHeight: > 0 })
+        {
+            var origin = LiveOutputArea.TranslatePoint(new System.Windows.Point(0, 0), this);
+            regions.Add(new System.Windows.Rect(origin.X, origin.Y,
+                LiveOutputArea.ActualWidth, LiveOutputArea.ActualHeight));
+        }
+
+        var cells = _output?.WallCells;
+        if (cells is { Count: > 0 })
+        {
+            var consoleIndex = _project?.Current.Wall?.ConsoleScreen ?? -1;
+            foreach (var cell in cells)
+            {
+                if (consoleIndex >= 0 && cell.ScreenIndex == consoleIndex) continue;
+                regions.Add(new System.Windows.Rect(cell.X, cell.Y, cell.Width, cell.Height));
+            }
+        }
+
+        if (regions.Count == 0) regions.Add(new System.Windows.Rect(0, 0, w, h));
+        return regions;
+    }
+
+    private static void ApplyHitRects(System.Windows.Controls.Canvas overlay,
+        System.Collections.Generic.List<System.Windows.Shapes.Rectangle> pool,
+        System.Collections.Generic.List<System.Windows.Rect> regions)
+    {
+        while (pool.Count > regions.Count)
+        {
+            overlay.Children.Remove(pool[^1]);
+            pool.RemoveAt(pool.Count - 1);
+        }
+        for (var i = 0; i < regions.Count; i++)
+        {
+            if (i >= pool.Count)
+            {
+                var rect = new System.Windows.Shapes.Rectangle
+                {
+                    Fill = System.Windows.Media.Brushes.Transparent,
+                    IsHitTestVisible = true
+                };
+                pool.Add(rect);
+                overlay.Children.Insert(0, rect);
+            }
+            var region = regions[i];
+            var element = pool[i];
+            System.Windows.Controls.Canvas.SetLeft(element, region.X);
+            System.Windows.Controls.Canvas.SetTop(element, region.Y);
+            element.Width = region.Width;
+            element.Height = region.Height;
+        }
+    }
 
     private void RefreshMappingOverlay()
     {
@@ -843,7 +927,11 @@ public partial class MainWindow : System.Windows.Window
         if (visible && _advancedOutput.SelectedScreen?.Slices.Count == 0)
             _advancedOutput.AddSlice();
         AdvancedOutputOverlay.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
-        if (visible) RefreshAdvancedOutputOverlay();
+        if (visible)
+        {
+            SyncOverlayHitRects();
+            RefreshAdvancedOutputOverlay();
+        }
     }
 
     private void AdvancedOutputHandle_MouseLeftButtonDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
@@ -953,7 +1041,25 @@ public partial class MainWindow : System.Windows.Window
         e.Handled = true;
     }
 
-    private void AdvancedOutputOverlay_SizeChanged(object sender, SizeChangedEventArgs e) => RefreshAdvancedOutputOverlay();
+    private void AdvancedOutputOverlay_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        SyncOverlayHitRects();
+        RefreshAdvancedOutputOverlay();
+    }
+
+    private void AdvancedOutputOverlayExitBtn_Click(object sender, RoutedEventArgs e) => CloseAdvancedOutputOverlay();
+
+    private void CloseAdvancedOutputOverlay()
+    {
+        ToggleAdvancedOutputOverlay(false);
+        if (string.Equals(_workspaceMode, "mapping", StringComparison.OrdinalIgnoreCase))
+        {
+            _workspaceMode = "live";
+            RefreshWorkspaceMode();
+        }
+        StatusText.Text = "Status: Live Output ativo";
+        _logger?.Info("[Mapping] advanced output editor closed");
+    }
 
     private void RefreshAdvancedOutputOverlay()
     {
@@ -4203,6 +4309,7 @@ void main()
             el.Width = has ? w : double.NaN;
             el.HorizontalAlignment = has ? System.Windows.HorizontalAlignment.Left : System.Windows.HorizontalAlignment.Stretch;
         }
+        SyncOverlayHitRects();
     }
 
     private void RefreshSceneList()
@@ -4867,9 +4974,9 @@ void main()
             b.Style = (Style)FindResource(on ? "SegBtnOn" : "SegBtn");
         }
         _uiSync = true;
-        GenSpeedSlider.Value = Math.Clamp(s.Speed, 0, 4);
+        GenSpeedSlider.Value = Math.Clamp(s.Speed, 0.05, 4);
         GenScaleSlider.Value = Math.Clamp(s.Scale, 0.1, 4);
-        GenTrailSlider.Value = Math.Clamp(s.Trail, 0.5, 0.985);
+        GenTrailSlider.Value = Math.Clamp(s.Trail, 0.8, 0.985);
         GenSeedSlider.Value = Math.Clamp(s.Seed, 0, 999);
         GenSpeedVal.Text = $"{s.Speed:F2}";
         GenScaleVal.Text = $"{s.Scale:F2}";

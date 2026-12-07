@@ -340,6 +340,7 @@
                 </Grid.RowDefinitions>
 
                 <!-- video vem do OutputLayer atras; aqui fica so o header flutuante -->
+                <Grid x:Name="LiveOutputArea" Grid.Row="0" IsHitTestVisible="False"/>
                 <Border VerticalAlignment="Top" Background="#B30E1218" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1">
                     <DockPanel Margin="12,7">
                                     <TextBlock x:Name="WorkspaceModeText" Text="LIVE OUTPUT" FontSize="10" FontWeight="Bold"
@@ -425,7 +426,7 @@
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" Margin="0,0,8,0">
                                     <DockPanel><TextBlock Text="SPEED" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/><TextBlock x:Name="GenSpeedVal" Text="1.00" Style="{StaticResource Mono}" FontSize="9" HorizontalAlignment="Right"/></DockPanel>
-                                    <Slider x:Name="GenSpeedSlider" Style="{StaticResource ThinSlider}" Minimum="0" Maximum="4" Value="1" ValueChanged="GenParamSlider_ValueChanged" Tag="speed"/>
+                                    <Slider x:Name="GenSpeedSlider" Style="{StaticResource ThinSlider}" Minimum="0.05" Maximum="4" Value="1" ValueChanged="GenParamSlider_ValueChanged" Tag="speed"/>
                                 </StackPanel>
                                 <StackPanel Grid.Column="1" Margin="0,0,8,0">
                                     <DockPanel><TextBlock Text="SCALE" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/><TextBlock x:Name="GenScaleVal" Text="1.00" Style="{StaticResource Mono}" FontSize="9" HorizontalAlignment="Right"/></DockPanel>
@@ -433,7 +434,7 @@
                                 </StackPanel>
                                 <StackPanel Grid.Column="2" Margin="0,0,8,0">
                                     <DockPanel><TextBlock Text="TRAIL" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/><TextBlock x:Name="GenTrailVal" Text="0.92" Style="{StaticResource Mono}" FontSize="9" HorizontalAlignment="Right"/></DockPanel>
-                                    <Slider x:Name="GenTrailSlider" Style="{StaticResource ThinSlider}" Minimum="0.5" Maximum="0.985" Value="0.92" ValueChanged="GenParamSlider_ValueChanged" Tag="trail"/>
+                                    <Slider x:Name="GenTrailSlider" Style="{StaticResource ThinSlider}" Minimum="0.8" Maximum="0.985" Value="0.92" ValueChanged="GenParamSlider_ValueChanged" Tag="trail"/>
                                 </StackPanel>
                                 <StackPanel Grid.Column="3">
                                     <DockPanel><TextBlock Text="SEED" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/><TextBlock x:Name="GenSeedVal" Text="0" Style="{StaticResource Mono}" FontSize="9" HorizontalAlignment="Right"/></DockPanel>
@@ -709,21 +710,23 @@
         </Border>
 
         <!-- ================= OVERLAYS (fullscreen, por cima de tudo) ================= -->
-        <Canvas x:Name="MappingOverlay" Grid.Row="0" Grid.RowSpan="3" Visibility="Collapsed" Background="#01000000"
+        <Canvas x:Name="MappingOverlay" Grid.Row="0" Grid.RowSpan="3" Visibility="Collapsed"
                 SizeChanged="MappingOverlay_SizeChanged"
                 MouseMove="MappingOverlay_MouseMove"
                 MouseLeftButtonUp="MappingOverlay_MouseLeftButtonUp">
             <Polygon x:Name="MappingWireframe" Stroke="#FFEB3B" StrokeThickness="2" IsHitTestVisible="False"/>
             <Canvas x:Name="MappingHandles"/>
             <Border Background="#AA000000" CornerRadius="4" Padding="8" Margin="10"
-                    HorizontalAlignment="Right" VerticalAlignment="Top" IsHitTestVisible="False">
+                    HorizontalAlignment="Right" VerticalAlignment="Top">
                 <StackPanel>
-                    <TextBlock Text="MAPPING — M sai" FontWeight="Bold" Foreground="#FFEB3B"/>
+                    <TextBlock Text="MAPPING — M ou Esc sai" FontWeight="Bold" Foreground="#FFEB3B"/>
                     <TextBlock x:Name="MappingHintText" Text="" FontFamily="Consolas" TextWrapping="Wrap" MaxWidth="380" Margin="0,4,0,0"/>
+                    <Button Content="Sair (M)" Style="{StaticResource PanelBtn}" Padding="8,2" FontSize="9"
+                            Margin="0,6,0,0" HorizontalAlignment="Right" Click="MappingOverlayExitBtn_Click"/>
                 </StackPanel>
             </Border>
         </Canvas>
-        <Canvas x:Name="AdvancedOutputOverlay" Grid.Row="0" Grid.RowSpan="3" Visibility="Collapsed" Background="#01000000"
+        <Canvas x:Name="AdvancedOutputOverlay" Grid.Row="0" Grid.RowSpan="3" Visibility="Collapsed"
                 SizeChanged="AdvancedOutputOverlay_SizeChanged"
                 MouseWheel="AdvancedOutputOverlay_MouseWheel"
                 MouseMove="AdvancedOutputOverlay_MouseMove"
@@ -733,14 +736,16 @@
             <Polygon x:Name="AdvancedOutputWireframe" Stroke="#FF40E0D0" StrokeThickness="2" IsHitTestVisible="False"/>
             <Canvas x:Name="AdvancedOutputHandles"/>
             <Border Background="#CC000000" BorderBrush="#FF40E0D0" BorderThickness="1" CornerRadius="4" Padding="8" Margin="10"
-                    HorizontalAlignment="Right" VerticalAlignment="Top" IsHitTestVisible="False">
+                    HorizontalAlignment="Right" VerticalAlignment="Top">
                 <StackPanel>
-                    <TextBlock Text="ADVANCED OUTPUT — Tab alterna | T test card" FontWeight="Bold" Foreground="#FF40E0D0"/>
+                    <TextBlock Text="ADVANCED OUTPUT — Tab alterna | T test card | Esc sai" FontWeight="Bold" Foreground="#FF40E0D0"/>
                     <TextBlock x:Name="AdvancedOutputHintText" Text="" FontFamily="Consolas" TextWrapping="Wrap" MaxWidth="430" Margin="0,4,0,0" Foreground="White"/>
+                    <Button Content="Sair (Esc)" Style="{StaticResource PanelBtn}" Padding="8,2" FontSize="9"
+                            Margin="0,6,0,0" HorizontalAlignment="Right" Click="AdvancedOutputOverlayExitBtn_Click"/>
                 </StackPanel>
             </Border>
         </Canvas>
-        <Grid x:Name="MidiMapOverlay" Grid.Row="0" Grid.RowSpan="3" Visibility="Collapsed" Background="#01000000">
+        <Grid x:Name="MidiMapOverlay" Grid.Row="0" Grid.RowSpan="3" Visibility="Collapsed">
             <Border Background="#CC000000" BorderBrush="#FFEB3B" BorderThickness="1" CornerRadius="4"
                     Padding="10" Margin="10" HorizontalAlignment="Right" VerticalAlignment="Top"
                     Width="500" MaxHeight="640">
