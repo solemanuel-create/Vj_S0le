@@ -452,6 +452,56 @@ Varredura dos tópicos [github.com/topics/vj](https://github.com/topics/vj) (432
 
 ---
 
+## Varredura — Kinect v1 (modelo 1473 / Xbox 360) — 2026-12-07
+
+Hardware verificado no host: sensor **Connected**, `KinectSensors.Count=1`,
+`SkeletonStream` disponível, `Kinect10.dll` + `KinectAudio10.dll` presentes em
+System32, SDK MS completo em `C:\Program Files\Microsoft SDKs\Kinect\v1.8`
+(com `inc/NuiSkeleton.h`, `lib/amd64/Kinect10.lib`, `Assemblies/Microsoft.Kinect.dll`).
+
+| Fonte | O que se observou |
+|---|---|
+| [Kinect SDK 1.8 — JointType](https://learn.microsoft.com/en-us/previous-versions/windows/kinect/dn758662(v=ieb.10)) | 25 articulações no v1.8 (`SpineBase`...`ThumbRight`); o 1473 é da família v1, sem `HandTip`/`Thumb` úteis, mas com tronco/braços/pernas completos. |
+| [Tracking Modes (seated/default)](https://learn.microsoft.com/en-us/previous-versions/windows/kinect-1.8/hh973077(v=ieb.10)) | Modo `Seated` rastreia só metade superior quando o público está sentado/parcialmente visível — essencial num contexto de instalação VJ. |
+| [Amethyst docs — Xbox 360 setup](https://docs.k2vr.tech/en/360/setup/) | Confirma que o **Xbox 360 Kinect exige o SDK v1.8 completo** (não o Runtime) e que hubs USB degradam o sinal. |
+| [Kinect Programming Guide (ch. audio array)](https://coe.psu.ac.th/ad/kinect/ch15/kinectMike.pdf) | 4 microfones, `SoundSourceAngle` exposto pelo `KinectAudioSource`, ~149 mm de baseline, ângulo no plano XZ. |
+| [OF_Kinect_Tutorials (benMcChesney)](https://github.com/benMcChesney/OF_Kinect_Tutorials) | Padrão da comunidade OF: esqueleto → **OSC** (porta 54321) → outro software. Confirma que publicar sinais por osc/MIDI é o caminho, não ler imagem no shader. |
+| [TouchDesigner Kinect CHOP](https://derivative.ca/UserGuide/Kinect_CHOP) | Leitura obrigatória invertida: o CHOP **não suporta hardware Xbox**. Serve de aviso — não assumir que "Kinect" no Windows = mesmo caminho de API. |
+
+### Referente decisivo: `solemanuel-create/Circle-000` (Ctrl-v-0, C++/openFrameworks)
+
+Lido o código, não só o README. O ponto que resolve o bloqueio:
+
+`src/kinect1473.cpp` usa **NuiApi nativo** (`Kinect10.lib` + `inc/NuiApi.h`) num
+processo **nativo** — `NuiGetSensorCount`, `NuiInitialize` com
+`USES_DEPTH_AND_PLAYER_INDEX | USES_COLOR | USES_SKELETON`,
+`NuiSkeletonTrackingEnable`, `NuiSkeletonGetNextFrame`. Provado em runtime no
+**mesmo hardware** (1473, 640x480, ~30 fps). O sensor não está partido; o host
+.NET 9 está errado — o SDK é nativo e não tolera CLR no meio.
+
+Três padrões do Circle-000 que valem mais que o Kinect:
+
+| padrão | onde | por que importa aqui |
+|---|---|---|
+| `hrText(HRESULT)` em frases | `kinect1473.cpp` | "sensor desconectado do USB", "outro programa está segurando o Kinect", "USB sem banda". Hoje nosso erro não vira frase. |
+| **sinais por bus**, não por imagem | `blobModel.h` | energia, densidade, velocidade do centro de massa, atividade por zona, coerência entre zonas, nível ambiente. Bate 1:1 com `InputBinding` float do nosso `ShaderModule`. |
+| **sonda que só mede** | `syncProbe.h` | três relógios (sensor/janela/motorista) sem soma comum; carimba instantes e conta idades. Mesma disciplina do nosso `ProbeFrame`. |
+
+### Solução encontrada nas comunidades (bridge OSC)
+
+| fonte | solução |
+|---|---|
+| [Zillode/OSCeleton-KinectSDK](https://github.com/Zillode/OSCeleton-KinectSDK) | Bridge **Kinect SDK v1.8 → OSC** em `localhost:7110`, `/joint` com type tag `siiffffd`. **Y invertido** para compatibilidade OpenNI. |
+| [OSCeleton (OpenNI)](https://github.com/Sensebloom/OSCeleton) | Mesma ideia via OpenNI/NITE. |
+| [jpbellona/simpleKinect](https://github.com/jpbellona/simpleKinect) | Centro de massa de todos os usuários, sem calibração de esqueleto. |
+| [Kinect SDK C++ skeleton](https://ed.ilogues.com/Tutorials/kinect/kinect4.html) | `NUI_SKELETON_POSITION_COUNT = 20`, `ENABLE_SEATED_SUPPORT` para só tronco/braços. |
+| [AudioBeam / SoundSourceAngle](https://learn.microsoft.com/en-us/previous-versions/windows/kinect/dn772690(v=ieb.10)) | `BeamAngle` e `SoundSourceAngle` no plano x-z após `Start()`; `Max/MinSoundSourceAngle` dão a faixa. |
+**Consequência para o projeto:** o Kinect não é uma "webcam extra". Ele entrega
+**articulações em coordenadas 3D** e **ângulo da fonte sonora** — ambos
+escalares que o `RenderModule` já sabe consumir (como faz com `AudioModule`
+para o glow). Aplicar como *sinal*, não como textura, é o que é coerente com a
+arquitetura existente.
+
 ## 🤝 Contribuindo Referências
 
 Encontrou novo recurso/comunidade? Abra PR em [REFERENCES.md](./REFERENCES.md).

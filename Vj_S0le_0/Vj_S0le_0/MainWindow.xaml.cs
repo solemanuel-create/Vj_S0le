@@ -94,6 +94,10 @@ public partial class MainWindow : System.Windows.Window
     private bool _audioArg;
     private bool _smokePiano;
     private bool _smokePianoDone;
+    private Vj_S0le_0.Kinect.KinectModule? _kinect;
+    private bool _smokeKinect;
+    private bool _smokeKinectDone;
+    private string? _smokeKinectStatus;
     private string? _smokePianoStatus;
     private bool _pianoArg;
     private string? _pianoWebcamSpec;
@@ -1333,6 +1337,8 @@ public partial class MainWindow : System.Windows.Window
                 _smokeMidi = true;
             else if (a.Equals("--smoke-piano", StringComparison.OrdinalIgnoreCase))
                 _smokePiano = true;
+            else if (a.Equals("--smoke-kinect", StringComparison.OrdinalIgnoreCase))
+                _smokeKinect = true;
             else if (a.Equals("--smoke-audio", StringComparison.OrdinalIgnoreCase))
                 _smokeAudio = true;
             else if (a.Equals("--smoke-shader", StringComparison.OrdinalIgnoreCase))
@@ -1679,6 +1685,7 @@ public partial class MainWindow : System.Windows.Window
         }
         _mapping = new MappingModule(_project, _media, _logger);
         _advancedOutput = new AdvancedOutputModule(_project, _logger);
+        _kinect = new Vj_S0le_0.Kinect.KinectModule(_logger);
         _render.SetMediaModule(_media);
         _render.SetSceneModule(_scenes);
         _render.SetMappingModule(_mapping);
@@ -1689,6 +1696,9 @@ public partial class MainWindow : System.Windows.Window
         _render.SetGenerativeModule(_generative);
         _modules.Add(_output);
         _modules.Add(_project);
+        // Kinect degrades to "no-sdk"/"no-sensor" on its own: it never blocks
+        // startup and never faults the app when the sensor is absent.
+        _modules.Add(_kinect);
         _modules.Add(_media);
         // Render initializes before Scenes so PreferNv12 is set before any
         // persisted scene opens a video file. MIDI runs on the UI thread and
@@ -1780,6 +1790,11 @@ public partial class MainWindow : System.Windows.Window
         if (_smokeWebcam && !_smokeWebcamDone && elapsed >= 2)
         {
             RunWebcamSmoke();
+        }
+
+        if (_smokeKinect && !_smokeKinectDone && elapsed >= 3)
+        {
+            RunKinectSmoke();
         }
 
         // Second phase: the camera opened and is staged on a layer, now check the
@@ -3492,6 +3507,38 @@ void main()
         {
             _smokeWebcamStatus = "error:" + ex.GetType().Name;
             _logger?.Error("[SMOKE] webcam smoke failed", ex);
+        }
+    }
+
+    /// <summary>
+    /// Reports what the Kinect actually delivers: connection, skeleton frames
+    /// received and joints tracked. "Connected" alone proves nothing — a sensor
+    /// with no one in front of it still connects, and that is exactly the state
+    /// that fools an operator.
+    /// </summary>
+    private void RunKinectSmoke()
+    {
+        _smokeKinectDone = true;
+        var k = _kinect;
+        if (k == null)
+        {
+            _smokeKinectStatus = "no-module";
+            return;
+        }
+        try
+        {
+            var since = k.SecondsSinceSkeleton;
+            _smokeKinectStatus = k.IsConnected
+                ? $"ok:bridge=live:frames={k.SkeletonFrames}:joints={k.TrackedJoints}" +
+                  $":since_s={(since < 0 ? "none" : since.ToString("F1"))}" +
+                  (k.SkeletonFrames == 0 ? ":NO-BODY(ninguem em frente ao sensor)" : "")
+                : $"unavailable:{(k.LastError ?? "unknown")}";
+            _logger?.Info($"[SMOKE] kinect {_smokeKinectStatus}");
+        }
+        catch (Exception ex)
+        {
+            _smokeKinectStatus = "error:" + ex.GetType().Name;
+            _logger?.Error("[SMOKE] kinect failed", ex);
         }
     }
 

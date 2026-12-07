@@ -25,6 +25,96 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 
 ---
 
+## ⚠️ Bloqueio conhecido — Kinect v1 não conversa com .NET 9
+
+O sensor está **fisicamente OK** (`Kinect for Windows Camera`, `Audio Array
+Control`, `Security Control`; `Connected`/`IsRunning` via SDK). O
+`Microsoft.Kinect.dll` (SDK v1.8) carrega em .NET 9, mas **falha ao ler o
+esqueleto**:
+
+```
+TypeLoadException: Could not load type
+'System.Diagnostics.Eventing.EventDescriptor' from assembly 'System.Core, v4.0.0.0'
+```
+
+Causa: o SDK é compilado contra .NET Framework (usa `EventDescriptor`), que não
+existe no .NET Core/9. O código novo (`Kinect` folder + `KinectModule`)
+**degrada honestamente** para `unavailable:…` em vez de derrubar o app, e a
+referência ao assembly é condicional (`Exists(...)` no `.csproj`): CI e
+máquinas sem SDK continuam compilando.
+
+Saídas possíveis, em ordem de custo:
+1. **Bridge out-of-process** — processo nativo que usa `NuiApi` e publica
+   esqueleto em JSON/OSC (padrão da comunidade; `REFERENCES.md`). FEITO.
+2. **Cliente OSC nativo** — falar com Kinect v2/libfreenect/OSCEleton.
+3. **Reescrever o sensor no .NET 9** — inviável; o driver não é público.
+
+### Implementado: KinectBridge.exe (nativo)
+
+A referência a `Microsoft.Kinect.dll` foi REMOVIDA do .csproj — ela fazia o
+app distribuir uma DLL que não consegue chamar. O SDK agora vive em
+`KinectBridge/main.cpp` (MSVC do VS + `Kinect10.lib`), que fala JSON
+por linha no stdout. `KinectSensorAccess` sobe o processo e lê em thread própria.
+
+Medido nesta máquina (`KinectBridge.exe` sozinho): sensors=1,
+NuiInitialize=0x0, NuiSkeletonTrackingEnable=0x0, 296/300 frames de esqueleto.
+
+Integração ponta a ponta medida no app:
+
+    [Kinect] bridge started (native, SDK v1.8)
+    [Kinect] sensor online
+    [SMOKE] kinect ok:bridge=live:frames=0:joints=0:NO-BODY(ninguem em frente ao sensor)
+
+`NO-BODY` é o estado correto sem pessoa na frente — o SDK está dirigindo o
+sensor, só não há corpo. Falta validar com alguém a ~2 m.
+
+### Watchdog de órfãos NÃO validado
+
+Se o app morrer sem `Shutdown` (Task Manager, crash), o bridge fica preso
+em `NuiSkeletonGetNextFrame` segurando o sensor, e o próximo `NuiInitialize`
+devolve E_NUI_DEVICE_IN_USE (0x83010009). Adicionei thread watchdog que mata o
+filho quando o pai sai. AINDA NÃO FOI EXERCITADA: os bridges órfãos de sessões
+anteriores nunca liberaram o sensor, então o bridge novo nem chegou a abrir.
+Não tratar como resolvido até medir.
+
+## Bloqueio conhecido — nenhuma câmera entrega frames nesta sessão
+
+Não é webcam, não é Kinect, não é o código do app. Medido com um probe FORA
+do projeto (MediaCapture + MediaFrameReader, sem uma linha do Vj_S0le_0):
+
+    EOS Webcam Utility   start=Success  frames_in_3s=0
+    NDI Webcam Video 1-4 start=Success  frames_in_3s=0
+    HD User Facing       start=Success  frames_in_3s=0   (NV12 1280x720, único formato)
+                         poll: no frame in 30 attempts
+                         event arrivals in 3s: 0
+
+Câmeras virtuais (NDI) que não tocam USB falham igual → o bloqueio está no
+pipeline de captura do Windows, não no dispositivo. Hardware OK, problem=0,
+driver 10.0.26100.9974, consentimento Allow, camsvc Running, FrameServer
+Stopped (não inicia sem elevação).
+
+Processos MEUS travados em estado de kernel (taskkill /F, TerminateProcess e
+Stop-Process todos falham; threads=0 handles=0) seguem segurando os
+dispositivos: camtest.exe 17184/20532/28484, KinectBridge.exe
+12876/18548/22748/25888, Vj_S0le_0.exe 12104.
+
+Ação necessária: reiniciar o Windows. Nenhuma correção de código contorna isso.
+
+### Corrigido no caminho: crash 0xC0000005 ao falhar a câmera
+
+`Capture_Failed` chamava `CleanupCapture()`, que desinscreve o PRÓPRIO
+evento que o invocou. Sob CsWinRT isso derruba o processo:
+
+    Fatal error. 0xC0000005
+      at ABI.WinRT.Interop.EventSource.UnsubscribeFromNative
+      at Windows.Media.Capture.MediaCapture.remove_Failed
+      at Vj_S0le_0.Media.WebcamMediaSource.CleanupCapture()
+      at Vj_S0le_0.Media.WebcamMediaSource.Capture_Failed
+
+Agora a limpeza é diferida para `Update`, fora do callback.
+
+Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
+
 ## O Que Foi Feito
 
 ### Fase 0 - Fundacao (base)

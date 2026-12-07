@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
@@ -21,6 +21,24 @@
   <ItemGroup>
     <PackageReference Include="SharpGL" Version="3.1.1" />
     <PackageReference Include="SharpGL.WPF" Version="3.1.1" />
+  </ItemGroup>
+
+  <!--
+    The Kinect SDK is deliberately NOT referenced. Microsoft.Kinect.dll is built
+    against .NET Framework and throws TypeLoadException on
+    System.Diagnostics.Eventing.EventDescriptor when driven from .NET 9, so the
+    reference made the app ship a DLL it can never call. The SDK lives in the
+    native KinectBridge.exe (KinectBridge\main.cpp) instead, copied next to the
+    binary below; KinectModule spawns it and reports "no-bridge" when absent.
+  -->
+  <!-- The native Kinect bridge travels with the app; KinectModule finds it next
+       to the binary. A wildcard Include is used on purpose: a missing file
+       removes nothing, while a missing HintPath in an ItemGroup Condition
+       silently skipped the whole copy on this toolchain. -->
+  <ItemGroup>
+    <None Include="KinectBridge\*.exe">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
   </ItemGroup>
 
   <ItemGroup>

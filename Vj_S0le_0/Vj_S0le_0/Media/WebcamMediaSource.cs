@@ -68,35 +68,48 @@ public sealed class WebcamMediaSource : IMediaSource
         {
             CleanupCapture();
             var capture = new MediaCapture();
+            // Cpu memory preference forces a software path this camera's USB
+            // driver rejects; Auto lets the driver pick its native one. Shared
+            // read-only lets the sensor be observed instead of seized.
             var settings = new MediaCaptureInitializationSettings
             {
                 StreamingCaptureMode = StreamingCaptureMode.Video,
-                MemoryPreference = MediaCaptureMemoryPreference.Cpu
+                MemoryPreference = MediaCaptureMemoryPreference.Auto,
+                SharingMode = MediaCaptureSharingMode.SharedReadOnly
             };
             var deviceId = await ResolveDeviceIdAsync();
             if (!string.IsNullOrEmpty(deviceId)) settings.VideoDeviceId = deviceId;
             await capture.InitializeAsync(settings);
             _capture = capture;
             capture.Failed += Capture_Failed;
+            _logger.Info($"[Webcam] initialized device='{(deviceId ?? "default")}' sources={capture.FrameSources.Count}");
 
             var frameSource = capture.FrameSources.Values.FirstOrDefault(s =>
                 s.Info.SourceKind == MediaFrameSourceKind.Color) ?? capture.FrameSources.Values.FirstOrDefault();
             if (frameSource == null)
                 throw new InvalidOperationException("No webcam frame source found");
 
-            var preferred = frameSource.SupportedFormats
-                .OrderByDescending(f => f.VideoFormat.Width * f.VideoFormat.Height)
-                .ThenByDescending(f => string.Equals(f.Subtype, MediaEncodingSubtypes.Bgra8, StringComparison.OrdinalIgnoreCase))
-                .FirstOrDefault();
-            if (preferred != null)
-            {
-                try { await frameSource.SetFormatAsync(preferred); } catch { /* best effort */ }
-            }
-
-            var reader = await capture.CreateFrameReaderAsync(frameSource, MediaEncodingSubtypes.Bgra8);
+            // Format selection is deliberately NOT done here. SetFormatAsync
+            // stops and restarts the source behind the camera's back, and the
+            // source then reports MF_E_INVALIDREQUEST (0xC00D3E82, "cannot go
+            // from interrupted to paused") -- measured on this host, with a
+            // permanent black output. The reader delivers the source's own
+            // native format, which is the one the driver is willing to stream.
+            // Ask for the subtype the source already streams instead of forcing
+            // Bgra8. Forcing a conversion makes the driver insert a colour
+            // converter, and that converter is what raises MF_E_INVALIDREQUEST
+            // here (measured: the failure lands exactly between
+            // CreateFrameReaderAsync and StartAsync). Conversion to Bgra8 still
+            // happens in Reader_FrameArrived, in software, where we control it.
+            var nativeSubtype = frameSource.CurrentFormat?.Subtype ?? MediaEncodingSubtypes.Bgra8;
+            _logger.Info($"[Webcam] source '{frameSource.Info.Id}' native={nativeSubtype} " +
+                         $"formats={frameSource.SupportedFormats.Count}");
+            var reader = await capture.CreateFrameReaderAsync(frameSource, nativeSubtype);
             reader.FrameArrived += Reader_FrameArrived;
             _reader = reader;
+            _logger.Info($"[Webcam] reader created, starting");
             var status = await reader.StartAsync();
+            _logger.Info($"[Webcam] StartAsync -> {status}");
             if (status != MediaFrameReaderStartStatus.Success)
                 throw new InvalidOperationException($"FrameReader start failed: {status}");
 
@@ -206,8 +219,20 @@ public sealed class WebcamMediaSource : IMediaSource
         FaultCount++;
         MarkDown($"code={errorEventArgs.Code} {errorEventArgs.Message}");
         _logger.Warn($"[Media] Webcam failed: {errorEventArgs.Code} {errorEventArgs.Message}");
-        CleanupCapture();
+
+        // NEVER clean up from inside this callback. Unsubscribing a WinRT event
+        // from its own handler faults the interop layer (measured: Fatal error
+        // 0xC0000005 in EventSource.UnsubscribeFromNative), which is how the
+        // whole app died. CleanupCapture is also a no-op here anyway: the
+        // handler only fires while _capture is alive, and the assignment below
+        // releases it once no callback is using it.
+        _failedCapture = sender;
+        _compactPending = true;
     }
+
+    /// <summary>Capture that raised Failed, disposed on the next Update, outside the callback.</summary>
+    private MediaCapture? _failedCapture;
+    private volatile bool _compactPending;
 
     private void Reader_FrameArrived(MediaFrameReader sender, MediaFrameArrivedEventArgs args)
     {
@@ -255,6 +280,24 @@ public sealed class WebcamMediaSource : IMediaSource
 
     public void Update(double deltaTime)
     {
+        if (_compactPending)
+        {
+            _compactPending = false;
+            var dead = _failedCapture;
+            _failedCapture = null;
+            if (dead != null)
+            {
+                // Outside the Failed callback, so CsWinRT's event bookkeeping is
+                // not mutating while it is dispatching to us.
+                try { dead.Failed -= Capture_Failed; } catch { }
+                try { dead.Dispose(); } catch { }
+            }
+            if (_capture == null)
+            {
+                lock (_frameGate) { _newFrame = false; }
+            }
+        }
+
         if (State == MediaSourceState.Faulted || State == MediaSourceState.Missing)
             TryOpen(force: false);
     }
@@ -312,6 +355,8 @@ public sealed class WebcamMediaSource : IMediaSource
         {
             if (_reader != null)
             {
+                // Unsubscribing the reader here is safe on the Update/Close thread;
+                // the reader callback never runs StopAsync on itself.
                 _reader.FrameArrived -= Reader_FrameArrived;
                 try { _reader.StopAsync().AsTask().Wait(500); } catch { }
                 _reader.Dispose();
