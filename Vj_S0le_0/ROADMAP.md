@@ -68,7 +68,7 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 - [x] **Console+output mode:** `--wall-console=N` — chrome confinado à tela de console, saída limpa (Resolume Advanced Output).
 - [ ] **Program monitor:** preview dedicado da saída escalado no console (hoje o console mostra a fatia do canvas sob os painéis).
 - [ ] **Curadoria:** shaders ISF de terceiros; validação visual com projetor; conteúdo de mapping (±10px).
-- [x] **Suíte `dotnet test`:** `Vj_S0le_0.Tests` (xunit, 20 testes) — schema v12, roundtrip Wall/OutputTransform, migração v11→defaults, ProjectStore save/load, sanitização de entrada e normalização de coleções nulas (seções, elementos de lista e `surface.Corners`).
+- [x] **Suíte `dotnet test`:** `Vj_S0le_0.Tests` (xunit, 23 testes) — schema v12, roundtrip Wall/OutputTransform, migração v11→defaults, ProjectStore save/load, sanitização de entrada e normalização de coleções nulas (seções, elementos de lista e `surface.Corners`).
 - [x] **Smokes não sujam o projeto:** args de teste (`--smoke-*`, `--piano/--audio/--shader/--generative/--cinema/--uv-remap/--wall`) fazem snapshot do `.vjs0le.json` na inicialização e restauram no fechamento — surfaces "Smoke" e estados de teste não sobrevivem mais ao run (roundtrip/autosave excluídos por testarem persistência).
 - [x] **OpenGL < 4.5:** detectado no startup, warn no log + marca `(!<4.5)` no HUD.
 - [x] **Geral — CI:** `.github/workflows/ci.yml` ativo e **verde** (run #33 em `ac573dc`): restore + build Release + `dotnet test` sobre `Vj_S0le_0/Vj_S0le_0.slnx`, com SDK 11.0.100 fixado por `global.json` e runtime 9.0.x na matrix. Antes disso o job falhava no restore (`MSB1009`) por apontar para um `.slnx` inexistente na raiz.

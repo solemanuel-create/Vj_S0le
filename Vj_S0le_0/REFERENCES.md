@@ -564,6 +564,28 @@ Referências de iconografia pré-colombiana andina usadas para desenhar o 5º mo
 
 ---
 
+## 🎭 Varredura — PREVIEW vs COMPOSITION (draft / promote / rollback) — 2026-12-07
+
+Referências usadas no ADR-002 para resolver a coerência entre o monitor de PREVIEW e a
+COMPOSITION enviada ao output. O padrão dominante na indústria é o mesmo: **um grafo,
+dois pontos de apresentação, e uma transição explícita entre eles** — nunca duas
+composições independentes.
+
+| Referência | Tipo | O que observar |
+|---|---|---|
+| [OBS Studio — OBSBasic_StudioMode.cpp](https://github.com/obsproject/obs-studio/blob/master/frontend/widgets/OBSBasic_StudioMode.cpp) | Código (GPL-2.0) | Implementação de referência de "Preview/Program": `SetPreviewProgramMode` duplica a cena em escopo privado, `RenderProgram` desenha o program num display próprio e a transição preview→program é uma ação explícita do operador. |
+| [OBS Studio — Scene API](https://docs.obsproject.com/reference-scenes) | Docs | `OBS_SCENE_DUP_REFS` vs `_PRIVATE_COPY`: mostra que duplicar com referências é barato e duplicar de verdade é caro — argumento direto contra "dois documentos vivos". |
+| [OBS Studio — Frontend API](https://docs.obsproject.com/reference-frontend-api) | Docs | `obs_frontend_preview_program_trigger_transition` e `obs_frontend_set_preview_program_mode`: a promoção é uma chamada única e explícita, não efeito colateral de editar. |
+| [TouchDesigner — Perform Mode](https://derivative.ca/UserGuide/Perform_Mode) | Docs | Separação Designer (edição) × Perform (ao vivo) por **modo**, compartilhando o mesmo grafo; `F1`/`Esc` alternam. |
+| [Resolume — Manual (Previewing)](https://resolume.com/download/Resolume-4-Manual-English.pdf) | Manual | Preview Monitor serve para espiar camada/clip sem enviar ao output — projeção, não segunda composição. |
+| [Resolume — Forum: output monitor com mapping do Advanced Output](https://resolume.com/forum/viewtopic.php?t=14190) | Fórum | Problema real da comunidade: querer o mapping do Advanced Output no monitor do operador. Confirma a necessidade de um preview que mostre a composição final, não um feed. |
+| [Vorce](https://github.com/Vorce-Studios/Vorce) | GitHub | Composição multi-camada e mapping como *documento*, engine de render separada do modelo. |
+| [openvj](https://github.com/openwave-studio/openvj) | GitHub | `openvj-core` (modelo de composição, beat clock, output mapping, unit-tested) separado de `openvj-render` (wgpu, frames como lista de fullscreen passes). Referência da divisão modelo × pipeline. |
+
+**Conclusão aplicada:** PREVIEW é uma projeção não-comitada do mesmo grafo; o contrato
+virou o tipo `RenderViewport(Kind, Fbo, Committed)` e o mirror roda em todo caminho.
+
+---
 ## 🤝 Onde pedir ajuda (comunidades) e como pedir — 2026-12-07
 
 ### Comunidades

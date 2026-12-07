@@ -198,6 +198,59 @@ Derivações devem permanecer GPL v3 (copyleft). SharpGL (MIT) é compatível.
 
 ---
 
+## ADR-002: PREVIEW como projeção não-comitada da COMPOSITION
+
+**Data:** 2026-12-07  
+**Status:** ✅ Aceito  
+**Responsável:** @sole87
+
+### Contexto
+
+O console tem dois monitores: `PREVIEW` e `COMPOSITION`. O código os tratava como
+destinos independentes — `MirrorCompositionToMaster` foi escrito como atalho
+("preview mirrors the live output") e não como contrato. No caminho **UV Remap**,
+o `_masterFbo` recebia o *programa de cenas* (`EnsureMasterComposition`, chamado de
+dentro de `DrawUvRemappedOutput`), enquanto o output recebia a composição remapeada:
+**duas renderizações divergentes no mesmo frame**. Qualquer draft/promoção futura
+exigiria antes resolver essa ambiguidade.
+
+### Referências pesquisadas
+
+| Projeto | O que foi observado |
+|---|---|
+| [OBS Studio — Studio Mode](https://github.com/obsproject/obs-studio/blob/master/frontend/widgets/OBSBasic_StudioMode.cpp) | "Preview/Program" é o padrão da indústria para este problema: preview e program são a mesma árvore de fontes, com **transição explícita** entre eles. `SetPreviewProgramMode` duplica a cena (`obs_scene_duplicate` com `OBS_SCENE_DUP_PRIVATE_REFS`/`_PRIVATE_COPY`) para que edições no preview fiquem num escopo privado. |
+| [OBS — Scene API (`obs_scene_duplicate_type`)](https://docs.obsproject.com/reference-scenes) | Explicita a diferença entre *duplicar com referências* (barato, estado compartilhado) e *duplicar tudo* (isolado, caro). Confirma que copiar o grafo inteiro é caro e é opt-in. |
+| [TouchDesigner — Perform Mode](https://derivative.ca/UserGuide/Perform_Mode) | Separação *Designer* (edição) de *Perform* (ao vivo) por modo, não por documento duplicado: o mesmo grafo, renderizando um único Window COMP. |
+| [Resolume — Previewing](https://resolume.com/download/Resolume-4-Manual-English.pdf) | Preview monitor serve para *espiar* camada/clip sem mandar ao output — reforça preview como projeção, não como composição paralela. |
+| [Vorce](https://github.com/Vorce-Studios/Vorce) / [openvj](https://github.com/openwave-studio/openvj) | Modelo de composição (layers × columns, crossfades, output mapping) separado do pipeline de render — o mapa de saída é um documento, não um estado de GPU duplicado. |
+
+### Decisão
+
+**PREVIEW é uma projeção não-comitada do MESMO grafo de render da COMPOSITION.**
+
+- O contrato é um tipo: `RenderViewport(Kind, Fbo, Committed)`.
+- `Committed` é o **único** gate que permite passes com efeito colateral (recorder, probes).
+- `MirrorCompositionToMaster` roda uma vez por frame em **todo** caminho que preenche
+  `_compositionFbo` — inclusive o remap.
+- `IsPreviewSynchronized` (`LastPreviewMirrorFrame == LastCompositionFrame`) é publicado
+  no HUD; `CaptureMonitorFrames` **recusa** publicar preview não sincronizado em vez de
+  mostrar ao operador um frame que não é o que vai ao projetor.
+
+### Consequências
+
+✅ **Positivas:**
+- Elimina a divergência remap (preview ≠ composition) sem custo de GPU extra: um blit a mais.
+- `RenderViewport` é o ponto de extensão natural para o draft (overlay) e para A/B.
+- Testável sem contexto OpenGL (3 testes em `PreviewCompositionTests`).
+
+⚠️ **Restrições:**
+- Um draft por-viewport **ainda não existe**: hoje os dois viewports mostram o mesmo
+  estado (committed). O passo seguinte é `RenderViewport.Overlay` (deltas), não um
+  segundo `ProjectDocument`.
+- `CaptureMonitorFrames` pode deixar de publicar por um frame se o mirror falhar —
+  comportamento intencional (fail-closed), coberto por `IsPreviewSynchronized`.
+
+---
 ## Como Adicionar um ADR
 
 Quando uma decisão arquitetural importante surge:

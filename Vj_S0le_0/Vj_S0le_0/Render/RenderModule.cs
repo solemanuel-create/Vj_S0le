@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Text;
@@ -15,6 +15,34 @@ using Vj_S0le_0.Scenes;
 using Vj_S0le_0.Shaders;
 
 namespace Vj_S0le_0.Render;
+
+/// <summary>
+/// Identifies which consumer a render pass is drawing for. The render graph is
+/// the same for both — only the destination FBO, the scissor target and the
+/// ownership of the frame differ. Keeping the distinction in a named type (and
+/// out of scattered `if`s) is what stops PREVIEW and COMPOSITION from drifting
+/// apart: a pass that writes the composition FBO is, by definition, the live
+/// program, and everything else is a non-committed projection of it.
+/// </summary>
+public enum RenderViewportKind
+{
+    /// <summary>Live program: the frame that goes to the mapped output.</summary>
+    Composition,
+
+    /// <summary>Console monitors: a non-committed projection of the same graph.</summary>
+    Preview,
+}
+
+/// <summary>
+/// Where a frame lands and on whose behalf. <see cref="Fbo"/> is the attachment
+/// the pass renders into; <see cref="Committed"/> is the single contract that
+/// permits passes with side effects (recorder, probes) to run.
+/// </summary>
+public readonly record struct RenderViewport(RenderViewportKind Kind, uint Fbo, bool Committed)
+{
+    public static RenderViewport Composition(uint fbo) => new(RenderViewportKind.Composition, fbo, true);
+    public static RenderViewport Preview(uint fbo) => new(RenderViewportKind.Preview, fbo, false);
+}
 
 public sealed class RenderModule : IModule
 {
@@ -393,6 +421,10 @@ void main()
     private int _compositionW;
     private int _compositionH;
     private bool _compositionFailed;
+    /// <summary>Frame counter of the composition pass and of the last PREVIEW
+    /// mirror. They must match for the preview to be publishable.</summary>
+    private long LastCompositionFrame { get; set; }
+    private long LastPreviewMirrorFrame { get; set; }
     private readonly Stopwatch _monitorCaptureClock = new();
     private byte[]? _monitorPreviewBuffer;
     private byte[]? _monitorCompositionBuffer;
@@ -405,6 +437,14 @@ void main()
     public bool MasterCompositionReady => _masterFbo[0] != 0 && !_masterFailed;
 
     public bool CompositionOutputReady => _compositionFbo[0] != 0 && !_compositionFailed;
+
+    /// <summary>
+    /// True when the PREVIEW target was mirrored from the current composition
+    /// frame. A false value means the console monitor cannot be trusted as a
+    /// projection of the live program (the mirror has not run since the last
+    /// composition pass).
+    /// </summary>
+    public bool IsPreviewSynchronized => MasterCompositionReady && LastPreviewMirrorFrame == LastCompositionFrame;
 
     public void ResetMappingProbe()
     {
@@ -753,6 +793,19 @@ void main()
                 DrawCompositionPresent(gl);
                 MirrorCompositionToMaster(gl);
             }
+            else if (remapPath)
+            {
+                // The UV remap path writes the composition FBO from inside
+                // DrawUvRemappedOutput, so the composition is already on screen
+                // here — but nothing mirrors it to the PREVIEW target. Without
+                // this the console monitor shows the scene program (what
+                // EnsureMasterComposition draws as a feed) while the output
+                // shows the remapped composition: two different frames, which
+                // is exactly the preview/live divergence this pass exists to
+                // prevent. Mirror once, after the live present, so both
+                // viewports come from the same composition texture.
+                MirrorCompositionToMaster(gl);
+            }
 
             // Safety: never leave the logical viewport scaled for
             // screen-space work (overlays, capture, recorder).
@@ -788,6 +841,12 @@ void main()
     {
         if (!MasterCompositionReady || !CompositionOutputReady || ViewportWidth <= 0 || ViewportHeight <= 0)
             return;
+        // PREVIEW feeds the console monitor and must be a projection of the
+        // committed composition, not an independent render. If the mirror did
+        // not run this frame (a path that fills the composition but skips the
+        // mirror), refuse to publish a stale/different preview instead of
+        // showing the operator a frame that is not what goes to the projector.
+        if (LastPreviewMirrorFrame != LastCompositionFrame) return;
         if (_monitorCaptureClock.IsRunning && _monitorCaptureClock.ElapsedMilliseconds < 250)
             return;
 
@@ -1537,6 +1596,7 @@ void main()
             gl.ClearColor(0f, 0f, 0f, 0f);
             gl.Clear(OpenGL.GL_COLOR_BUFFER_BIT);
             DrawUvRemapPass(gl, advanced);
+            LastCompositionFrame++;
         }
         finally
         {
@@ -1703,12 +1763,18 @@ void main()
         gl.LoadIdentity();
         gl.MatrixMode(OpenGL.GL_MODELVIEW);
         gl.LoadIdentity();
+        LastCompositionFrame++;
         return true;
     }
 
-    /// <summary>Copies the finished composition frame into the master FBO so
-    /// the PREVIEW monitor always has content on non-remap paths (where the
-    /// remap feed does not exist, preview mirrors the live output).</summary>
+    /// <summary>
+    /// Copies the finished composition frame into the PREVIEW target
+    /// (<see cref="RenderViewport.Preview"/>). PREVIEW is not a second
+    /// composition: it is a non-committed projection of the same render graph,
+    /// so it must show the frame the composition pass just produced — never a
+    /// convenience feed. Called once per frame on every path that fills
+    /// <c>_compositionFbo</c>.
+    /// </summary>
     private void MirrorCompositionToMaster(OpenGL gl)
     {
         if (!EnsureMasterTarget(gl) || _compositionTex[0] == 0) return;
@@ -1736,6 +1802,7 @@ void main()
                 gl.Viewport(r.X, r.Y, r.Width, r.Height);
             }
             DrawFullscreenTexture(gl, _compositionTex[0], 1f);
+            LastPreviewMirrorFrame = LastCompositionFrame;
             if (t.HasValue)
             {
                 gl.Disable(OpenGL.GL_SCISSOR_TEST);

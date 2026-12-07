@@ -85,7 +85,7 @@ Se o aparelho não estiver disponível, o teste fica registrado como **pendente 
 - **Backups:** copia rotativa em `projects/backups/` (max 5 por padrao).
 - **Recuperação:** falha de load tenta backups mais recentes; backup válido restaura o arquivo principal.
 - **Validação:** valores fora dos limites são sanitizados no carregamento e antes do save; propriedades aninhadas nulas recebem defaults seguros.
-- **Gate validado:** 20 testes aprovados, smoke profundo/UI/restauração com fingerprints idênticos, autosave `ok` e recovery com 5 backups.
+- **Gate validado:** 23 testes aprovados, smoke profundo/UI/restauração com fingerprints idênticos, autosave `ok` e recovery com 5 backups.
 - **Robustez de load (2026-12-07):** `ProjectStore.ValidateAndSanitize` agora normaliza coleções antes de sanitizar — qualquer seção nula no JSON (`scenes`, `presets`, `surfaces`, `mapping_routes`, `media_bank`, `metadata` e blocos aninhados como `midi.mappings`, `cinema.cues`, `wall.screens/scenes`, `advanced_output.screens/slices/mask`) vira lista vazia em vez de `NullReferenceException` no `Initialize` dos módulos. Elementos nulos dentro de listas são descartados; **cenas nulas viram cenas vazias** para preservar a estabilidade dos índices usados por cues, mapeamentos MIDI e células do wall. `surface.Corners` nulo cai para `UnitSquare()`. Coberto por 3 testes de regressão.
 - **Smoke:** `--smoke-project-roundtrip` valida save/reload no runtime; `--smoke-autosave` valida persistência automática.
 
@@ -222,7 +222,7 @@ Medido nesta maquina: `mapping=ok:surfaces=8:persist=ok:probe=px=255,0,0:fps8=86
 - O roteamento por `source_surface_id` está ativo no caminho geométrico legado/Advanced Output. No Remap UV, as superfícies visíveis são compostas primeiro em um FBO RGBA8 e depois remapeadas pelo mapa UV.
 - `Tab` alterna `InputSelection`/`OutputTransformation`; `T` alterna a grade de calibração (test card). O snap magnético e a matemática de homografia ficam disponíveis no `AdvancedOutputModule`.
 - Editor WPF de quad já disponível com handles, alternância Input/Output (`Tab`), zoom e pan; abas visuais, handles de aresta/centro e mesh Bezier permanecem como gate de UX.
-- Validação (2026-12-07): build Release com **0 erros e 0 avisos**, **20 testes aprovados** na suíte `dotnet test`, shaders UV/Remap compilados em OpenGL 4.6 e smoke de shutdown limpo (`handles_delta=0`, GL 4.6.0). O smoke de mapping foi executado, mas permanece `mapping=pending` por timing do harness e não é tratado como gate concluído.
+- Validação (2026-12-07): build Release com **0 erros e 0 avisos**, **23 testes aprovados** na suíte `dotnet test`, shaders UV/Remap compilados em OpenGL 4.6 e smoke de shutdown limpo (`handles_delta=0`, GL 4.6.0). O smoke de mapping foi executado, mas permanece `mapping=pending` por timing do harness e não é tratado como gate concluído.
 
 ## Fase 7 - MIDI (pronta para gate físico)
 

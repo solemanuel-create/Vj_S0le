@@ -4424,30 +4424,32 @@ void main()
         DualMonitorPanel.Visibility = mapping ? Visibility.Collapsed : Visibility.Visible;
         if (mapping) return;
 
-        var scene = _project?.Current.Scenes.ElementAtOrDefault(_scenes?.ActiveSceneIndex ?? -1);
-        if (scene == null)
-        {
-            PreviewMonitorText.Text = _render?.MasterCompositionReady == true
-                ? "scene -- · master FBO ready"
-                : "scene -- · preview standby";
-        }
-        else
-        {
-            var source = scene.Layers.Count == 0
-                ? "no source"
-                : $"{scene.Layers.Count} layer(s) · private preview";
-            var previewState = _render?.MasterCompositionReady == true ? "FBO ready" : "FBO standby";
-            PreviewMonitorText.Text = $"{scene.Name} · {source} · {previewState}";
-        }
-
+        // PREVIEW is a non-committed projection of the same render graph that
+        // feeds the COMPOSITION below it — not an independent scene render.
+        // The label says which contract it honours so the operator never has to
+        // guess whether the two monitors can disagree.
         var advanced = _advancedOutput;
         var compositionState = advanced?.UseUvRemap == true
-            ? "master · UV remap active"
+            ? "UV remap"
             : advanced?.Enabled == true
-                ? "master · advanced output"
-                : "master · live composition";
+                ? "advanced output"
+                : "live composition";
         var compositionFboState = _render?.CompositionOutputReady == true ? "FBO ready" : "FBO standby";
         CompositionMonitorText.Text = $"{compositionState} · {compositionFboState}";
+
+        var previewSynced = _render?.IsPreviewSynchronized == true;
+        var previewState = !previewSynced
+            ? "aguardando mirror"
+            : _render?.MasterCompositionReady == true
+                ? "FBO ready"
+                : "FBO standby";
+        var scene = _project?.Current.Scenes.ElementAtOrDefault(_scenes?.ActiveSceneIndex ?? -1);
+        var source = scene == null
+            ? "scene --"
+            : scene.Layers.Count == 0
+                ? $"{scene.Name} · no source"
+                : $"{scene.Name} · {scene.Layers.Count} layer(s)";
+        PreviewMonitorText.Text = $"{source} · projeção da composition · {previewState}";
     }
 
     private void MonitorSizeBtn_Click(object sender, RoutedEventArgs e)
