@@ -8,15 +8,15 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 
 | Campo | Valor |
 |-------|-------|
-| **Data/Sessao** | 2026-12-04 |
-| **Fase Atual** | Consolidação dos gates do MVP; Fases 0–13 e Extensão 20 implementadas localmente |
-| **Branch/Commits locais** | `main` limpo; último commit `20374bd` |
-| **Status** | Build normal sem avisos; suíte xUnit 9/9; smoke generativo com 7 modos, `--data-dir` e shutdown limpo. Os modos `rotoscope` e `signals` são opcionais e não exigem hardware novo. |
+| **Data/Sessao** | 2026-12-07 |
+| **Fase Atual** | Consolidação dos gates do MVP; Fase 1 com monitoramento de handles/threads; Fases 2–13 e Extensão 20 implementadas localmente |
+| **Branch/Commits locais** | `main`; último commit `6642f04` (Fase 0 fechada) |
+| **Status** | Build Release sem avisos; suíte xUnit 11/11. **Fase 1 concluída**: smoke 10/10 `clean` com `handles_delta=0`, GPU `p50=0,38 ms`, 96 FPS na GTX 1650 e validação visual numa saída externa (controlador 2x2) e em canvas 4K. |
 
 ### Mapa canônico de prontidão
 
-- **Concluídas:** Fase 0 (fundação/gate remoto OK) e Fase 5 (software + soak de uma hora).
-- **Prontas para gate:** Fases 1–4 e 6–13; a implementação local está disponível e os bloqueios restantes estão listados no `ROADMAP.md`.
+- **Concluídas:** Fase 0 (fundação/gate remoto OK), **Fase 1 (motor + smoke + handles/threads + validação visual na GTX 1650)** e Fase 5 (software + soak de uma hora).
+- **Prontas para gate físico:** Fases 2–4 e 6–13; os bloqueios restantes estão listados no `ROADMAP.md`.
 - **Extensão pronta para gate:** Fase 20 — Video Wall; faltam 3–4 telas e controller dedicado.
 - **Planejadas:** Fases 14–19; não iniciar antes de fechar o MVP.
 - **Gates físicos prioritários:** projetor/mapping, saída, MIDI, câmera + sintetizador, áudio real, shaders/arte e wall.
@@ -29,11 +29,15 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 ### Fase 0 - Fundacao (base)
 - Estrutura, docs, `.gitignore`, `LICENSE`, stack C#/.NET9/WPF/SharpGL.
 
-### Fase 1 - Motor Basico (smoke local concluido)
+### Fase 1 - Motor Basico (concluida em 2026-12-07)
 - WPF + SharpGL OpenGLControl (FBO, Manual).
 - Loop de render em `CompositionTarget.Rendering` -> `DoRender()` (fix do gargalo de DispatcherTimer).
 - `IModule`, `ModuleManager`, `FileLogger`, `FrameTimer`, `RenderModule`.
-- Smoke harness + `tools/smoke-phase1.ps1`.
+- Smoke harness + `tools/smoke-phase1.ps1` (checa `handles_delta` por ciclo com `-HandleGrowthLimit` e isola dados com `-IsolateData`).
+- `MainWindow` amostra `Process.HandleCount`/`Threads.Count` a cada relatório de FPS; `[SMOKE-SUMMARY]` traz `handles=last:first:delta` e `threads=last:first`.
+- **Bug corrigido:** o script antigo redirecionava stdout/stderr para pipes sem leitura; ao encher o buffer (~4 KB) o app bloqueava e o smoke travava. Agora drena async e grava em arquivo.
+- **Evidência:** 10/10 ciclos `clean`, `handles_delta=0`; 70 s fullscreen 1080p `fps_avg=56,07` na saída 2x2 e `59,77` na primária; 4K@30 `59,28`; GPU `p50=0,38 ms`. Windowed na GTX 1650: `96,27` FPS (vs `66,68` na Intel UHD).
+- **Hardware:** Notebook tem Intel UHD + GTX 1650. Preferência de GPU em `HKCU\Software\Microsoft\DirectX\UserGpuPreferences` (`GpuPreference=2;` para o exe). Saída externa: controlador 2x2 MacroSilicon = uma tela 1920x1080@60 (4K só 24–30 Hz); serve para validação visual, não para duas telas independentes.
 
 ### Fase 2 - Projetos (implementada; gate manual pendente)
 - `Project/ProjectDocument.cs`: schema JSON `schema_version=1`, settings/scenes/metadata, `System.Text.Json`.

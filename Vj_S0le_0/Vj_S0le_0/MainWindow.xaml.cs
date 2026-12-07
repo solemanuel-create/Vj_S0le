@@ -139,6 +139,15 @@ public partial class MainWindow : System.Windows.Window
     private double _fpsMax = double.MinValue;
     private double _fpsSum;
     private int _fpsSamples;
+    private int _resourceSamples;
+    private long _handleFirst = -1;
+    private long _handleLast;
+    private long _handleMin = long.MaxValue;
+    private long _handleMax = long.MinValue;
+    private int _threadFirst = -1;
+    private int _threadLast;
+    private int _threadMin = int.MaxValue;
+    private int _threadMax = int.MinValue;
     private bool _smokeSummaryLogged;
     private bool _smokeProjectRoundtrip;
     private bool _smokeProjectRoundtripDone;
@@ -3113,6 +3122,30 @@ void main()
         }
     }
 
+    private void SampleResourceUsage()
+    {
+        try
+        {
+            using var proc = System.Diagnostics.Process.GetCurrentProcess();
+            proc.Refresh();
+            var handles = proc.HandleCount;
+            var threads = proc.Threads.Count;
+            _resourceSamples++;
+            if (_handleFirst < 0) _handleFirst = handles;
+            if (_threadFirst < 0) _threadFirst = threads;
+            _handleLast = handles;
+            _threadLast = threads;
+            if (handles < _handleMin) _handleMin = handles;
+            if (handles > _handleMax) _handleMax = handles;
+            if (threads < _threadMin) _threadMin = threads;
+            if (threads > _threadMax) _threadMax = threads;
+        }
+        catch
+        {
+            // resource sampling is diagnostic only; never fail the render loop
+        }
+    }
+
     private void LogSmokeSummary()
     {
         if (_smokeSummaryLogged) return;
@@ -3127,7 +3160,8 @@ void main()
             _smokeLatencyStatus = samples > 0 ? $"p50_ms={p50:F2}:p95_ms={p95:F2}:samples={samples}" : "no-samples";
             _logger?.Info($"[SMOKE] gpu pipeline latency {_smokeLatencyStatus} (submit->glFinish, excludes present/scanout)");
         }
-        _logger?.Info($"[SMOKE-SUMMARY] elapsed_s={elapsed:F1} frames={_frameCount} fps_avg={avg:F2} fps_min={min:F2} fps_max={max:F2} samples={_fpsSamples} render_health={_render?.Health} project_health={_project?.Health} project_roundtrip={_smokeProjectStatus ?? "na"} autosave={_smokeAutosaveStatus ?? "na"} media={_smokeMediaStatus ?? "na"} webcam={_smokeWebcamStatus ?? "na"} video={_smokeVideoStatus ?? "na"} output={_smokeOutputStatus ?? "na"} latency={_smokeLatencyStatus ?? "na"} scenes={_smokeScenesStatus ?? "na"} mapping={_smokeMappingStatus ?? "na"} midi={_smokeMidiStatus ?? "na"} audio={_smokeAudioStatus ?? "na"} shader={_smokeShaderStatus ?? "na"} generative={_smokeGenerativeStatus ?? "na"} cinema={_smokeCinemaStatus ?? "na"} videoart={_smokeVideoArtStatus ?? "na"} wall={_smokeWallStatus ?? "na"} piano={_smokePianoStatus ?? "na"} gl={_render?.GlVersion}");
+        _logger?.Info($"[SMOKE] resources samples={_resourceSamples} handles first={_handleFirst} last={_handleLast} min={_handleMin} max={_handleMax} delta={_handleLast - _handleFirst} threads first={_threadFirst} last={_threadLast} min={_threadMin} max={_threadMax}");
+        _logger?.Info($"[SMOKE-SUMMARY] elapsed_s={elapsed:F1} frames={_frameCount} fps_avg={avg:F2} fps_min={min:F2} fps_max={max:F2} samples={_fpsSamples} handles={_handleLast}:{_handleFirst}:{_handleLast - _handleFirst} threads={_threadLast}:{_threadFirst} render_health={_render?.Health} project_health={_project?.Health} project_roundtrip={_smokeProjectStatus ?? "na"} autosave={_smokeAutosaveStatus ?? "na"} media={_smokeMediaStatus ?? "na"} webcam={_smokeWebcamStatus ?? "na"} video={_smokeVideoStatus ?? "na"} output={_smokeOutputStatus ?? "na"} latency={_smokeLatencyStatus ?? "na"} scenes={_smokeScenesStatus ?? "na"} mapping={_smokeMappingStatus ?? "na"} midi={_smokeMidiStatus ?? "na"} audio={_smokeAudioStatus ?? "na"} shader={_smokeShaderStatus ?? "na"} generative={_smokeGenerativeStatus ?? "na"} cinema={_smokeCinemaStatus ?? "na"} videoart={_smokeVideoArtStatus ?? "na"} wall={_smokeWallStatus ?? "na"} piano={_smokePianoStatus ?? "na"} gl={_render?.GlVersion}");
     }
 
     private void TryLoadDefaultMedia()
@@ -3230,6 +3264,8 @@ void main()
             _fpsSum += _lastFpsLog;
             if (_lastFpsLog < _fpsMin) _fpsMin = _lastFpsLog;
             if (_lastFpsLog > _fpsMax) _fpsMax = _lastFpsLog;
+
+            SampleResourceUsage();
 
             Dispatcher.BeginInvoke(() =>
             {

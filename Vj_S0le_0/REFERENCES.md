@@ -561,3 +561,50 @@ Referências de iconografia pré-colombiana andina usadas para desenhar o 5º mo
 |------------|--------------------------------|
 | [solemanuel-create/Circle-000](https://github.com/solemanuel-create/Circle-000) (Ctrl-v-0) | **Referência do modo `signals`:** silhueta abstrata, feixe de sinais, zonas 3x2 e envelope comum com o áudio. Tracking real, troca de fonte e ASIO continuam candidatos futuros; o modo atual não depende deles. |
 | [sole87cv-coder/Rotroscop-Art](https://github.com/sole87cv-coder/Rotroscop-Art) | **Referência do modo `rotoscope`:** linhas que respiram, fibras, manchas e gotas reativas ao áudio (grave=grande/calma, agudo=pequena/nervosa). Reusa `u_bands[12]`/`u_beat` do `GenerativeModule`. |
+
+---
+
+## 🤝 Onde pedir ajuda (comunidades) e como pedir — 2026-12-07
+
+### Comunidades
+
+| Comunidade | Para quê | Link |
+|---|---|---|
+| VJ UNION | Fórum/artigos de VJ, lista de softwares, discussão de ferramentas | https://vjun.io/ |
+| r/vjing | Dúvidas práticas de VJ, pipeline e performance | https://www.reddit.com/r/vjing/ |
+| Ghost Arcade — Forums | Software de mapping/VJ open source; suporte, bugs e showcase | https://ghostarcade.live/forums |
+| awesome-projection-mapping | Lista curada de ferramentas e recursos de mapping | https://github.com/gargakk/awesome-projection-mapping |
+| Derivative — TouchDesigner Forum | Técnicas de realtime, GL/shaders e performance | https://forum.derivative.ca |
+| Resolume Forum | Benchmark de workflow VJ e comportamento esperado | https://forum.resolume.com |
+| openFrameworks Community | Arte generativa e realtime em C++ | https://openframeworks.cc/community/ |
+| Processing Discourse | Generativo/visual, prototipagem rápida | https://discourse.processing.org |
+| Stack Overflow (`wpf`, `opengl`, `sharpgl`, `media-foundation`) | Dúvida objetiva de código com repro | https://stackoverflow.com/questions/tagged/sharpgl |
+
+### Template de pedido de ajuda (usar o do projeto, não "não funciona")
+
+```text
+Título: [Vj_S0le_0] <sintoma curto> — WPF + SharpGL + Media Foundation
+
+Contexto: app de VJ em C#/.NET 9 (WPF), render OpenGL via SharpGL 3.1.1
+(RenderContextType=FBO, RenderTrigger=Manual, loop em CompositionTarget.Rendering),
+vídeo por Media Foundation (NV12 -> 2 texturas Y/UV + shader GLSL 1.20).
+Máquina: Windows 11, Intel UHD Graphics, OpenGL 4.6.0.
+
+O que eu esperava: <resultado esperado>
+O que acontece: <sintoma, com números>
+  ex.: fps_avg=91,64 em 1080p H.264; após X minutos cai para Y.
+
+Passos para reproduzir:
+  1. dotnet run --project ... -- --smoke-seconds 70 --smoke-video --smoke-exit --no-dialog
+  2. ...
+
+Evidência (log [SMOKE-SUMMARY]):
+  fps_avg=... fps_min=... handles=...:...:delta threads=...
+  gl=4.6.0 - Build ...
+
+O que já tentei: <tentativas>
+Pergunta objetiva: <uma pergunta por tópico>
+```
+
+Regra: postar **um** problema por tópico, com log curto e números medidos; sem isso a comunidade não consegue ajudar.
+

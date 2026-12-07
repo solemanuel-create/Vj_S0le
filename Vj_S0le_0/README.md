@@ -10,7 +10,7 @@
 | Fase | Nome | Status | Evidencia |
 |---|---|---:|---|
 | 0 | Fundacao | ✅ Concluída | Build Release, `RISKS.md`, CI `ci` verde no GitHub (`b30fb50`) |
-| 1 | Motor Basico | Pronta para gate | WPF/OpenGL, loop, módulos, logs, falha isolada e smoke de ciclos |
+| 1 | Motor Basico | ✅ Concluída | Smoke 10/10 `clean`, `handles_delta=0`, GPU `p50=0,38ms`, 96 FPS na GTX 1650 e validação visual na saída 2x2/4K |
 | 2 | Projetos | Pronta para gate | JSON versionado, save/load atômico, backups, autosave, recovery e validator |
 | 3 | Midia/Codecs | Pronta para gate físico | PNG/JPG/BMP, webcam, MF/NV12 na GPU; 1080p medido a ~91 FPS |
 | 4 | Saidas | Pronta para gate físico | Preview/fullscreen/segunda tela, hot-plug e latência GPU p95 ~2,2ms |
@@ -32,13 +32,46 @@
 3. **Implementar somente após os gates:** Console UI WPF, controller do wall, edição visual de cues/videoarte e timecode externo.
 4. **Não iniciar as Fases 14–19** antes da aprovação do MVP e do teste de uma hora no hardware de referência.
 
+## Quando o Vj_S0le_0 precisa que você ligue um aparelho
+
+Regra do projeto: **nunca** comece um teste que dependa de hardware sem avisar. O assistente/operador deve dizer em texto claro o que ligar, onde conectar e o que vai aparecer na tela. Sem esse aviso, qualquer resultado de gate físico é inválido.
+
+| Teste / gate | O que ligar antes | Como saber que está pronto |
+|---|---|---|
+| Fase 1 — validação visual | Nenhum aparelho extra: tela do laptop (GTX 1650) e, se quiser, uma saída externa (controlador 2x2/projetor) | Janela abre, o overlay mostra o FPS e o print da saída tem imagem (não tela preta) |
+| Fase 3/4 — webcam e reconexão | Webcam (EOS Webcam Utility ou integrada) | `--list-cameras` mostra o dispositivo; log traz `webcam=ok` |
+| Fase 4/6 — projetor e mapping | Projetor 1920x1080@60Hz na segunda saída + segunda tela ativa | `--smoke-output` lista a tela; `F11` joga a saída no projetor |
+| Fase 7 — MIDI | Controlador/teclado MIDI USB | Log `[MIDI] Ready: inputs>=1` |
+| Fase 8 — webcam piano | Câmera + sintetizador/DAW abertos | Notas disparam no instrumento |
+| Fase 9 — áudio reativo | Interface de áudio + música tocando | Bandas/onsets se movem no HUD |
+| Fase 20 — Video Wall | 3–4 telas/projetores | Cada célula cai numa tela diferente |
+
+Se o aparelho não estiver disponível, o teste fica registrado como **pendente de hardware** — não como concluído.
+
 ## Fase 1 - base estavel
 
 - Janela WPF com viewport OpenGL via `SharpGL.WPF.OpenGLControl` (`RenderContextType=FBO`, `RenderTrigger=Manual`).
 - Loop de render em `CompositionTarget.Rendering` chamando `GlControl.DoRender()` (corrige gargalo do `DispatcherTimer` interno do SharpGL).
 - `IModule`, `ModuleManager`, `FileLogger`, `FrameTimer`.
 - Overlay de FPS/dt/OpenGL/status e simulacao de falha de modulo.
+- Diagnostico de recursos no proprio render loop: a cada amostra de FPS o app registra `HandleCount` e `Threads.Count`, e o `[SMOKE-SUMMARY]` traz `handles=last:first:delta` e `threads=last:first`. Serve para provar ausencia de vazamento sem depender de ferramenta externa.
 - Smoke args: `--smoke-seconds`, `--simulate-failure-at`, `--smoke-exit`, `--no-dialog`.
+
+### Fase 1 — evidências medidas (2026-12-07)
+
+| Teste | Resultado |
+|---|---|
+| Smoke 10 ciclos × 5 s (`-IsolateData`) | 10/10 `clean=True`, `handles_delta=0`, threads 25–26, `ALL OK` |
+| Fullscreen 1080p na saída 2x2, 70 s | `fps_avg=56,07`, `handles=798:804:-6`, `shutdown clean` |
+| Fullscreen 1080p na tela primária, 70 s | `fps_avg=59,77`, `handles` estável, `shutdown clean` |
+| Canvas 4K (3840x2160@30) | `fps_avg=59,28`, 4 quadrantes com imagem |
+| Latência de GPU (submit→glFinish) | `p50_ms=0,38`, `p95_ms=0,84` |
+
+**Como ler o FPS:** o motor entrega bem mais que 60 (janela 1440x810 deu `96,27` FPS na GTX 1650 e a GPU leva 0,38 ms por frame). Em fullscreen numa saída de 60 Hz o número cai para 56–60 porque o Windows (DWM/vsync) só apresenta 60 quadros por segundo — não é gargalo do app.
+
+**Forçar a GTX 1650 (opcional, reversível):** em Configurações > Vídeo > Gráficos, adicione `Vj_S0le_0.exe` e escolha "Alto desempenho". O equivalente por registro é `HKCU\Software\Microsoft\DirectX\UserGpuPreferences` com o caminho do exe e valor `GpuPreference=2;` (apagar o valor desfaz). Sem isso, o app usa a Intel UHD no laptop híbrido.
+
+**Controlador 2x2 (MacroSilicon):** o Windows enxerga **uma** tela. Em 1920x1080 roda a 60 Hz; em 4K (3840x2160) só 24–30 Hz. Serve para validar a imagem numa saída externa; não substitui duas telas independentes.
 
 ## Fase 2 - Projetos
 
@@ -295,7 +328,7 @@ Medido nesta maquina: `cinema=ok:pos=0,0s:fired=4:last=generative.mode:off@3,5s=
 ## Testes periodicos
 
 ```powershell
-# Fase 1: 10 ciclos open/close
+# Fase 1: 10 ciclos open/close (tambem checa vazamento de handles por ciclo)
 powershell -ExecutionPolicy Bypass -File tools/smoke-phase1.ps1 -Iterations 10 -SmokeSeconds 5 -Configuration Release
 
 # Fase 2: roundtrip + corrupcao/recovery

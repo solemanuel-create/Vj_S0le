@@ -2,6 +2,25 @@
 
 Historico de mudancas no formato Keep a Changelog.
 
+## [0.14.1-phase1-gate] - 2026-12-07
+
+### Added
+- **Monitoramento de recursos no motor (Fase 1):** a cada amostra de FPS o `MainWindow` lê `Process.HandleCount` e `Process.Threads.Count`; o `[SMOKE-SUMMARY]` agora traz `handles=last:first:delta` e `threads=last:first`, e o log `[SMOKE] resources` mostra min/max.
+- `tools/smoke-phase1.ps1`: campo `handles_delta` por ciclo, média no fim e falha quando o crescimento passa de `-HandleGrowthLimit` (padrão 120).
+- `tools/smoke-phase1.ps1 -IsolateData`: cada ciclo usa um `--data-dir` próprio (não herda projeto/wall salvos de sessões anteriores).
+- `REFERENCES.md`: seção "Onde pedir ajuda" com comunidades VJ/dev e template objetivo de post (stack + números + log).
+
+### Fixed
+- **Deadlock do harness de smoke (Fase 1):** o script redirecionava stdout/stderr para pipes e nunca os lia; quando o buffer enchia (~4 KB, após o init dos módulos) o app bloqueava no write e o smoke "travava" sem escrever `[SMOKE-SUMMARY]`. Agora os streams são drenados de forma assíncrona e gravados em arquivo.
+
+### Verified
+- Smoke Fase 1 (10 ciclos, 5 s, `-IsolateData`): **10/10 `clean=True`, `handles_delta=0` em todos**, threads 25–26 estáveis, `ALL OK`.
+- Smoke 70 s fullscreen 1080p (GTX 1650 forçada): `fps_avg=59,77`, `handles=813:797:16`, `shutdown clean`.
+- Smoke 70 s fullscreen 1080p na saída 2x2 (60 Hz): `fps_avg=56,07`, `handles=798:804:-6`, `shutdown clean`.
+- Canvas 4K (3840x2160@30): `fps_avg=59,28`, os 4 quadrantes com imagem (100% de pixels não-pretos).
+- Latência de GPU: `p50_ms=0,38`, `p95_ms=0,84` — a GPU não é o gargalo; o teto de ~60 FPS vem do DWM/vsync da saída de 60 Hz.
+- Comparativo Intel UHD x GTX 1650: janela 1440x810 `66,68` → `96,27` FPS; fullscreen na saída 2x2 `41,74` → `58,66`.
+
 ## [0.14.0-phase20-wall] - 2026-12-04
 
 ### Added

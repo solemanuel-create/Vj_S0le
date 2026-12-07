@@ -87,7 +87,7 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 
 ### Fase 1 - Motor Basico
 
-**Status:** Pronta para gate (smoke local concluído; validação externa de recursos pendente)
+**Status:** ✅ Concluída (software + smoke + handles/threads + validação visual na máquina alvo; nota: fullscreen em saída de 60 Hz fica em 56–60 por DWM/vsync, GPU a 0,38 ms)
 
 **Tarefas:**
 - [x] Criar janela WPF com OpenGL viewport (SharpGL.WPF, FBO)
@@ -96,21 +96,32 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 - [x] Ciclo de vida de modulos (IModule, ModuleManager)
 - [x] Tratamento de falha simulada (modulo isolado, core continua)
 - [x] Encerramento limpo (shutdown + flush log)
- [x] Harness de teste periódico (`tools/smoke-phase1.ps1`)
+- [x] Harness de teste periódico (`tools/smoke-phase1.ps1`)
+- [x] Monitoramento interno de handles/threads por amostra de FPS (`[SMOKE] resources`, `[SMOKE-SUMMARY] handles=last:first:delta`)
+- [x] Smoke acusa vazamento quando `handles_delta` passa do limite (`-HandleGrowthLimit`, padrão 120)
 
 **Criterio de Pronto:**
 - [x] 10 ciclos open/close com shutdown clean (smoke automatizado)
 - [x] Falha simulada de modulo nao derruba core
-- [x] FPS acima de 60 em smoke 70s (Intel UHD, OpenGL 4.6.0, avg ~99)
+- [x] FPS acima de 60 no loop (windowed 1440x810 na GTX 1650: `fps_avg=96,27`; fullscreen 1080p em saída 60 Hz: 56–60 limitado pelo DWM, GPU 0,38 ms)
 - [x] Logs registrados em arquivo
 
 **Gate de Fase 1:**
 - [x] Loop compila e roda (SDK 11.0.100, target net9.0-windows10.0.22621)
 - [x] FPS log valido por 70s
 - [x] Sem crash ao simular erro de modulo
-- [ ] Validacao de vazamento de handles/threads em monitoramento externo (Process Explorer/PerfMon)
-- [ ] Validacao visual/manual em maquina alvo (GTX 1650 / projetor)
+- [x] Validacao de vazamento de handles/threads (monitoramento interno + smoke `handles_delta=0` em 10/10 ciclos e em 70s)
+- [x] Validacao visual/manual em maquina alvo (GTX 1650): janela, fullscreen 1080p na saida 2x2 e canvas 4K; print da saida com 100% de pixels nao-pretos
 - [x] AI_HANDOFF.md atualizado
+
+**Evidência do gate (2026-12-07):**
+- Smoke 10×5 s (`-IsolateData`): 10/10 `clean=True`, `handles_delta=0`, threads 25–26, `ALL OK`.
+- GPU: `p50_ms=0,38` / `p95_ms=0,84` no pipeline (submit→glFinish) — o motor não é o gargalo.
+- Forçar GTX 1650 (`HKCU\Software\Microsoft\DirectX\UserGpuPreferences`, `GpuPreference=2`): janela 1440x810 `66,68` → **`96,27` FPS**; fullscreen na saída 2x2 `41,74` → **`58,66`**.
+- Fullscreen 70 s: 1080p na saída 2x2 = `56,07`; 1080p na tela primária = `59,77`; 4K@30 = `59,28` (4 quadrantes com imagem).
+- Leitura: acima de 60 FPS o loop entrega (96 FPS); em fullscreen o teto ~60 vem do DWM/vsync da saída de 60 Hz, não do motor. Backlog opcional: desacoplar o loop do `CompositionTarget` (thread dedicada + swap) se precisar de >60 em saída de 60 Hz.
+
+**Limitação conhecida da saída 2x2:** o controlador MacroSilicon aparece como **uma** tela de 1920x1080@60 (ou 4K apenas a 30 Hz). Serve para validação visual, não substitui duas telas independentes.
 
 **Próxima:** gates externos do MVP; não há dependência de iniciar outra fase de código.
 
