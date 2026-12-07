@@ -22,6 +22,7 @@ if /i "%~1"=="ableton" goto ableton
 if /i "%~1"=="gen"     goto gen
 if /i "%~1"=="wall"    goto wall
 if /i "%~1"=="smoke"   goto smoke
+if /i "%~1"=="4k"      goto render4k
 if /i "%~1"=="normal"  goto normal
 
 :menu
@@ -37,6 +38,7 @@ echo    5) Ableton Live      notas -> LoopBe -> faixa MIDI do Live
 echo    6) Generativo        pre-colombiano audio-reativo
 echo    7) Wall 1x2          console tela1 + saida tela2
 echo    8) Smokes            bateria automatica
+echo    9) Simular 4K        render interno 2x (proxy p/ projetor)
 echo    0) Sair
 echo   ============================================
 set /p C="Escolha: "
@@ -48,6 +50,7 @@ if "%C%"=="5" goto ableton
 if "%C%"=="6" goto gen
 if "%C%"=="7" goto wall
 if "%C%"=="8" goto smoke
+if "%C%"=="9" goto render4k
 if "%C%"=="0" exit /b 0
 goto menu
 
@@ -84,6 +87,13 @@ goto end
 
 :wall
 "%EXE%" --no-dialog --wall --wall-screens=0,1 --wall-console=0
+goto end
+
+:render4k
+REM Render interno em 2x a resolucao da janela, apresentado downscaleado.
+REM Simula saida 4K num monitor 1080p — use p/ medir FPS/carga da GPU
+REM antes do projetor. Wall cells nao sao afetadas (nativas por tela).
+"%EXE%" --no-dialog --render-scale=2
 goto end
 
 :smoke
