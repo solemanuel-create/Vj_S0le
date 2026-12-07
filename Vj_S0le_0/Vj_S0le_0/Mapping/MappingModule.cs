@@ -107,10 +107,42 @@ public sealed class MappingModule : IModule
 
         var surface = surfaces[surfaceIndex];
         if (surface.Corners.Count != 4) surface.Corners = SurfaceCorner.UnitSquare();
+        var oldX = surface.Corners[cornerIndex].X;
+        var oldY = surface.Corners[cornerIndex].Y;
         surface.Corners[cornerIndex].X = Math.Clamp(x, 0.0, 1.0);
         surface.Corners[cornerIndex].Y = Math.Clamp(y, 0.0, 1.0);
+
+        // Convexity guard (WATCHOUT-style): a corner drag that would make the
+        // quad self-intersect (bowtie) is rejected — the corner stays at its
+        // last valid position instead of producing an unrunnable mapping.
+        if (IsSelfIntersecting(surface.Corners))
+        {
+            surface.Corners[cornerIndex].X = oldX;
+            surface.Corners[cornerIndex].Y = oldY;
+            return false;
+        }
         _project.MarkDirty("surface-corner");
         return true;
+    }
+
+    private static bool IsSelfIntersecting(IReadOnlyList<SurfaceCorner> c)
+    {
+        // Non-adjacent edge pairs of a quad: (0-1)x(2-3) and (1-2)x(3-0).
+        return SegmentsIntersect(c[0], c[1], c[2], c[3]) ||
+               SegmentsIntersect(c[1], c[2], c[3], c[0]);
+    }
+
+    private static double Cross(SurfaceCorner a, SurfaceCorner b, SurfaceCorner c)
+        => (b.X - a.X) * (c.Y - a.Y) - (b.Y - a.Y) * (c.X - a.X);
+
+    private static bool SegmentsIntersect(SurfaceCorner a, SurfaceCorner b, SurfaceCorner c, SurfaceCorner d)
+    {
+        var d1 = Cross(c, d, a);
+        var d2 = Cross(c, d, b);
+        var d3 = Cross(a, b, c);
+        var d4 = Cross(a, b, d);
+        return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) &&
+               ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
     }
 
     public void SetMaskMode(int surfaceIndex, string mode)

@@ -974,6 +974,15 @@ public partial class MainWindow : System.Windows.Window
         if (visible && _advancedOutput.SelectedScreen?.Slices.Count == 0)
             _advancedOutput.AddSlice();
         AdvancedOutputOverlay.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        if (!visible)
+        {
+            // Never leave a stale drag/pan armed — the next overlay open must
+            // not write to a slice that is no longer selected.
+            _advancedDragPoint = -1;
+            _advancedDragMeshPoint = -1;
+            _advancedPanning = false;
+            AdvancedOutputOverlay.ReleaseMouseCapture();
+        }
         if (visible)
         {
             SyncOverlayHitRects();
