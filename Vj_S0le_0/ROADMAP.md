@@ -205,6 +205,8 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 
 **Criterio de Pronto:**
 - [x] Imagem renderiza > 60 FPS (1920x1080 PNG -> `fps_avg=98,35`)
+- [x] **Imagem da webcam chega viva ao output** — duas leituras de um bloco 16x16 da composição com ~1s de intervalo: `nonblack=100%` e brilho variando (`avg=68,8 -> 73,9`). Prova de stream, não de imagem estática.
+- [x] **Aspecto coerente no output** — a projeção é identidade (NDC = viewport em pixels), então o quad das camadas sempre preenchia a tela inteira e a webcam 16:9 saía esticada num monitor de outra proporção. `RenderModule.MediaMode` (`Fill` padrão, `Fit` honra o aspecto recortando o excedente via texture coords). Medido: bordas divergem sob `Fit` (`left=48,0 right=84,1`) e o resultado é reversível por smoke.
 - [x] **4K (3840x2160) carrega e vai para a GPU** — probe gerado pelo próprio smoke (`media/smoke-uhd.png`, sem depender de sample externo): `uhd=True`, `Image loaded: smoke-uhd.png 3840x2160`. O backend MF negocia o tamanho por `MF_MT_FRAME_SIZE` sem teto artificial. **Pendente:** FPS com *vídeo* 4K (não imagem) — exige clipe 2160p que o host não tem.
 - [x] Video reproduz no ritmo dos timestamps (SourceReader agenda por duracao do sample) — sincronia com audio fica para a Fase 9
 - [ ] Webcam lag < 100ms (medido apenas por FPS de smoke; falta instrumentar latencia real)

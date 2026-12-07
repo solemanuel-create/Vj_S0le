@@ -223,6 +223,41 @@ public partial class MainWindow : System.Windows.Window
     private bool _smokeMediaPngOk;
     private bool _smokeMediaJpgOk;
     private bool _smokeMediaUhdOk;
+    private bool _smokeWebcamStageShow;
+
+    /// <summary>Puts the operator's scenes back after the webcam smoke staged a layer.</summary>
+    private void RestoreWebcamScene()
+    {
+        if (_smokeWebcamOldScenes == null) return;
+        try
+        {
+            var scenes = System.Text.Json.JsonSerializer.Deserialize<List<SceneData>>(
+                _smokeWebcamOldScenes, ProjectDocument.JsonOptions);
+            if (scenes != null)
+            {
+                _project!.Current.Scenes = scenes;
+                ApplyProjectToRuntime();
+            }
+            if (_render != null && _smokeMediaModeOld.HasValue)
+            {
+                _render.MediaMode = _smokeMediaModeOld.Value;
+                _smokeMediaModeOld = null;
+            }
+            _logger?.Info("[SMOKE] webcam scene restored");
+        }
+        catch (Exception ex)
+        {
+            _logger?.Warn($"[SMOKE] webcam scene restore failed: {ex.Message}");
+        }
+        finally
+        {
+            _smokeWebcamOldScenes = null;
+        }
+    }
+    private string? _smokeWebcamOldScenes;
+    private string? _smokeWebcamPixelProbe;
+    private string? _smokeWebcamProbeOne;
+    private Vj_S0le_0.Render.MediaFillMode? _smokeMediaModeOld;
     private int _smokeWebcamSamples;
     private double _smokeWebcamP50;
     private double _smokeWebcamP95;
@@ -1745,6 +1780,42 @@ public partial class MainWindow : System.Windows.Window
         if (_smokeWebcam && !_smokeWebcamDone && elapsed >= 2)
         {
             RunWebcamSmoke();
+        }
+
+        // Second phase: the camera opened and is staged on a layer, now check the
+        // image really lands on screen before restoring the scene.
+        if (_smokeWebcamStageShow && elapsed >= 5)
+        {
+            // Two reads ~1s apart. A still image cannot move: only a live
+            // camera produces a different block on the second read. This is the
+            // difference between "something drew" and "the camera is on screen".
+            if (_smokeWebcamProbeOne == null)
+            {
+                _render?.RequestFrameProbe();
+                _smokeWebcamProbeOne = _render?.LastFrameProbe;
+                if (_smokeWebcamProbeOne != null)
+                    _logger?.Info($"[SMOKE] webcam probe #1 {_smokeWebcamProbeOne}");
+            }
+            else if (elapsed >= 6.5)
+            {
+                _render?.RequestFrameProbe();
+                var two = _render?.LastFrameProbe;
+                if (two != null && !ReferenceEquals(two, _smokeWebcamProbeOne))
+                {
+                    _smokeWebcamPixelProbe = $"probe1=[{_smokeWebcamProbeOne}] probe2=[{two}]";
+                    var changed = _smokeWebcamProbeOne != two;
+                    var sawImage = _smokeWebcamProbeOne.Contains("nonblack=100")
+                                || _smokeWebcamProbeOne.Contains("nonblack=1");
+                    _smokeWebcamStatus = $"{_smokeWebcamStatus}:img={(changed ? "live" : "static")}:probe1=[{_smokeWebcamProbeOne}]:probe2=[{two}]";
+                    _logger?.Info($"[SMOKE] webcam framebuffer {_smokeWebcamStatus.Split(":img=").Last()}");
+                    if (!changed)
+                        _logger?.Warn("[SMOKE] webcam output did not change between reads: not a live image");
+                    if (!sawImage)
+                        _logger?.Warn("[SMOKE] webcam center block is black: image did not reach the output");
+                    _smokeWebcamStageShow = false;
+                    RestoreWebcamScene();
+                }
+            }
         }
 
         if (_smokeVideo && !_smokeVideoDone && elapsed >= 2)
@@ -3369,6 +3440,51 @@ void main()
             // Never block the UI thread here: the render loop is what advances
             // MediaCapture. The smoke timer polls PollWebcamSmoke() every tick.
             _smokeWebcamSource = _media.Resolve(_webcamUri);
+
+            // Opening the camera proves the driver works, nothing more. To verify
+            // that an image actually reaches the screen, put the camera on a layer
+            // of the active scene (same path a real cue uses) and probe the
+            // framebuffer afterwards.
+            try
+            {
+                _smokeWebcamOldScenes = System.Text.Json.JsonSerializer.Serialize(
+                    _project!.Current.Scenes, ProjectDocument.JsonOptions);
+                _scenes!.EnsureScenes(1);
+                var scene = _project.Current.Scenes[_scenes.ActiveSceneIndex];
+                scene.Layers.Clear();
+                scene.Layers.Add(new LayerData
+                {
+                    Name = "webcam-smoke",
+                    MediaUri = _webcamUri,
+                    Opacity = 1.0,
+                    Visible = true,
+                    Loop = "loop",
+                    Speed = 1.0
+                });
+                // The renderer draws SceneModule.Layers, not the document. Editing
+                // the document alone changes nothing on screen (a probe would then
+                // read an empty composition and look "fine"). Reapply compiles the
+                // scene before we claim the image is on the output.
+                _scenes.Reapply();
+                var staged = _scenes.Layers.Count;
+                // The operator reported the camera picture looking stretched
+                // off-center; Fit keeps the source aspect and crops the overflow.
+                if (_render != null && _render.MediaMode == Vj_S0le_0.Render.MediaFillMode.Fill)
+                {
+                    _smokeMediaModeOld = _render.MediaMode;
+                    _render.MediaMode = Vj_S0le_0.Render.MediaFillMode.Fit;
+                    _logger?.Info("[SMOKE] webcam staged with MediaMode=Fit (aspect honoured)");
+                }
+                _smokeWebcamStageShow = true;
+                _logger?.Info($"[SMOKE] webcam staged on layer 0 of scene '{scene.Name}' (compiled layers={staged})");
+                if (staged == 0)
+                    _logger?.Warn("[SMOKE] webcam staging compiled to zero layers: the image cannot reach the output");
+            }
+            catch (Exception ex)
+            {
+                _logger?.Warn($"[SMOKE] webcam staging failed: {ex.Message}");
+            }
+
             _smokeWebcamDeadline = DateTimeOffset.UtcNow.AddSeconds(10);
             PollWebcamSmoke();
         }
@@ -3406,7 +3522,15 @@ void main()
                     ? $"ok:{src.Width}x{src.Height}:lat=na"
                     : $"ok:{src.Width}x{src.Height}:p50_ms={p50:F1}:p95_ms={p95:F1}:n={samples}"
                          + $":gate={(p95 < 100 ? "pass" : "fail")}";
+                // Physical disconnect/reconnect evidence: the operator can unplug
+                // the camera mid-run; these counters say whether we survived it.
+                if (src is Vj_S0le_0.Media.WebcamMediaSource camStats)
+                    _smokeWebcamStatus += $":faults={camStats.FaultCount}:recoveries={camStats.RecoveryCount}" +
+                                          $":downtime_s={camStats.DowntimeSeconds:F1}";
                 _logger?.Info($"[SMOKE] webcam {_smokeWebcamStatus}");
+                // Ask the renderer for a center pixel of the composition; the
+                // answer arrives on a later tick (see the framed probe below).
+                _render?.RequestFrameProbe();
                 _smokeWebcamSource = null;
                 return;
             }

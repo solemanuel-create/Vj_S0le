@@ -24,6 +24,15 @@ namespace Vj_S0le_0.Render;
 /// apart: a pass that writes the composition FBO is, by definition, the live
 /// program, and everything else is a non-committed projection of it.
 /// </summary>
+public enum MediaFillMode
+{
+    /// <summary>Source stretches to the whole output; aspect is deliberately ignored.</summary>
+    Fill,
+
+    /// <summary>Source keeps its aspect and the overflow is cropped (no letterbox bars).</summary>
+    Fit,
+}
+
 public enum RenderViewportKind
 {
     /// <summary>Live program: the frame that goes to the mapped output.</summary>
@@ -296,6 +305,9 @@ void main()
     private readonly ILogger _logger;
     private MediaModule? _media;
     private SceneModule? _scenes;
+
+    /// <summary>How a layer's source fills the output (see <see cref="GetSourceFraming"/>).</summary>
+    public MediaFillMode MediaMode { get; set; } = MediaFillMode.Fill;
     private MappingModule? _mapping;
     private AdvancedOutputModule? _advancedOutput;
     private PianoModule? _piano;
@@ -445,6 +457,72 @@ void main()
     /// composition pass).
     /// </summary>
     public bool IsPreviewSynchronized => MasterCompositionReady && LastPreviewMirrorFrame == LastCompositionFrame;
+
+    /// <summary>Center-pixel sample of the composition, for "is there an image?" evidence.</summary>
+    public string? LastFrameProbe { get; private set; }
+
+    private bool _probeFrameRequested;
+
+    /// <summary>
+    /// Reads the center pixel of the composition FBO. Used by the webcam smoke:
+    /// the camera opening proves the driver works, but only a non-black pixel
+    /// proves a frame actually reached the output.
+    /// </summary>
+    private void ProbeFrame(OpenGL gl)
+    {
+        _probeFrameRequested = false;
+        try
+        {
+            var w = _compositionW > 0 ? _compositionW : ViewportWidth;
+            var h = _compositionH > 0 ? _compositionH : ViewportHeight;
+            if (_compositionFbo[0] == 0 || w <= 0 || h <= 0) { LastFrameProbe = "no-fbo"; return; }
+
+            var previous = new int[1];
+            gl.GetInteger(OpenGL.GL_FRAMEBUFFER_BINDING_EXT, previous);
+            try
+            {
+                gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, _compositionFbo[0]);
+                // A 16x16 block, not one pixel: a single sample can be black by
+                // luck (dark clothes, a face in shadow) and prove nothing.
+                const int N = 16;
+                var px = new byte[N * N * 4];
+                gl.ReadPixels(w / 2 - N / 2, h / 2 - N / 2, N, N,
+                    OpenGL.GL_RGBA, OpenGL.GL_UNSIGNED_BYTE, px);
+
+                long sum = 0;
+                int nonBlack = 0;
+                // Bands at the vertical edges reveal a stretched source: a fitted
+                // 16:9 camera on a 16:10 window crops, it never shears.
+                long leftBand = 0, rightBand = 0;
+                for (var y = 0; y < N; y++)
+                {
+                    var iL = (y * N + 0) * 4;
+                    var iR = (y * N + (N - 1)) * 4;
+                    leftBand += (px[iL] + px[iL + 1] + px[iL + 2]) / 3;
+                    rightBand += (px[iR] + px[iR + 1] + px[iR + 2]) / 3;
+                }
+                for (var i = 0; i < px.Length; i += 4)
+                {
+                    var luma = (px[i] + px[i + 1] + px[i + 2]) / 3;
+                    sum += luma;
+                    if (luma > 8) nonBlack++;
+                }
+                var avg = sum / (double)(N * N);
+                var fraction = nonBlack / (double)(N * N);
+                LastFrameProbe = $"avg={avg:F1}:nonblack={fraction:P0}:left={leftBand / (double)N:F1}:right={rightBand / (double)N:F1}";
+            }
+            finally
+            {
+                gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, (uint)previous[0]);
+            }
+        }
+        catch (Exception ex)
+        {
+            LastFrameProbe = "error:" + ex.Message;
+        }
+    }
+
+    public void RequestFrameProbe() => _probeFrameRequested = true;
 
     public void ResetMappingProbe()
     {
@@ -751,6 +829,7 @@ void main()
                     if (_audio is { Active: true } audioOverlay)
                         DrawAudioOverlay(gl, audioOverlay);
                     if (_probeMappingRequested) ProbeMapping(gl);
+                    if (_probeFrameRequested) ProbeFrame(gl);
                 }
                 else
                 {
@@ -816,6 +895,9 @@ void main()
                 gl.Viewport(0, 0, _screenW, _screenH);
             }
 
+            // Probe after the whole frame, so both the normal and the remap path
+            // are covered by a single call site.
+            if (_probeFrameRequested) ProbeFrame(gl);
             gl.Flush();
             CaptureMonitorFrames(gl);
             if (MeasureLatency)
@@ -2525,11 +2607,13 @@ void main()
         EnsureTextureData(gl, tex, src);
 
         if (tex.W <= 0 || tex.H <= 0) return;
-        GetQuad(src.Width > 0 ? src.Width : tex.W, src.Height > 0 ? src.Height : tex.H,
-            out var x0, out var y0, out var x1, out var y1);
+        var srcW = src.Width > 0 ? src.Width : tex.W;
+        var srcH = src.Height > 0 ? src.Height : tex.H;
+        GetQuad(srcW, srcH, out var x0, out var y0, out var x1, out var y1);
+        GetSourceFraming(srcW, srcH, out var u0, out var v0, out var u1, out var v1);
 
-        if (tex.Nv12) DrawNv12(gl, tex, x0, y0, x1, y1, alpha);
-        else DrawBgra(gl, tex, x0, y0, x1, y1, alpha);
+        if (tex.Nv12) DrawNv12(gl, tex, x0, y0, x1, y1, alpha, u0, v0, u1, v1);
+        else DrawBgra(gl, tex, x0, y0, x1, y1, alpha, u0, v0, u1, v1);
     }
 
     private LayerTexture GetOrCreateTexture(IMediaSource src)
@@ -2552,7 +2636,8 @@ void main()
         return tex;
     }
 
-    private void DrawBgra(OpenGL gl, LayerTexture tex, float x0, float y0, float x1, float y1, float alpha)
+    private void DrawBgra(OpenGL gl, LayerTexture tex, float x0, float y0, float x1, float y1, float alpha,
+        float u0 = 0f, float v0 = 0f, float u1 = 1f, float v1 = 1f)
     {
         gl.UseProgram(0);
         gl.ActiveTexture(OpenGL.GL_TEXTURE0);
@@ -2561,16 +2646,17 @@ void main()
         gl.Color(1f, 1f, 1f, alpha);
 
         gl.Begin(OpenGL.GL_QUADS);
-        gl.TexCoord(0f, 1f); gl.Vertex(x0, y0);
-        gl.TexCoord(1f, 1f); gl.Vertex(x1, y0);
-        gl.TexCoord(1f, 0f); gl.Vertex(x1, y1);
-        gl.TexCoord(0f, 0f); gl.Vertex(x0, y1);
+        gl.TexCoord(u0, v1); gl.Vertex(x0, y0);
+        gl.TexCoord(u1, v1); gl.Vertex(x1, y0);
+        gl.TexCoord(u1, v0); gl.Vertex(x1, y1);
+        gl.TexCoord(u0, v0); gl.Vertex(x0, y1);
         gl.End();
 
         gl.BindTexture(OpenGL.GL_TEXTURE_2D, 0);
     }
 
-    private void DrawNv12(OpenGL gl, LayerTexture tex, float x0, float y0, float x1, float y1, float alpha)
+    private void DrawNv12(OpenGL gl, LayerTexture tex, float x0, float y0, float x1, float y1, float alpha,
+        float u0 = 0f, float v0 = 0f, float u1 = 1f, float v1 = 1f)
     {
         gl.UseProgram(_nv12Program);
         gl.ActiveTexture(OpenGL.GL_TEXTURE0);
@@ -2585,10 +2671,10 @@ void main()
         gl.Uniform1(_uAlpha, alpha);
 
         gl.Begin(OpenGL.GL_QUADS);
-        gl.TexCoord(0f, 1f); gl.Vertex(x0, y0);
-        gl.TexCoord(1f, 1f); gl.Vertex(x1, y0);
-        gl.TexCoord(1f, 0f); gl.Vertex(x1, y1);
-        gl.TexCoord(0f, 0f); gl.Vertex(x0, y1);
+        gl.TexCoord(u0, v1); gl.Vertex(x0, y0);
+        gl.TexCoord(u1, v1); gl.Vertex(x1, y0);
+        gl.TexCoord(u1, v0); gl.Vertex(x1, y1);
+        gl.TexCoord(u0, v0); gl.Vertex(x0, y1);
         gl.End();
 
         gl.ActiveTexture(OpenGL.GL_TEXTURE0);
@@ -2929,6 +3015,36 @@ void main()
         if (srcAspect > viewAspect) { w = 1f; h = viewAspect / srcAspect; }
         else { h = 1f; w = srcAspect / viewAspect; }
         x0 = -w; x1 = w; y0 = -h; y1 = h;
+    }
+
+    /// <summary>
+    /// TEXTURE_COORDINATE fator for the current media mode. The projection is
+    /// identity, so vertices are NDC: Fill stretches the source over the whole
+    /// output (no black bars, aspect deliberately ignored — the old behaviour
+    /// and the default). Fit (letterbox) needs the aspect honoured, and the only
+    /// place left to do it is the sampling rect: under Fill the rect is always
+    /// 0..1 because the quad itself was already shaped.
+    /// </summary>
+    private void GetSourceFraming(int srcW, int srcH, out float u0, out float v0, out float u1, out float v1)
+    {
+        u0 = 0f; v0 = 0f; u1 = 1f; v1 = 1f;
+        if (MediaMode == MediaFillMode.Fill) return;
+        if (ViewportWidth <= 0 || ViewportHeight <= 0 || srcW <= 0 || srcH <= 0) return;
+
+        var viewAspect = (float)ViewportWidth / ViewportHeight;
+        var srcAspect = (float)srcW / srcH;
+        if (srcAspect > viewAspect)
+        {
+            // Source is wider than the output: crop left/right.
+            var keep = viewAspect / srcAspect;
+            u0 = (1f - keep) / 2f; u1 = 1f - u0;
+        }
+        else if (srcAspect < viewAspect)
+        {
+            // Source is taller: crop top/bottom.
+            var keep = srcAspect / viewAspect;
+            v0 = (1f - keep) / 2f; v1 = 1f - v0;
+        }
     }
 
     public void Shutdown()
