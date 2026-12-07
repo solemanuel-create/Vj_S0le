@@ -136,6 +136,119 @@ public class ProjectStoreTests : IDisposable
         Assert.NotNull(loaded.Cinema);
     }
 
+    /// <summary>
+    /// A null collection inside the JSON used to kill the matching module at
+    /// Initialize (the ModuleManager swallowed the exception, so the module
+    /// stayed dead for the whole set instead of crashing loudly). Every
+    /// collection the modules iterate has to come back non-null.
+    /// </summary>
+    [Fact]
+    public void Load_RepairsNullCollectionsUsedByModules()
+    {
+        var store = new ProjectStore(new NullLogger());
+        var path = Path.Combine(_dir, "null-collections.vjs0le.json");
+        var json = """
+        {
+          "schema_version": 12,
+          "scenes": [{ "name": "A", "layers": null }],
+          "presets": null,
+          "surfaces": null,
+          "mapping_routes": null,
+          "media_bank": null,
+          "metadata": null,
+          "midi": { "mappings": null },
+          "cinema": { "cues": null },
+          "piano": null,
+          "audio": null,
+          "shader": null
+        }
+        """;
+        File.WriteAllText(path, json, new UTF8Encoding(false));
+
+        var loaded = store.Load(path);
+
+        Assert.NotNull(loaded.Scenes[0].Layers);
+        Assert.NotNull(loaded.Presets);
+        Assert.NotNull(loaded.Surfaces);
+        Assert.NotNull(loaded.MappingRoutes);
+        Assert.NotNull(loaded.MediaBank);
+        Assert.NotNull(loaded.Metadata);
+        Assert.NotNull(loaded.Midi.Mappings);
+        Assert.NotNull(loaded.Cinema.Cues);
+        Assert.NotNull(loaded.Piano);
+        Assert.NotNull(loaded.Audio);
+        Assert.NotNull(loaded.Shader);
+    }
+
+    /// <summary>
+    /// Null *elements* inside a list are as fatal as a null list: a null
+    /// scene killed SceneModule.RebuildLayers on "scenes[index].Layers".
+    /// Scenes keep their index (cues, MIDI mappings and wall cells address
+    /// them by index), so a null scene becomes an empty one instead of being
+    /// dropped.
+    /// </summary>
+    [Fact]
+    public void Load_RepairsNullElementsInsideCollections()
+    {
+        var store = new ProjectStore(new NullLogger());
+        var path = Path.Combine(_dir, "null-elements.vjs0le.json");
+        var json = """
+        {
+          "schema_version": 12,
+          "scenes": [null, { "name": "B", "layers": [null] }],
+          "presets": [null],
+          "surfaces": [null],
+          "media_bank": [null],
+          "midi": { "mappings": [null] },
+          "cinema": { "cues": [null] },
+          "advanced_output": { "screens": [null, { "name": "P", "slices": [null] }] }
+        }
+        """;
+        File.WriteAllText(path, json, new UTF8Encoding(false));
+
+        var loaded = store.Load(path);
+
+        // The null scene keeps slot 0 so scene indices stay stable.
+        Assert.Equal(2, loaded.Scenes.Count);
+        Assert.NotNull(loaded.Scenes[0]);
+        Assert.Equal("B", loaded.Scenes[1].Name);
+        Assert.NotNull(loaded.Scenes[1].Layers);
+        Assert.Empty(loaded.Scenes[1].Layers);
+        Assert.Empty(loaded.Presets);
+        Assert.Empty(loaded.Surfaces);
+        Assert.Empty(loaded.MediaBank);
+        Assert.Empty(loaded.Midi.Mappings);
+        Assert.Empty(loaded.Cinema.Cues);
+        Assert.Single(loaded.AdvancedOutput.Screens);
+        Assert.Equal("P", loaded.AdvancedOutput.Screens[0].Name);
+        Assert.Empty(loaded.AdvancedOutput.Screens[0].Slices);
+    }
+
+    /// <summary>
+    /// A surface without corners would collapse the homography, so null
+    /// corners fall back to the full-screen square instead of an empty list.
+    /// </summary>
+    [Fact]
+    public void Load_RepairsNullSurfaceCornersWithUnitSquare()
+    {
+        var store = new ProjectStore(new NullLogger());
+        var path = Path.Combine(_dir, "null-corners.vjs0le.json");
+        var json = """
+        {
+          "schema_version": 12,
+          "surfaces": [{ "name": "S", "corners": null }]
+        }
+        """;
+        File.WriteAllText(path, json, new UTF8Encoding(false));
+
+        var loaded = store.Load(path);
+
+        var surface = Assert.Single(loaded.Surfaces);
+        Assert.Equal(4, surface.Corners.Count);
+        Assert.Equal(0.0, surface.Corners[0].X);
+        Assert.Equal(1.0, surface.Corners[2].X);
+    }
+
     [Fact]
     public void Load_PreservesNewGenerativeModes()
     {

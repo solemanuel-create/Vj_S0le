@@ -18,13 +18,20 @@ jobs:
       - name: Set up .NET
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: 9.0.x
+          # 11.0.x is the SDK pinned by global.json — the same one used
+          # locally, so the compiler matches (LangVersion=latest would
+          # otherwise compile C# 14 here and C# 13 in CI).
+          # 9.0.x is installed only to provide the .NET 9 runtime that
+          # executes the net9.0 test assembly; the build itself uses 11.x.
+          dotnet-version: |
+            9.0.x
+            11.0.x
 
       - name: Restore
-        run: dotnet restore Vj_S0le_0.slnx
+        run: dotnet restore Vj_S0le_0/Vj_S0le_0.slnx
 
       - name: Build Release
-        run: dotnet build Vj_S0le_0.slnx --configuration Release --no-restore
+        run: dotnet build Vj_S0le_0/Vj_S0le_0.slnx --configuration Release --no-restore
 
       - name: Test
-        run: dotnet test Vj_S0le_0.slnx --configuration Release --no-build
+        run: dotnet test Vj_S0le_0/Vj_S0le_0.slnx --configuration Release --no-build

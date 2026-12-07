@@ -240,6 +240,129 @@ public sealed class ProjectStore
     }
 
     /// <summary>
+    /// Repairs null collections/sections before any module touches the
+    /// document. System.Text.Json overwrites a `= new()` initializer with
+    /// null when the JSON key is explicitly "null", and a hand-edited or
+    /// corrupted project can also carry null *elements* inside a list.
+    ///
+    /// Without this pass a null <c>layers</c>/<c>surfaces</c>/<c>cues</c>/
+    /// <c>mappings</c> kills the matching module at Initialize: the
+    /// ModuleManager isolates the exception, so the app keeps running but
+    /// that module is silently dead for the whole set. "Never throws — a bad
+    /// field should not kill the load" only holds if the load leaves the
+    /// document in a usable shape.
+    ///
+    /// Index-sensitive collections (scenes) keep their positions: a null
+    /// scene becomes an empty default scene because cues, MIDI mappings and
+    /// wall cells address scenes by index. Everything else is referenced by
+    /// id/name/uri, so null elements are dropped instead.
+    /// </summary>
+    private static void NormalizeCollections(ProjectDocument doc, List<string> fixes)
+    {
+        List<T> EnsureList<T>(List<T>? list, string name)
+        {
+            if (list is not null) return list;
+            fixes.Add($"{name} null -> empty");
+            return new List<T>();
+        }
+
+        T EnsureSection<T>(T? section, string name, Func<T> fallback) where T : class
+        {
+            if (section is not null) return section;
+            fixes.Add($"{name} null -> default");
+            return fallback();
+        }
+
+        // Sections.
+        doc.Settings = EnsureSection(doc.Settings, "settings", () => new ProjectSettings());
+        doc.Midi = EnsureSection(doc.Midi, "midi", () => new MidiSettings());
+        doc.Piano = EnsureSection(doc.Piano, "piano", () => new PianoSettings());
+        doc.Audio = EnsureSection(doc.Audio, "audio", () => new AudioSettings());
+        doc.Shader = EnsureSection(doc.Shader, "shader", () => new ShaderSettings());
+        doc.Generative = EnsureSection(doc.Generative, "generative", () => new GenerativeSettings());
+        doc.Cinema = EnsureSection(doc.Cinema, "cinema", () => new CinemaSettings());
+        doc.Wall = EnsureSection(doc.Wall, "wall", () => new WallSettings());
+        doc.OutputTransform = EnsureSection(doc.OutputTransform, "output_transform", () => new OutputTransformSettings());
+        doc.AdvancedOutput = EnsureSection(doc.AdvancedOutput, "advanced_output", () => new AdvancedOutputSettings());
+
+        // Top-level collections.
+        doc.Scenes = EnsureList(doc.Scenes, "scenes");
+        doc.Presets = EnsureList(doc.Presets, "presets");
+        doc.Surfaces = EnsureList(doc.Surfaces, "surfaces");
+        doc.MappingRoutes = EnsureList(doc.MappingRoutes, "mapping_routes");
+        doc.MediaBank = EnsureList(doc.MediaBank, "media_bank");
+        if (doc.Metadata is null)
+        {
+            fixes.Add("metadata null -> empty");
+            doc.Metadata = new Dictionary<string, string>();
+        }
+
+        // Nested collections.
+        doc.Midi.Mappings = EnsureList(doc.Midi.Mappings, "midi.mappings");
+        doc.Cinema.Cues = EnsureList(doc.Cinema.Cues, "cinema.cues");
+        doc.Wall.Screens = EnsureList(doc.Wall.Screens, "wall.screens");
+        doc.Wall.Scenes = EnsureList(doc.Wall.Scenes, "wall.scenes");
+        doc.AdvancedOutput.Screens = EnsureList(doc.AdvancedOutput.Screens, "advanced_output.screens");
+
+        // Scenes keep their index: replace null entries with an empty scene.
+        for (int i = 0; i < doc.Scenes.Count; i++)
+        {
+            if (doc.Scenes[i] is not null) continue;
+            fixes.Add($"scenes[{i}] null -> empty scene");
+            doc.Scenes[i] = new SceneData();
+        }
+
+        foreach (var scene in doc.Scenes)
+        {
+            scene.Layers = EnsureList(scene.Layers, $"scene '{scene.Name}'.layers");
+            scene.Layers.RemoveAll(layer => layer is null);
+        }
+
+        foreach (var preset in doc.Presets)
+        {
+            if (preset is null) { fixes.Add("presets null entry removed"); continue; }
+            preset.Layers = EnsureList(preset.Layers, $"preset '{preset.Name}'.layers");
+            preset.Layers.RemoveAll(layer => layer is null);
+        }
+        doc.Presets.RemoveAll(preset => preset is null);
+
+        foreach (var surface in doc.Surfaces)
+        {
+            if (surface is null) { fixes.Add("surfaces null entry removed"); continue; }
+            // Corners drive the homography: an empty list would collapse the
+            // quad, so a null set falls back to the full-screen square.
+            if (surface.Corners is null)
+            {
+                fixes.Add($"surface '{surface.Name}'.corners null -> unit square");
+                surface.Corners = SurfaceCorner.UnitSquare();
+            }
+        }
+        doc.Surfaces.RemoveAll(surface => surface is null);
+
+        doc.MappingRoutes.RemoveAll(route => route is null);
+        doc.MediaBank.RemoveAll(entry => entry is null);
+        doc.Midi.Mappings.RemoveAll(mapping => mapping is null);
+        doc.Cinema.Cues.RemoveAll(cue => cue is null);
+
+        foreach (var screen in doc.AdvancedOutput.Screens)
+        {
+            if (screen is null) { fixes.Add("advanced_output.screens null entry removed"); continue; }
+            screen.Slices = EnsureList(screen.Slices, $"advanced screen '{screen.Name}'.slices");
+            foreach (var slice in screen.Slices)
+            {
+                if (slice is null) { fixes.Add("advanced_output slice null entry removed"); continue; }
+                slice.InputPolygon = EnsureList(slice.InputPolygon, "advanced_output.slice.input_polygon");
+                slice.OutputQuad = EnsureList(slice.OutputQuad, "advanced_output.slice.output_quad");
+                slice.Mask = EnsureSection(slice.Mask, "advanced_output.slice.mask", () => new AdvancedMaskData());
+                slice.Mask.Polygon = EnsureList(slice.Mask.Polygon, "advanced_output.slice.mask.polygon");
+                slice.ColorCorrection = EnsureSection(slice.ColorCorrection, "advanced_output.slice.color_correction", () => new AdvancedColorCorrection());
+            }
+            screen.Slices.RemoveAll(slice => slice is null);
+        }
+        doc.AdvancedOutput.Screens.RemoveAll(screen => screen is null);
+    }
+
+    /// <summary>
     /// ProjectValidator: clamps out-of-range values that hand-edited or
     /// corrupted JSON could carry, and logs each fix. Never throws — a bad
     /// field should not kill the load.
@@ -247,6 +370,7 @@ public sealed class ProjectStore
     private void ValidateAndSanitize(ProjectDocument doc)
     {
         var fixes = new List<string>();
+        NormalizeCollections(doc, fixes);
         double ClampV(string name, double value, double min, double max, double fallback)
         {
             if (double.IsNaN(value) || double.IsInfinity(value))
