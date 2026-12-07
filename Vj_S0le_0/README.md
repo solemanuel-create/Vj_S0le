@@ -404,9 +404,9 @@ Detalhes, links de comunidades e a varredura completa: [REFERENCES.md](./REFEREN
 
 ## Documentacao
 
-- [ROADMAP.md](./ROADMAP.md) - fases e gates
-- [PHASE1_PLAN.md](./PHASE1_PLAN.md) - plano Fase 1
+- [ROADMAP.md](./ROADMAP.md) - fases e gates (estado canônico)
 - [ARCHITECTURE.md](./ARCHITECTURE.md) - arquitetura/modulos
 - [DECISIONS.md](./DECISIONS.md) - ADRs
 - [AI_HANDOFF.md](./AI_HANDOFF.md) - continuidade entre sessoes
 - [CHANGELOG.md](./CHANGELOG.md) - historico
+- [docs/archive/](./docs/archive/) - docs de fases/push concluídos (Phase 0, Phase 1 plan, instruções de push/setup)
