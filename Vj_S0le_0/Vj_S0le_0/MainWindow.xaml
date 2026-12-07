@@ -497,6 +497,14 @@
                         <StackPanel>
                             <Border Padding="12,8" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1">
                                 <DockPanel>
+                                    <TextBlock Text="// WALL" Style="{StaticResource Lbl}"/>
+                                    <TextBlock x:Name="WallInfoText" Text="off" Style="{StaticResource Mono}" FontSize="9"
+                                               Foreground="{StaticResource Faint}" HorizontalAlignment="Right"/>
+                                </DockPanel>
+                            </Border>
+                            <StackPanel x:Name="WallCellsPanel" Margin="8,5,8,2"/>
+                            <Border Padding="12,8" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1">
+                                <DockPanel>
                                     <TextBlock Text="// LAYERS / INSPECTOR" Style="{StaticResource Lbl}"/>
                                     <TextBlock x:Name="LayerSceneText" Text="scene --" Style="{StaticResource Mono}" FontSize="9"
                                                Foreground="{StaticResource Faint}" HorizontalAlignment="Right"/>
@@ -727,17 +735,19 @@
                 SizeChanged="MappingOverlay_SizeChanged"
                 MouseMove="MappingOverlay_MouseMove"
                 MouseLeftButtonUp="MappingOverlay_MouseLeftButtonUp">
-            <Polygon x:Name="MappingWireframe" Stroke="#FFEB3B" StrokeThickness="2" IsHitTestVisible="False"/>
-            <Canvas x:Name="MappingHandles"/>
-            <Border Background="#AA000000" CornerRadius="4" Padding="8" Margin="10"
-                    HorizontalAlignment="Right" VerticalAlignment="Top">
-                <StackPanel>
-                    <TextBlock Text="MAPPING — M ou Esc sai" FontWeight="Bold" Foreground="#FFEB3B"/>
-                    <TextBlock x:Name="MappingHintText" Text="" FontFamily="Consolas" TextWrapping="Wrap" MaxWidth="380" Margin="0,4,0,0"/>
-                    <Button Content="Sair (M)" Style="{StaticResource PanelBtn}" Padding="8,2" FontSize="9"
-                            Margin="0,6,0,0" HorizontalAlignment="Right" Click="MappingOverlayExitBtn_Click"/>
-                </StackPanel>
-            </Border>
+            <Canvas x:Name="MappingClip" ClipToBounds="True">
+                <Polygon x:Name="MappingWireframe" Stroke="#FFEB3B" StrokeThickness="2" IsHitTestVisible="False"/>
+                <Canvas x:Name="MappingHandles"/>
+                <Border Background="#AA000000" CornerRadius="4" Padding="8" Margin="10"
+                        HorizontalAlignment="Right" VerticalAlignment="Top">
+                    <StackPanel>
+                        <TextBlock Text="MAPPING — M ou Esc sai" FontWeight="Bold" Foreground="#FFEB3B"/>
+                        <TextBlock x:Name="MappingHintText" Text="" FontFamily="Consolas" TextWrapping="Wrap" MaxWidth="380" Margin="0,4,0,0"/>
+                        <Button Content="Sair (M)" Style="{StaticResource PanelBtn}" Padding="8,2" FontSize="9"
+                                Margin="0,6,0,0" HorizontalAlignment="Right" Click="MappingOverlayExitBtn_Click"/>
+                    </StackPanel>
+                </Border>
+            </Canvas>
         </Canvas>
         <Canvas x:Name="AdvancedOutputOverlay" Grid.Row="0" Grid.RowSpan="3" Visibility="Collapsed"
                 SizeChanged="AdvancedOutputOverlay_SizeChanged"
@@ -746,17 +756,19 @@
                 MouseLeftButtonUp="AdvancedOutputOverlay_MouseLeftButtonUp"
                 MouseRightButtonDown="AdvancedOutputOverlay_MouseRightButtonDown"
                 MouseRightButtonUp="AdvancedOutputOverlay_MouseRightButtonUp">
-            <Polygon x:Name="AdvancedOutputWireframe" Stroke="#FF40E0D0" StrokeThickness="2" IsHitTestVisible="False"/>
-            <Canvas x:Name="AdvancedOutputHandles"/>
-            <Border Background="#CC000000" BorderBrush="#FF40E0D0" BorderThickness="1" CornerRadius="4" Padding="8" Margin="10"
-                    HorizontalAlignment="Right" VerticalAlignment="Top">
-                <StackPanel>
-                    <TextBlock Text="ADVANCED OUTPUT — Tab alterna | T test card | Esc sai" FontWeight="Bold" Foreground="#FF40E0D0"/>
-                    <TextBlock x:Name="AdvancedOutputHintText" Text="" FontFamily="Consolas" TextWrapping="Wrap" MaxWidth="430" Margin="0,4,0,0" Foreground="White"/>
-                    <Button Content="Sair (Esc)" Style="{StaticResource PanelBtn}" Padding="8,2" FontSize="9"
-                            Margin="0,6,0,0" HorizontalAlignment="Right" Click="AdvancedOutputOverlayExitBtn_Click"/>
-                </StackPanel>
-            </Border>
+            <Canvas x:Name="AdvancedClip" ClipToBounds="True">
+                <Polygon x:Name="AdvancedOutputWireframe" Stroke="#FF40E0D0" StrokeThickness="2" IsHitTestVisible="False"/>
+                <Canvas x:Name="AdvancedOutputHandles"/>
+                <Border Background="#CC000000" BorderBrush="#FF40E0D0" BorderThickness="1" CornerRadius="4" Padding="8" Margin="10"
+                        HorizontalAlignment="Right" VerticalAlignment="Top">
+                    <StackPanel>
+                        <TextBlock Text="ADVANCED OUTPUT — Tab alterna | T test card | Esc sai" FontWeight="Bold" Foreground="#FF40E0D0"/>
+                        <TextBlock x:Name="AdvancedOutputHintText" Text="" FontFamily="Consolas" TextWrapping="Wrap" MaxWidth="430" Margin="0,4,0,0" Foreground="White"/>
+                        <Button Content="Sair (Esc)" Style="{StaticResource PanelBtn}" Padding="8,2" FontSize="9"
+                                Margin="0,6,0,0" HorizontalAlignment="Right" Click="AdvancedOutputOverlayExitBtn_Click"/>
+                    </StackPanel>
+                </Border>
+            </Canvas>
         </Canvas>
         <Grid x:Name="MidiMapOverlay" Grid.Row="0" Grid.RowSpan="3" Visibility="Collapsed">
             <Border Background="#CC000000" BorderBrush="#FFEB3B" BorderThickness="1" CornerRadius="4"

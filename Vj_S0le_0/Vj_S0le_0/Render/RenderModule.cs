@@ -833,8 +833,10 @@ void main()
 
     /// <summary>
     /// Video wall: one viewport+scissor cell per screen, each compositing a
-    /// different scene. Global overlays (mapping, generative, shader, piano,
-    /// audio) stay on the single-view path — wall cells render scene media.
+    /// different scene. Generative and shader are global program layers, so
+    /// they draw per cell clipped by that cell's scissor — every screen gets
+    /// the live visuals instead of only static scene media. Mapping, piano
+    /// and audio stay on the single-view path.
     /// </summary>
     private void RenderWall(OpenGL gl, WallCell[] cells)
     {
@@ -852,6 +854,9 @@ void main()
 
             var layers = _scenes?.LayersForScene(cell.SceneIndex);
             DrawMediaFor(gl, layers);
+
+            if (_generative is { Enabled: true } genCell) DrawGenerative(gl, genCell);
+            if (_shader is { Enabled: true } shaderCell) DrawShader(gl, shaderCell);
         }
         gl.Disable(OpenGL.GL_SCISSOR_TEST);
         gl.Viewport(0, 0, ViewportWidth, ViewportHeight);

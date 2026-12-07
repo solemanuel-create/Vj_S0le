@@ -124,6 +124,7 @@ public partial class MainWindow : System.Windows.Window
     private System.Windows.Point _advancedPan;
     private readonly System.Collections.Generic.List<System.Windows.Shapes.Rectangle> _mappingHitRects = new();
     private readonly System.Collections.Generic.List<System.Windows.Shapes.Rectangle> _advancedHitRects = new();
+    private double _mappingClipX, _mappingClipY, _advancedClipX, _advancedClipY;
     private readonly FrameTimer _timer = new(1.0);
     private readonly DispatcherTimer _smokeTimer = new(DispatcherPriority.Normal) { Interval = TimeSpan.FromSeconds(1) };
     private readonly DispatcherTimer _uiTimer = new(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(120) };
@@ -810,6 +811,28 @@ public partial class MainWindow : System.Windows.Window
         var regions = GetOverlayRegions();
         ApplyHitRects(MappingOverlay, _mappingHitRects, regions);
         ApplyHitRects(AdvancedOutputOverlay, _advancedHitRects, regions);
+
+        // Visual clip: confined to the live output area in windowed mode so
+        // wireframes/handles never draw over the chrome panels. Wall and
+        // fullscreen keep the whole window since video spans every screen.
+        var w = ActualWidth;
+        var h = ActualHeight;
+        var clipRect = _output?.WallCells is { Count: > 0 } || _output?.IsFullscreen == true
+            ? new System.Windows.Rect(0, 0, w, h)
+            : regions.Count > 0 ? regions[0] : new System.Windows.Rect(0, 0, w, h);
+        PositionClip(MappingClip, clipRect, out _mappingClipX, out _mappingClipY);
+        PositionClip(AdvancedClip, clipRect, out _advancedClipX, out _advancedClipY);
+    }
+
+    private static void PositionClip(System.Windows.Controls.Canvas clip, System.Windows.Rect r,
+        out double originX, out double originY)
+    {
+        System.Windows.Controls.Canvas.SetLeft(clip, r.X);
+        System.Windows.Controls.Canvas.SetTop(clip, r.Y);
+        clip.Width = r.Width;
+        clip.Height = r.Height;
+        originX = r.X;
+        originY = r.Y;
     }
 
     private System.Collections.Generic.List<System.Windows.Rect> GetOverlayRegions()
@@ -902,8 +925,8 @@ public partial class MainWindow : System.Windows.Window
         var corners = surface.Corners;
         for (var i = 0; i < 4 && i < corners.Count; i++)
         {
-            var x = corners[i].X * w;
-            var y = corners[i].Y * h;
+            var x = corners[i].X * w - _mappingClipX;
+            var y = corners[i].Y * h - _mappingClipY;
             points.Add(new System.Windows.Point(x, y));
             System.Windows.Controls.Canvas.SetLeft(_mappingHandles[i], x - 8);
             System.Windows.Controls.Canvas.SetTop(_mappingHandles[i], y - 8);
@@ -1106,8 +1129,8 @@ public partial class MainWindow : System.Windows.Window
             {
                 var vertex = mesh.Vertices[index];
                 var point = BilinearOutputPoint(slice.OutputQuad, vertex.X, vertex.Y);
-                var x = point.X * w * _advancedZoom + _advancedPan.X;
-                var y = point.Y * h * _advancedZoom + _advancedPan.Y;
+                var x = point.X * w * _advancedZoom + _advancedPan.X - _advancedClipX;
+                var y = point.Y * h * _advancedZoom + _advancedPan.Y - _advancedClipY;
                 Canvas.SetLeft(_advancedMeshHandles[index], x - 5);
                 Canvas.SetTop(_advancedMeshHandles[index], y - 5);
                 _advancedMeshHandles[index].Visibility = Visibility.Visible;
@@ -1132,8 +1155,8 @@ public partial class MainWindow : System.Windows.Window
         var points = new PointCollection();
         for (var i = 0; i < 4; i++)
         {
-            var x = source[i].X * w * _advancedZoom + _advancedPan.X;
-            var y = source[i].Y * h * _advancedZoom + _advancedPan.Y;
+            var x = source[i].X * w * _advancedZoom + _advancedPan.X - _advancedClipX;
+            var y = source[i].Y * h * _advancedZoom + _advancedPan.Y - _advancedClipY;
             points.Add(new System.Windows.Point(x, y));
             System.Windows.Controls.Canvas.SetLeft(_advancedOutputHandles[i], x - 9);
             System.Windows.Controls.Canvas.SetTop(_advancedOutputHandles[i], y - 9);
@@ -4179,6 +4202,95 @@ void main()
         ChromeVf.Visibility = v;
     }
 
+    private string _wallPanelSig = "";
+
+    /// <summary>Wall cell → scene assignment rows in the inspector (// WALL).</summary>
+    private void RefreshWallPanel()
+    {
+        if (WallCellsPanel == null || _project == null) return;
+        var wall = _project.Current.Wall;
+        var sceneCount = _project.Current.Scenes.Count;
+        var cells = WallCellCount(wall);
+        var sig = $"{wall.Enabled}|{wall.Quadrants}|{wall.ConsoleScreen}|{cells}|{sceneCount}|" +
+                  string.Join(',', wall.Scenes) + "|" +
+                  string.Join(',', _project.Current.Scenes.Select(s => s.Name));
+        if (sig == _wallPanelSig) return;
+        _wallPanelSig = sig;
+
+        WallCellsPanel.Children.Clear();
+        if (!wall.Enabled)
+        {
+            WallInfoText.Text = "off — W ou WALL liga";
+            return;
+        }
+        if (wall.ConsoleScreen >= 0)
+        {
+            WallInfoText.Text = "console+output";
+            WallCellsPanel.Children.Add(new TextBlock
+            {
+                Text = "programa único na união das telas — sem células por tela",
+                Style = (Style)FindResource("Mono"), FontSize = 9,
+                Foreground = (Brush)FindResource("Faint"), TextWrapping = TextWrapping.Wrap
+            });
+            return;
+        }
+        WallInfoText.Text = wall.Quadrants ? "quadrantes 2x2" : $"telas={cells}";
+        if (cells <= 0)
+        {
+            WallCellsPanel.Children.Add(new TextBlock
+            {
+                Text = "sem células — verifique as telas",
+                Style = (Style)FindResource("Mono"), FontSize = 9,
+                Foreground = (Brush)FindResource("Faint")
+            });
+            return;
+        }
+
+        while (wall.Scenes.Count < cells) wall.Scenes.Add(wall.Scenes.Count);
+        for (var i = 0; i < cells; i++)
+        {
+            var cellIndex = i;
+            var row = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
+            row.Children.Add(new TextBlock
+            {
+                Text = $"C{i + 1:D2}", Style = (Style)FindResource("Mono"), FontSize = 9,
+                Foreground = (Brush)FindResource("Amber"), Width = 26, VerticalAlignment = VerticalAlignment.Center
+            });
+            var btns = new StackPanel { Orientation = Orientation.Horizontal };
+            for (var s = 0; s < sceneCount; s++)
+            {
+                var sceneIdx = s;
+                var active = NormSceneIndex(wall.Scenes[i], sceneCount) == s;
+                var btn = new Button
+                {
+                    Content = $"{s + 1:D2}", Style = (Style)FindResource(active ? "SegBtnOn" : "SegBtn"),
+                    Padding = new Thickness(6, 2, 6, 2), FontSize = 9, Margin = new Thickness(0, 0, 3, 0)
+                };
+                btn.Click += (_, _) =>
+                {
+                    var w2 = _project.Current.Wall;
+                    while (w2.Scenes.Count < cells) w2.Scenes.Add(w2.Scenes.Count);
+                    w2.Scenes[cellIndex] = sceneIdx;
+                    _project.MarkDirty("wall-scene");
+                    _scenes?.InvalidateWallCache();
+                    _wallPanelSig = "";
+                    RefreshWallPanel();
+                };
+                btns.Children.Add(btn);
+            }
+            DockPanel.SetDock(row.Children[0], Dock.Left);
+            row.Children.Add(btns);
+            WallCellsPanel.Children.Add(row);
+        }
+    }
+
+    private int WallCellCount(WallSettings wall)
+    {
+        if (wall.ConsoleScreen >= 0) return 0;
+        if (wall.Quadrants) return 4;
+        return _output?.WallCells?.Count ?? 0;
+    }
+
     private void RefreshConsoleUi()
     {
         UpdateChromeVisibility();
@@ -4192,6 +4304,7 @@ void main()
         RefreshLayers();
         RefreshLayerMatrix();
         RefreshMappingContext();
+        RefreshWallPanel();
         RefreshTransport();
         RefreshGenerativePanel();
         RefreshCinemaPanel();
