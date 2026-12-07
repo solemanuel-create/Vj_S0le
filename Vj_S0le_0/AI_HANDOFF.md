@@ -1,4 +1,4 @@
-﻿# AI_HANDOFF.md
+# AI_HANDOFF.md
 
 Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 
@@ -10,8 +10,8 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 |-------|-------|
 | **Data/Sessao** | 2026-12-07 |
 | **Fase Atual** | Fase 2 concluída no software; próximo bloco P1: Mapping Workspace; Fases 3–13 e Extensão 20 aguardam gates físicos/artísticos |
-| **Branch/Commits locais** | `main`; último commit `6642f04` (Fase 0 fechada) |
-| **Status** | Build Release sem avisos; suíte xUnit 16/16. **Fase 1 concluída**: smoke 10/10 `clean` com `handles_delta=0`, GPU `p50=0,38 ms`, 96 FPS na GTX 1650 e validação visual numa saída externa (controlador 2x2) e em canvas 4K. **Fase 2 concluída no software**. |
+| **Branch/Commits locais** | `main`; último commit `ac573dc` (`PROJECT: repair null sections before sanitizing, restore CI paths`), publicado em `origin/main` |
+| **Status** | Build Release sem erros e sem avisos; suíte xUnit 20/20; **CI do GitHub Actions verde** (run #33). **Fase 1 concluída**: smoke 10/10 `clean` com `handles_delta=0`, GPU `p50=0,38 ms`, 96 FPS na GTX 1650 e validação visual numa saída externa (controlador 2x2) e em canvas 4K. **Fase 2 concluída no software**. |
 
 ### Mapa canônico de prontidão
 
@@ -49,7 +49,9 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - `tools/phase2-project-tests.ps1`: roundtrip + corrupcao/recovery.
 - `ProjectStore.ValidateAndSanitize`: limites inválidos são corrigidos no load, incluindo seções JSON explicitamente nulas.
 - `--data-dir <pasta>` separa `projects/` e `logs/` do diretório do executável; smoke validado em diretório temporário.
-- Gate validado em 2026-12-07: build Release, 16 testes, roundtrip profundo/UI/restauração `ok`, autosave `ok` e recovery `True` com 5 backups preservados.
+- Gate validado em 2026-12-07: build Release, 20 testes, roundtrip profundo/UI/restauração `ok`, autosave `ok` e recovery `True` com 5 backups preservados.
+- **P0 corrigido (2026-12-07):** `NormalizeCollections` roda antes da sanitização e elimina os `NullReferenceException` de `Initialize` quando o JSON traz seções/coleções nulas (10 seções de topo e aninhadas); 3 testes de regressão cobrem o caso. Cenas nulas viram cenas vazias para não deslocar os índices usados por cues, MIDI e células do wall. No mesmo commit, o CI voltou a ficar verde (`ci.yml` passou a apontar para `Vj_S0le_0/Vj_S0le_0.slnx` e `global.json` fixou o SDK 11.0.100).
+- **Diagnóstico cirúrgico da UI (2026-12-07):** 25 `Button` + 10 `Slider` no XAML e 8 botões criados em código; 44 elementos com evento, 26 handlers distintos, **nenhum handler órfão**. Pendências encontradas: `WallBtn` não reflete estado (só o `WallLed`); `ToggleWall()` usa `_project!`/`_output!` sem guarda (L1442-1447) e o botão `MODO` do painel do wall usa `_project!` (L4283); `Window_Loaded` não tem `try/catch` em volta dos construtores de módulo; `CinemaModule.Seek/RemoveCue/AddCueAtBeat`, `MidiModule.SendProgramChange` e `ShaderModule.SelectIndex` são públicos e nunca chamados.
 - `GenerativeModule` agora oferece sete modos persistidos: `noise`, `geometry`, `particles`, `feedback`, `precolombian`, `rotoscope` e `signals`. Os dois últimos usam somente GLSL interno e preservam o fallback dos modos anteriores.
 
 ### Fase 3 - Midia/Codecs (implementada; gate físico pendente)
