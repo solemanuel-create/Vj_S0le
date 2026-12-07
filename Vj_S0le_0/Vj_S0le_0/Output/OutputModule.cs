@@ -14,8 +14,8 @@ namespace Vj_S0le_0.Output;
 /// </summary>
 public sealed class OutputModule : IModule
 {
-    /// <summary>One video-wall cell: pixel rect inside the window + source screen index.</summary>
-    public sealed record WallCellRect(int X, int Y, int Width, int Height, int ScreenIndex);
+    /// <summary>One video-wall cell: DIP rect inside the window + source screen index.</summary>
+    public sealed record WallCellRect(double X, double Y, double Width, double Height, int ScreenIndex);
 
     private readonly Window _window;
     private readonly ILogger _logger;
@@ -41,6 +41,27 @@ public sealed class OutputModule : IModule
     public string CurrentScreen { get; private set; } = "unknown";
     public string CurrentBounds { get; private set; } = "unknown";
     public int ScreensCount => SafeScreens().Length;
+
+    // Forms.Screen.Bounds reports physical pixels; WPF window coordinates are
+    // DIPs. Resolve the real per-monitor DPI so HD/UHD/4K targets land
+    // pixel-perfect instead of drifting under display scaling.
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromPoint(System.Drawing.Point pt, uint flags);
+    [System.Runtime.InteropServices.DllImport("shcore.dll")]
+    private static extern int GetDpiForMonitor(IntPtr hmonitor, int dpiType, out uint dpiX, out uint dpiY);
+
+    private static double ScaleAt(int px, int py)
+    {
+        try
+        {
+            var h = MonitorFromPoint(new System.Drawing.Point(px, py), 2 /* MONITOR_DEFAULTTONEAREST */);
+            if (h != IntPtr.Zero &&
+                GetDpiForMonitor(h, 0 /* MDT_EFFECTIVE_DPI */, out var dx, out _) == 0 && dx > 0)
+                return dx / 96.0;
+        }
+        catch { }
+        return 1.0;
+    }
 
     /// <summary>Wall mode: window spans the union of the requested screens.</summary>
     public bool WallActive => _wallScreens.Count > 0;
@@ -108,6 +129,7 @@ public sealed class OutputModule : IModule
         {
             var screen = screens[index];
             var area = fullscreen ? screen.Bounds : screen.WorkingArea;
+            var s = ScaleAt(area.Left + area.Width / 2, area.Top + area.Height / 2);
             _window.WindowStartupLocation = WindowStartupLocation.Manual;
             _window.WindowState = WindowState.Normal;
 
@@ -115,19 +137,19 @@ public sealed class OutputModule : IModule
             {
                 _window.WindowStyle = WindowStyle.None;
                 _window.ResizeMode = ResizeMode.NoResize;
-                _window.Left = area.Left;
-                _window.Top = area.Top;
-                _window.Width = area.Width;
-                _window.Height = area.Height;
+                _window.Left = area.Left / s;
+                _window.Top = area.Top / s;
+                _window.Width = area.Width / s;
+                _window.Height = area.Height / s;
             }
             else
             {
                 _window.WindowStyle = WindowStyle.SingleBorderWindow;
                 _window.ResizeMode = ResizeMode.CanResize;
-                _window.Left = area.Left;
-                _window.Top = area.Top;
-                _window.Width = Math.Max(_window.MinWidth, area.Width * 0.9);
-                _window.Height = Math.Max(_window.MinHeight, area.Height * 0.9);
+                _window.Left = area.Left / s;
+                _window.Top = area.Top / s;
+                _window.Width = Math.Max(_window.MinWidth, area.Width / s * 0.9);
+                _window.Height = Math.Max(_window.MinHeight, area.Height / s * 0.9);
                 _window.WindowState = WindowState.Normal;
             }
 
@@ -186,11 +208,20 @@ public sealed class OutputModule : IModule
             return;
         }
 
+        var wallScale = ScaleAt(union.Left, union.Top);
+        var mixedDpi = wanted.Any(idx =>
+            idx >= 0 && idx < screens.Length &&
+            Math.Abs(ScaleAt(screens[idx].Bounds.Left + 1, screens[idx].Bounds.Top + 1) - wallScale) > 0.01);
+        if (mixedDpi)
+            _logger.Warn($"[Output] wall spans mixed-DPI screens — WPF renders the window at a single scale ({wallScale:F2}); cells on other-DPI screens may misalign");
+
         foreach (var idx in wanted)
         {
             if (idx < 0 || idx >= screens.Length) continue;
             var b = screens[idx].Bounds;
-            cells.Add(new WallCellRect(b.Left - union.Left, b.Top - union.Top, b.Width, b.Height, idx));
+            cells.Add(new WallCellRect(
+                (b.Left - union.Left) / wallScale, (b.Top - union.Top) / wallScale,
+                b.Width / wallScale, b.Height / wallScale, idx));
         }
         if (cells.Count == 0)
         {
@@ -208,10 +239,10 @@ public sealed class OutputModule : IModule
             _window.WindowStartupLocation = WindowStartupLocation.Manual;
             _window.WindowStyle = WindowStyle.None;
             _window.ResizeMode = ResizeMode.NoResize;
-            _window.Left = union.Left;
-            _window.Top = union.Top;
-            _window.Width = union.Width;
-            _window.Height = union.Height;
+            _window.Left = union.Left / wallScale;
+            _window.Top = union.Top / wallScale;
+            _window.Width = union.Width / wallScale;
+            _window.Height = union.Height / wallScale;
             CurrentScreen = $"wall:{string.Join("+", wanted)}";
             CurrentBounds = union.ToString();
             _setChromeVisible?.Invoke(false);

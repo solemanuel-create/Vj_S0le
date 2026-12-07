@@ -519,6 +519,10 @@ void main()
     /// Wall cells always render at native monitor resolution.</summary>
     public float RenderScale { get; set; } = 1f;
     private int _screenW, _screenH;
+    /// <summary>Physical pixels per WPF DIP of the GL control — 1.0 at 96 DPI,
+    /// 1.5 on a 4K screen at 150% scaling. Wall cells arrive in DIPs and are
+    /// converted with this before hitting the GL viewport.</summary>
+    public double DipToPixelScale { get; private set; } = 1.0;
     public int ViewportHeight { get; private set; }
     public string GlVersion { get; private set; } = "unknown";
     public string GlRenderer { get; private set; } = "unknown";
@@ -639,8 +643,12 @@ void main()
         {
             var gl = _control.OpenGL;
             if (MeasureLatency) _latencyWatch.Restart();
-            ViewportWidth = (int)_control.ActualWidth;
-            ViewportHeight = (int)_control.ActualHeight;
+            // GL works in physical pixels; WPF lays out in DIPs. Multiply by
+            // the monitor DPI scale so UHD/4K outputs stay pixel-perfect.
+            var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(_control);
+            DipToPixelScale = dpi.DpiScaleX > 0 ? dpi.DpiScaleX : 1.0;
+            ViewportWidth = Math.Max(0, (int)Math.Round(_control.ActualWidth * dpi.DpiScaleX));
+            ViewportHeight = Math.Max(0, (int)Math.Round(_control.ActualHeight * dpi.DpiScaleY));
             if (ViewportWidth > 0 && ViewportHeight > 0)
                 gl.Viewport(0, 0, ViewportWidth, ViewportHeight);
             gl.Clear(OpenGL.GL_COLOR_BUFFER_BIT | OpenGL.GL_DEPTH_BUFFER_BIT | OpenGL.GL_STENCIL_BUFFER_BIT);

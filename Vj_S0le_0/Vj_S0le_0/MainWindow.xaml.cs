@@ -1435,6 +1435,11 @@ public partial class MainWindow : System.Windows.Window
         }
         wall.Enabled = true;
         wall.Screens = screens;
+        // Console+output is the default wall flavor: the operator UI stays on
+        // the first screen while the program goes clean to the others.
+        // Per-cell mode (different scene per screen) stays one click away in
+        // the // WALL inspector section.
+        if (wall.ConsoleScreen < 0) wall.ConsoleScreen = screens[0];
         _output.SetWall(screens);
         _project.MarkDirty("wall");
         _logger?.Info($"[Wall] on screens=[{string.Join(",", screens)}]");
@@ -1531,12 +1536,18 @@ public partial class MainWindow : System.Windows.Window
         else if (_output.WallActive)
         {
             var vh = _render.ViewportHeight;
+            // WallCellRect arrives in WPF DIPs relative to the union origin;
+            // the GL viewport works in physical pixels.
+            var px = _render.DipToPixelScale;
             var i = 0;
             foreach (var c in _output.WallCells)
             {
                 var scene = wall.Scenes.Count > i ? wall.Scenes[i] : i;
-                // WallCellRect is top-down relative to the union; flip to GL bottom-up
-                list.Add(new RenderModule.WallCell(c.X, vh - c.Y - c.Height, c.Width, c.Height,
+                var gx = (int)Math.Round(c.X * px);
+                var gy = vh - (int)Math.Round((c.Y + c.Height) * px);
+                var gw = Math.Max(1, (int)Math.Round(c.Width * px));
+                var gh = Math.Max(1, (int)Math.Round(c.Height * px));
+                list.Add(new RenderModule.WallCell(gx, gy, gw, gh,
                     NormSceneIndex(scene, sceneCount)));
                 i++;
             }
@@ -4230,7 +4241,30 @@ void main()
             WallInfoText.Text = "off — W ou WALL liga";
             return;
         }
-        if (wall.ConsoleScreen >= 0)
+
+        var consoleMode = wall.ConsoleScreen >= 0;
+        var modeBtn = new Button
+        {
+            Content = consoleMode ? "MODO: CONSOLE+OUTPUT" : "MODO: CÉLULAS",
+            Style = (Style)FindResource("PanelBtn"), Padding = new Thickness(8, 3, 8, 3),
+            FontSize = 9, HorizontalAlignment = System.Windows.HorizontalAlignment.Left,
+            Margin = new Thickness(0, 0, 0, 5),
+            ToolTip = consoleMode
+                ? "Console+output: um programa na união das telas, UI confinada à tela de console"
+                : "Células: cada tela mostra uma cena própria (sem UI)"
+        };
+        modeBtn.Click += (_, _) =>
+        {
+            var w3 = _project!.Current.Wall;
+            w3.ConsoleScreen = w3.ConsoleScreen >= 0 ? -1 : (w3.Screens.Count > 0 ? w3.Screens[0] : 0);
+            _project.MarkDirty("wall-mode");
+            SyncChromeBounds();
+            _wallPanelSig = "";
+            RefreshWallPanel();
+        };
+        WallCellsPanel.Children.Add(modeBtn);
+
+        if (consoleMode)
         {
             WallInfoText.Text = "console+output";
             WallCellsPanel.Children.Add(new TextBlock
@@ -5295,14 +5329,33 @@ void main()
 
     private void PanicBtn_Click(object sender, RoutedEventArgs e) => PanicAll();
 
+    private bool _panicActive;
+
     private void PanicAll()
     {
+        // Second press only acknowledges the latched indicator — the kill
+        // itself is idempotent and modules are re-armed individually (G/S...).
+        if (_panicActive)
+        {
+            _panicActive = false;
+            PanicBtn.Background = (Brush)FindResource("Panel");
+            StatusText.Text = "Status: PANIC reconhecido";
+            return;
+        }
         _shader?.SetEnabled(false);
         _generative?.SetEnabled(false);
         _piano?.SetEnabled(false);
         _cinema?.Pause();
-        StatusText.Text = "Status: PANIC — overlays desligados";
-        _logger?.Warn("[PANIC] shader/generative/piano off, cinema paused");
+        _advancedOutput?.SetTestCard(false);
+        // Panic also drops the editor overlays — a panicked show should not
+        // leave mapping wireframes or hint panels over the output.
+        if (MappingOverlay.Visibility == Visibility.Visible) ToggleMappingEditor();
+        if (AdvancedOutputOverlay.Visibility == Visibility.Visible) CloseAdvancedOutputOverlay();
+        _panicActive = true;
+        PanicBtn.Background = (Brush)FindResource("Red");
+        _project?.MarkDirty("panic");
+        StatusText.Text = "Status: PANIC — overlays desligados (G/S rearmam)";
+        _logger?.Warn("[PANIC] shader/generative/piano off, cinema paused, test card cleared, editors closed");
     }
 
     private void VtModeBtn_Click(object sender, RoutedEventArgs e)
