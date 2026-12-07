@@ -354,6 +354,16 @@ public partial class MainWindow : System.Windows.Window
             return;
         }
 
+        if (!ctrl && e.Key == System.Windows.Input.Key.Escape
+            && string.Equals(_workspaceMode, "mapping", StringComparison.OrdinalIgnoreCase))
+        {
+            _workspaceMode = "live";
+            RefreshWorkspaceMode();
+            StatusText.Text = "Status: Live Output ativo";
+            e.Handled = true;
+            return;
+        }
+
         if (_piano != null && !ctrl && e.Key == System.Windows.Input.Key.P && !e.IsRepeat)
         {
             var on = _piano.Toggle();
@@ -877,9 +887,14 @@ public partial class MainWindow : System.Windows.Window
 
         var index = Math.Clamp(_mapping.SelectedIndex, 0, surfaces.Count - 1);
         var surface = surfaces[index];
+        var remapFeed = _advancedOutput is { Enabled: true, UseUvRemap: true, HasRenderableSlices: true }
+            && (_scenes?.Layers.Count ?? 0) > 0;
         MappingHintText.Text =
             $"Superfície {index + 1}/{surfaces.Count}: {surface.Name} | mask={surface.MaskMode}\n" +
-            "Arraste os cantos. A nova | Del remove | K máscara | Esc sai";
+            "Arraste os cantos. A nova | Del remove | K máscara | Esc sai\n" +
+            (remapFeed
+                ? "NOTA: UV remap ativo — o feed é o programa da cena; cantos/máscara de surface só valem no modo legado. Use Tab para editar slices."
+                : "");
 
         var points = new PointCollection();
         var corners = surface.Corners;
@@ -4182,6 +4197,7 @@ void main()
         RefreshDualMonitors();
         SyncChromeBounds();
         SyncOutputTransformUi();
+        RefreshGoLiveBtn();
     }
 
     private void WorkspaceModeBtn_Click(object sender, RoutedEventArgs e)
@@ -4424,6 +4440,8 @@ void main()
             MappingSelectionText.Text = "Layer -- · Surface -- · Slice --";
             SurfaceSelectionPanel.Children.Clear();
             SliceSelectionPanel.Children.Clear();
+            if (LayerOpacitySlider != null) LayerOpacitySlider.IsEnabled = false;
+            if (LayerOpacityText != null) LayerOpacityText.Text = "--";
             RefreshMappingRoute();
             return;
         }
@@ -4515,12 +4533,29 @@ void main()
         var hasSurface = surface != null;
         var hasSlice = slice != null;
 
+        // When the UV remap feed is the scene program, surface feeds are
+        // bypassed entirely — disable their controls instead of letting the
+        // user drag dead sliders.
+        var remapFeedActive = _advancedOutput is { Enabled: true, UseUvRemap: true, HasRenderableSlices: true }
+            && _mapping != null && (_scenes?.Layers.Count ?? 0) > 0;
+        var surfaceEffective = hasSurface && !remapFeedActive;
+
+        var scenes = _project?.Current.Scenes;
+        var scene = scenes != null && _scenes != null && _scenes.ActiveSceneIndex >= 0 &&
+            _scenes.ActiveSceneIndex < scenes.Count ? scenes[_scenes.ActiveSceneIndex] : null;
+        var layerData = scene?.Layers.ElementAtOrDefault(_selectedLayerIndex);
+        var hasLayer = layerData != null;
+
         _uiSync = true;
         try
         {
-            SurfaceOpacitySlider.IsEnabled = hasSurface;
-            SurfaceVisibleBtn.IsEnabled = hasSurface;
-            SurfaceMaskBtn.IsEnabled = hasSurface;
+            LayerOpacitySlider.IsEnabled = hasLayer;
+            LayerOpacitySlider.Value = layerData?.Opacity ?? 1.0;
+            LayerOpacityText.Text = hasLayer ? $"{layerData!.Opacity:0%}" : "--";
+
+            SurfaceOpacitySlider.IsEnabled = surfaceEffective;
+            SurfaceVisibleBtn.IsEnabled = surfaceEffective;
+            SurfaceMaskBtn.IsEnabled = surfaceEffective;
             SurfaceOpacitySlider.Value = surface?.Opacity ?? 0;
             SurfaceOpacityText.Text = hasSurface ? $"{surface!.Opacity:0%}" : "--";
             SurfaceVisibleBtn.Style = (Style)FindResource(hasSurface && surface!.Visible ? "SegBtnOn" : "SegBtn");
@@ -4555,7 +4590,12 @@ void main()
     private void MappingInspectorSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (_uiSync || _project == null || sender is not Slider { Tag: string target }) return;
-        if (target == "surface-opacity" && _mapping != null)
+        if (target == "layer-opacity" && _scenes != null && _project != null)
+        {
+            if (_scenes.SetLayerOpacity(_selectedLayerIndex, e.NewValue))
+                _project.MarkDirty("layer-opacity");
+        }
+        else if (target == "surface-opacity" && _mapping != null)
             _mapping.SetOpacity(_mapping.SelectedIndex, e.NewValue);
         else if (target == "slice-opacity" && _advancedOutput?.SelectedSlice is { } slice)
             _advancedOutput.SetSliceOpacity(slice, e.NewValue);
@@ -4794,7 +4834,7 @@ void main()
         if (_scenes == null || _project == null) return;
         var scenes = _project.Current.Scenes;
         var active = _scenes.ActiveSceneIndex;
-        var sig = $"{active}|" + string.Join(',', _scenes.Layers.Select(l =>
+        var sig = $"{active}|{_selectedLayerIndex}|" + string.Join(',', _scenes.Layers.Select(l =>
             (l.Data?.Name ?? l.Source.Uri) + ":" + l.Opacity.ToString("F2")));
         LayerSceneText.Text = active >= 0 && active < scenes.Count ? $"scene {active + 1:D2}" : "scene --";
         if (sig == _layerSig) return;
@@ -4807,7 +4847,22 @@ void main()
             var uri = data?.MediaUri ?? layer.Source.Uri;
             var name = data?.Name ?? Path.GetFileName(uri);
             var tag = UriPrefix(uri);
-            var row = new Grid { Margin = new Thickness(0, 3, 0, 3) };
+            var layerIndex = i;
+            var selected = layerIndex == _selectedLayerIndex;
+            var row = new Grid
+            {
+                Margin = new Thickness(0, 3, 0, 3),
+                Background = selected
+                    ? new SolidColorBrush(Color.FromArgb(0x26, 0x45, 0xC8, 0xF0))
+                    : Brushes.Transparent,
+                Cursor = System.Windows.Input.Cursors.Hand
+            };
+            row.MouseLeftButtonDown += (_, _) =>
+            {
+                _selectedLayerIndex = layerIndex;
+                RefreshMappingContext();
+                RefreshLayers();
+            };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(34) });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(52) });
@@ -5088,6 +5143,32 @@ void main()
     }
 
     private void WallBtn_Click(object sender, RoutedEventArgs e) => ToggleWall();
+
+    private void GoLiveBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_output == null) return;
+        if (_output.IsFullscreen)
+        {
+            _output.Apply(0, false);
+            StatusText.Text = "Status: preview no console";
+        }
+        else
+        {
+            var target = _output.ScreensCount > 1 ? 1 : 0;
+            _output.Apply(target, true);
+            StatusText.Text = $"Status: LIVE output screen {target}";
+        }
+        RefreshGoLiveBtn();
+        _logger?.Info($"[Output] go-live toggle fullscreen={_output.IsFullscreen} screen={_output.RequestedScreen}");
+    }
+
+    private void RefreshGoLiveBtn()
+    {
+        if (GoLiveBtn == null || GoLiveText == null) return;
+        var live = _output?.IsFullscreen == true && !_output.WallActive;
+        GoLiveText.Text = live ? "PREVIEW" : "GO LIVE";
+        GoLiveBtn.Style = (Style)FindResource(live ? "SegBtn" : "SegBtnOn");
+    }
 
     private void PanicBtn_Click(object sender, RoutedEventArgs e) => PanicAll();
 

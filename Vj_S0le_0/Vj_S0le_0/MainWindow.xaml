@@ -156,6 +156,8 @@
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,10,0">
@@ -215,7 +217,7 @@
                         <TextBlock Text="LIVE" FontFamily="Consolas" FontSize="9" FontWeight="Bold"/>
                     </Button>
                     <Button x:Name="MappingWorkspaceBtn" Style="{StaticResource SegBtn}" Padding="7,2"
-                            Click="WorkspaceModeBtn_Click" Tag="mapping" ToolTip="Mapping Stage [M]">
+                            Click="WorkspaceModeBtn_Click" Tag="mapping" ToolTip="Mapping Stage / slices [Tab]">
                         <TextBlock Text="MAP" FontFamily="Consolas" FontSize="9" FontWeight="Bold"/>
                     </Button>
                 </StackPanel>
@@ -230,7 +232,12 @@
                     </StackPanel>
                 </Button>
 
-                <Button x:Name="PanicBtn" Grid.Column="7" Click="PanicBtn_Click"
+                <Button x:Name="GoLiveBtn" Grid.Column="7" Style="{StaticResource SegBtnOn}" Margin="0,0,6,0"
+                        Click="GoLiveBtn_Click" ToolTip="Enviar programa para a tela de saida (fullscreen) [F11 alterna]">
+                    <TextBlock x:Name="GoLiveText" Text="GO LIVE" FontFamily="Consolas" FontSize="9" FontWeight="Bold"/>
+                </Button>
+
+                <Button x:Name="PanicBtn" Grid.Column="8" Click="PanicBtn_Click"
                         Background="{StaticResource Red}" Foreground="White" BorderThickness="0"
                         Padding="18,0" Margin="0,0,10,0" Cursor="Hand" ToolTip="Panic: desliga overlays">
                     <StackPanel Orientation="Horizontal">
@@ -522,6 +529,12 @@
                             <Border Padding="10,7" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1">
                                 <StackPanel x:Name="MappingInspectorPanel">
                                     <TextBlock Text="// CONTEXT INSPECTOR" Style="{StaticResource Lbl}"/>
+                                    <DockPanel Margin="0,5,0,2">
+                                        <TextBlock Text="LAYER OPACITY" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/>
+                                        <TextBlock x:Name="LayerOpacityText" Text="--" Style="{StaticResource Mono}" FontSize="8" HorizontalAlignment="Right"/>
+                                    </DockPanel>
+                                    <Slider x:Name="LayerOpacitySlider" Style="{StaticResource ThinSlider}" Minimum="0" Maximum="1"
+                                            ValueChanged="MappingInspectorSlider_ValueChanged" Tag="layer-opacity"/>
                                     <DockPanel Margin="0,5,0,2">
                                         <TextBlock Text="SURFACE OPACITY" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/>
                                         <TextBlock x:Name="SurfaceOpacityText" Text="--" Style="{StaticResource Mono}" FontSize="8" HorizontalAlignment="Right"/>

@@ -645,16 +645,31 @@ void main()
             gl.LoadIdentity();
 
             var wallCells = _wallCells;
+            var advancedReady = _advancedOutput is { Enabled: true, HasRenderableSlices: true };
+            var remapPath = advancedReady &&
+                _advancedOutput is { UseUvRemap: true } &&
+                _uvBakeReady && _remapReady && _mapping != null;
+            // The non-remap advanced path still needs surface feeds for its
+            // slices; without them the normal program path takes over.
+            var advancedDraw = advancedReady && _mapping != null &&
+                (remapPath || _mapping.HasVisibleSurfaces);
+
+            // Non-remap paths render into the composition FBO so the
+            // COMPOSITION monitor always mirrors the live output frame.
+            var compBound = false;
+            var previousFbo = 0u;
+            if (wallCells == null && !remapPath)
+                compBound = TryBeginComposition(gl, out previousFbo);
+
             if (wallCells != null)
             {
                 RenderWall(gl, wallCells);
             }
-            else if (_advancedOutput is { Enabled: true, HasRenderableSlices: true } advanced &&
-                     _mapping is { HasVisibleSurfaces: true } mapping)
+            else if (advancedDraw)
             {
-                if (advanced.UseUvRemap && _uvBakeReady && _remapReady)
+                if (remapPath)
                 {
-                    DrawUvRemappedOutput(gl, advanced, mapping);
+                    DrawUvRemappedOutput(gl, _advancedOutput!, _mapping!);
                     // Piano/audio are diagnostic overlays: they stay flat on
                     // screen (not warped into the remap) like the normal path.
                     if (_piano is { Enabled: true } pianoOverlay)
@@ -665,7 +680,7 @@ void main()
                 }
                 else
                 {
-                    DrawAdvancedOutput(gl, advanced, mapping);
+                    DrawAdvancedOutput(gl, _advancedOutput!, _mapping!);
                     DrawProgramEffects(gl);
                 }
             }
@@ -709,6 +724,18 @@ void main()
 
                 if (_audio is { Active: true } audio)
                     DrawAudioOverlay(gl, audio);
+            }
+
+            if (compBound)
+            {
+                gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, previousFbo);
+                gl.Viewport(0, 0, ViewportWidth, ViewportHeight);
+                gl.MatrixMode(OpenGL.GL_PROJECTION);
+                gl.LoadIdentity();
+                gl.MatrixMode(OpenGL.GL_MODELVIEW);
+                gl.LoadIdentity();
+                DrawCompositionTexture(gl);
+                MirrorCompositionToMaster(gl);
             }
 
             gl.Flush();
@@ -1594,7 +1621,58 @@ void main()
         _compositionH = 0;
     }
 
-    private bool EnsureMasterComposition(OpenGL gl, MappingModule mapping)
+    private bool TryBeginComposition(OpenGL gl, out uint previousFbo)
+    {
+        previousFbo = 0;
+        if (!EnsureCompositionOutput(gl)) return false;
+        var previous = new int[1];
+        gl.GetInteger(OpenGL.GL_FRAMEBUFFER_BINDING_EXT, previous);
+        previousFbo = (uint)previous[0];
+        gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, _compositionFbo[0]);
+        gl.Viewport(0, 0, _compositionW, _compositionH);
+        gl.Disable(OpenGL.GL_SCISSOR_TEST);
+        gl.ClearColor(0f, 0f, 0f, 0f);
+        gl.Clear(OpenGL.GL_COLOR_BUFFER_BIT);
+        gl.MatrixMode(OpenGL.GL_PROJECTION);
+        gl.LoadIdentity();
+        gl.MatrixMode(OpenGL.GL_MODELVIEW);
+        gl.LoadIdentity();
+        return true;
+    }
+
+    /// <summary>Copies the finished composition frame into the master FBO so
+    /// the PREVIEW monitor always has content on non-remap paths (where the
+    /// remap feed does not exist, preview mirrors the live output).</summary>
+    private void MirrorCompositionToMaster(OpenGL gl)
+    {
+        if (!EnsureMasterTarget(gl) || _compositionTex[0] == 0) return;
+        var previous = new int[1];
+        gl.GetInteger(OpenGL.GL_FRAMEBUFFER_BINDING_EXT, previous);
+        try
+        {
+            gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, _masterFbo[0]);
+            gl.Viewport(0, 0, _masterW, _masterH);
+            gl.Disable(OpenGL.GL_SCISSOR_TEST);
+            gl.ClearColor(0f, 0f, 0f, 0f);
+            gl.Clear(OpenGL.GL_COLOR_BUFFER_BIT);
+            gl.MatrixMode(OpenGL.GL_PROJECTION);
+            gl.LoadIdentity();
+            gl.MatrixMode(OpenGL.GL_MODELVIEW);
+            gl.LoadIdentity();
+            DrawFullscreenTexture(gl, _compositionTex[0], 1f);
+        }
+        finally
+        {
+            gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, (uint)previous[0]);
+            gl.Viewport(0, 0, ViewportWidth, ViewportHeight);
+            gl.MatrixMode(OpenGL.GL_PROJECTION);
+            gl.LoadIdentity();
+            gl.MatrixMode(OpenGL.GL_MODELVIEW);
+            gl.LoadIdentity();
+        }
+    }
+
+    private bool EnsureMasterTarget(OpenGL gl)
     {
         if (_masterFailed || !_compositeReady || ViewportWidth <= 0 || ViewportHeight <= 0) return false;
         if (_masterFbo[0] == 0 || _masterW != ViewportWidth || _masterH != ViewportHeight)
@@ -1641,6 +1719,12 @@ void main()
                 gl.BindTexture(OpenGL.GL_TEXTURE_2D, 0);
             }
         }
+        return true;
+    }
+
+    private bool EnsureMasterComposition(OpenGL gl, MappingModule mapping)
+    {
+        if (!EnsureMasterTarget(gl)) return false;
 
         var previous = new int[1];
         gl.GetInteger(OpenGL.GL_FRAMEBUFFER_BINDING_EXT, previous);
@@ -1655,14 +1739,25 @@ void main()
             gl.LoadIdentity();
             gl.MatrixMode(OpenGL.GL_MODELVIEW);
             gl.LoadIdentity();
-            foreach (var layer in mapping.Layers)
+            // The remap feed is the scene program (layers + generative +
+            // shader) so the console layer controls stay live on this path.
+            // Surface feeds remain as fallback for scenes without layers.
+            var sceneLayers = _scenes?.Layers;
+            if (sceneLayers is { Count: > 0 })
             {
-                if (layer.Data.Visible && layer.Data.Opacity > 0.001)
-                    DrawLayer(gl, layer.Source, (float)layer.Data.Opacity);
+                DrawMediaFor(gl, sceneLayers);
             }
-            // Generative and shader are part of the program: they render into
-            // the master composition so the UV remap distributes them like
-            // any other layer (previously they were skipped on this path).
+            else
+            {
+                var drewFeed = false;
+                foreach (var layer in mapping.Layers)
+                {
+                    if (!layer.Data.Visible || layer.Data.Opacity <= 0.001) continue;
+                    DrawLayer(gl, layer.Source, (float)layer.Data.Opacity);
+                    drewFeed = true;
+                }
+                if (!drewFeed) DrawMediaFor(gl, null);
+            }
             if (_generative is { Enabled: true } genMaster) DrawGenerative(gl, genMaster);
             if (_shader is { Enabled: true } shaderMaster) DrawShader(gl, shaderMaster);
             return true;
