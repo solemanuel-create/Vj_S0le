@@ -223,6 +223,9 @@ public partial class MainWindow : System.Windows.Window
     private bool _smokeMediaPngOk;
     private bool _smokeMediaJpgOk;
     private bool _smokeMediaUhdOk;
+    private int _smokeWebcamSamples;
+    private double _smokeWebcamP50;
+    private double _smokeWebcamP95;
     private string _smokeMediaMp4 = "no-sample";
     private string _smokeMediaWebm = "n/a";
 
@@ -3382,10 +3385,28 @@ void main()
         if (src == null) return;
         try
         {
+            // Nothing else consumes the camera during a smoke run, so drain frames
+            // here: this is exactly the render-loop path (capture -> consume). The
+            // gate is about how long the operator waits, not that frames exist.
+            if (src.State == Vj_S0le_0.Media.MediaSourceState.Ready && src.HasNewFrame)
+                src.ConsumeFrame();
+
             if (src.State == Vj_S0le_0.Media.MediaSourceState.Ready && src.Width > 0 && src.Height > 0 && src.PixelsBgra != null)
             {
-                _smokeWebcamStatus = $"ok:{src.Width}x{src.Height}";
-                _logger?.Info($"[SMOKE] webcam ok {src.Width}x{src.Height}");
+                var (p50, p95, samples) = src is Vj_S0le_0.Media.WebcamMediaSource cam
+                    ? cam.GetConsumeLatencyStats()
+                    : (0d, 0d, 0);
+                _smokeWebcamSamples = samples;
+                _smokeWebcamP50 = p50;
+                _smokeWebcamP95 = p95;
+                if (samples < 20 && DateTimeOffset.UtcNow < _smokeWebcamDeadline)
+                    return;
+
+                _smokeWebcamStatus = samples == 0
+                    ? $"ok:{src.Width}x{src.Height}:lat=na"
+                    : $"ok:{src.Width}x{src.Height}:p50_ms={p50:F1}:p95_ms={p95:F1}:n={samples}"
+                         + $":gate={(p95 < 100 ? "pass" : "fail")}";
+                _logger?.Info($"[SMOKE] webcam {_smokeWebcamStatus}");
                 _smokeWebcamSource = null;
                 return;
             }

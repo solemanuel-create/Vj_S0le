@@ -81,7 +81,10 @@ public sealed class MediaModule : IModule
         // build-config change or a clone on another machine (see
         // ProjectStore.ToPortableMediaPath). Resolve once, here: every media
         // source in the app is opened through this method.
-        uri = ProjectStore.ResolveMediaPath(uri);
+        // Device URIs ("webcam:default", "webcam:EOS") are not file paths: they
+        // must reach CreateSource untouched or they open as a bogus file.
+        if (!uri.StartsWith("webcam:", StringComparison.OrdinalIgnoreCase))
+            uri = ProjectStore.ResolveMediaPath(uri);
         var key = Normalize(uri);
         lock (_gate)
         {

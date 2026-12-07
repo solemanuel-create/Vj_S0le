@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using System.Runtime.InteropServices.WindowsRuntime;
 using System.Threading.Tasks;
@@ -21,6 +21,8 @@ public sealed class WebcamMediaSource : IMediaSource
     private int _w, _h;
     private bool _newFrame;
     private bool _opening;
+    private DateTimeOffset _lastFrameAt = DateTimeOffset.MinValue;
+    private DateTimeOffset _frameCapturedAt = DateTimeOffset.MinValue;
     private DateTimeOffset _lastOpenAttempt = DateTimeOffset.MinValue;
     private int _openAttempts;
 
@@ -98,14 +100,22 @@ public sealed class WebcamMediaSource : IMediaSource
             if (status != MediaFrameReaderStartStatus.Success)
                 throw new InvalidOperationException($"FrameReader start failed: {status}");
 
+            var wasDown = _downSince != DateTimeOffset.MinValue;
             State = MediaSourceState.Ready;
             LastError = null;
+            if (wasDown)
+            {
+                MarkUp();
+                _logger.Info($"[Media] Webcam recovered after {RecoveryCount} attempt(s)");
+            }
             _logger.Info($"[Media] Webcam ready: {frameSource.Info.DeviceInformation?.Name ?? "default"}");
         }
         catch (Exception ex)
         {
             State = MediaSourceState.Faulted;
             LastError = ex.Message;
+            FaultCount++;
+            MarkDown(ex.Message);
             _logger.Warn($"[Media] Webcam unavailable: {ex.Message}");
             CleanupCapture();
         }
@@ -161,10 +171,40 @@ public sealed class WebcamMediaSource : IMediaSource
         return devices.Select((d, i) => $"{i}:{d.Name ?? "unnamed"}").ToArray();
     }
 
+    /// <summary>How many times capture failed (unplugged, driver reset).</summary>
+    public int FaultCount { get; private set; }
+
+    /// <summary>How many times the source came back to Ready after a failure.</summary>
+    public int RecoveryCount { get; private set; }
+
+    /// <summary>Total seconds spent in Faulted/Missing and unable to deliver frames.</summary>
+    public double DowntimeSeconds { get; private set; }
+
+    private DateTimeOffset _downSince = DateTimeOffset.MinValue;
+
+    private void MarkDown(string reason)
+    {
+        if (_downSince == DateTimeOffset.MinValue) _downSince = DateTimeOffset.UtcNow;
+        if (State != MediaSourceState.Faulted && State != MediaSourceState.Missing) return;
+        _logger.Warn($"[Media] Webcam down: {reason}");
+    }
+
+    private void MarkUp()
+    {
+        if (_downSince != DateTimeOffset.MinValue)
+        {
+            DowntimeSeconds += (DateTimeOffset.UtcNow - _downSince).TotalSeconds;
+            _downSince = DateTimeOffset.MinValue;
+            if (RecoveryCount >= 0) RecoveryCount++;
+        }
+    }
+
     private void Capture_Failed(MediaCapture sender, MediaCaptureFailedEventArgs errorEventArgs)
     {
         State = MediaSourceState.Faulted;
         LastError = errorEventArgs.Message;
+        FaultCount++;
+        MarkDown($"code={errorEventArgs.Code} {errorEventArgs.Message}");
         _logger.Warn($"[Media] Webcam failed: {errorEventArgs.Code} {errorEventArgs.Message}");
         CleanupCapture();
     }
@@ -191,12 +231,15 @@ public sealed class WebcamMediaSource : IMediaSource
                 var h = converted.PixelHeight;
                 var buf = new byte[w * h * 4];
                 converted.CopyToBuffer(buf.AsBuffer());
+                var capturedAt = DateTimeOffset.UtcNow;
                 lock (_frameGate)
                 {
                     _latest = buf;
                     _w = w;
                     _h = h;
                     _newFrame = true;
+                    _frameCapturedAt = capturedAt;
+                    _lastFrameAt = capturedAt;
                 }
             }
             finally
@@ -222,9 +265,40 @@ public sealed class WebcamMediaSource : IMediaSource
         {
             if (!_newFrame) return null;
             _newFrame = false;
+            RecordConsumeLatency(DateTimeOffset.UtcNow - _frameCapturedAt);
             return _latest;
         }
     }
+
+    private readonly List<double> _consumeLatencyMs = new(256);
+
+    private void RecordConsumeLatency(TimeSpan age)
+    {
+        if (_consumeLatencyMs.Count >= 600) _consumeLatencyMs.RemoveAt(0);
+        _consumeLatencyMs.Add(age.TotalMilliseconds);
+    }
+
+    /// <summary>
+    /// Capture -> consume latency percentiles in ms: how long a webcam frame
+    /// waited before the render loop picked it up. This is the real lag the
+    /// operator feels; FPS alone never reveals it.
+    /// </summary>
+    public (double P50, double P95, int Samples) GetConsumeLatencyStats()
+    {
+        lock (_frameGate)
+        {
+            if (_consumeLatencyMs.Count == 0) return (0, 0, 0);
+            var sorted = _consumeLatencyMs.OrderBy(v => v).ToArray();
+            double Pct(double q) => sorted[Math.Clamp((int)Math.Round((sorted.Length - 1) * q), 0, sorted.Length - 1)];
+            return (Pct(0.50), Pct(0.95), sorted.Length);
+        }
+    }
+
+    /// <summary>Seconds since the last delivered frame (0 before the first one).</summary>
+    public double SecondsSinceLastFrame =>
+        _lastFrameAt == DateTimeOffset.MinValue
+            ? -1
+            : (DateTimeOffset.UtcNow - _lastFrameAt).TotalSeconds;
 
     public void Close()
     {
