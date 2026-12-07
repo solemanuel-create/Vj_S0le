@@ -655,14 +655,24 @@ void main()
                 if (advanced.UseUvRemap && _uvBakeReady && _remapReady)
                 {
                     DrawUvRemappedOutput(gl, advanced, mapping);
+                    // Piano/audio are diagnostic overlays: they stay flat on
+                    // screen (not warped into the remap) like the normal path.
+                    if (_piano is { Enabled: true } pianoOverlay)
+                        DrawPianoOverlay(gl, pianoOverlay);
+                    if (_audio is { Active: true } audioOverlay)
+                        DrawAudioOverlay(gl, audioOverlay);
                     if (_probeMappingRequested) ProbeMapping(gl);
                 }
                 else
+                {
                     DrawAdvancedOutput(gl, advanced, mapping);
+                    DrawProgramEffects(gl);
+                }
             }
             else if (_mapping is { HasVisibleSurfaces: true } mappingLegacy)
             {
                 DrawMapping(gl, mappingLegacy);
+                DrawProgramEffects(gl);
             }
             else
             {
@@ -1419,6 +1429,23 @@ void main()
         gl.Enable(OpenGL.GL_TEXTURE_2D);
     }
 
+    /// <summary>
+    /// Generative + shader effect stack drawn on top of mapped surfaces in
+    /// the non-remap paths. In the UV-remap path they are baked into the
+    /// master composition instead (see EnsureMasterComposition).
+    /// </summary>
+    private void DrawProgramEffects(OpenGL gl)
+    {
+        if (_generative is { Enabled: true } generative)
+            DrawGenerative(gl, generative);
+        if (_shader is { Enabled: true } shader)
+            DrawShader(gl, shader);
+        if (_piano is { Enabled: true } piano)
+            DrawPianoOverlay(gl, piano);
+        if (_audio is { Active: true } audio)
+            DrawAudioOverlay(gl, audio);
+    }
+
     private void DrawMapping(OpenGL gl, MappingModule mapping)
     {
         foreach (var layer in mapping.Layers)
@@ -1633,6 +1660,11 @@ void main()
                 if (layer.Data.Visible && layer.Data.Opacity > 0.001)
                     DrawLayer(gl, layer.Source, (float)layer.Data.Opacity);
             }
+            // Generative and shader are part of the program: they render into
+            // the master composition so the UV remap distributes them like
+            // any other layer (previously they were skipped on this path).
+            if (_generative is { Enabled: true } genMaster) DrawGenerative(gl, genMaster);
+            if (_shader is { Enabled: true } shaderMaster) DrawShader(gl, shaderMaster);
             return true;
         }
         finally
