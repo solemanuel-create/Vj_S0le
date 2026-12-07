@@ -502,6 +502,20 @@ escalares que o `RenderModule` já sabe consumir (como faz com `AudioModule`
 para o glow). Aplicar como *sinal*, não como textura, é o que é coerente com a
 arquitetura existente.
 
+### Aplicado: bridge nativo em JSON (`KinectBridge.exe`)
+
+O padrão acima foi implementado como processo nativo, não como cliente OSC.
+O JSON por linha cumpre o mesmo papel do OSC (sinal escalar fora de banda),
+sem adicionar dependência de rede nem biblioteca OSC ao projeto.
+
+| o que se aprendeu | onde |
+|---|---|
+| SDK v1.8 é .NET Framework; `Microsoft.Kinect.dll` lança `TypeLoadException` no .NET 9 | medido aqui: `System.Diagnostics.Eventing.EventDescriptor` |
+| o `NuiApi` nativo funciona no mesmo hardware | `NuiInitialize=0x0`, 296/300 frames |
+| `E_NUI_DEVICE_IN_USE` é quase sempre **outro processo nosso** esquecido | 4 órfãos segurando o sensor |
+| desinscrever um evento WinRT de dentro do próprio callback derruba o processo | `0xC0000005` em `EventSource.UnsubscribeFromNative` — mesma classe de crash do Circle-000 com o log do OF |
+| um sensor que não abre deve dizer **por quê** em português | `hrText(HRESULT)`, ideia de `kinect1473.cpp` |
+
 ## 🤝 Contribuindo Referências
 
 Encontrou novo recurso/comunidade? Abra PR em [REFERENCES.md](./REFERENCES.md).
