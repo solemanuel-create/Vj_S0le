@@ -22,6 +22,9 @@ public sealed class WebcamMediaSource : IMediaSource
     private bool _newFrame;
     private bool _opening;
     private DateTimeOffset _lastFrameAt = DateTimeOffset.MinValue;
+    private int _frameErrors;
+    private int _missingBitmaps;
+    private long _frameCount;
     private DateTimeOffset _frameCapturedAt = DateTimeOffset.MinValue;
     private DateTimeOffset _lastOpenAttempt = DateTimeOffset.MinValue;
     private int _openAttempts;
@@ -68,13 +71,17 @@ public sealed class WebcamMediaSource : IMediaSource
         {
             CleanupCapture();
             var capture = new MediaCapture();
-            // Cpu memory preference forces a software path this camera's USB
-            // driver rejects; Auto lets the driver pick its native one. Shared
-            // read-only lets the sensor be observed instead of seized.
+            // Cpu is required here, and this was the bug behind a black output.
+            // With Auto the driver leaves frames in GPU memory, so every arrival
+            // carries a VideoMediaFrame whose SoftwareBitmap is null: the reader
+            // fired ~38 times in 3s and produced nothing to draw. Measured on
+            // this camera: Auto -> 0 bitmaps / 38 frames, Cpu -> 37 bitmaps /
+            // 37 frames. Shared read-only lets the sensor be observed instead of
+            // seized, which is what let the Kinect coexist with it.
             var settings = new MediaCaptureInitializationSettings
             {
                 StreamingCaptureMode = StreamingCaptureMode.Video,
-                MemoryPreference = MediaCaptureMemoryPreference.Auto,
+                MemoryPreference = MediaCaptureMemoryPreference.Cpu,
                 SharingMode = MediaCaptureSharingMode.SharedReadOnly
             };
             var deviceId = await ResolveDeviceIdAsync();
@@ -240,7 +247,15 @@ public sealed class WebcamMediaSource : IMediaSource
         {
             using var frame = sender.TryAcquireLatestFrame();
             var softwareBitmap = frame?.VideoMediaFrame?.SoftwareBitmap;
-            if (softwareBitmap == null) return;
+            if (softwareBitmap == null)
+            {
+                // A null bitmap means frames are landing in GPU memory instead of
+                // CPU memory (see MemoryPreference.Cpu above). Say so once rather
+                // than counting arrivals that can never be drawn.
+                if (_missingBitmaps++ == 0)
+                    _logger.Warn("[Media] Webcam frames carry no SoftwareBitmap: check MemoryPreference");
+                return;
+            }
 
             SoftwareBitmap converted = softwareBitmap;
             bool disposeConverted = false;
@@ -265,6 +280,7 @@ public sealed class WebcamMediaSource : IMediaSource
                     _newFrame = true;
                     _frameCapturedAt = capturedAt;
                     _lastFrameAt = capturedAt;
+                    _frameCount++;
                 }
             }
             finally
@@ -274,7 +290,9 @@ public sealed class WebcamMediaSource : IMediaSource
         }
         catch (Exception ex)
         {
-            _logger.Debug($"[Media] Webcam frame error: {ex.Message}");
+            _frameErrors++;
+            if (_frameErrors <= 3)
+                _logger.Warn($"[Media] Webcam frame error #{_frameErrors}: {ex.GetType().Name}: {ex.Message}");
         }
     }
 

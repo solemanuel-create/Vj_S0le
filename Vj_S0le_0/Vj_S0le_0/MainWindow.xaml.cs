@@ -1819,8 +1819,12 @@ public partial class MainWindow : System.Windows.Window
                 {
                     _smokeWebcamPixelProbe = $"probe1=[{_smokeWebcamProbeOne}] probe2=[{two}]";
                     var changed = _smokeWebcamProbeOne != two;
-                    var sawImage = _smokeWebcamProbeOne.Contains("nonblack=100")
-                                || _smokeWebcamProbeOne.Contains("nonblack=1");
+                    // A real camera scene is never 100% lit: clothes, shadow and
+                    // background leave part of a 16x16 block dark. Requiring
+                    // "nonblack=100" reported a working feed as black. What
+                    // separates "image on screen" from "nothing drew" is a
+                    // measurable amount of light that also changes between reads.
+                    var sawImage = ParseNonBlack(_smokeWebcamProbeOne) >= 0.15;
                     _smokeWebcamStatus = $"{_smokeWebcamStatus}:img={(changed ? "live" : "static")}:probe1=[{_smokeWebcamProbeOne}]:probe2=[{two}]";
                     _logger?.Info($"[SMOKE] webcam framebuffer {_smokeWebcamStatus.Split(":img=").Last()}");
                     if (!changed)
@@ -3442,6 +3446,25 @@ void main()
         return null;
     }
 
+    // The probe reports "nonblack=46%". A real camera scene never fills a
+    // block completely: clothes and shadow leave part of it dark, so demanding
+    // 100% reported a working feed as black. Anything unparseable counts as
+    // "not measured" and must never pass as an image.
+    private static double ParseNonBlack(string? probe)
+    {
+        if (probe == null) return 0;
+        var i = probe.IndexOf("nonblack=", StringComparison.Ordinal);
+        if (i < 0) return 0;
+        var span = probe.Substring(i + "nonblack=".Length);
+        var end = span.IndexOf(':');
+        if (end >= 0) span = span.Substring(0, end);
+        return double.TryParse(span.TrimEnd('%'),
+            System.Globalization.NumberStyles.Float,
+            System.Globalization.CultureInfo.InvariantCulture, out var v)
+            ? v / 100.0
+            : 0;
+    }
+
     private void RunWebcamSmoke()
     {
         _smokeWebcamDone = true;
@@ -3554,7 +3577,7 @@ void main()
             if (src.State == Vj_S0le_0.Media.MediaSourceState.Ready && src.HasNewFrame)
                 src.ConsumeFrame();
 
-            if (src.State == Vj_S0le_0.Media.MediaSourceState.Ready && src.Width > 0 && src.Height > 0 && src.PixelsBgra != null)
+            if (src.State == Vj_S0le_0.Media.MediaSourceState.Ready && src.Width > 0 && src.Height > 0 && src.HasFrame)
             {
                 var (p50, p95, samples) = src is Vj_S0le_0.Media.WebcamMediaSource cam
                     ? cam.GetConsumeLatencyStats()
@@ -3590,6 +3613,14 @@ void main()
             }
             if (DateTimeOffset.UtcNow >= _smokeWebcamDeadline)
             {
+                // Distinguish "nothing ever arrived" from "the ok: result was
+                // already recorded and this stale timer kept ticking": a timeout
+                // must never overwrite a measured success.
+                if (_smokeWebcamStatus != null && _smokeWebcamStatus.StartsWith("ok:", StringComparison.Ordinal))
+                {
+                    _smokeWebcamSource = null;
+                    return;
+                }
                 _smokeWebcamStatus = $"timeout:{src.State}";
                 _logger?.Warn($"[SMOKE] webcam timeout state={src.State} err={src.LastError}");
                 _smokeWebcamSource = null;
