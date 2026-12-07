@@ -1,4 +1,4 @@
-﻿# Build results
+# Build results
 [Bb]in/
 [Oo]bj/
 
@@ -22,6 +22,11 @@ Thumbs.db
 
 # Test results
 TestResults/
+
+# Kinect bridge: native binary built locally, not a source artefact
+Vj_S0le_0/KinectBridge/*.exe
+Vj_S0le_0/KinectBridge/*.exe.old
+Vj_S0le_0/KinectBridge/*.obj
 
 tools/smoke-last.txt
 
