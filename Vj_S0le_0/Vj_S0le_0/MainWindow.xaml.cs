@@ -1487,7 +1487,31 @@ public partial class MainWindow : System.Windows.Window
         _smokeTimer.Tick += SmokeTimer_Tick;
         _smokeTimer.Start();
 
+        EnsureWindowOnPrimaryScreen();
         TryInitialize();
+    }
+
+    /// <summary>
+    /// WindowStartupLocation="CenterScreen" follows the monitor under the
+    /// cursor, so the console can open on the output display. When no
+    /// output arg owns the bounds, center the window on the primary screen
+    /// so the operator always lands on their console display.
+    /// </summary>
+    private void EnsureWindowOnPrimaryScreen()
+    {
+        if (_screenIndex >= 0 || _fullscreenRequested || _wallRequested || _wallQuadsRequested)
+            return;
+        var primary = Forms.Screen.PrimaryScreen;
+        if (primary == null) return;
+        var wa = primary.WorkingArea;
+        var w = Math.Min(Width, wa.Width);
+        var h = Math.Min(Height, wa.Height);
+        Width = w;
+        Height = h;
+        Left = wa.Left + (wa.Width - w) / 2.0;
+        Top = wa.Top + (wa.Height - h) / 2.0;
+        WindowStartupLocation = WindowStartupLocation.Manual;
+        _logger?.Info($"[Output] console centered on primary {primary.DeviceName} {wa}");
     }
 
     private void SmokeTimer_Tick(object? sender, EventArgs e)
