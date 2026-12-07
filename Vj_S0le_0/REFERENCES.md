@@ -608,3 +608,26 @@ Pergunta objetiva: <uma pergunta por tópico>
 
 Regra: postar **um** problema por tópico, com log curto e números medidos; sem isso a comunidade não consegue ajudar.
 
+
+### Varredura — softwares VJ open-source com mapping (2026-12-07)
+
+| Referência | Stack / Licença | O que observar | Link |
+|---|---|---|---|
+| **Phosphor VJ** | Rust + wgpu + egui, GPL-3.0 | VDMX-style layers/clips + MadMapper-style mapping + LED pixel mapping; render graph e project model separados do app; ISF shaders (325); beat detection; Auto show/cue list | https://github.com/fillinthe/phosphor |
+| **Ghost Arcade (repo principal)** | Rust/wgpu, AGPL-3.0 | Corner/mesh/**Bezier warp**, source cropping, curved masks, screen slices, **groups**, **edge blending**, multi-output, Looks beat-synced, decks+crossfade | https://github.com/riskcapital/ghost-arcade |
+| **OpenVJ** | React/Three.js, MIT | Quad warp + **máscaras com formas** (circle/ellipse/diamond/star/polygon), lock de surface, browser | https://github.com/kniessner/openvj |
+| **vmapper** | Python, open-source | Caneta bezier, warp grid, **magnet snap/point welding**, scene rectangle em cm reais, **edge blending**, export `.vmmap`, detecção de objetos por câmera | https://github.com/FabioPavanetto/vmapper |
+| **Varda** | MIT | **Routing broadcast**: sources > decks > channels > mixer > surfaces > outputs; timeline + takeover manual — valida o futuro bus preview/program (TAKE/SAFE) | https://github.com/im-knots/varda |
+| **WATCHOUT Corner Pinning** (docs) | Comercial | **Constraint de convexidade**: cantos que gerariam quad auto-intersectante são ajustados automaticamente — referência direta para o guard implementado no `MappingModule.SetCorner` | https://docs.dataton.com/watchout-7-new/watchout/effects-and-tweens/corner-pinning.html |
+
+Ideias extraídas para o roteiro:
+
+- **Máscaras com formas** (OpenVJ): círculo/elipse/estrela além do rect — nosso MASK hoje é só retângulo+feather; Shapes no shader seriam upgrade barato.
+- **Bezier warp / warp grid** (Ghost Arcade, vmapper): nosso mesh é bilinear NxM; curves Would habilitar organic mapping.
+- **Edge blending por saída** (Ghost Arcade, vmapper): confirma como pendência real do wall — ambos tratam como feature de primeira classe.
+- **Magnet snap / point welding** (vmapper): alinhar cantos de superfícies adjacentes — UX de mapping profissional.
+- **Scene rectangle em cm** (vmapper): mapeamento fisicamente calibrado (métrico real do palco/projetor).
+- **Grupos de superfícies** (Ghost Arcade): opacidade/visibilidade por grupo.
+- **ISF como formato de shader** (Phosphor/Ghost Arcade/OpenVJ): ecossistema de 300+ shaders compatíveis — caminho para importar conteúdo em vez de só GLSL próprio.
+- **Routing broadcast** (Varda): arquitetura sources→decks→mixer→surfaces→outputs é o modelo do nosso futuro TAKE/SAFE program bus.
+- **Auto show / cue list com timecode** (Phosphor): reforça Fase 12 (LTC/MTC já previsto).
