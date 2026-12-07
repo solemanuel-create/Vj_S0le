@@ -513,6 +513,12 @@ void main()
     }
 
     public int ViewportWidth { get; private set; }
+    /// <summary>Internal render scale (supersampling): the program renders at
+    /// viewport×scale into the composition/master FBOs and is presented
+    /// downscaled — used to simulate 4K output on lower-res displays.
+    /// Wall cells always render at native monitor resolution.</summary>
+    public float RenderScale { get; set; } = 1f;
+    private int _screenW, _screenH;
     public int ViewportHeight { get; private set; }
     public string GlVersion { get; private set; } = "unknown";
     public string GlRenderer { get; private set; } = "unknown";
@@ -654,6 +660,18 @@ void main()
             var advancedDraw = advancedReady && _mapping != null &&
                 (remapPath || _mapping.HasVisibleSurfaces);
 
+            // Supersample: content passes render into FBOs at viewport×scale
+            // while screen-space overlays/monitors keep the real backbuffer
+            // size. Wall cells skip this — each monitor renders natively.
+            _screenW = ViewportWidth;
+            _screenH = ViewportHeight;
+            var ss = Math.Clamp(RenderScale, 1f, 4f);
+            if (ss > 1.01f && wallCells == null && _screenW > 0 && _screenH > 0)
+            {
+                ViewportWidth = Math.Min(8192, (int)Math.Round(_screenW * ss));
+                ViewportHeight = Math.Min(8192, (int)Math.Round(_screenH * ss));
+            }
+
             // Non-remap paths render into the composition FBO so the
             // COMPOSITION monitor always mirrors the live output frame.
             var compBound = false;
@@ -670,6 +688,10 @@ void main()
                 if (remapPath)
                 {
                     DrawUvRemappedOutput(gl, _advancedOutput!, _mapping!);
+                    // Back to backbuffer space for the diagnostic overlays.
+                    ViewportWidth = _screenW;
+                    ViewportHeight = _screenH;
+                    gl.Viewport(0, 0, _screenW, _screenH);
                     // Piano/audio are diagnostic overlays: they stay flat on
                     // screen (not warped into the remap) like the normal path.
                     if (_piano is { Enabled: true } pianoOverlay)
@@ -728,14 +750,25 @@ void main()
 
             if (compBound)
             {
+                ViewportWidth = _screenW;
+                ViewportHeight = _screenH;
                 gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, previousFbo);
-                gl.Viewport(0, 0, ViewportWidth, ViewportHeight);
+                gl.Viewport(0, 0, _screenW, _screenH);
                 gl.MatrixMode(OpenGL.GL_PROJECTION);
                 gl.LoadIdentity();
                 gl.MatrixMode(OpenGL.GL_MODELVIEW);
                 gl.LoadIdentity();
                 DrawCompositionTexture(gl);
                 MirrorCompositionToMaster(gl);
+            }
+
+            // Safety: never leave the logical viewport scaled for
+            // screen-space work (overlays, capture, recorder).
+            if (ViewportWidth != _screenW || ViewportHeight != _screenH)
+            {
+                ViewportWidth = _screenW;
+                ViewportHeight = _screenH;
+                gl.Viewport(0, 0, _screenW, _screenH);
             }
 
             gl.Flush();
@@ -767,7 +800,14 @@ void main()
             return;
 
         _monitorCaptureClock.Restart();
-        var size = checked(ViewportWidth * ViewportHeight * 4);
+        // FBOs may be larger than the backbuffer under RenderScale — read at
+        // the FBO's own size so the monitor never sees a cropped frame.
+        var mw = _masterW > 0 ? _masterW : ViewportWidth;
+        var mh = _masterH > 0 ? _masterH : ViewportHeight;
+        var cw = _compositionW > 0 ? _compositionW : ViewportWidth;
+        var ch = _compositionH > 0 ? _compositionH : ViewportHeight;
+        if (mw != cw || mh != ch) return; // mismatched FBO sizes: skip frame
+        var size = checked(mw * mh * 4);
         if (_monitorPreviewBuffer == null || _monitorPreviewBuffer.Length != size)
             _monitorPreviewBuffer = new byte[size];
         if (_monitorCompositionBuffer == null || _monitorCompositionBuffer.Length != size)
@@ -778,10 +818,10 @@ void main()
         try
         {
             gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, _masterFbo[0]);
-            gl.ReadPixels(0, 0, ViewportWidth, ViewportHeight, OpenGL.GL_BGRA,
+            gl.ReadPixels(0, 0, mw, mh, OpenGL.GL_BGRA,
                 OpenGL.GL_UNSIGNED_BYTE, _monitorPreviewBuffer);
             gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, _compositionFbo[0]);
-            gl.ReadPixels(0, 0, ViewportWidth, ViewportHeight, OpenGL.GL_BGRA,
+            gl.ReadPixels(0, 0, cw, ch, OpenGL.GL_BGRA,
                 OpenGL.GL_UNSIGNED_BYTE, _monitorCompositionBuffer);
         }
         catch (Exception ex)
@@ -794,7 +834,7 @@ void main()
             gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, (uint)previous[0]);
         }
 
-        MonitorFramesReady?.Invoke(_monitorPreviewBuffer, _monitorCompositionBuffer, ViewportWidth, ViewportHeight);
+        MonitorFramesReady?.Invoke(_monitorPreviewBuffer, _monitorCompositionBuffer, mw, mh);
     }
 
     /// <summary>
@@ -1509,7 +1549,8 @@ void main()
         finally
         {
             gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, (uint)previous[0]);
-            gl.Viewport(0, 0, ViewportWidth, ViewportHeight);
+            gl.Viewport(0, 0, _screenW > 0 ? _screenW : ViewportWidth,
+                _screenH > 0 ? _screenH : ViewportHeight);
         }
 
         DrawCompositionTexture(gl);

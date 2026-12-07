@@ -1217,6 +1217,7 @@ public partial class MainWindow : System.Windows.Window
     private string? _projectFileArg;
     private List<int>? _wallScreensArg;
     private int? _wallConsoleArg;
+    private float? _renderScaleArg;
     private List<int>? _wallScenesArg;
     private bool _smokeWall;
     private bool _smokeWallDone;
@@ -1362,6 +1363,11 @@ public partial class MainWindow : System.Windows.Window
             else if (a.StartsWith("--wall-console=", StringComparison.OrdinalIgnoreCase))
             {
                 if (int.TryParse(a.Split('=', 2)[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var wc)) _wallConsoleArg = wc;
+            }
+            else if (a.StartsWith("--render-scale=", StringComparison.OrdinalIgnoreCase))
+            {
+                if (float.TryParse(a.Split('=', 2)[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var rs))
+                    _renderScaleArg = rs;
             }
             else if (a.Equals("--data-dir", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
                 _dataDirArg = args[++i];
@@ -1575,6 +1581,7 @@ public partial class MainWindow : System.Windows.Window
         // glFinish-based: measures submit->GPU-complete, stalls the pipeline,
         // so it only runs for the dedicated latency smoke.
         _render.MeasureLatency = _smokeLatency;
+        if (_renderScaleArg is { } rs) _render.RenderScale = rs;
         _output = new OutputModule(this, _logger, _ => UpdateChromeVisibility());
         _scenes = new SceneModule(_project, _media, _logger);
         _midi = new MidiModule(_project, _scenes, _logger, _midiInSpec, _midiOutSpec);

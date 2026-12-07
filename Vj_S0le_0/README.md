@@ -114,7 +114,7 @@ O launcher `Vj_S0le_0/vj-test.bat` reune os cenarios de validacao — duplo cliq
 | 7 Wall 1x2 | `--wall --wall-screens=0,1 --wall-console=0` | console na tela 1, saida limpa na tela 2 |
 | 8 Smokes | bateria `--smoke-*` | regressao automatica |
 
-Equivalente manual: `Vj_S0le_0.exe --list-audio` / `--list-cameras` listam dispositivos; `--wall-console=N` escolhe qual tela fica com o console no modo wall.
+Equivalente manual: `Vj_S0le_0.exe --list-audio` / `--list-cameras` listam dispositivos; `--wall-console=N` escolhe qual tela fica com o console no modo wall; `--render-scale=N` (ex.: `=2`) renderiza o programa em N× a resolucao da janela e apresenta downscaleado — simulacao de saida 4K em monitores menores (nao se aplica as celulas do wall, que renderizam na resolucao nativa de cada tela).
 
 ## Fase 3 - Midia/Codecs (pronta para gate físico)
 
