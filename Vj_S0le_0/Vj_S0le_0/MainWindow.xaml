@@ -578,6 +578,46 @@
                                     </DockPanel>
                                     <Slider x:Name="LayerOpacitySlider" Style="{StaticResource ThinSlider}" Minimum="0" Maximum="1"
                                             ValueChanged="MappingInspectorSlider_ValueChanged" Tag="layer-opacity"/>
+                                    <DockPanel Margin="0,6,0,2">
+                                        <TextBlock Text="LAYER RECT" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/>
+                                        <TextBlock x:Name="LayerRectText" Text="--" Style="{StaticResource Mono}" FontSize="8" HorizontalAlignment="Right"/>
+                                    </DockPanel>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="14"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="X" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}" VerticalAlignment="Center"/>
+                                        <Slider Grid.Column="1" x:Name="LayerRectXSlider" Style="{StaticResource ThinSlider}" Minimum="0" Maximum="1"
+                                                ValueChanged="MappingInspectorSlider_ValueChanged" Tag="layer-rect-x"/>
+                                    </Grid>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="14"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="Y" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}" VerticalAlignment="Center"/>
+                                        <Slider Grid.Column="1" x:Name="LayerRectYSlider" Style="{StaticResource ThinSlider}" Minimum="0" Maximum="1"
+                                                ValueChanged="MappingInspectorSlider_ValueChanged" Tag="layer-rect-y"/>
+                                    </Grid>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="14"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="W" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}" VerticalAlignment="Center"/>
+                                        <Slider Grid.Column="1" x:Name="LayerRectWSlider" Style="{StaticResource ThinSlider}" Minimum="0.02" Maximum="1"
+                                                ValueChanged="MappingInspectorSlider_ValueChanged" Tag="layer-rect-w"/>
+                                    </Grid>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="14"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="H" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}" VerticalAlignment="Center"/>
+                                        <Slider Grid.Column="1" x:Name="LayerRectHSlider" Style="{StaticResource ThinSlider}" Minimum="0.02" Maximum="1"
+                                                ValueChanged="MappingInspectorSlider_ValueChanged" Tag="layer-rect-h"/>
+                                    </Grid>
                                     <DockPanel Margin="0,5,0,2">
                                         <TextBlock Text="SURFACE OPACITY" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/>
                                         <TextBlock x:Name="SurfaceOpacityText" Text="--" Style="{StaticResource Mono}" FontSize="8" HorizontalAlignment="Right"/>

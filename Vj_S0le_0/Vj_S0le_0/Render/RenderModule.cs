@@ -1212,7 +1212,7 @@ void main()
             foreach (var layer in layers)
             {
                 var layerAlpha = (float)layer.Opacity;
-                if (layerAlpha > 0.001f) DrawLayer(gl, layer.Source, layerAlpha);
+                if (layerAlpha > 0.001f) DrawLayer(gl, layer.Source, layerAlpha, layer.Data);
             }
             return;
         }
@@ -2905,7 +2905,7 @@ void main()
         }
     }
 
-    private void DrawLayer(OpenGL gl, IMediaSource src, float alpha)
+    private void DrawLayer(OpenGL gl, IMediaSource src, float alpha, LayerData? data = null)
     {
         var tex = GetOrCreateTexture(src);
         EnsureTextureData(gl, tex, src);
@@ -2913,8 +2913,8 @@ void main()
         if (tex.W <= 0 || tex.H <= 0) return;
         var srcW = src.Width > 0 ? src.Width : tex.W;
         var srcH = src.Height > 0 ? src.Height : tex.H;
-        GetQuad(srcW, srcH, out var x0, out var y0, out var x1, out var y1);
-        GetSourceFraming(srcW, srcH, out var u0, out var v0, out var u1, out var v1);
+        GetLayerQuad(srcW, srcH, data, out var x0, out var y0, out var x1, out var y1, out var viewAspect);
+        GetSourceFraming(srcW, srcH, viewAspect, out var u0, out var v0, out var u1, out var v1);
 
         if (tex.Nv12) DrawNv12(gl, tex, x0, y0, x1, y1, alpha, u0, v0, u1, v1);
         else DrawBgra(gl, tex, x0, y0, x1, y1, alpha, u0, v0, u1, v1);
@@ -3329,13 +3329,60 @@ void main()
     /// place left to do it is the sampling rect: under Fill the rect is always
     /// 0..1 because the quad itself was already shaped.
     /// </summary>
+    /// <summary>
+    /// Destination quad for a scene layer. Without a custom rect this is the
+    /// historical full-frame <see cref="GetQuad"/>; with rect_x/y/w/h set the
+    /// same aspect-fit is computed inside that normalized sub-rectangle
+    /// (pixel space, because NDC axes are not isotropic).
+    /// </summary>
+    private void GetLayerQuad(int srcW, int srcH, LayerData? data,
+        out float x0, out float y0, out float x1, out float y1, out float viewAspect)
+    {
+        viewAspect = ViewportWidth > 0 && ViewportHeight > 0
+            ? (float)ViewportWidth / ViewportHeight : 1f;
+        var rx = Math.Clamp(data?.RectX ?? 0.0, 0.0, 1.0);
+        var ry = Math.Clamp(data?.RectY ?? 0.0, 0.0, 1.0);
+        var rw = Math.Clamp(data?.RectW ?? 1.0, 0.0, 1.0);
+        var rh = Math.Clamp(data?.RectH ?? 1.0, 0.0, 1.0);
+        var fullFrame = rx <= 0.0 && ry <= 0.0 && rw >= 1.0 && rh >= 1.0;
+        if (fullFrame || ViewportWidth <= 0 || ViewportHeight <= 0 || srcW <= 0 || srcH <= 0)
+        {
+            GetQuad(srcW, srcH, out x0, out y0, out x1, out y1);
+            return;
+        }
+
+        var viewW = (double)ViewportWidth;
+        var viewH = (double)ViewportHeight;
+        var px = rx * viewW;
+        var py = ry * viewH;
+        var pw = Math.Max(1.0, rw * viewW);
+        var ph = Math.Max(1.0, rh * viewH);
+        viewAspect = (float)(pw / ph);
+        var srcAspect = (float)srcW / srcH;
+        double qw, qh;
+        if (srcAspect > viewAspect) { qw = pw; qh = pw / srcAspect; }
+        else { qh = ph; qw = ph * srcAspect; }
+        var cx = px + pw / 2.0;
+        var cy = py + ph / 2.0;
+        x0 = (float)((cx - qw / 2.0) / viewW * 2.0 - 1.0);
+        x1 = (float)((cx + qw / 2.0) / viewW * 2.0 - 1.0);
+        y0 = (float)(1.0 - (cy + qh / 2.0) / viewH * 2.0);
+        y1 = (float)(1.0 - (cy - qh / 2.0) / viewH * 2.0);
+    }
+
     private void GetSourceFraming(int srcW, int srcH, out float u0, out float v0, out float u1, out float v1)
+        => GetSourceFraming(srcW, srcH, 0f, out u0, out v0, out u1, out v1);
+
+    private void GetSourceFraming(int srcW, int srcH, float viewAspect, out float u0, out float v0, out float u1, out float v1)
     {
         u0 = 0f; v0 = 0f; u1 = 1f; v1 = 1f;
         if (MediaMode == MediaFillMode.Fill) return;
-        if (ViewportWidth <= 0 || ViewportHeight <= 0 || srcW <= 0 || srcH <= 0) return;
+        if (srcW <= 0 || srcH <= 0) return;
+        if (viewAspect <= 0f)
+            viewAspect = ViewportWidth > 0 && ViewportHeight > 0
+                ? (float)ViewportWidth / ViewportHeight : 0f;
+        if (viewAspect <= 0f) return;
 
-        var viewAspect = (float)ViewportWidth / ViewportHeight;
         var srcAspect = (float)srcW / srcH;
         if (srcAspect > viewAspect)
         {

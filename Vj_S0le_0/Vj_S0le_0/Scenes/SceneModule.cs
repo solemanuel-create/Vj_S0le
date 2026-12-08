@@ -287,6 +287,29 @@ public sealed class SceneModule : IModule
         }
     }
 
+    /// <summary>
+    /// Live layer rectangle (normalized 0..1, origin top-left). Size is
+    /// clamped first so position can never push the rect off-canvas.
+    /// Caller decides when to mark the project dirty.
+    /// </summary>
+    public bool SetLayerRect(int layerIndex, double x, double y, double w, double h)
+    {
+        lock (_gate)
+        {
+            var scenes = _project.Current.Scenes;
+            if (ActiveSceneIndex < 0 || ActiveSceneIndex >= scenes.Count) return false;
+            var layers = scenes[ActiveSceneIndex].Layers;
+            if (layerIndex < 0 || layerIndex >= layers.Count) return false;
+            var layer = layers[layerIndex];
+            layer.RectW = Math.Clamp(w, 0.02, 1.0);
+            layer.RectH = Math.Clamp(h, 0.02, 1.0);
+            layer.RectX = Math.Clamp(x, 0.0, 1.0 - layer.RectW);
+            layer.RectY = Math.Clamp(y, 0.0, 1.0 - layer.RectH);
+            RebuildLayers(ActiveSceneIndex);
+            return true;
+        }
+    }
+
     /// <summary>Update video transport (loop mode, in/out points, speed) for a layer of the active scene.</summary>
     public bool SetLayerTransport(int layerIndex, string loop, double inPoint, double outPoint, double speed)
     {

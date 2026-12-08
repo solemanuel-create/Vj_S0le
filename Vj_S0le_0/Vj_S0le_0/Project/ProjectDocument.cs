@@ -346,6 +346,22 @@ public sealed class LayerData
     /// <summary>Playback speed multiplier, clamped 0.25..4.</summary>
     [JsonPropertyName("speed")]
     public double Speed { get; set; } = 1.0;
+
+    /// <summary>
+    /// Layer rectangle in normalized output space (0..1, origin top-left).
+    /// Defaults to the full frame so pre-rect projects render unchanged.
+    /// </summary>
+    [JsonPropertyName("rect_x")]
+    public double RectX { get; set; }
+
+    [JsonPropertyName("rect_y")]
+    public double RectY { get; set; }
+
+    [JsonPropertyName("rect_w")]
+    public double RectW { get; set; } = 1.0;
+
+    [JsonPropertyName("rect_h")]
+    public double RectH { get; set; } = 1.0;
 }
 
 public sealed class PresetData

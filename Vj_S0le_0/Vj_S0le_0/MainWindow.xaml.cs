@@ -2287,8 +2287,10 @@ public partial class MainWindow : System.Windows.Window
         }
     }
 
-    // Switching a camera is switching the layer source: the renderer draws the
-    // compiled scene, so the document must change and then be recompiled.
+    // Adding a camera ADDS a layer — it never removes the others, so the EOS
+    // and the HD cam can run side by side. Each new camera layer gets the
+    // next slot rect (full frame, then halves, then quarters) so two live
+    // feeds do not stack; the // LAYER RECT sliders fine-tune afterwards.
     private void UseCamera(string name)
     {
         if (_project == null || _scenes == null || _media == null)
@@ -2301,26 +2303,49 @@ public partial class MainWindow : System.Windows.Window
             _webcamUri = "webcam:" + name;
             _scenes.EnsureScenes(1);
             var scene = _project.Current.Scenes[_scenes.ActiveSceneIndex];
-            scene.Layers.Clear();
+            var uri = "webcam:" + name;
+            var existing = scene.Layers.FindIndex(
+                l => string.Equals(l.MediaUri, uri, StringComparison.OrdinalIgnoreCase));
+            if (existing >= 0)
+            {
+                _selectedLayerIndex = existing;
+                _scenes.Reapply();
+                if (CameraActive != null) CameraActive.Text = name;
+                CameraHint.Text = "já na cena: " + name;
+                RefreshMappingContext();
+                RefreshLayers();
+                return;
+            }
+            var slot = scene.Layers.Count(l =>
+                l.MediaUri != null && l.MediaUri.StartsWith("webcam:", StringComparison.OrdinalIgnoreCase));
+            var (rx, ry, rw, rh) = CameraSlotRect(slot);
             scene.Layers.Add(new LayerData
             {
-                Name = "webcam",
-                MediaUri = _webcamUri,
+                Name = "cam:" + name,
+                MediaUri = uri,
                 Opacity = 1.0,
                 Visible = true,
                 Loop = "loop",
-                Speed = 1.0
+                Speed = 1.0,
+                RectX = rx,
+                RectY = ry,
+                RectW = rw,
+                RectH = rh
             });
+            _selectedLayerIndex = scene.Layers.Count - 1;
             _scenes.Reapply();
             // The piano watches the same camera the operator just picked —
             // otherwise it analyzes the default device and never fires.
-            _piano?.RetargetCamera(_webcamUri);
+            _piano?.RetargetCamera(uri);
             if (_render != null)
                 _render.MediaMode = Vj_S0le_0.Render.MediaFillMode.Fit;
             if (CameraActive != null) CameraActive.Text = name;
             if (CameraLed != null) CameraLed.Fill = (Brush)FindResource("Green");
-            _logger?.Info($"[Camera] selected '{name}' -> scene '{scene.Name}' (layers={_scenes.Layers.Count})");
-            CameraHint.Text = "ao vivo: " + name;
+            _project.MarkDirty("camera-add");
+            _logger?.Info($"[Camera] added '{name}' -> scene '{scene.Name}' slot={slot} rect=({rx:0.##},{ry:0.##},{rw:0.##}x{rh:0.##}) layers={_scenes.Layers.Count}");
+            CameraHint.Text = "ao vivo: " + name + (slot > 0 ? $" (slot {slot + 1})" : "");
+            RefreshMappingContext();
+            RefreshLayers();
         }
         catch (Exception ex)
         {
@@ -2328,6 +2353,20 @@ public partial class MainWindow : System.Windows.Window
             CameraHint.Text = "falha: " + ex.Message;
         }
     }
+
+    // Normalized slot presets (origin top-left): first camera keeps the
+    // historical full frame; later cameras cascade into halves, then
+    // quarters, so simultaneous feeds are immediately distinguishable.
+    private static (double X, double Y, double W, double H) CameraSlotRect(int slot) => slot switch
+    {
+        0 => (0.0, 0.0, 1.0, 1.0),
+        1 => (0.5, 0.0, 0.5, 1.0),
+        2 => (0.0, 0.0, 0.5, 1.0),
+        3 => (0.0, 0.0, 0.5, 0.5),
+        4 => (0.5, 0.0, 0.5, 0.5),
+        5 => (0.0, 0.5, 0.5, 0.5),
+        _ => (0.5, 0.5, 0.5, 0.5)
+    };
 
     private async System.Threading.Tasks.Task LogCameraDevicesAsync()
     {
@@ -5112,6 +5151,11 @@ void main()
             SliceSelectionPanel.Children.Clear();
             if (LayerOpacitySlider != null) LayerOpacitySlider.IsEnabled = false;
             if (LayerOpacityText != null) LayerOpacityText.Text = "--";
+            if (LayerRectXSlider != null) LayerRectXSlider.IsEnabled = false;
+            if (LayerRectYSlider != null) LayerRectYSlider.IsEnabled = false;
+            if (LayerRectWSlider != null) LayerRectWSlider.IsEnabled = false;
+            if (LayerRectHSlider != null) LayerRectHSlider.IsEnabled = false;
+            if (LayerRectText != null) LayerRectText.Text = "--";
             RefreshMappingRoute();
             return;
         }
@@ -5223,6 +5267,21 @@ void main()
             LayerOpacitySlider.Value = layerData?.Opacity ?? 1.0;
             LayerOpacityText.Text = hasLayer ? $"{layerData!.Opacity:0%}" : "--";
 
+            var rectEnabled = hasLayer;
+            LayerRectXSlider.IsEnabled = rectEnabled;
+            LayerRectYSlider.IsEnabled = rectEnabled;
+            LayerRectWSlider.IsEnabled = rectEnabled;
+            LayerRectHSlider.IsEnabled = rectEnabled;
+            if (hasLayer)
+            {
+                LayerRectXSlider.Value = layerData!.RectX;
+                LayerRectYSlider.Value = layerData.RectY;
+                LayerRectWSlider.Value = layerData.RectW;
+                LayerRectHSlider.Value = layerData.RectH;
+                LayerRectText.Text = $"x{layerData.RectX:0%} y{layerData.RectY:0%} · {layerData.RectW:0%}×{layerData.RectH:0%}";
+            }
+            else LayerRectText.Text = "--";
+
             SurfaceOpacitySlider.IsEnabled = surfaceEffective;
             SurfaceVisibleBtn.IsEnabled = surfaceEffective;
             SurfaceMaskBtn.IsEnabled = surfaceEffective;
@@ -5264,6 +5323,22 @@ void main()
         {
             if (_scenes.SetLayerOpacity(_selectedLayerIndex, e.NewValue))
                 _project.MarkDirty("layer-opacity");
+        }
+        else if (target is "layer-rect-x" or "layer-rect-y" or "layer-rect-w" or "layer-rect-h" && _scenes != null)
+        {
+            var scenes = _project.Current.Scenes;
+            var scene = _scenes.ActiveSceneIndex >= 0 && _scenes.ActiveSceneIndex < scenes.Count
+                ? scenes[_scenes.ActiveSceneIndex] : null;
+            var layer = scene?.Layers.ElementAtOrDefault(_selectedLayerIndex);
+            if (layer != null)
+            {
+                var x = target == "layer-rect-x" ? e.NewValue : layer.RectX;
+                var y = target == "layer-rect-y" ? e.NewValue : layer.RectY;
+                var w = target == "layer-rect-w" ? e.NewValue : layer.RectW;
+                var h = target == "layer-rect-h" ? e.NewValue : layer.RectH;
+                if (_scenes.SetLayerRect(_selectedLayerIndex, x, y, w, h))
+                    _project.MarkDirty("layer-rect");
+            }
         }
         else if (target == "surface-opacity" && _mapping != null)
             _mapping.SetOpacity(_mapping.SelectedIndex, e.NewValue);
