@@ -134,6 +134,16 @@ Equivalente manual: `Vj_S0le_0.exe --list-audio` / `--list-cameras` listam dispo
 - **PANIC (topbar):** 1o clique = saida preta na hora (`RenderModule.Blackout`: o render so limpa preto, sem compor - monitores e REC pausam) + desliga shader/generativo/piano, pausa o cinema, limpa o test card e fecha os editores. 2o clique reconhece: a imagem volta, mas os FX continuam desligados ate serem religados (`S`/`G`). O estado do projeto nao e destruido por um panic.
 - **Transporte SET IN/OUT:** botoes `SET IN` / `SET OUT` na faixa de midia marcam a regiao do loop na posicao atual do video - mesma acao das teclas `I`/`O` (scrub continua com setas esquerda/direita +-1s e Home/End).
 
+## Menu superior e paineis (2026-12-08)
+
+- **Menu bar** (topo): Arquivo (novo/abrir/salvar/salvar como/reabrir/sair), Opcoes, Efeitos (toggles Shader/Generative/Piano/Audio/Wall com check do estado real), Dispositivos, Ajuda (guia de operacao, atalhos, sobre). MenuItem tem template dark proprio - o padrao WPF ignorava o tema (texto preto, dropdown branco).
+- **Opcoes** (somente itens com modulo real por tras): Qualidade de render = supersampling 1x/1.5x/2x/4x (`RenderModule.RenderScale`, mesmo efeito do `--render-scale`); Midia = aspecto Fill/Fit (`RenderModule.MediaMode`); Monitores = compacto/medio/grande (mesmo `ApplyMonitorSize` dos botoes S/M/L); Painel de dispositivos abre o overlay `// DISPOSITIVOS`. Checks sincronizam ao abrir o menu; valores sao de sessao (nao persistem no projeto).
+- **// DISPOSITIVOS** (menu Dispositivos): combos MIDI in/out (fisico<->virtual, `(auto)` volta ao auto-select), audio input MME/winmm, toggles PIANO/AUDIO, NDI OUT.
+- **// DECK** (faixa sob o canvas): celulas de cena com mini-preview ao vivo (FBO 160x90 em round-robin), CUT/FADE/WIPE + slider de ms (`settings.transition_ms`/`transition_kind`), MASTER dimmer, PANIC.
+- **// AUDIO** (faixa sob FX/CINEMA): medidores LOW/MID/HIGH/RMS das bandas do AudioModule.
+- **LAYER XY pad** (inspector de layers): arrastar posiciona o centro do rect da layer via `SceneModule.SetLayerRect`; sliders X/Y/W/H seguem para ajuste fino.
+- **Ajuda -> Guia de operacao**: overlay didatico dos paineis + tabela de atalhos; `Esc` fecha.
+
 ## Fase 3 - Midia/Codecs (concluída)
 
 - `ImageMediaSource`: PNG/JPG/JPEG/BMP -> BGRA via WPF BitmapDecoder.

@@ -4831,6 +4831,63 @@ void main()
         if (HelpOverlay != null) HelpOverlay.Visibility = Visibility.Visible;
     }
 
+    // ---- Opções menu: supersampling, media aspect, monitor size, devices ----
+
+    private void OptionsMenu_SubmenuOpened(object sender, RoutedEventArgs e) => SyncOptionsMenu();
+
+    private void SyncOptionsMenu()
+    {
+        if (OptionsMenuRoot == null) return;
+        var scale = _render?.RenderScale ?? 1f;
+        var mode = _render?.MediaMode ?? Vj_S0le_0.Render.MediaFillMode.Fill;
+        foreach (var item in OptionsMenuRoot.Items.OfType<MenuItem>())
+            SyncOptionItem(item, scale, mode);
+    }
+
+    private void SyncOptionItem(MenuItem item, float scale, Vj_S0le_0.Render.MediaFillMode mode)
+    {
+        if (item.Tag is string tag)
+        {
+            if (tag.StartsWith("scale:", StringComparison.Ordinal)
+                && float.TryParse(tag[6..], System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out var s))
+                item.IsChecked = Math.Abs(scale - s) < 0.01f;
+            else if (tag == "media:fill") item.IsChecked = mode == Vj_S0le_0.Render.MediaFillMode.Fill;
+            else if (tag == "media:fit") item.IsChecked = mode == Vj_S0le_0.Render.MediaFillMode.Fit;
+            else if (tag == "mon:small") item.IsChecked = _monitorSize == "small";
+            else if (tag == "mon:medium") item.IsChecked = _monitorSize == "medium";
+            else if (tag == "mon:large") item.IsChecked = _monitorSize == "large";
+        }
+        foreach (var sub in item.Items.OfType<MenuItem>()) SyncOptionItem(sub, scale, mode);
+    }
+
+    private void OptScale_Click(object sender, RoutedEventArgs e)
+    {
+        if (_render == null || sender is not MenuItem { Tag: string tag } || !tag.StartsWith("scale:", StringComparison.Ordinal)) return;
+        if (!float.TryParse(tag[6..], System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out var s)) return;
+        _render.RenderScale = Math.Clamp(s, 1f, 4f);
+        SyncOptionsMenu();
+        StatusText.Text = $"Status: supersampling {_render.RenderScale:0.##}x";
+    }
+
+    private void OptMediaMode_Click(object sender, RoutedEventArgs e)
+    {
+        if (_render == null || sender is not MenuItem { Tag: string tag }) return;
+        _render.MediaMode = tag == "media:fit"
+            ? Vj_S0le_0.Render.MediaFillMode.Fit
+            : Vj_S0le_0.Render.MediaFillMode.Fill;
+        SyncOptionsMenu();
+        StatusText.Text = $"Status: mídia {_render.MediaMode}";
+    }
+
+    private void OptMonitorSize_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not MenuItem { Tag: string tag } || !tag.StartsWith("mon:", StringComparison.Ordinal)) return;
+        ApplyMonitorSize(tag[4..]);
+        SyncOptionsMenu();
+    }
+
     private void HelpClose_Click(object sender, RoutedEventArgs e)
     {
         if (HelpOverlay != null) HelpOverlay.Visibility = Visibility.Collapsed;
@@ -5321,7 +5378,11 @@ void main()
 
     private void MonitorSizeBtn_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not Button { Tag: string size }) return;
+        if (sender is Button { Tag: string size }) ApplyMonitorSize(size);
+    }
+
+    private void ApplyMonitorSize(string size)
+    {
         _monitorSize = size.ToLowerInvariant();
         DualMonitorPanel.Height = _monitorSize switch
         {

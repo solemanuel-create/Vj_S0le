@@ -104,6 +104,84 @@
             <Setter Property="Minimum" Value="0"/>
             <Setter Property="Maximum" Value="1"/>
         </Style>
+
+        <!-- Menu dark: MenuItem do WPF usa cores de sistema (texto/preto,
+             dropdown branco) que ignoram o tema. Este template fixa texto
+             claro, fundo do painel e highlight no acento. -->
+        <Style TargetType="MenuItem">
+            <Setter Property="Foreground" Value="{StaticResource Text}"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="MenuItem">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}"
+                                BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,1,0"
+                                Padding="{TemplateBinding Padding}">
+                            <Grid SnapsToDevicePixels="True">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" SharedSizeGroup="MenuIcon"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto" SharedSizeGroup="MenuIcon"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="CheckGlyph" Text="✓" FontSize="9"
+                                           Foreground="{StaticResource Acc}" VerticalAlignment="Center"
+                                           Visibility="Collapsed"/>
+                                <ContentPresenter x:Name="Icon" ContentSource="Icon"
+                                                  VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                <ContentPresenter Grid.Column="1" ContentSource="Header"
+                                                  RecognizesAccessKey="True" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="2" Text="{TemplateBinding InputGestureText}"
+                                           Foreground="{StaticResource Faint}" FontSize="9"
+                                           VerticalAlignment="Center" Margin="14,0,0,0"/>
+                                <Path x:Name="Arrow" Grid.Column="3" Data="M0,0 L0,6 L5,3 Z"
+                                      Fill="{StaticResource Muted}" Width="5" Height="6"
+                                      Stretch="Fill" VerticalAlignment="Center" Margin="6,0,0,0"
+                                      Visibility="Collapsed"/>
+                                <Popup x:Name="PART_Popup" AllowsTransparency="True" Focusable="False"
+                                       PopupAnimation="Fade" Placement="Bottom" IsOpen="{TemplateBinding IsSubmenuOpen}">
+                                    <Border Background="{StaticResource Panel}" BorderBrush="{StaticResource Hairline}"
+                                            BorderThickness="1" Padding="2">
+                                        <ScrollViewer CanContentScroll="True">
+                                            <StackPanel IsItemsHost="True"
+                                                        KeyboardNavigation.DirectionalNavigation="Cycle"
+                                                        KeyboardNavigation.TabNavigation="Cycle"/>
+                                        </ScrollViewer>
+                                    </Border>
+                                </Popup>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsHighlighted" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource Raised}"/>
+                                <Setter Property="Foreground" Value="{StaticResource Acc}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Foreground" Value="{StaticResource Faint}"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="CheckGlyph" Property="Visibility" Value="Visible"/>
+                                <Setter TargetName="Icon" Property="Visibility" Value="Collapsed"/>
+                            </Trigger>
+                            <Trigger Property="Role" Value="TopLevelHeader">
+                                <Setter Property="Padding" Value="10,3"/>
+                                <Setter TargetName="Bd" Property="BorderThickness" Value="0"/>
+                                <Setter TargetName="PART_Popup" Property="Placement" Value="Bottom"/>
+                            </Trigger>
+                            <Trigger Property="Role" Value="SubmenuHeader">
+                                <Setter Property="Padding" Value="8,3"/>
+                                <Setter TargetName="Arrow" Property="Visibility" Value="Visible"/>
+                                <Setter TargetName="PART_Popup" Property="Placement" Value="Right"/>
+                            </Trigger>
+                            <Trigger Property="Role" Value="SubmenuItem">
+                                <Setter Property="Padding" Value="8,3"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
 
     <DockPanel>
@@ -125,6 +203,25 @@
             <MenuItem x:Name="FxAudioItem" Header="Áudio" IsCheckable="True" Tag="audio" Click="FxToggle_Click"/>
             <Separator/>
             <MenuItem x:Name="FxWallItem" Header="Wall" IsCheckable="True" Tag="wall" Click="FxToggle_Click"/>
+        </MenuItem>
+        <MenuItem x:Name="OptionsMenuRoot" Header="Opções" SubmenuOpened="OptionsMenu_SubmenuOpened">
+            <MenuItem Header="Qualidade de render" SubmenuOpened="OptionsMenu_SubmenuOpened">
+                <MenuItem Header="Supersampling 1× (nativo)" IsCheckable="True" Tag="scale:1" Click="OptScale_Click"/>
+                <MenuItem Header="Supersampling 1.5×" IsCheckable="True" Tag="scale:1.5" Click="OptScale_Click"/>
+                <MenuItem Header="Supersampling 2×" IsCheckable="True" Tag="scale:2" Click="OptScale_Click"/>
+                <MenuItem Header="Supersampling 4× (máx)" IsCheckable="True" Tag="scale:4" Click="OptScale_Click"/>
+            </MenuItem>
+            <MenuItem Header="Mídia" SubmenuOpened="OptionsMenu_SubmenuOpened">
+                <MenuItem Header="Aspecto: preencher (Fill)" IsCheckable="True" Tag="media:fill" Click="OptMediaMode_Click"/>
+                <MenuItem Header="Aspecto: ajustar (Fit)" IsCheckable="True" Tag="media:fit" Click="OptMediaMode_Click"/>
+            </MenuItem>
+            <MenuItem Header="Monitores" SubmenuOpened="OptionsMenu_SubmenuOpened">
+                <MenuItem Header="Compacto" IsCheckable="True" Tag="mon:small" Click="OptMonitorSize_Click"/>
+                <MenuItem Header="Médio" IsCheckable="True" Tag="mon:medium" Click="OptMonitorSize_Click"/>
+                <MenuItem Header="Grande" IsCheckable="True" Tag="mon:large" Click="OptMonitorSize_Click"/>
+            </MenuItem>
+            <Separator/>
+            <MenuItem Header="Painel de dispositivos…" Click="DevicesMenu_Click"/>
         </MenuItem>
         <MenuItem Header="Dispositivos" Click="DevicesMenu_Click"/>
         <MenuItem Header="Ajuda">
