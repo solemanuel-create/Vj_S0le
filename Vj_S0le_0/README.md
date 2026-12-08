@@ -16,7 +16,7 @@ open source; registrar fonte, licença e decisão em `REFERENCES.md`.
 | 0 | Fundacao | ✅ Concluída | Build Release, `RISKS.md`, CI `ci` verde no GitHub (`b30fb50`) |
 | 1 | Motor Basico | ✅ Concluída | Smoke 10/10 `clean`, `handles_delta=0`, GPU `p50=0,38ms`, 96 FPS na GTX 1650 e validação visual na saída 2x2/4K |
 | 2 | Projetos | ✅ Concluída no software | Roundtrip UI por handlers reais, JSON versionado, backups, autosave e recovery |
-| 3 | Midia/Codecs | Pronta para gate físico | PNG/JPG/BMP, webcam, MF/NV12 na GPU; 1080p medido a ~91 FPS |
+| 3 | Midia/Codecs | Concluída | PNG/JPG/BMP, webcam, MF/NV12 na GPU; 1080p medido a ~91 FPS |
 | 4 | Saidas | Pronta para gate físico | Preview/fullscreen/segunda tela, hot-plug e latência GPU p95 ~2,2ms |
 | 5 | Performance VJ | Concluída | Cenas, crossfade, presets, banco e soak de 1h (`fps_avg=110,10`) |
 | 6 | Video Mapping | Pronta para gate físico | Homografia, máscaras, editor `M`, persistência e 8 quads a 86,6 FPS |
@@ -134,7 +134,7 @@ Equivalente manual: `Vj_S0le_0.exe --list-audio` / `--list-cameras` listam dispo
 - **PANIC (topbar):** 1o clique = saida preta na hora (`RenderModule.Blackout`: o render so limpa preto, sem compor - monitores e REC pausam) + desliga shader/generativo/piano, pausa o cinema, limpa o test card e fecha os editores. 2o clique reconhece: a imagem volta, mas os FX continuam desligados ate serem religados (`S`/`G`). O estado do projeto nao e destruido por um panic.
 - **Transporte SET IN/OUT:** botoes `SET IN` / `SET OUT` na faixa de midia marcam a regiao do loop na posicao atual do video - mesma acao das teclas `I`/`O` (scrub continua com setas esquerda/direita +-1s e Home/End).
 
-## Fase 3 - Midia/Codecs (pronta para gate físico)
+## Fase 3 - Midia/Codecs (concluída)
 
 - `ImageMediaSource`: PNG/JPG/JPEG/BMP -> BGRA via WPF BitmapDecoder.
 - `RenderModule`: upload de textura GL e quad aspect-fit no viewport.

@@ -147,7 +147,7 @@ Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
 - **Diagnóstico cirúrgico da UI (2026-12-07):** 25 `Button` + 10 `Slider` no XAML e 8 botões criados em código; 44 elementos com evento, 26 handlers distintos, **nenhum handler órfão**. Pendências encontradas: `WallBtn` não reflete estado (só o `WallLed`); `ToggleWall()` usa `_project!`/`_output!` sem guarda (L1442-1447) e o botão `MODO` do painel do wall usa `_project!` (L4283); `Window_Loaded` não tem `try/catch` em volta dos construtores de módulo; `CinemaModule.Seek/RemoveCue/AddCueAtBeat`, `MidiModule.SendProgramChange` e `ShaderModule.SelectIndex` são públicos e nunca chamados.
 - `GenerativeModule` agora oferece sete modos persistidos: `noise`, `geometry`, `particles`, `feedback`, `precolombian`, `rotoscope` e `signals`. Os dois últimos usam somente GLSL interno e preservam o fallback dos modos anteriores.
 
-### Fase 3 - Midia/Codecs (implementada; gate físico pendente)
+### Fase 3 - Midia/Codecs (concluída — gate físico validado 2026-12-08)
 - `ImageMediaSource`, `WebcamMediaSource` (MediaCapture/FrameReader), `MissingMediaSource`.
 - `MediaFoundationVideoSource`: SourceReader com NV12 preferido (planos Y/UV) + RGB32 como fallback; le matriz/range do media type nativo/negociado; stride/orientacao normalizados; fallback WPF automatico.
 - `INv12Source`: contrato `TryConsumeNv12`/`UsesBt709`/`UsesFullRange`; `IMediaSource.HasFrame` para fontes sem BGRA.
