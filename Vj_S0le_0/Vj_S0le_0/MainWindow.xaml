@@ -493,6 +493,27 @@
                                 <Border x:Name="CinemaFill" HorizontalAlignment="Left" Width="0"
                                         Background="{StaticResource AccDim}" CornerRadius="1"/>
                             </Border>
+                            <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                <Button Style="{StaticResource SegBtn}" Padding="6,2" Click="CinemaSetlistBtn_Click" Tag="setlist-prev"
+                                        ToolTip="Setlist anterior [PageUp]">
+                                    <TextBlock Text="◀ SET" FontSize="8"/>
+                                </Button>
+                                <Button Style="{StaticResource SegBtn}" Padding="6,2" Margin="4,0,0,0" Click="CinemaSetlistBtn_Click" Tag="setlist-next"
+                                        ToolTip="Próxima setlist [PageDown] — carrega cues e volta ao início">
+                                    <TextBlock Text="SET ▶" FontSize="8"/>
+                                </Button>
+                                <Button Style="{StaticResource SegBtn}" Padding="6,2" Margin="4,0,0,0" Click="CinemaSetlistBtn_Click" Tag="setlist-save"
+                                        ToolTip="Salvar cues atuais como setlist (song-N)">
+                                    <TextBlock Text="SAVE" FontSize="8"/>
+                                </Button>
+                                <TextBlock x:Name="CinemaSetlistText" Text="" Style="{StaticResource Mono}" FontSize="8"
+                                           Foreground="{StaticResource Faint}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                            </StackPanel>
+                            <Border Style="{StaticResource Kbd}" Margin="0,5,0,0" Padding="6,2">
+                                <TextBlock Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Muted}">
+                                    <Run Text=","/><Run Text="."/> speed · <Run Text=";"/> clock MIDI · PageUp/PageDown setlist
+                                </TextBlock>
+                            </Border>
                         </StackPanel>
                     </Border>
                 </Grid>

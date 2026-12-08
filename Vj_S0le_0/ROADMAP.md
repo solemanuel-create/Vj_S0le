@@ -446,9 +446,15 @@ Timeline, cues, controle temporal.
 
 **Implementado (schema v9):** `CinemaModule` com playhead persistido (`playing`/`position`/`loop`/`bpm`), cue list ordenada com ações `scene.switch`, `layer.opacity` e `generative.mode`, lookahead por cue (`lead`), GO manual (`N`), teclas `C`/`N`, HUD com pos/duração/próximo cue. Smoke `--smoke-cinema` dispara 4 cues reais + round-trip do schema.
 
+**Implementado (2026-12-08, schema v12):**
+- **Speed multiplier** — `CinemaSettings.Speed` (0.25–4x, ciclo `,`/`.` com steps 0.5/0.75/1/1.5/2/4) aplicado em `Update`.
+- **Setlist** — `CinemaSetlistData` (nome + BPM opcional + cues próprias) persistida em `CinemaSettings.Setlists`; `SaveSetlist`/`LoadSetlist`/`StepSetlist` no módulo, botões `◀ SET`/`SET ▶`/`SAVE` no painel // CINEMA e teclas `PageUp`/`PageDown`. Carregar setlist troca as cues e volta ao início — fluxo de "próxima música".
+- **Timecode externo via MIDI Clock** — `MidiModule.ClockPulse` dispara em 0xF8 (antes do learn/mappings); `CinemaModule.OnMidiClock` mede o intervalo médio dos pulsos (24 PPQN, qualquer tempo) e avança o playhead por ele quando `ClockSync` está on (`;` alterna). Se o clock parar >500ms, volta ao relógio interno — resiliente a sequencer que dorme.
+- Smoke `--smoke-cinema` estendido: `setlist=ok:speed=ok:clock=ok` no summary.
+
 **Referências aplicadas:** LTCue/Visualz (disparo no cruzamento do relógio + re-arm no seek), VJ-Link/CueSync (GO manual no modo SHOW), TAS Timeline (modo BPM), 404 TimeCode (estado persistido), TouchDesigner Timeline (transporte/reset/speed — speed ainda não implementado).
 
-**Pendente (gates):** timecode externo (MTC/LTC via winmm/ASIO), setlist com múltiplas músicas/offsets, speed multiplier, edição visual da timeline (hoje via JSON/API), validação com operador real.
+**Pendente (gates):** timecode MTC/LTC via winmm/ASIO (MIDI Clock já cobre o caso do sequencer do DJ; MTC/LTC exigem interface de áudio dedicada), edição visual da timeline (hoje via JSON/API/botões de setlist), validação com operador real.
 
 ### Fase 13 — Videoarte
 Loops complexos, composição, estruturas não lineares.

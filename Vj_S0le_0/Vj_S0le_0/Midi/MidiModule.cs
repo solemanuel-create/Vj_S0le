@@ -69,6 +69,9 @@ public sealed class MidiModule : IModule
     public long ReceivedCount;
     public long DispatchedCount;
     public long MappingsApplied;
+
+    /// <summary>Fires on every MIDI Clock pulse (status 0xF8) — external timecode for the cinema timeline.</summary>
+    public event Action? ClockPulse;
     public string LastMessageText { get; private set; } = "";
     public double LastDispatchLatencyMs { get; private set; }
     public double AverageDispatchLatencyMs => _latencyCount > 0 ? _latencySumMs / _latencyCount : 0;
@@ -352,6 +355,13 @@ public sealed class MidiModule : IModule
     {
         try
         {
+            // MIDI Clock is system real-time: never a mappable control, and it
+            // must reach the cinema timeline even while learn mode is armed.
+            if (message.Status == 0xF8)
+            {
+                ClockPulse?.Invoke();
+                return;
+            }
             if (Learn != MidiLearnTarget.None)
             {
                 CaptureLearn(message);

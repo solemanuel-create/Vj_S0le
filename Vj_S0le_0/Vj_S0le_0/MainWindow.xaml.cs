@@ -474,6 +474,37 @@ public partial class MainWindow : System.Windows.Window
             return;
         }
 
+        if (_cinema != null && !ctrl && !e.IsRepeat)
+        {
+            if (e.Key == System.Windows.Input.Key.OemComma)
+            {
+                _cinema.CycleSpeed(-1);
+                StatusText.Text = $"Status: cinema speed {_cinema.Settings.Speed:0.##}x";
+                e.Handled = true; return;
+            }
+            if (e.Key == System.Windows.Input.Key.OemPeriod)
+            {
+                _cinema.CycleSpeed(1);
+                StatusText.Text = $"Status: cinema speed {_cinema.Settings.Speed:0.##}x";
+                e.Handled = true; return;
+            }
+            if (e.Key == System.Windows.Input.Key.PageUp || e.Key == System.Windows.Input.Key.PageDown)
+            {
+                var dir = e.Key == System.Windows.Input.Key.PageDown ? 1 : -1;
+                var name = _cinema.StepSetlist(dir);
+                StatusText.Text = name != null
+                    ? $"Status: setlist -> {name} ({_cinema.Settings.Cues.Count} cues)"
+                    : "Status: sem setlists salvas";
+                e.Handled = true; return;
+            }
+            if (e.Key == System.Windows.Input.Key.Oem1)
+            {
+                _cinema.ToggleClockSync();
+                StatusText.Text = $"Status: cinema clock {( _cinema.Settings.ClockSync ? "sync ON (MIDI clock)" : "internal")}";
+                e.Handled = true; return;
+            }
+        }
+
         if (_piano is { Enabled: true } piano && !ctrl && !e.IsRepeat)
         {
             var changed = false;
@@ -1684,6 +1715,7 @@ public partial class MainWindow : System.Windows.Window
         _shader = new ShaderModule(_project, _logger, shaderDir, _shaderArg, forceEnable: _shaderArg != null);
         _generative = new GenerativeModule(_project, _logger, forceEnable: _generativeArg || _smokeGenerative);
         _cinema = new CinemaModule(_project, _scenes, _generative, _logger);
+        _midi.ClockPulse += () => _cinema?.OnMidiClock();
         if (_cinemaArg && !_smokeCinema)
         {
             _project.Current.Cinema.Enabled = true;
@@ -3284,17 +3316,55 @@ void main()
                 && reloaded.Cinema.Cues.Any(c => c.Action == "generative.mode" && c.Target == "particles")
                 && reloaded.Cinema.Cues.Any(c => c.Action == "scene.switch" && c.Target == "1");
 
+            // Phase 12 coverage: setlist swap, speed clamp and MIDI-clock advance.
+            var setlistOk = false;
+            var speedOk = false;
+            var clockOk = false;
+            try
+            {
+                var live = _project.Current.Cinema;
+                live.Setlists.Clear();
+                live.ActiveSetlist = "";
+                live.Speed = 1.0;
+                live.ClockSync = false;
+                _cinema.SaveSetlist("smoke-song");
+                live.Cues.Clear();
+                _cinema.AddCue(9.9, "scene.switch", "0");
+                setlistOk = live.Setlists.Count == 1
+                    && _cinema.LoadSetlist("smoke-song")
+                    && live.Cues.Count == 4
+                    && live.Position == 0;
+                _cinema.SetSpeed(2.0);
+                _cinema.SetSpeed(99);
+                speedOk = Math.Abs(live.Speed - 4.0) < 0.001;
+                live.Enabled = true;
+                live.Playing = true;
+                live.ClockSync = true;
+                live.Position = 0;
+                for (var i = 0; i < 8; i++)
+                {
+                    _cinema.OnMidiClock();
+                    System.Threading.Thread.Sleep(25); // realistic 40ms pulse spacing
+                }
+                clockOk = live.Position > 0.05;
+                live.ClockSync = false;
+                live.Playing = false;
+                live.Enabled = false;
+            }
+            catch { }
+
             var restored = System.Text.Json.JsonSerializer.Deserialize<CinemaSettings>(
                 _cinemaSmokeOldJson, ProjectDocument.JsonOptions) ?? new CinemaSettings();
             _project.Current.Cinema = restored;
             _project.SaveNow("cinema-smoke-restore");
             _cinema.Stop();
 
-            var ok = firedOk && genOk && posOk && persisted;
+            var ok = firedOk && genOk && posOk && persisted && setlistOk && speedOk && clockOk;
             _smokeCinemaStatus = $"{(ok ? "ok" : "fail")}:pos={_cinema.Position:F1}s"
                 + $":fired={_cinema.FiredCount}:last={_cinema.LastFired}"
                 + $":scene={_scenes.ActiveSceneIndex}:gen={(_generative?.Enabled == true)}"
-                + $":persist={(persisted ? "ok" : "fail")}";
+                + $":persist={(persisted ? "ok" : "fail")}"
+                + $":setlist={(setlistOk ? "ok" : "fail")}:speed={(speedOk ? "ok" : "fail")}:clock={(clockOk ? "ok" : "fail")}";
             _logger?.Info($"[SMOKE] cinema {_smokeCinemaStatus}");
         }
         catch (Exception ex)
@@ -4368,8 +4438,10 @@ void main()
                     {
                         var next = c.NextCue();
                         var nextText = next != null ? $"prox {next.Action}:{next.Target}@{CinemaModule.FireTime(next):F1}s" : "fim";
+                        var setName = string.IsNullOrWhiteSpace(c.Settings.ActiveSetlist) ? "live" : c.Settings.ActiveSetlist;
                         CinemaText.Text = $"CINEMA: {(c.Playing ? "play" : c.Settings.Enabled ? "pause" : "off")}"
-                            + $" @{c.Position:F1}/{c.Duration:F1}s | cues {c.Settings.Cues.Count} fired {c.FiredCount}"
+                            + $" @{c.Position:F1}/{c.Duration:F1}s | {setName} {c.Settings.Speed:0.##}x{(c.Settings.ClockSync ? " CLK" : "")}"
+                            + $" | cues {c.Settings.Cues.Count} fired {c.FiredCount}"
                             + $" | {nextText}";
                     }
                 }
@@ -5792,7 +5864,14 @@ void main()
         var c = _cinema;
         if (c == null) return;
         var cues = c.Settings.Cues;
-        CinemaInfoText.Text = cues.Count == 0 ? "sem cues" : $"{cues.Count} cues · fired {c.FiredCount}";
+        var setName = string.IsNullOrWhiteSpace(c.Settings.ActiveSetlist) ? "live" : c.Settings.ActiveSetlist;
+        CinemaInfoText.Text = cues.Count == 0
+            ? "sem cues"
+            : $"{cues.Count} cues · {setName} · {c.Settings.Speed:0.##}x{(c.Settings.ClockSync ? " · CLK" : "")}";
+        if (CinemaSetlistText != null)
+            CinemaSetlistText.Text = c.Settings.Setlists.Count > 0
+                ? $"{c.Settings.Setlists.Count} setlists"
+                : "";
         var next = c.NextCue();
         CinemaNextText.Text = next != null
             ? $"{next.Action}:{next.Target} @{CinemaModule.FireTime(next):F1}s"
@@ -5887,6 +5966,30 @@ void main()
     {
         var fired = _cinema?.FireNextCue();
         if (fired == null) StatusText.Text = "Status: cinema sem cue pendente";
+    }
+
+    private void CinemaSetlistBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_cinema == null || sender is not Button { Tag: string tag }) return;
+        switch (tag)
+        {
+            case "setlist-prev":
+            case "setlist-next":
+                var dir = tag == "setlist-next" ? 1 : -1;
+                var name = _cinema.StepSetlist(dir);
+                StatusText.Text = name != null
+                    ? $"Status: setlist -> {name} ({_cinema.Settings.Cues.Count} cues)"
+                    : "Status: sem setlists salvas";
+                break;
+            case "setlist-save":
+                var setName = string.IsNullOrWhiteSpace(_cinema.Settings.ActiveSetlist)
+                    ? $"song-{_cinema.Settings.Setlists.Count + 1}"
+                    : _cinema.Settings.ActiveSetlist;
+                _cinema.SaveSetlist(setName);
+                StatusText.Text = $"Status: setlist '{setName}' salva ({_cinema.Settings.Cues.Count} cues)";
+                break;
+        }
+        RefreshCinemaPanel();
     }
 
     private void WallBtn_Click(object sender, RoutedEventArgs e) => ToggleWall();

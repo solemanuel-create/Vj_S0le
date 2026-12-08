@@ -608,6 +608,43 @@ public sealed class CinemaSettings
     [JsonPropertyName("bpm")]
     public double Bpm { get; set; }
 
+    /// <summary>Timeline speed multiplier, clamped 0.25..4 (1 = realtime).</summary>
+    [JsonPropertyName("speed")]
+    public double Speed { get; set; } = 1.0;
+
+    /// <summary>
+    /// When true the playhead follows external MIDI Clock pulses (0xF8, 24
+    /// PPQN) instead of the internal deltaTime — the DJ's sequencer becomes
+    /// the timecode master.
+    /// </summary>
+    [JsonPropertyName("clock_sync")]
+    public bool ClockSync { get; set; }
+
+    /// <summary>Named cue lists ("songs") the operator can switch between live.</summary>
+    [JsonPropertyName("setlists")]
+    public List<CinemaSetlistData> Setlists { get; set; } = new();
+
+    /// <summary>Name of the setlist currently loaded into <see cref="Cues"/>.</summary>
+    [JsonPropertyName("active_setlist")]
+    public string ActiveSetlist { get; set; } = "";
+
+    [JsonPropertyName("cues")]
+    public List<CinemaCueData> Cues { get; set; } = new();
+}
+
+/// <summary>One named song/setlist section: its own cue list and optional BPM override.</summary>
+public sealed class CinemaSetlistData
+{
+    [JsonPropertyName("id")]
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = "setlist";
+
+    /// <summary>BPM override for this song; 0 = keep the timeline BPM.</summary>
+    [JsonPropertyName("bpm")]
+    public double Bpm { get; set; }
+
     [JsonPropertyName("cues")]
     public List<CinemaCueData> Cues { get; set; } = new();
 }

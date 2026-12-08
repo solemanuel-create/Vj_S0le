@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Vj_S0le_0.Core;
 using Vj_S0le_0.Generative;
@@ -19,6 +20,8 @@ public sealed class CinemaModule : IModule
     private readonly SceneModule? _scenes;
     private readonly GenerativeModule? _generative;
     private readonly ILogger _logger;
+    private readonly Queue<double> _clockPulseTimes = new();
+    private DateTimeOffset _lastClockPulse = DateTimeOffset.MinValue;
 
     public CinemaModule(ProjectModule project, SceneModule? scenes,
         GenerativeModule? generative, ILogger logger)
@@ -64,8 +67,18 @@ public sealed class CinemaModule : IModule
     public void Update(double deltaTime)
     {
         if (!Playing || deltaTime <= 0) return;
+        // Clock sync owns the playhead while pulses arrive; if the sequencer
+        // stops, fall back to the internal clock after a short grace period.
+        if (Settings.ClockSync
+            && (DateTimeOffset.UtcNow - _lastClockPulse).TotalMilliseconds < 500)
+            return;
+        Advance(deltaTime * Math.Clamp(Settings.Speed <= 0 ? 1.0 : Settings.Speed, 0.25, 4.0));
+    }
+
+    private void Advance(double dt)
+    {
         var prev = Settings.Position;
-        var next = prev + deltaTime;
+        var next = prev + dt;
         var duration = Duration;
 
         if (duration > 0 && next >= duration)
@@ -178,6 +191,114 @@ public sealed class CinemaModule : IModule
     {
         var beatSec = BeatSeconds ?? 0.5;
         return AddCue(beat * beatSec, action, target, value);
+    }
+
+    /// <summary>
+    /// External timecode: one MIDI Clock pulse (24 per quarter note). The
+    /// playhead advances by the measured average pulse interval, so any tempo
+    /// the DJ's sequencer runs is followed without a BPM setting.
+    /// </summary>
+    public void OnMidiClock()
+    {
+        var now = DateTimeOffset.UtcNow;
+        _lastClockPulse = now;
+        if (!Settings.ClockSync || !Playing) return;
+
+        _clockPulseTimes.Enqueue(now.TimeOfDay.TotalSeconds);
+        while (_clockPulseTimes.Count > 48) _clockPulseTimes.Dequeue();
+        if (_clockPulseTimes.Count < 4) return;
+
+        var times = _clockPulseTimes.ToArray();
+        var intervals = new List<double>(times.Length - 1);
+        for (var i = 1; i < times.Length; i++)
+        {
+            var d = times[i] - times[i - 1];
+            if (d > 0 && d < 1.0) intervals.Add(d); // ignore wrap/dupes
+        }
+        if (intervals.Count == 0) return;
+        var avg = intervals.Average();
+        // Sanity clamp: MIDI clock runs 30..300 BPM -> pulse 2.5..25ms.
+        avg = Math.Clamp(avg, 0.002, 0.05);
+        Advance(avg);
+    }
+
+    public void SetSpeed(double speed)
+    {
+        Settings.Speed = Math.Clamp(speed, 0.25, 4.0);
+        _project.MarkDirty("cinema-speed");
+    }
+
+    public void CycleSpeed(int direction)
+    {
+        var steps = new[] { 0.5, 0.75, 1.0, 1.5, 2.0, 4.0 };
+        var current = Settings.Speed;
+        var idx = 0;
+        for (var i = 0; i < steps.Length; i++)
+            if (Math.Abs(steps[i] - current) < 0.01) { idx = i; break; }
+        idx = Math.Clamp(idx + direction, 0, steps.Length - 1);
+        SetSpeed(steps[idx]);
+    }
+
+    public void ToggleClockSync()
+    {
+        Settings.ClockSync = !Settings.ClockSync;
+        _clockPulseTimes.Clear();
+        _project.MarkDirty("cinema-clocksync");
+        _logger.Info($"[Cinema] clock sync {(Settings.ClockSync ? "ON" : "OFF")}");
+    }
+
+    /// <summary>Snapshot the live cue list into a named setlist (song).</summary>
+    public CinemaSetlistData SaveSetlist(string name)
+    {
+        name = string.IsNullOrWhiteSpace(name) ? "setlist" : name.Trim();
+        var entry = Settings.Setlists.Find(s =>
+            string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase));
+        if (entry == null)
+        {
+            entry = new CinemaSetlistData { Name = name };
+            Settings.Setlists.Add(entry);
+        }
+        entry.Cues = Settings.Cues.Select(c => new CinemaCueData
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            Time = c.Time, Action = c.Action, Target = c.Target,
+            Value = c.Value, Lead = c.Lead
+        }).ToList();
+        Settings.ActiveSetlist = name;
+        _project.MarkDirty("cinema-setlist-save");
+        _logger.Info($"[Cinema] setlist '{name}' saved cues={entry.Cues.Count}");
+        return entry;
+    }
+
+    /// <summary>Load a setlist's cues into the live timeline and rewind.</summary>
+    public bool LoadSetlist(string name)
+    {
+        var entry = Settings.Setlists.Find(s =>
+            string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase));
+        if (entry == null) return false;
+        Settings.Cues = entry.Cues.Select(c => new CinemaCueData
+        {
+            Id = Guid.NewGuid().ToString("N"),
+            Time = c.Time, Action = c.Action, Target = c.Target,
+            Value = c.Value, Lead = c.Lead
+        }).OrderBy(c => c.Time).ToList();
+        if (entry.Bpm > 0) Settings.Bpm = entry.Bpm;
+        Settings.Position = 0;
+        Settings.ActiveSetlist = entry.Name;
+        _project.MarkDirty("cinema-setlist-load");
+        _logger.Info($"[Cinema] setlist '{entry.Name}' loaded cues={Settings.Cues.Count}");
+        return true;
+    }
+
+    /// <summary>Next/previous setlist in list order; wraps around. Returns the loaded name.</summary>
+    public string? StepSetlist(int direction)
+    {
+        if (Settings.Setlists.Count == 0) return null;
+        var idx = Settings.Setlists.FindIndex(s =>
+            string.Equals(s.Name, Settings.ActiveSetlist, StringComparison.OrdinalIgnoreCase));
+        idx = (idx + direction + Settings.Setlists.Count) % Settings.Setlists.Count;
+        var name = Settings.Setlists[idx].Name;
+        return LoadSetlist(name) ? name : null;
     }
 
     private void FireCuesIn(double from, double to)
