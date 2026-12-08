@@ -214,6 +214,8 @@ public partial class MainWindow : System.Windows.Window
     private string? _midiInSpec;
     private string? _midiOutSpec;
     private string _webcamUri = "webcam:default";
+    private bool _webcamStaged;
+    private bool _webcamUriFromArgs;
     private bool _listCameras;
     private bool _listAudio;
     private Vj_S0le_0.Media.IMediaSource? _smokeVideoSource;
@@ -1399,11 +1401,13 @@ public partial class MainWindow : System.Windows.Window
             {
                 var spec = args[++i];
                 _webcamUri = spec.StartsWith("webcam:", StringComparison.OrdinalIgnoreCase) ? spec : "webcam:" + spec;
+                _webcamUriFromArgs = true;
             }
             else if (a.StartsWith("--webcam=", StringComparison.OrdinalIgnoreCase))
             {
                 var spec = a.Split('=', 2)[1];
                 _webcamUri = spec.StartsWith("webcam:", StringComparison.OrdinalIgnoreCase) ? spec : "webcam:" + spec;
+                _webcamUriFromArgs = true;
             }
             else if (a.Equals("--screen", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
                 int.TryParse(args[++i], NumberStyles.Integer, CultureInfo.InvariantCulture, out _screenIndex);
@@ -1787,6 +1791,12 @@ public partial class MainWindow : System.Windows.Window
             RunMediaSmoke();
         }
 
+        if (StageWebcamOnLaunch && !_smokeWebcam && !_webcamStaged && elapsed >= 2)
+        {
+            _webcamStaged = true;
+            StageWebcamIntoScene();
+        }
+
         if (_smokeWebcam && !_smokeWebcamDone && elapsed >= 2)
         {
             RunWebcamSmoke();
@@ -2159,6 +2169,105 @@ public partial class MainWindow : System.Windows.Window
             _smokeVideoStatus = "error:" + ex.GetType().Name;
             _logger?.Error("[SMOKE] video smoke failed", ex);
             _smokeVideoSource = null;
+        }
+    }
+
+    // A camera is chosen by clicking a device, not by remembering a command
+    // line. The old --webcam argument needed the exact device name and a
+    // restart to change it; here the devices are enumerated and switching is
+    // one click, which is also the only way to tell which camera is live.
+    private bool _cameraListBusy;
+
+    private async void CameraRefresh_Click(object sender, RoutedEventArgs e)
+    {
+        await RefreshCameraListAsync();
+    }
+
+    private async System.Threading.Tasks.Task RefreshCameraListAsync()
+    {
+        if (_cameraListBusy) return;
+        _cameraListBusy = true;
+        try
+        {
+            var panel = CameraListPanel;
+            if (panel == null) return;
+            panel.Children.Clear();
+            CameraHint.Text = "procurando...";
+            string[] devices;
+            try { devices = await Media.WebcamMediaSource.ListDevicesAsync(); }
+            catch (Exception ex)
+            {
+                CameraHint.Text = "falha ao listar: " + ex.Message;
+                return;
+            }
+            if (devices.Length == 0)
+            {
+                CameraHint.Text = "nenhuma camera encontrada";
+                return;
+            }
+            foreach (var entry in devices)
+            {
+                // ListDevicesAsync returns "index:name" for logging. Showing the
+                // index here would read as part of the device name, and the index
+                // shifts when a device is plugged in, so only the name is kept.
+                var colon = entry.IndexOf(':');
+                var name = colon >= 0 ? entry.Substring(colon + 1) : entry;
+                var btn = new Button
+                {
+                    Content = name,
+                    Style = (Style)FindResource("PanelBtn"),
+                    Padding = new Thickness(6, 3, 6, 3),
+                    Margin = new Thickness(0, 0, 0, 2),
+                    HorizontalContentAlignment = System.Windows.HorizontalAlignment.Left,
+                    ToolTip = "colocar " + name + " na cena"
+                };
+                var captured = name;
+                btn.Click += (_, __) => UseCamera(captured);
+                panel.Children.Add(btn);
+            }
+            CameraHint.Text = $"{devices.Length} camera(s)";
+        }
+        finally
+        {
+            _cameraListBusy = false;
+        }
+    }
+
+    // Switching a camera is switching the layer source: the renderer draws the
+    // compiled scene, so the document must change and then be recompiled.
+    private void UseCamera(string name)
+    {
+        if (_project == null || _scenes == null || _media == null)
+        {
+            CameraHint.Text = "projeto ainda carregando";
+            return;
+        }
+        try
+        {
+            _webcamUri = "webcam:" + name;
+            _scenes.EnsureScenes(1);
+            var scene = _project.Current.Scenes[_scenes.ActiveSceneIndex];
+            scene.Layers.Clear();
+            scene.Layers.Add(new LayerData
+            {
+                Name = "webcam",
+                MediaUri = _webcamUri,
+                Opacity = 1.0,
+                Visible = true,
+                Loop = "loop",
+                Speed = 1.0
+            });
+            _scenes.Reapply();
+            if (_render != null)
+                _render.MediaMode = Vj_S0le_0.Render.MediaFillMode.Fit;
+            if (CameraActive != null) CameraActive.Text = name;
+            _logger?.Info($"[Camera] selected '{name}' -> scene '{scene.Name}' (layers={_scenes.Layers.Count})");
+            CameraHint.Text = "ao vivo: " + name;
+        }
+        catch (Exception ex)
+        {
+            _logger?.Warn($"[Camera] select '{name}' failed: {ex.Message}");
+            CameraHint.Text = "falha: " + ex.Message;
         }
     }
 
@@ -3463,6 +3572,46 @@ void main()
             System.Globalization.CultureInfo.InvariantCulture, out var v)
             ? v / 100.0
             : 0;
+    }
+
+    // --webcam names a device, but naming a device does not put it on screen:
+    // the renderer draws the compiled scene, and the default scene holds a
+    // shader. Passing --webcam used to open the camera and still show the
+    // shader, which reads as "the camera is broken". So a camera given on the
+    // command line is staged as a layer, the same path a saved cue takes.
+    private bool StageWebcamOnLaunch => _webcamUriFromArgs && !_smokeWebcam;
+
+    private void StageWebcamIntoScene()
+    {
+        if (_project == null || _scenes == null || _media == null) return;
+        try
+        {
+            _scenes.EnsureScenes(1);
+            var scene = _project.Current.Scenes[_scenes.ActiveSceneIndex];
+            if (scene.Layers.Count == 1 &&
+                string.Equals(scene.Layers[0].MediaUri, _webcamUri, StringComparison.OrdinalIgnoreCase))
+                return;
+            scene.Layers.Clear();
+            scene.Layers.Add(new LayerData
+            {
+                Name = "webcam",
+                MediaUri = _webcamUri,
+                Opacity = 1.0,
+                Visible = true,
+                Loop = "loop",
+                Speed = 1.0
+            });
+            // Reapply compiles the document into what the renderer draws.
+            _scenes.Reapply();
+            if (_render != null)
+                _render.MediaMode = Vj_S0le_0.Render.MediaFillMode.Fit;
+            _logger?.Info($"[Webcam] staged '{_webcamUri}' on scene '{scene.Name}' " +
+                          $"(compiled layers={_scenes.Layers.Count}, MediaMode=Fit)");
+        }
+        catch (Exception ex)
+        {
+            _logger?.Warn($"[Webcam] staging failed: {ex.Message}");
+        }
     }
 
     private void RunWebcamSmoke()
