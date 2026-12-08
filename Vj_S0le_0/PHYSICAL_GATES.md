@@ -24,8 +24,21 @@ Hardware necessário: projetor/TV 1080p ligada como 3ª saída (ou 2ª tela).
    - [ ] Anotar `p95` do SMOKE-SUMMARY + `render_ms_avg`/`render_ms_max`
      (tempo CPU do RenderAll); medir lag perceptível projétil→tela
      (budget 50ms = GPU ~2ms + render ~1ms + DWM compose + scanout
-     ~1-2 frames + cabo+projetor; scanout real exige fotodiodo ou
-     trace ETW via PresentMon)
+     ~1-2 frames + cabo+projetor)
+   - [ ] Medição objetiva do scanout (escolher uma):
+     a) **PresentMon** (Intel, open-source): `PresentMon.exe --process_name Vj_S0le_0.exe --stop_existing_session`
+        → coluna `MsBetweenPresents`/`InputToPhotonLatency` se disponível;
+        compose+scanout real medido via ETW.
+     b) **Fotodiodo/fotogate**: apontar para o projetor, tocar frame de
+        cor única via test card + medir com osciloscópio/lógica — overkill
+        para a maioria dos casos.
+     c) **Estimativa conservadora**: `render_ms_max` + 2×(1000/fps_min)
+        já cobre DWM compose + 1 frame de scanout; se ficar < 50ms o gate
+        passa por margem.
+4. Hot-unplug físico: com `--screen 1 --fullscreen`, puxar o cabo do
+   projetor por ~5s e reconectar.
+   - [ ] Sem crash; log mostra `[Output] Display settings changed` e
+     fallback para a primária; reconexão reaplica `--screen 1` sozinho
 
 ## Gate B — Controlador MIDI físico
 
