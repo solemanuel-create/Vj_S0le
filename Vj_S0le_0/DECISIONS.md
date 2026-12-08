@@ -319,3 +319,11 @@ Quando uma decisão arquitetural importante surge:
 - **Claim único** via `_audioClaimed` estático: só a primeira fonte NDI com áudio alimenta o analisador; Close libera. Alternativa (mix das fontes) corromperia a FFT; NDI send de áudio segue fora (não existe device de saída no app).
 
 **Trade-offs:** sem monitor/medidor dedicado de "NDI audio" (os medidores LOW/MID/HIGH/RMS já refletem); resample linear é aproximado; claim é first-come (determinístico, documentado no log).
+
+## ADR — Branches legadas de Fase 1: arquivar sem merge (2026-12-08)
+
+**Contexto:** `solemanuel-create-gate-1-implementation` e `solemanuel-create-phase-1-runtime-checks` estavam 106 commits atrás da main, com conteúdo único: renderer OpenTK experimental (`OpenTkRenderModule`), benchmark `tools/glwpfcontrol-benchmark`, workflow de CI antigo e docs de gate já superados.
+
+**Decisão:** **não fazer merge.** O renderer ativo é SharpGL (`RenderModule`) — o caminho OpenTK foi superado e não compila no contexto atual sem retrabalho; cherry-pick dos docs conflitaria com a documentação atual muito mais completa. O benchmark GLWpfControl é ferramenta histórica de medição, sem uso previsto. Branches permanecem no remote como arquivo (não deletadas — histórico preservado).
+
+**Trade-offs:** se um dia quisermos comparar pacing OpenTK vs SharpGL, o código continua acessível na branch; custo zero de manutenção.
