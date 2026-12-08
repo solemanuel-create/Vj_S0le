@@ -4575,6 +4575,101 @@ void main()
         }
     }
 
+    // ---- Menu bar + devices panel ----
+
+    private void ExitMenu_Click(object sender, RoutedEventArgs e) => Close();
+
+    private void EffectsMenu_SubmenuOpened(object sender, RoutedEventArgs e)
+    {
+        if (FxShaderItem != null) FxShaderItem.IsChecked = _shader?.Enabled == true;
+        if (FxGenItem != null) FxGenItem.IsChecked = _generative?.Enabled == true;
+        if (FxPianoItem != null) FxPianoItem.IsChecked = _piano?.Enabled == true;
+        if (FxAudioItem != null) FxAudioItem.IsChecked = _audio?.Enabled == true;
+        if (FxWallItem != null) FxWallItem.IsChecked = _output?.WallActive == true;
+    }
+
+    private void FxToggle_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not MenuItem item) return;
+        switch (item.Tag as string)
+        {
+            case "shader": _shader?.SetEnabled(_shader.Enabled != true); break;
+            case "generative": _generative?.SetEnabled(_generative.Enabled != true); break;
+            case "piano": _piano?.SetEnabled(_piano.Enabled != true); break;
+            case "audio": _audio?.SetEnabled(_audio.Enabled != true); break;
+            case "wall": ToggleWall(); break;
+        }
+        EffectsMenu_SubmenuOpened(sender, e);
+    }
+
+    private bool _devicesPopulating;
+
+    private void DevicesMenu_Click(object sender, RoutedEventArgs e)
+    {
+        _devicesPopulating = true;
+        try
+        {
+            MidiInCombo.ItemsSource = new[] { "(auto)" }.Concat(_midi?.InputDevices ?? Array.Empty<string>()).ToList();
+            MidiOutCombo.ItemsSource = new[] { "(auto)" }.Concat(_midi?.OutputDevices ?? Array.Empty<string>()).ToList();
+            AudioInCombo.ItemsSource = new[] { "(padrão)" }.Concat(_audio?.InputDeviceNames ?? (IReadOnlyList<string>)Array.Empty<string>()).ToList();
+            MidiInCombo.SelectedItem = string.IsNullOrWhiteSpace(_midi?.Settings.InputDevice) ? "(auto)" : _midi.Settings.InputDevice;
+            MidiOutCombo.SelectedItem = string.IsNullOrWhiteSpace(_midi?.Settings.OutputDevice) ? "(auto)" : _midi.Settings.OutputDevice;
+            AudioInCombo.SelectedItem = string.IsNullOrWhiteSpace(_audio?.Settings.InputDevice) ? "(padrão)" : _audio.Settings.InputDevice;
+        }
+        finally { _devicesPopulating = false; }
+        RefreshDeviceButtons();
+        DevicesOverlay.Visibility = Visibility.Visible;
+        _logger?.Info("[UI] devices panel opened");
+    }
+
+    private void DevicesClose_Click(object sender, RoutedEventArgs e) => DevicesOverlay.Visibility = Visibility.Collapsed;
+
+    private void RefreshDeviceButtons()
+    {
+        DevPianoBtn.Content = $"PIANO {(_piano?.Enabled == true ? "ON" : "OFF")}";
+        DevAudioBtn.Content = $"AUDIO {(_audio?.Enabled == true ? "ON" : "OFF")}";
+    }
+
+    private void DevPiano_Click(object sender, RoutedEventArgs e)
+    {
+        _piano?.SetEnabled(_piano.Enabled != true);
+        RefreshDeviceButtons();
+    }
+
+    private void DevAudio_Click(object sender, RoutedEventArgs e)
+    {
+        _audio?.SetEnabled(_audio.Enabled != true);
+        RefreshDeviceButtons();
+    }
+
+    private void MidiInCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_devicesPopulating || MidiInCombo.SelectedItem is not string name) return;
+        _midi?.SetInputDevice(name == "(auto)" ? "" : name);
+    }
+
+    private void MidiOutCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_devicesPopulating || MidiOutCombo.SelectedItem is not string name) return;
+        _midi?.SetOutputDevice(name == "(auto)" ? "" : name);
+    }
+
+    private void AudioInCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_devicesPopulating || AudioInCombo.SelectedItem is not string name) return;
+        _audio?.SetInputDevice(name == "(padrão)" ? "" : name);
+    }
+
+    private void ShortcutsMenu_Click(object sender, RoutedEventArgs e)
+    {
+        StatusText.Text = "Atalhos: 1-9 cenas | Espaço play/pause | C cinema | N cena+1 | F11 fullscreen | P piano | A áudio | L learn | Ctrl+M midi map | ; clock | ,/. velocidade | PageUp/Down setlist | Esc sai";
+    }
+
+    private void AboutMenu_Click(object sender, RoutedEventArgs e)
+    {
+        StatusText.Text = "Vj_S0le_0 — console VJ (WPF/.NET 9, OpenGL) | MIDI winmm + piano + cinema + wall";
+    }
+
     /// <summary>Push the project document into the running modules and UI.</summary>
     private void ApplyProjectToRuntime()
     {

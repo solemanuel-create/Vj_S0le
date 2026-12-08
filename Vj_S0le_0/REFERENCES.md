@@ -728,3 +728,17 @@ Ideias extraídas para o roteiro:
 - **ISF como formato de shader** (Phosphor/Ghost Arcade/OpenVJ): ecossistema de 300+ shaders compatíveis — caminho para importar conteúdo em vez de só GLSL próprio.
 - **Routing broadcast** (Varda): arquitetura sources→decks→mixer→surfaces→outputs é o modelo do nosso futuro TAKE/SAFE program bus.
 - **Auto show / cue list com timecode** (Phosphor): reforça Fase 12 (LTC/MTC já previsto).
+
+## Menu bar / dispositivos / driver de áudio (pesquisa 2026-12)
+
+Fontes consultadas para a decisão do menu colapsável + seleção de device/driver:
+
+- **Resolume Preferences** (resolume.com/support/preferences): Preferences separa abas General/Audio/MIDI; MIDI tab tem toggles "MIDI Input/Output" por dispositivo + monitor de mensagens; Audio tab tem "Audio Output Device" e, quando ASIO, botão extra de settings ASIO; buffer size/sample rate expostos.
+- **Resolume MIDI shortcuts** (resolume.com/support/midi-shortcuts): dispositivo só passa a responder depois de habilitado no Preferences — confirma que nossa UI precisa de seleção explícita de input/output.
+- **Millumin device panel** (help.millumin.com/docs/connect/devices): painel único (CMD+K) com abas MIDI/OSC/DMX/Timecode — modelo do nosso overlay "// DISPOSITIVOS".
+
+O que foi aplicado:
+
+- Menu bar slim no topo (Arquivo/Efeitos/Dispositivos/Ajuda) — padrão desktop, nãofullscreen-friendly mas discreto; efeitos como itens checkable que refletem estado real.
+- Painel de dispositivos overlay: combos MIDI IN/OUT (com "(auto)" que volta ao auto-select preferindo hardware), combo AUDIO IN listando devices winmm, botões PIANO/AUDIO ON-OFF.
+- **ASIO adiado**: nossa captura é winmm/MME shared-mode; ASIO exige driver nativo C# (ex.: NAUDIO/portaudio) — registrado como fase futura; hint exibido no próprio painel.

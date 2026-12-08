@@ -466,6 +466,26 @@ public sealed class MidiModule : IModule
         MappingsChanged?.Invoke($"mapeado {DescribeMapping(mapping)} -> {mapping.Action} {mapping.Target}");
     }
 
+    /// <summary>Runtime device switch (menu/painel): empty name returns to auto-select.</summary>
+    public void SetInputDevice(string? name)
+    {
+        Settings.InputDevice = name?.Trim() ?? "";
+        _project.MarkDirty("midi-input-device");
+        CloseInput();
+        TryOpenInput();
+        _logger.Info($"[MIDI] input set to '{Settings.InputDevice}' (open={InputOpen})");
+    }
+
+    /// <summary>Runtime device switch (menu/painel): empty name returns to auto-select.</summary>
+    public void SetOutputDevice(string? name)
+    {
+        Settings.OutputDevice = name?.Trim() ?? "";
+        _project.MarkDirty("midi-output-device");
+        CloseOutput();
+        TryOpenOutput();
+        _logger.Info($"[MIDI] output set to '{Settings.OutputDevice}' (open={OutputOpen})");
+    }
+
     private void PollDevices()
     {
         var now = DateTimeOffset.UtcNow;

@@ -40,17 +40,18 @@ Hardware necessário: projetor/TV 1080p ligada como 3ª saída (ou 2ª tela).
    - [ ] Sem crash; log mostra `[Output] Display settings changed` e
      fallback para a primária; reconexão reaplica `--screen 1` sozinho
 
-## Gate B — Controlador MIDI físico
+## Gate B — Controlador MIDI físico ✅ APROVADO 2026-12-08 (APC40)
 
 Hardware: APC40 / APC Key 25 / APC MINI / qualquer controlador.
 
 1. Conectar e abrir: `Vj_S0le_0.exe --no-dialog`
-   - [ ] HUD `MIDI:` mostra o dispositivo certo (não LoopBe/virtual)
-   - [ ] Mover fader → opacidade da layer muda em tempo real
-   - [ ] `Ctrl+M` → clicar parâmetro → mexer no controle → vira mapping
-   - [ ] Desconectar o cabo no meio do set → log mostra reabertura, sem crash
+   - [x] HUD `MIDI:` mostra o dispositivo certo — `Akai APC40` auto-selecionado como input no hot-plug (log `device change: inputs=4`)
+   - [x] Learn → fader 1 controla `layer.opacity` ao vivo (Ctrl+M → ↓ → Enter → move controle; `L` e `Ctrl+1..8` são atalhos diretos)
+   - [x] Pads disparam notas do piano (som via Live TD → Vital)
+   - [x] Desconectar/reconectar cabo USB no meio do uso → sem crash, fader voltou a responder
+   - Nota: pad mapeado pra scene.switch dispara nota+piano junto — usar knob/botão pra cenas
 2. `Vj_S0le_0.exe --smoke-midi --smoke-seconds 12 --smoke-exit --no-dialog`
-   - [ ] `midi=ok` com o dispositivo real enumerado
+   - [x] `midi=ok:in=4:out=5:maps=2:persist=ok:scene=ok:fader=ok:learn=ok:map=ok:name=ok:send=ok:lat_ms=22,7`
 
 ## Gate C — Entrada de áudio real (bandas/BPM)
 

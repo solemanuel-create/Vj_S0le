@@ -210,6 +210,34 @@ public sealed class AudioModule : IModule
 
     public string DeviceState => _smokeSource ? "synthetic" : DeviceOpen ? DeviceName : Health == ModuleHealth.Degraded ? "unavailable" : "closed";
 
+    /// <summary>Capture device names as exposed by winmm (MME) for the devices panel.</summary>
+    public IReadOnlyList<string> InputDeviceNames
+    {
+        get
+        {
+            try
+            {
+                var names = new List<string>();
+                foreach (var d in AudioInterop.ListDevices()) names.Add(d.Name);
+                return names;
+            }
+            catch { return Array.Empty<string>(); }
+        }
+    }
+
+    /// <summary>Runtime input switch (menu/painel): empty name returns to auto/default.</summary>
+    public void SetInputDevice(string? name)
+    {
+        Settings.InputDevice = name?.Trim() ?? "";
+        _project.MarkDirty("audio-input-device");
+        if (DeviceOpen)
+        {
+            CloseDevice();
+            OpenDevice();
+        }
+        _logger.Info($"[Audio] input set to '{Settings.InputDevice}' (open={DeviceOpen} state={DeviceState})");
+    }
+
     private void OpenDevice()
     {
         if (_handle != IntPtr.Zero) return;

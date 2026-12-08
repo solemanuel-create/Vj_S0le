@@ -266,3 +266,16 @@ Quando uma decisão arquitetural importante surge:
 
 **Última atualização:** 2026-12-03  
 **Responsável:** @sole87
+
+## ADR — Menu bar + painel de dispositivos (MME, ASIO futuro)
+
+**Data:** 2026-12 | **Status:** Aceito
+
+**Contexto:** usuário pediu alternância MIDI virtual↔físico, som on/off, seleção de driver (ASIO vs local) e menu colapsável, citando apps de VJ.
+
+**Decisão:**
+- Menu WPF dockado no topo (DockPanel envolve o Grid raiz — zero renumeração de rows): Arquivo (operações de projeto existentes), Efeitos (toggles checkable de shader/generative/piano/áudio/wall), Dispositivos (abre overlay), Ajuda (atalhos/sobre via status bar).
+- Overlay `// DISPOSITIVOS`: combos para `MidiModule.SetInputDevice/SetOutputDevice` (novo; "(auto)" = string vazia → auto-select que já prefere hardware a cabos virtuais) e `AudioModule.SetInputDevice` (novo; reabre waveIn se ativo). Seleção persiste no projeto (MidiSettings/AudioSettings já serializam esses campos).
+- ASIO **não** implementado: exigiria reescrever AudioModule sobre ASIO SDK/NAUDIO — trade-off documentado; painel exibe o hint. MIDI já é dispositivo-nomeado (winmm enumera ASIO-like controllers normalmente).
+
+**Trade-offs:** menu sempre visível ocupa ~22px (aceitável; fullscreen F11 continua escondendo HUD). Combos com "(auto)" preservam comportamento anterior. Troca de device MIDI fecha/reabre handle — mappings persistidos por nome de device sobrevivem; learn por device físico precisa re-apontar se o nome mudar.

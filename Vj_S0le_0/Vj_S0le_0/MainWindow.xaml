@@ -105,6 +105,32 @@
         </Style>
     </Window.Resources>
 
+    <DockPanel>
+    <Menu DockPanel.Dock="Top" Background="{StaticResource Panel}" Foreground="{StaticResource Text}"
+          Padding="6,0" FontSize="11">
+        <MenuItem Header="Arquivo">
+            <MenuItem Header="Novo projeto" Click="NewProjectBtn_Click"/>
+            <MenuItem Header="Abrir..." Click="OpenProjectBtn_Click"/>
+            <MenuItem Header="Salvar" Click="SaveProjectBtn_Click"/>
+            <MenuItem Header="Salvar como..." Click="SaveProjectAsBtn_Click"/>
+            <MenuItem Header="Reabrir" Click="ReopenProjectBtn_Click"/>
+            <Separator/>
+            <MenuItem Header="Sair" Click="ExitMenu_Click"/>
+        </MenuItem>
+        <MenuItem Header="Efeitos" SubmenuOpened="EffectsMenu_SubmenuOpened">
+            <MenuItem x:Name="FxShaderItem" Header="Shader" IsCheckable="True" Tag="shader" Click="FxToggle_Click"/>
+            <MenuItem x:Name="FxGenItem" Header="Generative" IsCheckable="True" Tag="generative" Click="FxToggle_Click"/>
+            <MenuItem x:Name="FxPianoItem" Header="Piano" IsCheckable="True" Tag="piano" Click="FxToggle_Click"/>
+            <MenuItem x:Name="FxAudioItem" Header="Áudio" IsCheckable="True" Tag="audio" Click="FxToggle_Click"/>
+            <Separator/>
+            <MenuItem x:Name="FxWallItem" Header="Wall" IsCheckable="True" Tag="wall" Click="FxToggle_Click"/>
+        </MenuItem>
+        <MenuItem Header="Dispositivos" Click="DevicesMenu_Click"/>
+        <MenuItem Header="Ajuda">
+            <MenuItem Header="Atalhos de teclado" Click="ShortcutsMenu_Click"/>
+            <MenuItem Header="Sobre" Click="AboutMenu_Click"/>
+        </MenuItem>
+    </Menu>
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="44"/>
@@ -954,5 +980,40 @@
                 </StackPanel>
             </Border>
         </Grid>
+        <Grid x:Name="DevicesOverlay" Grid.Row="0" Grid.RowSpan="3" Visibility="Collapsed"
+              Background="#CC000000">
+            <Border Background="{StaticResource Panel}" BorderBrush="{StaticResource Hairline}"
+                    BorderThickness="1" CornerRadius="4" Padding="14" Width="360"
+                    VerticalAlignment="Center" HorizontalAlignment="Center">
+                <StackPanel>
+                    <DockPanel Margin="0,0,0,8">
+                        <TextBlock Text="// DISPOSITIVOS" Style="{StaticResource Lbl}"/>
+                        <Button Content="✕" Style="{StaticResource PanelBtn}" HorizontalAlignment="Right"
+                                Click="DevicesClose_Click"/>
+                    </DockPanel>
+                    <TextBlock Text="MIDI INPUT" Style="{StaticResource Lbl}" Margin="0,2,0,0"/>
+                    <ComboBox x:Name="MidiInCombo" Margin="0,2,0,6"
+                              Background="#FF1B1B22" Foreground="{StaticResource Text}"
+                              SelectionChanged="MidiInCombo_SelectionChanged"/>
+                    <TextBlock Text="MIDI OUTPUT" Style="{StaticResource Lbl}"/>
+                    <ComboBox x:Name="MidiOutCombo" Margin="0,2,0,6"
+                              Background="#FF1B1B22" Foreground="{StaticResource Text}"
+                              SelectionChanged="MidiOutCombo_SelectionChanged"/>
+                    <TextBlock Text="AUDIO INPUT (MME/winmm)" Style="{StaticResource Lbl}"/>
+                    <ComboBox x:Name="AudioInCombo" Margin="0,2,0,6"
+                              Background="#FF1B1B22" Foreground="{StaticResource Text}"
+                              SelectionChanged="AudioInCombo_SelectionChanged"/>
+                    <TextBlock Text="driver de captura: MME compartilhado — ASIO requer driver nativo (fase futura)"
+                               Foreground="{StaticResource Muted}" FontSize="9" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                        <Button x:Name="DevPianoBtn" Style="{StaticResource PanelBtn}" Margin="0,0,10,0"
+                                Click="DevPiano_Click"><TextBlock Text="PIANO"/></Button>
+                        <Button x:Name="DevAudioBtn" Style="{StaticResource PanelBtn}"
+                                Click="DevAudio_Click"><TextBlock Text="AUDIO"/></Button>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Grid>
     </Grid>
+    </DockPanel>
 </Window>
