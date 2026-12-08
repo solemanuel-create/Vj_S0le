@@ -316,6 +316,16 @@ public sealed class ProjectStore
         {
             scene.Layers = EnsureList(scene.Layers, $"scene '{scene.Name}'.layers");
             scene.Layers.RemoveAll(layer => layer is null);
+            if (!string.IsNullOrWhiteSpace(scene.GenMode) &&
+                !Generative.GenerativeModule.IsValidModeName(scene.GenMode))
+            {
+                fixes.Add($"scene '{scene.Name}'.gen_mode '{scene.GenMode}' -> null");
+                scene.GenMode = null;
+            }
+            else if (string.IsNullOrWhiteSpace(scene.GenMode))
+            {
+                scene.GenMode = null;
+            }
         }
 
         foreach (var preset in doc.Presets)

@@ -136,6 +136,20 @@ public sealed class GenerativeModule : IModule
     public ModuleHealth Health { get; private set; } = ModuleHealth.Healthy;
     public string? LastError { get; private set; }
 
+    /// <summary>Public validation for per-scene gen_mode overrides (project schema).</summary>
+    public static bool IsValidModeName(string? mode) => IsValidMode(mode ?? "");
+
+    /// <summary>Canonical mode name for any accepted spelling (aliases resolved).</summary>
+    public static string NormalizeModeName(string mode) => NormalizeMode(mode);
+
+    /// <summary>GLSL source for an arbitrary mode name (null when unknown).</summary>
+    public static string? SourceForModeName(string? mode)
+        => mode == null ? null : SourceForMode(NormalizeMode(mode));
+
+    /// <summary>True when the named mode needs the shared feedback FBO pair.</summary>
+    public static bool ModeRequiresFeedback(string? mode)
+        => NormalizeMode(mode ?? "") == "feedback";
+
     private static bool IsValidMode(string? mode) => NormalizeMode(mode ?? "") is var m && Array.IndexOf(Modes, m) >= 0;
 
     private static string NormalizeMode(string mode)

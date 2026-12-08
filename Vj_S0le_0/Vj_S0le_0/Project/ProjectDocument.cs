@@ -320,6 +320,15 @@ public sealed class SceneData
     /// <summary>Back to front: the last layer is drawn on top.</summary>
     [JsonPropertyName("layers")]
     public List<LayerData> Layers { get; set; } = new();
+
+    /// <summary>
+    /// Optional generative mode override for this scene (wall per-cell
+    /// visuals). Null/empty = inherit the global generative mode. Only
+    /// non-feedback modes are honoured per cell — feedback shares one
+    /// global ping-pong FBO and cannot be replicated per cell.
+    /// </summary>
+    [JsonPropertyName("gen_mode")]
+    public string? GenMode { get; set; }
 }
 
 public sealed class LayerData

@@ -625,6 +625,9 @@ void main()
         _wallCells = arr;
     }
 
+    /// <summary>Active wall cell count (0 = single view). Smoke/tests assert on this.</summary>
+    public int WallCellCount => _wallCells?.Length ?? 0;
+
     /// <summary>
     /// Global output transform (Resolume Output Transformation): uniform scale
     /// plus fractional offsets applied to the composed program on the
@@ -1354,7 +1357,8 @@ void main()
             if (_generative is { Enabled: true } genCell)
             {
                 var seedOffset = genCell.RequiresFeedback ? 0 : cellIndex * 37 + 11;
-                DrawGenerative(gl, genCell, seedOffset);
+                var genMode = _scenes?.GenModeForScene(sceneIndex);
+                DrawGenerative(gl, genCell, seedOffset, genMode);
             }
             if (_shader is { Enabled: true } shaderCell) DrawShader(gl, shaderCell);
             cellIndex++;
@@ -1602,11 +1606,26 @@ void main()
         }
     }
 
-    private void DrawGenerative(OpenGL gl, GenerativeModule gen, int seedOffset = 0)
+    private void DrawGenerative(OpenGL gl, GenerativeModule gen, int seedOffset = 0, string? modeOverride = null)
     {
-        if (gen.Revision != _genBuiltRevision)
-            EnsureGenerativeProgram(gl, gen);
-        if (_genProgram == 0) return;
+        // Wall per-cell override: scene.gen_mode picks a different compiled
+        // program for this cell. Feedback modes and the globally active mode
+        // resolve to the shared path (ResolveWallGenMode returns null).
+        WallGenEntry? wallEntry = null;
+        var wallMode = ResolveWallGenMode(gen, modeOverride);
+        if (wallMode != null) wallEntry = EnsureWallGenProgram(gl, wallMode);
+        if (wallMode != null && wallEntry == null) return; // bad mode: skip FX on this cell
+
+        if (wallEntry == null)
+        {
+            if (gen.Revision != _genBuiltRevision)
+                EnsureGenerativeProgram(gl, gen);
+            if (_genProgram == 0) return;
+        }
+
+        var program = wallEntry?.Program ?? _genProgram;
+        var uniforms = wallEntry?.Uniforms ?? (IReadOnlyDictionary<string, int>)_genUniforms;
+        var isFeedback = wallEntry == null && gen.RequiresFeedback;
 
         var time = (float)_genClock.Elapsed.TotalSeconds;
         var delta = _genLastTime < 0f ? 0f : Math.Max(0f, time - _genLastTime);
@@ -1624,21 +1643,22 @@ void main()
         if (onsets != _lastOnsetCount) { _beatPulse = 1f; _lastOnsetCount = onsets; }
         _beatPulse = Math.Max(0f, _beatPulse - delta * 3.5f);
 
-        if (gen.RequiresFeedback)
+        if (isFeedback)
         {
             DrawGenerativeFeedback(gl, gen, time, delta, alpha, low, mid, high, seedOffset);
             ProbeGenerative(gl);
             return;
         }
 
-        gl.UseProgram(_genProgram);
+        gl.UseProgram(program);
         gl.Disable(OpenGL.GL_TEXTURE_2D);
         SetGenerativeUniforms(gl, time, delta, alpha,
-            ViewportWidth, ViewportHeight, low, mid, high, gen.Settings, hasPrev: false, seedOffset);
+            ViewportWidth, ViewportHeight, low, mid, high, gen.Settings,
+            hasPrev: false, seedOffset: seedOffset, uniforms: uniforms);
         DrawFullscreenQuad(gl);
         gl.Enable(OpenGL.GL_TEXTURE_2D);
         gl.UseProgram(0);
-        ProbeGenerative(gl);
+        if (wallEntry == null) ProbeGenerative(gl);
     }
 
     private void DrawGenerativeFeedback(OpenGL gl, GenerativeModule gen,
@@ -1693,33 +1713,42 @@ void main()
 
     private void SetGenerativeUniforms(OpenGL gl, float time, float delta, float alpha,
         int width, int height, float low, float mid, float high,
-        GenerativeSettings settings, bool hasPrev, int seedOffset = 0)
+        GenerativeSettings settings, bool hasPrev, int seedOffset = 0,
+        IReadOnlyDictionary<string, int>? uniforms = null)
     {
-        SetGenUniform(gl, "u_time", time);
-        SetGenUniform(gl, "u_delta", delta);
-        SetGenUniform(gl, "u_alpha", alpha);
-        SetGenUniform(gl, "u_audio_low", low);
-        SetGenUniform(gl, "u_audio_mid", mid);
-        SetGenUniform(gl, "u_audio_high", high);
-        SetGenUniform(gl, "u_beat", _beatPulse);
+        var u = uniforms ?? _genUniforms;
+        void SetU(string name, float value)
+        {
+            if (u.TryGetValue(name, out var loc) && loc >= 0) gl.Uniform1(loc, value);
+        }
+        SetU("u_time", time);
+        SetU("u_delta", delta);
+        SetU("u_alpha", alpha);
+        SetU("u_audio_low", low);
+        SetU("u_audio_mid", mid);
+        SetU("u_audio_high", high);
+        SetU("u_beat", _beatPulse);
         var logBands = _audio?.LogBands;
         for (var i = 0; i < AudioModule.LogBandCount; i++)
-            SetGenUniform(gl, $"u_bands[{i}]", logBands != null && i < logBands.Length ? logBands[i] : 0f);
-        SetGenUniform(gl, "u_seed", (float)(settings.Seed + seedOffset));
-        SetGenUniform(gl, "u_scale", (float)Math.Clamp(settings.Scale, 0.1, 16.0));
-        SetGenUniform(gl, "u_speed", (float)Math.Clamp(settings.Speed, 0.05, 8.0));
-        SetGenUniform(gl, "u_trail", (float)Math.Clamp(settings.Trail, 0.80, 0.985));
-        if (_genUniforms.TryGetValue("u_resolution", out var resLoc) && resLoc >= 0)
+            SetU($"u_bands[{i}]", logBands != null && i < logBands.Length ? logBands[i] : 0f);
+        SetU("u_seed", (float)(settings.Seed + seedOffset));
+        SetU("u_scale", (float)Math.Clamp(settings.Scale, 0.1, 16.0));
+        SetU("u_speed", (float)Math.Clamp(settings.Speed, 0.05, 8.0));
+        SetU("u_trail", (float)Math.Clamp(settings.Trail, 0.80, 0.985));
+        if (u.TryGetValue("u_resolution", out var resLoc) && resLoc >= 0)
             gl.Uniform2(resLoc, (float)width, (float)height);
-        if (hasPrev && _genUniforms.TryGetValue("u_prev", out var prevLoc) && prevLoc >= 0)
+        if (hasPrev && u.TryGetValue("u_prev", out var prevLoc) && prevLoc >= 0)
             gl.Uniform1(prevLoc, 0);
     }
 
-    private void SetGenUniform(OpenGL gl, string name, float value)
+    /// <summary>Per-mode generative program cache for wall per-cell overrides.</summary>
+    private sealed class WallGenEntry
     {
-        if (_genUniforms.TryGetValue(name, out var loc) && loc >= 0)
-            gl.Uniform1(loc, value);
+        public uint Program;
+        public readonly Dictionary<string, int> Uniforms = new(StringComparer.Ordinal);
+        public bool Failed;
     }
+    private readonly Dictionary<string, WallGenEntry> _wallGenPrograms = new(StringComparer.Ordinal);
 
     private void EnsureGenerativeProgram(OpenGL gl, GenerativeModule gen)
     {
@@ -1738,20 +1767,41 @@ void main()
             return;
         }
 
-        uint vs = 0, fs = 0, program = 0;
+        if (!TryBuildGenerativeProgram(gl, source, out var program, out var uniforms, out var error))
+        {
+            gen.SetCompileResult(false, error);
+            return;
+        }
+        _genProgram = program;
+        foreach (var kv in uniforms) _genUniforms[kv.Key] = kv.Value;
+        gen.SetCompileResult(true, "");
+    }
+
+    /// <summary>
+    /// Compile+link one generative fragment program and cache its uniform
+    /// locations. Shared by the global mode path and the wall per-cell
+    /// override cache.
+    /// </summary>
+    private bool TryBuildGenerativeProgram(OpenGL gl, string source,
+        out uint program, out Dictionary<string, int> uniforms, out string error)
+    {
+        program = 0;
+        uniforms = new Dictionary<string, int>(StringComparer.Ordinal);
+        error = "";
+        uint vs = 0, fs = 0;
         try
         {
             vs = CompileShader(gl, OpenGL.GL_VERTEX_SHADER, Nv12VertexShader, out var vsLog);
             if (vs == 0)
             {
-                gen.SetCompileResult(false, "vertex: " + vsLog);
-                return;
+                error = "vertex: " + vsLog;
+                return false;
             }
             fs = CompileShader(gl, OpenGL.GL_FRAGMENT_SHADER, source, out var fsLog);
             if (fs == 0)
             {
-                gen.SetCompileResult(false, fsLog);
-                return;
+                error = fsLog;
+                return false;
             }
 
             program = gl.CreateProgram();
@@ -1762,12 +1812,12 @@ void main()
             gl.GetProgram(program, OpenGL.GL_LINK_STATUS, status);
             if (status[0] == 0)
             {
-                gen.SetCompileResult(false, GetProgramLog(gl, program));
+                error = GetProgramLog(gl, program);
                 gl.DeleteProgram(program);
-                return;
+                program = 0;
+                return false;
             }
 
-            _genProgram = program;
             var names = new List<string>
             {
                 "u_time", "u_delta", "u_alpha", "u_resolution",
@@ -1777,18 +1827,60 @@ void main()
             for (var i = 0; i < AudioModule.LogBandCount; i++)
                 names.Add($"u_bands[{i}]");
             foreach (var name in names)
-                _genUniforms[name] = gl.GetUniformLocation(program, name);
-            gen.SetCompileResult(true, "");
+                uniforms[name] = gl.GetUniformLocation(program, name);
+            return true;
         }
         catch (Exception ex)
         {
-            gen.SetCompileResult(false, ex.Message);
+            error = ex.Message;
+            if (program != 0) { gl.DeleteProgram(program); program = 0; }
+            return false;
         }
         finally
         {
             if (vs != 0) gl.DeleteShader(vs);
             if (fs != 0) gl.DeleteShader(fs);
         }
+    }
+
+    /// <summary>
+    /// Lazily compile (once per mode name) the generative program a wall cell
+    /// asked for via its scene's gen_mode override. Returns null on failure —
+    /// the caller then skips FX for that cell rather than drawing the wrong
+    /// mode. Feedback modes never reach here (rejected in ResolveWallGenMode).
+    /// </summary>
+    private WallGenEntry? EnsureWallGenProgram(OpenGL gl, string mode)
+    {
+        if (_wallGenPrograms.TryGetValue(mode, out var entry))
+            return entry.Failed ? null : entry;
+        entry = new WallGenEntry();
+        _wallGenPrograms[mode] = entry;
+        var source = GenerativeModule.SourceForModeName(mode);
+        var error = source == null ? "unknown mode" : "";
+        if (source == null ||
+            !TryBuildGenerativeProgram(gl, source, out entry.Program, out var uniforms, out error))
+        {
+            entry.Failed = true;
+            _logger.Warn($"[Generative] wall mode '{mode}' unavailable: {error}");
+            return null;
+        }
+        foreach (var kv in uniforms) entry.Uniforms[kv.Key] = kv.Value;
+        _logger.Info($"[Generative] wall mode '{mode}' compiled");
+        return entry;
+    }
+
+    /// <summary>
+    /// Resolve a per-cell mode override to a cache key, or null to use the
+    /// global generative path. Rejects invalid names, feedback (shared FBO)
+    /// and the mode already active globally (would just duplicate it).
+    /// </summary>
+    private static string? ResolveWallGenMode(GenerativeModule gen, string? modeOverride)
+    {
+        if (string.IsNullOrWhiteSpace(modeOverride)) return null;
+        if (!GenerativeModule.IsValidModeName(modeOverride)) return null;
+        if (GenerativeModule.ModeRequiresFeedback(modeOverride)) return null;
+        var normalized = GenerativeModule.NormalizeModeName(modeOverride);
+        return normalized == gen.Mode ? null : normalized;
     }
 
     private bool EnsureGenerativeFbos(OpenGL gl)
@@ -3666,6 +3758,9 @@ void main()
                 gl.DeleteProgram(_genProgram);
                 _genProgram = 0;
             }
+            foreach (var wallGen in _wallGenPrograms.Values)
+                if (wallGen.Program != 0) gl.DeleteProgram(wallGen.Program);
+            _wallGenPrograms.Clear();
             DeleteCrossfadeFbos(gl);
             if (_pianoFeedTex[0] != 0)
             {

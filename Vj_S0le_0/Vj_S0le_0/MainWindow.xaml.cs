@@ -3655,11 +3655,17 @@ void main()
             var wall = _project.Current.Wall;
             wall.Enabled = true;
             wall.Quadrants = true;
+            wall.ConsoleScreen = -1; // cells mode: console_screen>=0 yields zero cells
             wall.Scenes = new List<int> { 0, 1, 0, 1 };
             _scenes?.EnsureScenes(2);
             _scenes?.InvalidateWallCache();
+            // Exercise the per-cell gen_mode path: scene 1 overrides to
+            // 'geometry' while the global mode stays 'noise'.
+            _project.Current.Scenes[1].GenMode = "geometry";
+            _generative?.SetEnabled(true, markDirty: false);
             _project.MarkDirty("wall-smoke");
-            _logger?.Info("[SMOKE] wall stage=quads scenes=2 cells=4");
+            _logger?.Info($"[SMOKE] wall stage=quads scenes=2 cells=4 gen=on scene1=geometry " +
+                          $"dbg genmode1='{_scenes?.GenModeForScene(1)}' count={_project.Current.Scenes.Count}");
         }
 
         // Second stage: mirror on — every cell must follow the active scene.
@@ -3674,8 +3680,9 @@ void main()
         if (elapsed < 12) return;
 
         var health = _render.Health;
-        var ok = health == ModuleHealth.Healthy;
-        _smokeWallStatus = $"{(ok ? "ok" : "fail")}:cells=4:mirror={(_smokeWallMirrorSet ? "on" : "off")}:health={health}";
+        var cellsNow = _render.WallCellCount;
+        var ok = health == ModuleHealth.Healthy && cellsNow == 4;
+        _smokeWallStatus = $"{(ok ? "ok" : "fail")}:cells={cellsNow}:mirror={(_smokeWallMirrorSet ? "on" : "off")}:health={health}";
         try
         {
             var old = System.Text.Json.JsonSerializer.Deserialize<WallSettings>(
@@ -5226,7 +5233,8 @@ void main()
         var cells = WallCellCount(wall);
         var sig = $"{wall.Enabled}|{wall.Quadrants}|{wall.ConsoleScreen}|{wall.Mirror}|{cells}|{sceneCount}|" +
                   string.Join(',', wall.Scenes) + "|" +
-                  string.Join(',', _project.Current.Scenes.Select(s => s.Name));
+                  string.Join(',', _project.Current.Scenes.Select(s => s.Name)) + "|" +
+                  string.Join(',', _project.Current.Scenes.Select(s => s.GenMode));
         if (sig == _wallPanelSig) return;
         _wallPanelSig = sig;
 
@@ -5346,6 +5354,30 @@ void main()
                 };
                 btns.Children.Add(btn);
             }
+            // Per-cell generative override: edits the assigned scene's
+            // gen_mode (null = inherit global). Cycle: inherit -> mode1..N.
+            var assignedScene = NormSceneIndex(wall.Scenes[i], sceneCount);
+            var sceneData = _project.Current.Scenes[assignedScene];
+            var genBtn = new Button
+            {
+                Content = "G:" + (string.IsNullOrWhiteSpace(sceneData.GenMode) ? "·" : sceneData.GenMode),
+                Style = (Style)FindResource(string.IsNullOrWhiteSpace(sceneData.GenMode) ? "PanelBtn" : "SegBtnOn"),
+                Padding = new Thickness(6, 2, 6, 2), FontSize = 9, Margin = new Thickness(4, 0, 0, 0),
+                ToolTip = $"generative mode da cena {assignedScene + 1:D2} nesta célula — " +
+                          "cicla: herdar global → modos → herdar"
+            };
+            genBtn.Click += (_, _) =>
+            {
+                var sd = _project.Current.Scenes[assignedScene];
+                var modes = Generative.GenerativeModule.Modes;
+                var cur = Array.IndexOf(modes, sd.GenMode ?? "");
+                sd.GenMode = cur < 0 ? modes[0]
+                    : cur + 1 >= modes.Length ? null : modes[cur + 1];
+                _project.MarkDirty("scene-genmode");
+                _wallPanelSig = "";
+                RefreshWallPanel();
+            };
+            btns.Children.Add(genBtn);
             DockPanel.SetDock(row.Children[0], Dock.Left);
             row.Children.Add(btns);
             WallCellsPanel.Children.Add(row);

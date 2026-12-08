@@ -80,6 +80,20 @@ public sealed class SceneModule : IModule
         }
     }
 
+    /// <summary>
+    /// Generative mode override stored on the scene (wall per-cell visuals).
+    /// Returns the raw value — validity is enforced at project load and at
+    /// the render call site; null means "inherit the global mode".
+    /// </summary>
+    public string? GenModeForScene(int index)
+    {
+        lock (_gate)
+        {
+            var scenes = _project.Current.Scenes;
+            return index >= 0 && index < scenes.Count ? scenes[index].GenMode : null;
+        }
+    }
+
     public void InvalidateWallCache()
     {
         lock (_gate) _wallLayers.Clear();

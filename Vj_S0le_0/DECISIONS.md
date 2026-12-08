@@ -327,3 +327,20 @@ Quando uma decisão arquitetural importante surge:
 **Decisão:** **não fazer merge.** O renderer ativo é SharpGL (`RenderModule`) — o caminho OpenTK foi superado e não compila no contexto atual sem retrabalho; cherry-pick dos docs conflitaria com a documentação atual muito mais completa. O benchmark GLWpfControl é ferramenta histórica de medição, sem uso previsto. Branches permanecem no remote como arquivo (não deletadas — histórico preservado).
 
 **Trade-offs:** se um dia quisermos comparar pacing OpenTK vs SharpGL, o código continua acessível na branch; custo zero de manutenção.
+
+## ADR — Generative mode por cena/célula da wall (gen_mode)
+
+**Data:** 2026-12-08 | **Status:** Aceito
+
+**Contexto:** a wall renderizava o mesmo programa generativo em todas as células (só mudava o seed). O roadmap pedia "modo diferente por tela", que exige múltiplos programas GLSL — cada modo é um fragment shader distinto.
+
+**Decisão:**
+- `SceneData.GenMode` (`gen_mode`, nullable) — override por cena; null = herda o global. Validado no `ProjectStore` (inválido → null).
+- `RenderModule._wallGenPrograms`: cache `Dictionary<modo, programa+uniforms>` com compile lazy via `TryBuildGenerativeProgram` (extraído do `EnsureGenerativeProgram` — mesmo código pros dois caminhos). Uniforms são por programa (locations diferem).
+- `ResolveWallGenMode` rejeita: nome inválido, modo `feedback` (divide o FBO ping-pong global — offset por célula contaminaria), e o modo já ativo globalmente (desperdício).
+- Falha de compile → célula fica sem FX generativo (melhor que modo errado); warn uma vez por modo (cache marca Failed).
+- UI: botão `G:` em cada linha de célula no painel // WALL cicla herdar→modos→herdar, editando o `gen_mode` da cena atribuída.
+
+**Trade-offs:** settings globais (alpha/speed/scale/seed base) continuam compartilhados — só o *modo* é por célula; feedback não é replicável por célula (documentado); custo = 1 programa GPU por modo usado (máx. 6 extras).
+
+**Bug colateral corrigido:** `--smoke-wall` era vacuoso quando `wall.console_screen>=0` persistia (SyncWallCells devolvia zero células e o smoke só checava health=Healthy). Agora força `console_screen=-1` e o summary exige `WallCellCount==4`.
