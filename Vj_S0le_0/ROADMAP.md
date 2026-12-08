@@ -73,7 +73,7 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 - [x] **Webcam + piano:** EOS abre via `webcam:default`; notas MIDI enviadas ao `GS Wavetable` (`send=ok`).
 - [x] **Generativo audio-reativo:** modos `precolombian`, `rotoscope` e `signals` adicionados sem dependências novas; `u_beat` e `u_bands[12]` são compartilhados por todos os modos.
 - [x] **Console+output mode:** `--wall-console=N` — chrome confinado à tela de console, saída limpa (Resolume Advanced Output).
-- [ ] **Program monitor:** preview dedicado da saída escalado no console (hoje o console mostra a fatia do canvas sob os painéis).
+- [x] **Program monitor:** tamanho `XL` nos monitores do console (botão `XL` + `Opções → Monitores → Extra grande`) — painel sobe pra 620px e PREVIEW/COMPOSITION ficam legíveis em tamanho de checagem de saída; frames continuam vindo dos FBOs mestre/composição a 4 Hz.
 - [ ] **Curadoria:** shaders ISF de terceiros; validação visual com projetor; conteúdo de mapping (±10px).
 - [x] **Suíte `dotnet test`:** `Vj_S0le_0.Tests` (xunit, 23 testes) — schema v12, roundtrip Wall/OutputTransform, migração v11→defaults, ProjectStore save/load, sanitização de entrada e normalização de coleções nulas (seções, elementos de lista e `surface.Corners`).
 - [x] **Smokes não sujam o projeto:** args de teste (`--smoke-*`, `--piano/--audio/--shader/--generative/--cinema/--uv-remap/--wall`) fazem snapshot do `.vjs0le.json` na inicialização e restauram no fechamento — surfaces "Smoke" e estados de teste não sobrevivem mais ao run (roundtrip/autosave excluídos por testarem persistência).

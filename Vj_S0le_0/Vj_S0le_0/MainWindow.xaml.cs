@@ -4863,6 +4863,7 @@ void main()
             else if (tag == "mon:small") item.IsChecked = _monitorSize == "small";
             else if (tag == "mon:medium") item.IsChecked = _monitorSize == "medium";
             else if (tag == "mon:large") item.IsChecked = _monitorSize == "large";
+            else if (tag == "mon:xl") item.IsChecked = _monitorSize == "xl";
             else if (tag == "out:record") item.IsChecked = _recorder is { IsRecording: true };
             else if (tag == "out:testcard") item.IsChecked = _advancedOutput?.TestCardEnabled == true;
         }
@@ -5416,11 +5417,13 @@ void main()
         {
             "small" => 216,
             "large" => 380,
+            "xl" => 620,
             _ => 312
         };
         MonitorSizeSmallBtn.Style = (Style)FindResource(_monitorSize == "small" ? "SegBtnOn" : "PanelBtn");
         MonitorSizeMediumBtn.Style = (Style)FindResource(_monitorSize == "medium" ? "SegBtnOn" : "PanelBtn");
         MonitorSizeLargeBtn.Style = (Style)FindResource(_monitorSize == "large" ? "SegBtnOn" : "PanelBtn");
+        MonitorSizeXLBtn.Style = (Style)FindResource(_monitorSize == "xl" ? "SegBtnOn" : "PanelBtn");
     }
 
     private void OnMonitorFramesReady(byte[] preview, byte[] composition, int width, int height)

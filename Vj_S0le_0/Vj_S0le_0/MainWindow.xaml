@@ -219,6 +219,7 @@
                 <MenuItem Header="Compacto" IsCheckable="True" Tag="mon:small" Click="OptMonitorSize_Click"/>
                 <MenuItem Header="Médio" IsCheckable="True" Tag="mon:medium" Click="OptMonitorSize_Click"/>
                 <MenuItem Header="Grande" IsCheckable="True" Tag="mon:large" Click="OptMonitorSize_Click"/>
+                <MenuItem Header="Extra grande (program)" IsCheckable="True" Tag="mon:xl" Click="OptMonitorSize_Click"/>
             </MenuItem>
             <MenuItem Header="Saída" SubmenuOpened="OptionsMenu_SubmenuOpened">
                 <MenuItem Header="Tela cheia na saída (F11)" Click="OptFullscreen_Click"/>
@@ -417,6 +418,8 @@
                                         Padding="4,1" FontSize="8" Click="MonitorSizeBtn_Click" ToolTip="Monitores medios"/>
                                 <Button x:Name="MonitorSizeLargeBtn" Content="L" Tag="large" Style="{StaticResource PanelBtn}"
                                         Padding="4,1" FontSize="8" Click="MonitorSizeBtn_Click" ToolTip="Monitores grandes"/>
+                                <Button x:Name="MonitorSizeXLBtn" Content="XL" Tag="xl" Style="{StaticResource PanelBtn}"
+                                        Padding="4,1" FontSize="8" Click="MonitorSizeBtn_Click" ToolTip="Program monitor grande (composition em destaque)"/>
                             </StackPanel>
                         </DockPanel>
                     </Border>
