@@ -256,19 +256,51 @@ public sealed class WebcamMediaSource : IMediaSource
         try
         {
             using var frame = sender.TryAcquireLatestFrame();
-            var softwareBitmap = frame?.VideoMediaFrame?.SoftwareBitmap;
+            var vmf = frame?.VideoMediaFrame;
+            SoftwareBitmap? softwareBitmap = vmf?.SoftwareBitmap;
+            var disposeBitmap = false;
             if (softwareBitmap == null)
             {
-                // A null bitmap means frames are landing in GPU memory instead of
-                // CPU memory (see MemoryPreference.Cpu above). Say so once rather
-                // than counting arrivals that can never be drawn.
-                if (_missingBitmaps++ == 0)
-                    _logger.Warn("[Media] Webcam frames carry no SoftwareBitmap: check MemoryPreference");
-                return;
+                // Some cameras/drivers ignore Cpu memory preference and hand frames
+                // as GPU surfaces with no SoftwareBitmap. Copy the surface to CPU.
+                var surface = vmf?.Direct3DSurface;
+                if (surface != null)
+                {
+                    try
+                    {
+                        softwareBitmap = SoftwareBitmap.CreateCopyFromSurfaceAsync(surface).AsTask().GetAwaiter().GetResult();
+                        disposeBitmap = true;
+                    }
+                    catch (Exception ex)
+                    {
+                        if (_frameErrors++ <= 3)
+                            _logger.Warn($"[Media] Webcam surface->bitmap failed: {ex.GetType().Name}: {ex.Message}");
+                        return;
+                    }
+                }
+                else
+                {
+                    // EOS Webcam Utility (and some virtual cameras) deliver YUV as a
+                    // BufferMediaFrame (e.g. I420) with no SoftwareBitmap/surface.
+                    // Decode the buffer to BGRA ourselves so the image reaches output.
+                    if (frame?.BufferMediaFrame != null && TryConvertBufferToBgra(frame, out var bbuf, out var bw, out var bh))
+                    {
+                        PublishFrame(bbuf, bw, bh);
+                        return;
+                    }
+                    if (_missingBitmaps++ == 0)
+                    {
+                        var hasVmf = vmf != null;
+                        var hasBuf = frame?.BufferMediaFrame != null;
+                        var fmt = frame?.Format?.Subtype ?? "?";
+                        _logger.Warn($"[Media] Webcam frame no bitmap/surface (vmf={hasVmf} buffer={hasBuf} fmt={fmt} sourceKind={frame?.SourceKind})");
+                    }
+                    return;
+                }
             }
 
             SoftwareBitmap converted = softwareBitmap;
-            bool disposeConverted = false;
+            var disposeConverted = false;
             if (softwareBitmap.BitmapPixelFormat != BitmapPixelFormat.Bgra8 || softwareBitmap.BitmapAlphaMode != BitmapAlphaMode.Premultiplied)
             {
                 converted = SoftwareBitmap.Convert(softwareBitmap, BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied);
@@ -281,21 +313,12 @@ public sealed class WebcamMediaSource : IMediaSource
                 var h = converted.PixelHeight;
                 var buf = new byte[w * h * 4];
                 converted.CopyToBuffer(buf.AsBuffer());
-                var capturedAt = DateTimeOffset.UtcNow;
-                lock (_frameGate)
-                {
-                    _latest = buf;
-                    _w = w;
-                    _h = h;
-                    _newFrame = true;
-                    _frameCapturedAt = capturedAt;
-                    _lastFrameAt = capturedAt;
-                    _frameCount++;
-                }
+                PublishFrame(buf, w, h);
             }
             finally
             {
                 if (disposeConverted) converted.Dispose();
+                if (disposeBitmap) softwareBitmap.Dispose();
             }
         }
         catch (Exception ex)
@@ -304,6 +327,134 @@ public sealed class WebcamMediaSource : IMediaSource
             if (_frameErrors <= 3)
                 _logger.Warn($"[Media] Webcam frame error #{_frameErrors}: {ex.GetType().Name}: {ex.Message}");
         }
+    }
+
+    private void PublishFrame(byte[] buf, int w, int h)
+    {
+        var capturedAt = DateTimeOffset.UtcNow;
+        lock (_frameGate)
+        {
+            _latest = buf;
+            _w = w;
+            _h = h;
+            _newFrame = true;
+            _frameCapturedAt = capturedAt;
+            _lastFrameAt = capturedAt;
+            _frameCount++;
+        }
+    }
+
+    private static bool TryConvertBufferToBgra(MediaFrameReference frame, out byte[] bgra, out int w, out int h)
+    {
+        bgra = Array.Empty<byte>();
+        w = 0;
+        h = 0;
+        var bufferFrame = frame.BufferMediaFrame;
+        if (bufferFrame == null) return false;
+        var vf = frame.Format?.VideoFormat;
+        w = (int)(vf?.Width ?? 0);
+        h = (int)(vf?.Height ?? 0);
+        if (w <= 0 || h <= 0) return false;
+        byte[] data;
+        try { data = bufferFrame.Buffer.ToArray(); }
+        catch { return false; }
+        var subtype = frame.Format?.Subtype ?? string.Empty;
+        if (string.Equals(subtype, "I420", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(subtype, "IYUV", StringComparison.OrdinalIgnoreCase)
+            || subtype.Contains("30323449", StringComparison.OrdinalIgnoreCase))
+            return TryI420ToBgra(data, w, h, out bgra);
+        if (string.Equals(subtype, "NV12", StringComparison.OrdinalIgnoreCase)
+            || subtype.Contains("3231564E", StringComparison.OrdinalIgnoreCase))
+            return TryNv12ToBgra(data, w, h, out bgra);
+        if (string.Equals(subtype, "YUY2", StringComparison.OrdinalIgnoreCase)
+            || subtype.Contains("32595559", StringComparison.OrdinalIgnoreCase))
+            return TryYuy2ToBgra(data, w, h, out bgra);
+        return false;
+    }
+
+    private static bool TryI420ToBgra(byte[] data, int w, int h, out byte[] bgra)
+    {
+        bgra = Array.Empty<byte>();
+        var ySize = w * h;
+        var uvSize = (w / 2) * (h / 2);
+        if (data.Length < ySize + uvSize * 2) return false;
+        bgra = new byte[ySize * 4];
+        var uOff = ySize;
+        var vOff = ySize + uvSize;
+        var halfW = w / 2;
+        for (var y = 0; y < h; y++)
+        {
+            var yRow = y * w;
+            var uvRow = (y / 2) * halfW;
+            var dstRow = y * w * 4;
+            for (var x = 0; x < w; x++)
+            {
+                var uv = uvRow + (x / 2);
+                YuvToBgra(data[yRow + x], data[uOff + uv], data[vOff + uv], bgra, dstRow + x * 4);
+            }
+        }
+        return true;
+    }
+
+    private static bool TryNv12ToBgra(byte[] data, int w, int h, out byte[] bgra)
+    {
+        bgra = Array.Empty<byte>();
+        var ySize = w * h;
+        if (data.Length < ySize + (w * h / 2)) return false;
+        bgra = new byte[ySize * 4];
+        var uvOff = ySize;
+        for (var y = 0; y < h; y++)
+        {
+            var yRow = y * w;
+            var uvRow = uvOff + (y / 2) * w;
+            var dstRow = y * w * 4;
+            for (var x = 0; x < w; x++)
+            {
+                var uv = uvRow + (x & ~1);
+                YuvToBgra(data[yRow + x], data[uv], data[uv + 1], bgra, dstRow + x * 4);
+            }
+        }
+        return true;
+    }
+
+    private static bool TryYuy2ToBgra(byte[] data, int w, int h, out byte[] bgra)
+    {
+        bgra = Array.Empty<byte>();
+        var frameSize = w * h * 2;
+        if (data.Length < frameSize) return false;
+        bgra = new byte[w * h * 4];
+        for (var y = 0; y < h; y++)
+        {
+            var srcRow = y * w * 2;
+            var dstRow = y * w * 4;
+            for (var x = 0; x < w; x += 2)
+            {
+                var s = srcRow + x * 2;
+                var y0 = data[s];
+                var u = data[s + 1];
+                var y1 = data[s + 2];
+                var v = data[s + 3];
+                YuvToBgra(y0, u, v, bgra, dstRow + x * 4);
+                if (x + 1 < w)
+                    YuvToBgra(y1, u, v, bgra, dstRow + (x + 1) * 4);
+            }
+        }
+        return true;
+    }
+
+    private static void YuvToBgra(byte y, byte u, byte v, byte[] dst, int i)
+    {
+        var c = y - 16;
+        var d = u - 128;
+        var e = v - 128;
+        if (c < 0) c = 0;
+        var r = (298 * c + 409 * e + 128) >> 8;
+        var g = (298 * c - 100 * d - 208 * e + 128) >> 8;
+        var b = (298 * c + 516 * d + 128) >> 8;
+        dst[i] = (byte)(b < 0 ? 0 : (b > 255 ? 255 : b));
+        dst[i + 1] = (byte)(g < 0 ? 0 : (g > 255 ? 255 : g));
+        dst[i + 2] = (byte)(r < 0 ? 0 : (r > 255 ? 255 : r));
+        dst[i + 3] = 255;
     }
 
     public void Update(double deltaTime)

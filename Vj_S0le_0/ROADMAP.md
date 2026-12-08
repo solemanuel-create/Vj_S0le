@@ -186,7 +186,7 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 
 ### Fase 3 - Midia/Codecs
 
-**Status:** Pronta para gate (backend MF/NV12 implementado; validação física de webcam e WebM pendente)
+**Status:** Pronta para gate fisico (latencia e formatos medidos em 2026-12-08; falta desconexao/reconexao fisica da webcam; WebM depende de codec do host = n/a neste PC)
 
 **Tarefas:**
 - [x] Estrutura base MediaModule + contratos (IMediaSource, registry)
@@ -209,12 +209,12 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 - [x] **Aspecto coerente no output** — a projeção é identidade (NDC = viewport em pixels), então o quad das camadas sempre preenchia a tela inteira e a webcam 16:9 saía esticada num monitor de outra proporção. `RenderModule.MediaMode` (`Fill` padrão, `Fit` honra o aspecto recortando o excedente via texture coords). Medido: bordas divergem sob `Fit` (`left=48,0 right=84,1`) e o resultado é reversível por smoke.
 - [x] **4K (3840x2160) carrega e vai para a GPU** — probe gerado pelo próprio smoke (`media/smoke-uhd.png`, sem depender de sample externo): `uhd=True`, `Image loaded: smoke-uhd.png 3840x2160`. O backend MF negocia o tamanho por `MF_MT_FRAME_SIZE` sem teto artificial. **Pendente:** FPS com *vídeo* 4K (não imagem) — exige clipe 2160p que o host não tem.
 - [x] Video reproduz no ritmo dos timestamps (SourceReader agenda por duracao do sample) — sincronia com audio fica para a Fase 9
-- [ ] Webcam lag < 100ms (medido apenas por FPS de smoke; falta instrumentar latencia real)
+- [x] Webcam lag < 100ms (medido em 2026-12-08, `--smoke-webcam --webcam "HD User Facing"`: p50=5,4 ms, p95=11,3 ms, n=36, gate=pass; imagem viva no framebuffer `img=live` 100% nonblack; faults=0 recoveries=0)
 - [x] Midia ausente -> placeholder visual (nao crash)
 
 **Gate de Fase 3:**
 - [x] Teste de midia reference concluido (quadrantes de cor conferidos no framebuffer)
-- [ ] Zero crash em desconexao/reconexao webcam (falta validacao fisica)
+- [ ] Zero crash em desconexao/reconexao webcam (falta validacao fisica de tirar/colocar o cabo; o smoke ja contabiliza faults/recoveries/downtime)
 - [x] FPS drop < 10% com video 1080p (91,64 vs ~100 = ~8%)
 
 **Proxima:** Fase 4

@@ -50,15 +50,18 @@ public class MediaPathPortabilityTests
         // ...\bin\Debug\net9.0-...\media\scene-a.png and silently survived as
         // an absolute path. It must collapse back to media/scene-a.png.
         var appRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", ".."));
-        var other = Path.Combine(appRoot, "bin", "Debug", "net9.0-windows10.0.22621", "media", "scene-a.png");
+        // Sibling build = a different config dir, so the path is NOT under the
+        // current BaseDirectory and exercises the bin-marker branch.
+        var other = Path.Combine(appRoot, "bin", "Release", "net9.0-windows10.0.22621", "media", "scene-a.png");
 
         var portable = ProjectStore.ToPortableMediaPath(other);
 
         Assert.False(Path.IsPathFullyQualified(portable), "a sibling-build path must not stay absolute");
-        Assert.EndsWith("media/scene-a.png", portable);
-        Assert.Equal("bin/Debug/net9.0-windows10.0.22621/media/scene-a.png", portable);
-        // Round-trips: the portable form resolves back to the exact original file.
-        Assert.Equal(other, Path.GetFullPath(Path.Combine(appRoot, portable)));
+        // Collapses to the shared media root — the only portable form that
+        // ResolveMediaPath can re-anchor under the current build.
+        Assert.Equal("media/scene-a.png", portable);
+        Assert.Equal(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "media", "scene-a.png")),
+            ProjectStore.ResolveMediaPath(portable));
     }
 
     [Fact]

@@ -544,9 +544,13 @@ public sealed class ProjectStore
                 // keeps an unrelated .../bin/... path from being rewritten.
                 var appRoot = full[..i];
                 if (!Directory.Exists(Path.Combine(appRoot, "bin"))) continue;
-                var rel = Path.GetRelativePath(appRoot, full);
+                var rel = Path.GetRelativePath(appRoot, full).Replace('\\', '/');
                 if (rel.StartsWith("..", StringComparison.Ordinal)) continue;
-                return rel.Replace('\\', '/');
+                // A sibling-build path still resolves correctly only if it
+                // collapses to the shared media root — "bin/<Config>/..." would
+                // re-anchor under the current build's BaseDirectory and break.
+                var mi = rel.IndexOf("/media/", StringComparison.OrdinalIgnoreCase);
+                return mi >= 0 ? rel[(mi + 1)..] : rel;
             }
 
             return path;
