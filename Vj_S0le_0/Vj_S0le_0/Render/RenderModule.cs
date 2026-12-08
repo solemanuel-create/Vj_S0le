@@ -1324,9 +1324,10 @@ void main()
     /// </summary>
     private void RenderWall(OpenGL gl, WallCell[] cells)
     {
+        var cellIndex = 0;
         foreach (var cell in cells)
         {
-            if (cell.Width <= 4 || cell.Height <= 4) continue;
+            if (cell.Width <= 4 || cell.Height <= 4) { cellIndex++; continue; }
             gl.Viewport(cell.X, cell.Y, cell.Width, cell.Height);
             gl.Enable(OpenGL.GL_SCISSOR_TEST);
             gl.Scissor(cell.X, cell.Y, cell.Width, cell.Height);
@@ -1339,8 +1340,16 @@ void main()
             var layers = _scenes?.LayersForScene(cell.SceneIndex);
             DrawMediaFor(gl, layers);
 
-            if (_generative is { Enabled: true } genCell) DrawGenerative(gl, genCell);
+            // Per-cell generative seed: same program, distinct pattern per
+            // screen. Feedback mode shares one ping-pong FBO pair globally,
+            // so it keeps the master seed (per-cell would cross-contaminate).
+            if (_generative is { Enabled: true } genCell)
+            {
+                var seedOffset = genCell.RequiresFeedback ? 0 : cellIndex * 37 + 11;
+                DrawGenerative(gl, genCell, seedOffset);
+            }
             if (_shader is { Enabled: true } shaderCell) DrawShader(gl, shaderCell);
+            cellIndex++;
         }
         gl.Disable(OpenGL.GL_SCISSOR_TEST);
         gl.Viewport(0, 0, ViewportWidth, ViewportHeight);
@@ -1585,7 +1594,7 @@ void main()
         }
     }
 
-    private void DrawGenerative(OpenGL gl, GenerativeModule gen)
+    private void DrawGenerative(OpenGL gl, GenerativeModule gen, int seedOffset = 0)
     {
         if (gen.Revision != _genBuiltRevision)
             EnsureGenerativeProgram(gl, gen);
@@ -1609,7 +1618,7 @@ void main()
 
         if (gen.RequiresFeedback)
         {
-            DrawGenerativeFeedback(gl, gen, time, delta, alpha, low, mid, high);
+            DrawGenerativeFeedback(gl, gen, time, delta, alpha, low, mid, high, seedOffset);
             ProbeGenerative(gl);
             return;
         }
@@ -1617,7 +1626,7 @@ void main()
         gl.UseProgram(_genProgram);
         gl.Disable(OpenGL.GL_TEXTURE_2D);
         SetGenerativeUniforms(gl, time, delta, alpha,
-            ViewportWidth, ViewportHeight, low, mid, high, gen.Settings, hasPrev: false);
+            ViewportWidth, ViewportHeight, low, mid, high, gen.Settings, hasPrev: false, seedOffset);
         DrawFullscreenQuad(gl);
         gl.Enable(OpenGL.GL_TEXTURE_2D);
         gl.UseProgram(0);
@@ -1625,7 +1634,7 @@ void main()
     }
 
     private void DrawGenerativeFeedback(OpenGL gl, GenerativeModule gen,
-        float time, float delta, float alpha, float low, float mid, float high)
+        float time, float delta, float alpha, float low, float mid, float high, int seedOffset = 0)
     {
         if (!EnsureGenerativeFbos(gl)) return;
 
@@ -1645,7 +1654,7 @@ void main()
             gl.ActiveTexture(OpenGL.GL_TEXTURE0);
             gl.BindTexture(OpenGL.GL_TEXTURE_2D, _genFboTexIds[read]);
             SetGenerativeUniforms(gl, time, delta, alpha,
-                _genFboW, _genFboH, low, mid, high, gen.Settings, hasPrev: true);
+                _genFboW, _genFboH, low, mid, high, gen.Settings, hasPrev: true, seedOffset);
             DrawFullscreenQuad(gl);
             gl.BindTexture(OpenGL.GL_TEXTURE_2D, 0);
             gl.UseProgram(0);
@@ -1676,7 +1685,7 @@ void main()
 
     private void SetGenerativeUniforms(OpenGL gl, float time, float delta, float alpha,
         int width, int height, float low, float mid, float high,
-        GenerativeSettings settings, bool hasPrev)
+        GenerativeSettings settings, bool hasPrev, int seedOffset = 0)
     {
         SetGenUniform(gl, "u_time", time);
         SetGenUniform(gl, "u_delta", delta);
@@ -1688,7 +1697,7 @@ void main()
         var logBands = _audio?.LogBands;
         for (var i = 0; i < AudioModule.LogBandCount; i++)
             SetGenUniform(gl, $"u_bands[{i}]", logBands != null && i < logBands.Length ? logBands[i] : 0f);
-        SetGenUniform(gl, "u_seed", (float)settings.Seed);
+        SetGenUniform(gl, "u_seed", (float)(settings.Seed + seedOffset));
         SetGenUniform(gl, "u_scale", (float)Math.Clamp(settings.Scale, 0.1, 16.0));
         SetGenUniform(gl, "u_speed", (float)Math.Clamp(settings.Speed, 0.05, 8.0));
         SetGenUniform(gl, "u_trail", (float)Math.Clamp(settings.Trail, 0.80, 0.985));
