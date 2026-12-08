@@ -410,6 +410,14 @@ public partial class MainWindow : System.Windows.Window
             return;
         }
 
+        if (HelpOverlay != null && HelpOverlay.Visibility == Visibility.Visible
+            && e.Key == System.Windows.Input.Key.Escape)
+        {
+            HelpOverlay.Visibility = Visibility.Collapsed;
+            e.Handled = true;
+            return;
+        }
+
         if (!ctrl && e.Key == System.Windows.Input.Key.Escape
             && string.Equals(_workspaceMode, "mapping", StringComparison.OrdinalIgnoreCase))
         {
@@ -4794,6 +4802,16 @@ void main()
         StatusText.Text = "Atalhos: 1-9 cenas | Espaço play/pause | C cinema | N cena+1 | F11 fullscreen | P piano | A áudio | L learn | Ctrl+M midi map | ; clock | ,/. velocidade | PageUp/Down setlist | Esc sai";
     }
 
+    private void HelpMenu_Click(object sender, RoutedEventArgs e)
+    {
+        if (HelpOverlay != null) HelpOverlay.Visibility = Visibility.Visible;
+    }
+
+    private void HelpClose_Click(object sender, RoutedEventArgs e)
+    {
+        if (HelpOverlay != null) HelpOverlay.Visibility = Visibility.Collapsed;
+    }
+
     private void AboutMenu_Click(object sender, RoutedEventArgs e)
     {
         StatusText.Text = "Vj_S0le_0 — console VJ (WPF/.NET 9, OpenGL) | MIDI winmm + piano + cinema + wall";
@@ -6504,6 +6522,7 @@ void main()
             _panicActive = false;
             if (_render != null) _render.Blackout = false;
             PanicBtn.Background = (Brush)FindResource("Panel");
+            if (DeckPanicBtn != null) DeckPanicBtn.Style = (Style)FindResource("SegBtn");
             StatusText.Text = "Status: PANIC reconhecido — saída de volta (FX seguem desligados; G/S religam)";
             return;
         }
@@ -6521,6 +6540,7 @@ void main()
         if (AdvancedOutputOverlay.Visibility == Visibility.Visible) CloseAdvancedOutputOverlay();
         _panicActive = true;
         PanicBtn.Background = (Brush)FindResource("Red");
+        if (DeckPanicBtn != null) DeckPanicBtn.Style = (Style)FindResource("SegBtnOn");
         _project?.MarkDirty("panic");
         StatusText.Text = "Status: PANIC — saída preta + FX desligados (clique de novo: imagem volta, FX seguem off)";
         _logger?.Warn("[PANIC] blackout on, shader/generative/piano off, cinema paused, test card cleared, editors closed");

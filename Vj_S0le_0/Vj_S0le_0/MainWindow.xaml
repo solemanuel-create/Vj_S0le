@@ -127,6 +127,7 @@
         </MenuItem>
         <MenuItem Header="Dispositivos" Click="DevicesMenu_Click"/>
         <MenuItem Header="Ajuda">
+            <MenuItem Header="Guia de operação" Click="HelpMenu_Click"/>
             <MenuItem Header="Atalhos de teclado" Click="ShortcutsMenu_Click"/>
             <MenuItem Header="Sobre" Click="AboutMenu_Click"/>
         </MenuItem>
@@ -475,6 +476,14 @@
                             <TextBlock x:Name="DeckMasterVal" Text="100%" Style="{StaticResource Mono}" FontSize="9"
                                        Foreground="{StaticResource Muted}" VerticalAlignment="Center"
                                        Margin="6,0,0,0" Width="36"/>
+                            <Button x:Name="DeckPanicBtn" Style="{StaticResource SegBtn}" Padding="10,2"
+                                    Margin="10,0,0,0" Click="PanicBtn_Click"
+                                    ToolTip="PANIC: saída preta imediata + desliga FX/piano e pausa o cinema. 2º clique: imagem volta (FX seguem off até G/S).">
+                                <StackPanel Orientation="Horizontal">
+                                    <Ellipse Width="5" Height="5" Fill="{StaticResource Red}" Margin="0,0,5,0"/>
+                                    <TextBlock Text="PANIC" FontSize="9" FontWeight="Bold" Foreground="{StaticResource Red}"/>
+                                </StackPanel>
+                            </Button>
                         </StackPanel>
                         <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
                                       VerticalAlignment="Center">
@@ -1067,6 +1076,72 @@
                                 Click="DevAudio_Click"><TextBlock Text="AUDIO"/></Button>
                     </StackPanel>
                 </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- AJUDA: guia didático de parâmetros e atalhos -->
+        <Grid x:Name="HelpOverlay" Grid.Row="0" Grid.RowSpan="3" Visibility="Collapsed"
+              Background="#CC000000">
+            <Border Background="{StaticResource Panel}" BorderBrush="{StaticResource Hairline}"
+                    BorderThickness="1" CornerRadius="4" Padding="14" Width="560"
+                    VerticalAlignment="Center" HorizontalAlignment="Center">
+                <ScrollViewer MaxHeight="560" VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,8">
+                            <TextBlock Text="// AJUDA — GUIA DE OPERAÇÃO" Style="{StaticResource Lbl}"/>
+                            <Button Content="✕" Style="{StaticResource PanelBtn}" HorizontalAlignment="Right"
+                                    Click="HelpClose_Click"/>
+                        </DockPanel>
+
+                        <TextBlock Text="DECK (faixa sob o canvas)" Style="{StaticResource Lbl}" Margin="0,4,0,2"/>
+                        <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="10" Margin="0,0,0,8">
+                            <Run Text="01–09  "/><Run Text="Células de cena — um clique troca a cena ativa (mesmo efeito das teclas 1–9). A célula acesa é a cena no ar; durante um FADE as duas envolvidas piscam."/><LineBreak/>
+                            <Run Text="CUT/FADE  "/><Run Text="Tipo da próxima troca: CUT = corte seco; FADE = crossfade suave entre as duas cenas."/><LineBreak/>
+                            <Run Text="Slider ms  "/><Run Text="Duração da transição (0–5000ms). Salva no projeto (settings.transition_ms)."/><LineBreak/>
+                            <Run Text="MASTER  "/><Run Text="Dimmer da saída: 100% = normal; abaixo disso escurece até o preto. Afeta só a tela Live Output — preview, gravação e NDI seguem intactos."/><LineBreak/>
+                            <Run Text="PANIC  "/><Run Text="Emergência: saída preta na hora + desliga shader/generativo/piano e pausa o cinema. Segundo clique devolve a imagem (FX seguem desligados até religar com G/S)."/>
+                        </TextBlock>
+
+                        <TextBlock Text="TELA PRINCIPAL" Style="{StaticResource Lbl}" Margin="0,4,0,2"/>
+                        <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="10" Margin="0,0,0,8">
+                            <Run Text="PREVIEW  "/><Run Text="Monitor privado — o que você está preparando. Não vai pro projetor."/><LineBreak/>
+                            <Run Text="COMPOSITION  "/><Run Text="O que está saindo no projetor (program). Junto com o canvas é a referência visual do show."/><LineBreak/>
+                            <Run Text="GO LIVE  "/><Run Text="Alterna preview↔program (TAKE). Tudo que você monta no preview só aparece ao vivo depois do GO."/><LineBreak/>
+                            <Run Text="PanicBtn (topo)  "/><Run Text="Mesmo PANIC do deck, sempre visível."/>
+                        </TextBlock>
+
+                        <TextBlock Text="LAYERS E INSPECTOR" Style="{StaticResource Lbl}" Margin="0,4,0,2"/>
+                        <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="10" Margin="0,0,0,8">
+                            <Run Text="LAYER OPACITY  "/><Run Text="Opacidade de cada camada de vídeo/imagem da cena ativa (0–1)."/><LineBreak/>
+                            <Run Text="TRANSPORTE (I/O, LOOP, SPEED)  "/><Run Text="Controle do clipe de vídeo selecionado: pontos de entrada/saída, região de loop e velocidade."/><LineBreak/>
+                            <Run Text="CÂMERA / NDI  "/><Run Text="Painel // CAMERA lista webcams e fontes NDI da rede; a fonte escolhida entra como layer na cena."/>
+                        </TextBlock>
+
+                        <TextBlock Text="CINEMA (timeline)" Style="{StaticResource Lbl}" Margin="0,4,0,2"/>
+                        <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="10" Margin="0,0,0,8">
+                            <Run Text="Cues  "/><Run Text="Ações agendadas na timeline: SCN (troca cena), LAY (opacidade de layer), GEN (liga/desliga modo generativo)."/><LineBreak/>
+                            <Run Text="Shift+clique  "/><Run Text="Adiciona cue no tempo clicado; arrastar move; botão direito remove."/><LineBreak/>
+                            <Run Text="SETLIST  "/><Run Text="Conjunto de cues; PageUp/PageDown troca de set; SAVE grava no projeto."/>
+                        </TextBlock>
+
+                        <TextBlock Text="MIDI E LEARN" Style="{StaticResource Lbl}" Margin="0,4,0,2"/>
+                        <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="10" Margin="0,0,0,8">
+                            <Run Text="Ctrl+M  "/><Run Text="Abre o mapa MIDI: selecione o parâmetro (↑↓), Enter arma o learn, mova o controle físico."/><LineBreak/>
+                            <Run Text="L  "/><Run Text="Atalho: learn direto de opacidade da layer 0."/><LineBreak/>
+                            <Run Text="Ctrl+1–8  "/><Run Text="Learn direto para troca de cena N."/><LineBreak/>
+                            <Run Text=";  "/><Run Text="Sincroniza o cinema com MIDI Clock externo (sequencer da APC40, Ableton...)."/><LineBreak/>
+                            <Run Text="Dispositivos  "/><Run Text="Menu → Dispositivos troca MIDI in/out (físico↔virtual), entrada de áudio e NDI OUT."/>
+                        </TextBlock>
+
+                        <TextBlock Text="ATALHOS DE TECLADO" Style="{StaticResource Lbl}" Margin="0,4,0,2"/>
+                        <TextBlock FontFamily="Consolas" FontSize="10" Foreground="{StaticResource Muted}" TextWrapping="Wrap">
+                            1–9 cenas · Espaço play/pause · C cinema · N próxima cena · ,/. velocidade cinema ·
+                            PageUp/PageDown setlist · ; clock MIDI · P piano · A áudio · G generativo · S shader ·
+                            L learn · Ctrl+M midi map · Ctrl+1–8 learn cena · Tab navega painéis ·
+                            Esc fecha camadas/editores · F11 tela cheia · R reload · T teste · W wall · O mapeamento
+                        </TextBlock>
+                    </StackPanel>
+                </ScrollViewer>
             </Border>
         </Grid>
     </Grid>
