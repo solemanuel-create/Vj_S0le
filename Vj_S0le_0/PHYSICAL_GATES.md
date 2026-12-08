@@ -21,8 +21,11 @@ Hardware necessário: projetor/TV 1080p ligada como 3ª saída (ou 2ª tela).
    área de projeção real → salvar projeto → reabrir e conferir cantos.
    - [ ] Tolerância visual ±10px entre preview e projeção
 3. `--smoke-latency --smoke-seconds 15` com `--screen 1 --fullscreen`
-   - [ ] Anotar `p95` do SMOKE-SUMMARY; medir lag perceptível projétil→tela
-     (metade do budget de 50ms é GPU; o resto é cabo+projetor)
+   - [ ] Anotar `p95` do SMOKE-SUMMARY + `render_ms_avg`/`render_ms_max`
+     (tempo CPU do RenderAll); medir lag perceptível projétil→tela
+     (budget 50ms = GPU ~2ms + render ~1ms + DWM compose + scanout
+     ~1-2 frames + cabo+projetor; scanout real exige fotodiodo ou
+     trace ETW via PresentMon)
 
 ## Gate B — Controlador MIDI físico
 

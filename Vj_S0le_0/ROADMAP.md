@@ -242,7 +242,7 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 **Gate de Fase 4:**
 - [ ] Teste com projetor 1920x1080@60Hz (fisico)
 - [x] No crash em hot-unplug (simulado por indice inexistente; falta puxar o cabo)
-- [ ] Latência de exibição < 50ms (pipeline GPU medido via `--smoke-latency`: p95 ~2,2ms; apresentação/present/scanout físico ainda não instrumentados)
+- [ ] Latência de exibição < 50ms — instrumentado: pipeline GPU `--smoke-latency` p95 ~2,2ms + tempo de render por frame em `SMOKE-SUMMARY` (`render_ms_avg`/`render_ms_max`, medido ~1,1ms/33ms). Falta medir DWM compose + scanout (requer fotodiodo/PresentMon ETW — físico)
 
 **Próxima:** Fase 5
 

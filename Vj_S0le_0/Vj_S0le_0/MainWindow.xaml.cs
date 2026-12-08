@@ -155,6 +155,9 @@ public partial class MainWindow : System.Windows.Window
     private double _fpsMin = double.MaxValue;
     private double _fpsMax = double.MinValue;
     private double _fpsSum;
+    private double _renderMsSum;
+    private double _renderMsMax;
+    private int _renderMsCount;
     private int _fpsSamples;
     private int _resourceSamples;
     private long _handleFirst = -1;
@@ -4086,6 +4089,8 @@ void main()
         var avg = _fpsSamples > 0 ? _fpsSum / _fpsSamples : 0;
         var min = _fpsSamples > 0 ? _fpsMin : 0;
         var max = _fpsSamples > 0 ? _fpsMax : 0;
+        var renderMsAvg = _renderMsCount > 0 ? _renderMsSum / _renderMsCount : 0;
+        var renderMsMax = _renderMsCount > 0 ? _renderMsMax : 0;
         if (_smokeLatency && _render != null)
         {
             var (p50, p95, samples) = _render.GetLatencyStats();
@@ -4093,7 +4098,7 @@ void main()
             _logger?.Info($"[SMOKE] gpu pipeline latency {_smokeLatencyStatus} (submit->glFinish, excludes present/scanout)");
         }
         _logger?.Info($"[SMOKE] resources samples={_resourceSamples} handles first={_handleFirst} last={_handleLast} min={_handleMin} max={_handleMax} delta={_handleLast - _handleFirst} threads first={_threadFirst} last={_threadLast} min={_threadMin} max={_threadMax}");
-        _logger?.Info($"[SMOKE-SUMMARY] elapsed_s={elapsed:F1} frames={_frameCount} fps_avg={avg:F2} fps_min={min:F2} fps_max={max:F2} samples={_fpsSamples} handles={_handleLast}:{_handleFirst}:{_handleLast - _handleFirst} threads={_threadLast}:{_threadFirst} render_health={_render?.Health} project_health={_project?.Health} project_roundtrip={_smokeProjectStatus ?? "na"} record={_smokeRecordStatus ?? "na"} autosave={_smokeAutosaveStatus ?? "na"} media={_smokeMediaStatus ?? "na"} webcam={_smokeWebcamStatus ?? "na"} video={_smokeVideoStatus ?? "na"} output={_smokeOutputStatus ?? "na"} latency={_smokeLatencyStatus ?? "na"} scenes={_smokeScenesStatus ?? "na"} mapping={_smokeMappingStatus ?? "na"} midi={_smokeMidiStatus ?? "na"} audio={_smokeAudioStatus ?? "na"} shader={_smokeShaderStatus ?? "na"} generative={_smokeGenerativeStatus ?? "na"} cinema={_smokeCinemaStatus ?? "na"} videoart={_smokeVideoArtStatus ?? "na"} wall={_smokeWallStatus ?? "na"} piano={_smokePianoStatus ?? "na"} gl={_render?.GlVersion}");
+        _logger?.Info($"[SMOKE-SUMMARY] elapsed_s={elapsed:F1} frames={_frameCount} fps_avg={avg:F2} fps_min={min:F2} fps_max={max:F2} render_ms_avg={renderMsAvg:F2} render_ms_max={renderMsMax:F2} samples={_fpsSamples} handles={_handleLast}:{_handleFirst}:{_handleLast - _handleFirst} threads={_threadLast}:{_threadFirst} render_health={_render?.Health} project_health={_project?.Health} project_roundtrip={_smokeProjectStatus ?? "na"} record={_smokeRecordStatus ?? "na"} autosave={_smokeAutosaveStatus ?? "na"} media={_smokeMediaStatus ?? "na"} webcam={_smokeWebcamStatus ?? "na"} video={_smokeVideoStatus ?? "na"} output={_smokeOutputStatus ?? "na"} latency={_smokeLatencyStatus ?? "na"} scenes={_smokeScenesStatus ?? "na"} mapping={_smokeMappingStatus ?? "na"} midi={_smokeMidiStatus ?? "na"} audio={_smokeAudioStatus ?? "na"} shader={_smokeShaderStatus ?? "na"} generative={_smokeGenerativeStatus ?? "na"} cinema={_smokeCinemaStatus ?? "na"} videoart={_smokeVideoArtStatus ?? "na"} wall={_smokeWallStatus ?? "na"} piano={_smokePianoStatus ?? "na"} gl={_render?.GlVersion}");
     }
 
     private void TryLoadDefaultMedia()
@@ -4189,7 +4194,12 @@ void main()
 
         SyncWallCells();
         _modules.UpdateAll(dt);
+        var renderSw = System.Diagnostics.Stopwatch.StartNew();
         _modules.RenderAll();
+        renderSw.Stop();
+        _renderMsSum += renderSw.Elapsed.TotalMilliseconds;
+        _renderMsCount++;
+        if (renderSw.Elapsed.TotalMilliseconds > _renderMsMax) _renderMsMax = renderSw.Elapsed.TotalMilliseconds;
 
         if (report)
         {
