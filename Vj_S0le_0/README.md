@@ -117,6 +117,15 @@ O launcher `Vj_S0le_0/vj-test.bat` reune os cenarios de validacao — duplo cliq
 
 Equivalente manual: `Vj_S0le_0.exe --list-audio` / `--list-cameras` listam dispositivos; `--wall-console=N` escolhe qual tela fica com o console no modo wall; `--render-scale=N` (ex.: `=2`) renderiza o programa em N× a resolucao da janela e apresenta downscaleado — simulacao de saida 4K em monitores menores (nao se aplica as celulas do wall, que renderizam na resolucao nativa de cada tela).
 
+## Gravacao da saida (MP4)
+
+- **Como usar (como o "Record" do Resolume):** clique em REC no rodape (ou Ctrl+R) para comecar; clique de novo para parar e finalizar o arquivo.
+- **Onde salva:** `DataDir/recordings/<nome-do-projeto>_<data-hora>.mp4` (por padrao DataDir e a pasta do exe; com --data-dir vai para essa pasta).
+- **Formato:** MP4 H.264 via Media Foundation do Windows (nao precisa instalar ffmpeg).
+- **CLI:** --record "C:\caminho\saida.mp4" grava durante a sessao e finaliza ao fechar a janela.
+- **Smoke:** --smoke-record grava ~4 s, reabre o MP4 com o proprio leitor do app e confere bytes, tamanho e orientacao (amostra de pixel topo/base). Rodar junto com --smoke-seconds N --smoke-exit --no-dialog.
+- **Limitacao medida:** video sem audio � o app ainda nao tem mix master de audio para gravar junto.
+- **Comportamento:** a captura pega o frame final depois do compose (glReadPixels); se o codificador atrasar, frames sao descartados em vez de travar a saida ao vivo.
 ## Fase 3 - Midia/Codecs (pronta para gate físico)
 
 - `ImageMediaSource`: PNG/JPG/JPEG/BMP -> BGRA via WPF BitmapDecoder.
