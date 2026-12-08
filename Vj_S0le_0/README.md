@@ -270,6 +270,8 @@ Medido nesta maquina: `midi=ok:in=4:out=5:maps=2:persist=ok:scene=ok:fader=ok:le
 - Note on/off so em transicao de estado, com velocity = `movimento * velocity_mult * 127` (limitada a 1-127); `all notes off` ao desligar e no shutdown; canal MIDI configuravel.
 - Overlay GL desenha a grade sobre o video (amarelo, alpha pelo valor do pad). `P` alterna o Piano; com ele ativo `[`/`]` ciclam a escala e `-`/`+` deslocam a raiz em uma oitava. HUD ganha a linha Piano.
 - Args: `--piano` (liga na abertura), `--piano-webcam <spec>` (camera propria) e `--smoke-piano` (frames sinteticos, sem camera).
+- **Camera do piano segue a cena:** ao ligar, o piano adota a camera da cena ativa (argumento explicito > escolha do painel salva > 1a camada `webcam:` das cenas > padrao) e se corrige sozinho se o projeto/cena mudar - sem ressuscitar a camera depois do OFF do painel. O HUD mostra `cam <uri>` da camera em analise. Na pratica (Gate D): app com `--piano --midi-out "Live TD"` (cabo virtual do loopMIDI) toca as notas no synth que escuta esse cabo (ex.: Vital), canal 1.
+- **Grade, escalas e faders:** presets de grade 12x9 / 8x6 / 6x4 / 4x3 (botoes `-`/`+`, quadrados maiores = menos casas); escalas ciclam entre chromatic, diminished, pentatonic, pentatonic_chromatic, major, minor, hicaz, **dorian**, **harmonic_minor** e **yaman** (raga indiana, 4a sustenida) pelo botao ESCALA ou teclas `[` `]`; faders no inspetor para SENS (limiar de movimento em escala log 0,002-0,15 - esquerda dispara com menos gesto), DECAY (duração da nota) e VELOCITY (força) e ROOT (nota base, ex.: 36 = C2). A analise usa media por bloco da camera (160x120) em vez de amostragem por ponto.
 
 ```powershell
 # smoke do piano: note on/off, retrigger, all-notes-off, persistencia e envio MIDI

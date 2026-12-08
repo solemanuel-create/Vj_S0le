@@ -718,6 +718,43 @@
                                        Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,2,0,0"/>
                             <TextBlock x:Name="PianoText" Text="PIANO: off (P liga)" Style="{StaticResource Mono}" FontSize="9"
                                        Foreground="{StaticResource Amber}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                            <DockPanel Margin="0,2,0,0">
+                                <TextBlock Text="PIANO SENS" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"
+                                           ToolTip="Sensibilidade do movimento: menor = mais sensível (dispara com menos gesto). Se o contador 'on' fica em 0, baixe até disparar."/>
+                                <TextBlock x:Name="PianoThresholdText" Text="0.020" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Amber}" HorizontalAlignment="Right"/>
+                            </DockPanel>
+                            <Slider x:Name="PianoThresholdSlider" Style="{StaticResource ThinSlider}" Minimum="0" Maximum="1" Value="0.53"
+                                    ValueChanged="PianoThresholdSlider_ValueChanged"
+                                    ToolTip="Sensibilidade do piano (limiar de movimento, escala log). Esquerda = mais sensível. Baixe se nenhuma nota dispara; suba se dispara sozinho com o fundo parado."/>
+                            <DockPanel Margin="0,2,0,0">
+                                <TextBlock Text="DECAY" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}" ToolTip="Quanto tempo a nota segura depois do gesto (0 = seca, perto de 1 = longa)"/>
+                                <TextBlock x:Name="PianoDecayText" Text="0.50" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Amber}" HorizontalAlignment="Right"/>
+                            </DockPanel>
+                            <Slider x:Name="PianoDecaySlider" Style="{StaticResource ThinSlider}" Minimum="0" Maximum="0.95" Value="0.5"
+                                    ValueChanged="PianoParamSlider_ValueChanged" Tag="decay"/>
+                            <DockPanel Margin="0,2,0,0">
+                                <TextBlock Text="VELOCITY" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}" ToolTip="Força da nota: gesto forte = nota alta (multiplica a velocidade MIDI)"/>
+                                <TextBlock x:Name="PianoVelocityText" Text="20" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Amber}" HorizontalAlignment="Right"/>
+                            </DockPanel>
+                            <Slider x:Name="PianoVelocitySlider" Style="{StaticResource ThinSlider}" Minimum="1" Maximum="100" Value="20"
+                                    ValueChanged="PianoParamSlider_ValueChanged" Tag="velocity"/>
+                            <DockPanel Margin="0,2,0,0">
+                                <TextBlock Text="ROOT" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}" ToolTip="Nota base do pad de baixo-esquerda (MIDI 36 = C2, 60 = C4 meio)"/>
+                                <TextBlock x:Name="PianoRootText" Text="36 C2" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Amber}" HorizontalAlignment="Right"/>
+                            </DockPanel>
+                            <Slider x:Name="PianoRootSlider" Style="{StaticResource ThinSlider}" Minimum="0" Maximum="96" TickFrequency="1" IsSnapToTickEnabled="True" Value="36"
+                                    ValueChanged="PianoParamSlider_ValueChanged" Tag="root"/>
+                            <DockPanel Margin="0,4,0,0">
+                                <TextBlock Text="GRID" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}" VerticalAlignment="Center"
+                                           ToolTip="Tamanho dos quadrados: + = quadrados maiores (menos casas), - = quadrados menores (mais casas)"/>
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                    <Button x:Name="PianoGridMinusBtn" Content="-" Style="{StaticResource PanelBtn}" Padding="7,1" FontSize="9" Click="PianoGridBtn_Click" Tag="minus" ToolTip="Quadrados menores (mais casas)"/>
+                                    <TextBlock x:Name="PianoGridText" Text="8x6" Style="{StaticResource Mono}" FontSize="9" Foreground="{StaticResource Amber}" Margin="6,0" VerticalAlignment="Center"/>
+                                    <Button x:Name="PianoGridPlusBtn" Content="+" Style="{StaticResource PanelBtn}" Padding="7,1" FontSize="9" Click="PianoGridBtn_Click" Tag="plus" ToolTip="Quadrados maiores (menos casas)"/>
+                                </StackPanel>
+                            </DockPanel>
+                            <Button x:Name="PianoScaleBtn" Content="ESCALA: pentatonic" Style="{StaticResource PanelBtn}" Padding="6,2" Margin="0,4,0,0" FontSize="9" Click="PianoScaleBtn_Click"
+                                    ToolTip="Trocar a escala do piano (pentatonic, dorian, harmonic minor, yaman/indiana...) — ou teclas [ ] com o piano ligado"/>
                             <TextBlock x:Name="AudioText" Text="AUDIO: off (A liga)" Style="{StaticResource Mono}" FontSize="9"
                                        Foreground="{StaticResource Acc}" TextWrapping="Wrap" Margin="0,2,0,0"/>
                             <TextBlock x:Name="ShaderText" Text="SHADER: off (S liga)" Style="{StaticResource Mono}" FontSize="9"

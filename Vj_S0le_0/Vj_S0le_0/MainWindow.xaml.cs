@@ -2209,6 +2209,7 @@ public partial class MainWindow : System.Windows.Window
                 scenes[index].Layers.RemoveAll(l => uris.Contains(l.MediaUri));
             }
             if (!string.IsNullOrWhiteSpace(_webcamUri)) uris.Add(_webcamUri);
+            _piano?.RetargetCamera(null);
             _scenes.Reapply();
             var released = 0;
             if (_media != null)
@@ -2308,6 +2309,9 @@ public partial class MainWindow : System.Windows.Window
                 Speed = 1.0
             });
             _scenes.Reapply();
+            // The piano watches the same camera the operator just picked —
+            // otherwise it analyzes the default device and never fires.
+            _piano?.RetargetCamera(_webcamUri);
             if (_render != null)
                 _render.MediaMode = Vj_S0le_0.Render.MediaFillMode.Fit;
             if (CameraActive != null) CameraActive.Text = name;
@@ -4212,6 +4216,7 @@ void main()
                     var last = string.IsNullOrEmpty(_midi?.LastMessageText) ? "-" : _midi.LastMessageText;
                     MidiText.Text = _midi != null
                         ? $"MIDI: in {_midi.InputDevices.Count} out {_midi.OutputDevices.Count} | rx {_midi.ReceivedCount}"
+                          + $" | out {(_midi.OutputOpen ? "'" + _midi.OutputDeviceName + "'" : "OFF")}"
                           + $" | last {last} | {_midi.AverageDispatchLatencyMs:F2} ms | maps {_midi.Settings.Mappings.Count}{learn}"
                         : "MIDI: --";
                 }
@@ -4227,8 +4232,36 @@ void main()
                         var eventText = string.IsNullOrEmpty(p.LastEvent) ? "" : $" | {p.LastEvent}";
                         var active = p.ActiveNoteCount > 0 ? $" | ativos {p.ActiveNoteCount}" : "";
                         PianoText.Text = $"PIANO: on {p.GridX}x{p.GridY} {p.ScaleName} root {p.Settings.RootNote}"
-                            + $" ch{p.Settings.Channel + 1} | {p.SourceState} | on {p.NoteOnCount} off {p.NoteOffCount}"
+                            + $" ch{p.Settings.Channel + 1} | {p.SourceState} cam {p.SourceUri} | on {p.NoteOnCount} off {p.NoteOffCount}"
                             + active + eventText;
+                        if (PianoThresholdSlider != null)
+                        {
+                            _uiSync = true;
+                            var thr = Math.Clamp(p.Settings.Threshold, 0.002, 0.15);
+                            PianoThresholdSlider.Value = Math.Log(thr / 0.002) / Math.Log(75.0);
+                            if (PianoThresholdText != null) PianoThresholdText.Text = $"{thr:F3}";
+                            if (PianoDecaySlider != null)
+                            {
+                                PianoDecaySlider.Value = Math.Clamp(p.Settings.Decay, 0, 0.95);
+                                if (PianoDecayText != null) PianoDecayText.Text = $"{p.Settings.Decay:F2}";
+                            }
+                            if (PianoVelocitySlider != null)
+                            {
+                                PianoVelocitySlider.Value = Math.Clamp(p.Settings.VelocityMult, 1, 100);
+                                if (PianoVelocityText != null) PianoVelocityText.Text = $"{p.Settings.VelocityMult:F0}";
+                            }
+                            if (PianoRootSlider != null)
+                            {
+                                PianoRootSlider.Value = Math.Clamp(p.Settings.RootNote, 0, 96);
+                                if (PianoRootText != null) PianoRootText.Text = $"{p.Settings.RootNote} {PianoNoteName(p.Settings.RootNote)}";
+                            }
+                            _uiSync = false;
+                        }
+                    }
+                    if (p != null)
+                    {
+                        if (PianoGridText != null) PianoGridText.Text = $"{p.Settings.GridX}x{p.Settings.GridY}";
+                        if (PianoScaleBtn != null) PianoScaleBtn.Content = $"ESCALA: {p.Settings.Scale}";
                     }
                 }
                 if (AudioText != null)
@@ -5881,6 +5914,71 @@ void main()
         var (_, data, _) = found.Value;
         _scenes.SetLayerTransport(found.Value.DataIndex, data.Loop, data.InPoint, data.OutPoint, e.NewValue);
         _project.MarkDirty("ui-transport");
+    }
+
+    // Piano sensitivity (GitHub webcam-piano standard: threshold tuned live to
+    // the camera/environment). Slider is LOG scale 0..1 -> threshold
+    // 0.002..0.15, so the useful low end gets most of the travel.
+    private void PianoThresholdSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_uiSync || _piano == null || _project == null) return;
+        var t = 0.002 * Math.Pow(75.0, Math.Clamp(e.NewValue, 0.0, 1.0));
+        _piano.Settings.Threshold = t;
+        if (PianoThresholdText != null) PianoThresholdText.Text = $"{t:F3}";
+        _project.MarkDirty("ui-piano-threshold");
+    }
+
+    private static string PianoNoteName(int n)
+    {
+        string[] names = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
+        return $"{names[((n % 12) + 12) % 12]}{n / 12 - 1}";
+    }
+
+    private void PianoParamSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_uiSync || _piano == null || _project == null) return;
+        var s = _piano.Settings;
+        var tag = (sender as FrameworkElement)?.Tag as string;
+        switch (tag)
+        {
+            case "decay":
+                s.Decay = e.NewValue;
+                if (PianoDecayText != null) PianoDecayText.Text = $"{e.NewValue:F2}";
+                break;
+            case "velocity":
+                s.VelocityMult = e.NewValue;
+                if (PianoVelocityText != null) PianoVelocityText.Text = $"{e.NewValue:F0}";
+                break;
+            case "root":
+                s.RootNote = (int)Math.Round(e.NewValue);
+                if (PianoRootText != null) PianoRootText.Text = $"{s.RootNote} {PianoNoteName(s.RootNote)}";
+                break;
+            default:
+                return;
+        }
+        _project.MarkDirty("ui-piano-param");
+    }
+
+    // Grid square size presets: + bigger squares (fewer pads), - smaller.
+    private void PianoGridBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string dir } || _piano == null) return;
+        var delta = string.Equals(dir, "plus", StringComparison.OrdinalIgnoreCase) ? 1 : -1;
+        if (_piano.CycleGridSize(delta))
+        {
+            if (PianoGridText != null) PianoGridText.Text = $"{_piano.Settings.GridX}x{_piano.Settings.GridY}";
+            StatusText.Text = $"Status: grade do piano {_piano.Settings.GridX}x{_piano.Settings.GridY}";
+        }
+    }
+
+    private void PianoScaleBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_piano == null) return;
+        if (_piano.CycleScale(1))
+        {
+            if (PianoScaleBtn != null) PianoScaleBtn.Content = $"ESCALA: {_piano.Settings.Scale}";
+            StatusText.Text = $"Status: escala do piano {_piano.Settings.Scale}";
+        }
     }
 
     private void GenModeBtn_Click(object sender, RoutedEventArgs e)

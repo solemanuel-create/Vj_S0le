@@ -578,16 +578,28 @@ public sealed class MidiModule : IModule
         }
         _outputMatchWarned = false;
 
-        var result = MidiInterop.midiOutOpen(out var handle, (UIntPtr)(uint)index, IntPtr.Zero, IntPtr.Zero, 0);
-        if (result != MidiInterop.MmsyserrNoError)
+        // Fallback chain: preferred device first, then the rest. A LoopBe port
+        // that cannot be opened must not leave the piano silent forever — the
+        // next device (typically Microsoft GS Wavetable) still makes sound,
+        // and the log/HUD say exactly which one is driving.
+        var candidates = new List<int> { index };
+        for (var i = 0; i < _outputDevices.Length; i++)
+            if (i != index) candidates.Add(i);
+        foreach (var candidate in candidates)
         {
-            _logger.Warn($"[MIDI] midiOutOpen failed: {result} device={index}");
+            var result = MidiInterop.midiOutOpen(out var handle, (UIntPtr)(uint)candidate, IntPtr.Zero, IntPtr.Zero, 0);
+            if (result != MidiInterop.MmsyserrNoError)
+            {
+                _logger.Warn($"[MIDI] midiOutOpen failed: {result} device={candidate} '{_outputDevices[candidate]}'");
+                continue;
+            }
+            _outHandle = handle;
+            OutputDeviceName = _outputDevices[candidate];
+            if (candidate != index)
+                _logger.Warn($"[MIDI] preferred output '{_outputDevices[index]}' unavailable; using fallback '{OutputDeviceName}'");
+            _logger.Info($"[MIDI] output opened: {OutputDeviceName}");
             return;
         }
-
-        _outHandle = handle;
-        OutputDeviceName = _outputDevices[index];
-        _logger.Info($"[MIDI] output opened: {OutputDeviceName}");
     }
 
     private void CloseInput()
