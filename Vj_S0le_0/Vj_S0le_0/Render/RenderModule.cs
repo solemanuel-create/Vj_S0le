@@ -1322,9 +1322,16 @@ void main()
     /// the live visuals instead of only static scene media. Mapping, piano
     /// and audio stay on the single-view path.
     /// </summary>
+    /// <summary>
+    /// Wall mirror mode: every cell renders the active scene instead of its
+    /// assigned SceneIndex — single program across all screens.
+    /// </summary>
+    public bool WallMirror { get; set; }
+
     private void RenderWall(OpenGL gl, WallCell[] cells)
     {
         var cellIndex = 0;
+        var mirrorScene = WallMirror ? (_scenes?.ActiveSceneIndex ?? -1) : -1;
         foreach (var cell in cells)
         {
             if (cell.Width <= 4 || cell.Height <= 4) { cellIndex++; continue; }
@@ -1337,7 +1344,8 @@ void main()
             gl.MatrixMode(OpenGL.GL_MODELVIEW);
             gl.LoadIdentity();
 
-            var layers = _scenes?.LayersForScene(cell.SceneIndex);
+            var sceneIndex = mirrorScene >= 0 ? mirrorScene : cell.SceneIndex;
+            var layers = _scenes?.LayersForScene(sceneIndex);
             DrawMediaFor(gl, layers);
 
             // Per-cell generative seed: same program, distinct pattern per

@@ -1335,10 +1335,12 @@ public partial class MainWindow : System.Windows.Window
     private int? _wallConsoleArg;
     private float? _renderScaleArg;
     private List<int>? _wallScenesArg;
+    private bool _wallMirrorArg;
     private bool _smokeWall;
     private bool _smokeWallDone;
     private string _smokeWallStatus = "na";
     private string? _smokeWallOldJson;
+    private bool _smokeWallMirrorSet;
 
     private void ParseArgs(string[] args)
     {
@@ -1476,6 +1478,8 @@ public partial class MainWindow : System.Windows.Window
                 _wallScenesArg = ParseIntList(args[++i]);
             else if (a.StartsWith("--wall-scenes=", StringComparison.OrdinalIgnoreCase))
                 _wallScenesArg = ParseIntList(a.Split('=', 2)[1]);
+            else if (a.Equals("--wall-mirror", StringComparison.OrdinalIgnoreCase))
+                _wallMirrorArg = true;
             else if (a.Equals("--wall-console", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
             {
                 if (int.TryParse(args[++i], NumberStyles.Integer, CultureInfo.InvariantCulture, out var wc)) _wallConsoleArg = wc;
@@ -1501,6 +1505,7 @@ public partial class MainWindow : System.Windows.Window
             {
                 _smokeWall = true;
                 _smokeWallDone = false;
+                _smokeWallMirrorSet = false;
             }
             else if ((a.Equals("--media", StringComparison.OrdinalIgnoreCase) || a.Equals("--media-file", StringComparison.OrdinalIgnoreCase)) && i + 1 < args.Length)
                 _mediaFile = args[++i];
@@ -1577,6 +1582,7 @@ public partial class MainWindow : System.Windows.Window
             if (_wallScreensArg is { Count: > 0 }) wall.Screens = _wallScreensArg;
             else if (wall.Screens.Count == 0) wall.Screens = DefaultWallScreens();
             if (_wallScenesArg is { Count: > 0 }) wall.Scenes = _wallScenesArg;
+            if (_wallMirrorArg) wall.Mirror = true;
             if (_wallConsoleArg is { } wc) wall.ConsoleScreen = wc;
             _project.MarkDirty("wall");
         }
@@ -1618,8 +1624,10 @@ public partial class MainWindow : System.Windows.Window
         if (!wall.Enabled)
         {
             _render.SetWallCells(null);
+            _render.WallMirror = false;
             return;
         }
+        _render.WallMirror = wall.Mirror;
         // Console-screen mode (Resolume/MadMapper style): one program across
         // the whole window union — no per-screen cells — with chrome confined
         // to the console screen. Mapping and overlays work across both screens.
@@ -3654,11 +3662,20 @@ void main()
             _logger?.Info("[SMOKE] wall stage=quads scenes=2 cells=4");
         }
 
-        if (elapsed < 8) return;
+        // Second stage: mirror on — every cell must follow the active scene.
+        if (elapsed >= 4 && !_smokeWallMirrorSet)
+        {
+            _smokeWallMirrorSet = true;
+            _project.Current.Wall.Mirror = true;
+            _project.MarkDirty("wall-smoke-mirror");
+            _logger?.Info("[SMOKE] wall stage=mirror on");
+        }
+
+        if (elapsed < 12) return;
 
         var health = _render.Health;
         var ok = health == ModuleHealth.Healthy;
-        _smokeWallStatus = $"{(ok ? "ok" : "fail")}:cells=4:health={health}";
+        _smokeWallStatus = $"{(ok ? "ok" : "fail")}:cells=4:mirror={(_smokeWallMirrorSet ? "on" : "off")}:health={health}";
         try
         {
             var old = System.Text.Json.JsonSerializer.Deserialize<WallSettings>(
@@ -5207,7 +5224,7 @@ void main()
         var wall = _project.Current.Wall;
         var sceneCount = _project.Current.Scenes.Count;
         var cells = WallCellCount(wall);
-        var sig = $"{wall.Enabled}|{wall.Quadrants}|{wall.ConsoleScreen}|{cells}|{sceneCount}|" +
+        var sig = $"{wall.Enabled}|{wall.Quadrants}|{wall.ConsoleScreen}|{wall.Mirror}|{cells}|{sceneCount}|" +
                   string.Join(',', wall.Scenes) + "|" +
                   string.Join(',', _project.Current.Scenes.Select(s => s.Name));
         if (sig == _wallPanelSig) return;
@@ -5254,6 +5271,27 @@ void main()
             return;
         }
         WallInfoText.Text = wall.Quadrants ? "quadrantes 2x2" : $"telas={cells}";
+
+        var mirrorBtn = new Button
+        {
+            Content = wall.Mirror ? "MIRROR: ON (cena ativa em todas)" : "MIRROR: OFF (cena por célula)",
+            Style = (Style)FindResource(wall.Mirror ? "SegBtnOn" : "PanelBtn"),
+            Padding = new Thickness(8, 3, 8, 3), FontSize = 9,
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Left,
+            Margin = new Thickness(0, 0, 0, 5),
+            ToolTip = "Mirror: todas as células mostram a cena ativa (programa único); " +
+                      "OFF volta à atribuição por célula abaixo"
+        };
+        mirrorBtn.Click += (_, _) =>
+        {
+            var w4 = _project!.Current.Wall;
+            w4.Mirror = !w4.Mirror;
+            _project.MarkDirty("wall-mirror");
+            _wallPanelSig = "";
+            RefreshWallPanel();
+        };
+        WallCellsPanel.Children.Add(mirrorBtn);
+
         if (cells <= 0)
         {
             WallCellsPanel.Children.Add(new TextBlock
@@ -5261,6 +5299,17 @@ void main()
                 Text = "sem células — verifique as telas",
                 Style = (Style)FindResource("Mono"), FontSize = 9,
                 Foreground = (Brush)FindResource("Faint")
+            });
+            return;
+        }
+
+        if (wall.Mirror)
+        {
+            WallCellsPanel.Children.Add(new TextBlock
+            {
+                Text = "cena ativa replicada em todas as células — troque de cena no deck",
+                Style = (Style)FindResource("Mono"), FontSize = 9,
+                Foreground = (Brush)FindResource("Faint"), TextWrapping = TextWrapping.Wrap
             });
             return;
         }

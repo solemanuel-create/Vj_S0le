@@ -719,6 +719,14 @@ public sealed class WallSettings
     /// </summary>
     [JsonPropertyName("console_screen")]
     public int ConsoleScreen { get; set; } = -1;
+
+    /// <summary>
+    /// Per-cell mode only: every cell renders the ACTIVE scene (single
+    /// program mirrored across screens) instead of the per-cell Scenes[]
+    /// assignment. Scene switches propagate live to all cells.
+    /// </summary>
+    [JsonPropertyName("mirror")]
+    public bool Mirror { get; set; }
 }
 
 /// <summary>
