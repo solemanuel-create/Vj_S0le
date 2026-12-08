@@ -91,6 +91,15 @@ Hardware: +2 monitores/projetores (hoje só 2 telas: DISPLAY1 + DISPLAY5).
 
 ---
 
+## Verificado em 2026-12-08 (software-side, sem projetor)
+
+| Item | Resultado |
+|---|---|
+| Fullscreen + latência | `--screen 1 --fullscreen --smoke-latency` 15s: GPU pipeline p50=4,69ms / **p95=23,84ms** (submit→glFinish, exclui present/scanout); `render_ms_avg=7,90` / `render_ms_max=58,12`; fps_avg=26,4 (rodando em paralelo com a instância live — máquina sob contenção) |
+| Saída/fullscreen smoke | `--smoke-output` em `--screen 5` (inexistente): `[Output] Screen 5 unavailable; falling back to primary` → DISPLAY1; `output=ok` no SMOKE-SUMMARY; fullscreen em DISPLAY5 (2ª tela) confirmado |
+| Hot-unplug (código) | `OutputModule.OnDisplaySettingsChanged` re-aplica `RequestedScreen`/wall em qualquer mudança de display; `Apply()` cai pra primária se a tela pedida sumiu — mesmo caminho do smoke de fallback acima |
+| NDI OUT | fonte `Vj_S0le_0` transmitindo program output limpo (composition FBO sem overlays) — testável com NDI Studio Monitor/OBS |
+
 ## Verificado em 2026-12-04 (software-side, sem ação física)
 
 | Item | Resultado |

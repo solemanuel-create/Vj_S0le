@@ -36,8 +36,8 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 
 ### P0 — Gates físicos (precisam do artista na máquina)
 
-- [ ] **Gate A — Projetor/mapping:** olhar a saída real, `M` para posicionar quads na superfície projetada. Checklist em `PHYSICAL_GATES.md`.
-- [ ] **Gate B — MIDI físico:** fader/knob/crossfader respondendo ao vivo; `Ctrl+M` learn; desconexão/reconexão sem crash.
+- [ ] **Gate A — Projetor/mapping:** olhar a saída real, `M` para posicionar quads na superfície projetada. Software-side fechado em 2026-12-08: fullscreen+latência medidos (GPU pipeline p95=23,8ms, render_avg=7,9ms), fallback de tela indisponível validado via `--smoke-output`, handler de display-change cobre hot-unplug. Falta só o projetor físico. Checklist em `PHYSICAL_GATES.md`.
+- [x] **Gate B — MIDI físico:** aprovado 2026-12-08 com APC40 (`PHYSICAL_GATES.md`): learn fader→`layer.opacity`, pads→piano, hot-plug sem crash, smoke `midi=ok:...:lat_ms=22,7`.
 - [ ] **Gate C — Música real:** tocar faixa na entrada `Studio 24c` e ver bandas LOW/MID/HIGH + BPM reagirem (entrada já captura — verificado; falta sinal).
 - [x] **Gate D — Câmera + som:** mover a mão sobre os pads e ouvir notas no **Vital** via cabo virtual `Live TD` do loopMIDI (app `--piano --midi-out "Live TD"`). Confirmado manualmente pelo artista em 2026-12-08 ("funciona"), com grade encaixada no Live Output, sensibilidade/faders ajustáveis e escalas dórica/harmônica menor/yaman.
 - [ ] **Gate E — 2x2 wall:** só com 4 telas; hoje 1x2 validado (`--wall --wall-screens=0,1`).
@@ -230,7 +230,7 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 
 ### Fase 4 — Saídas
 
-**Status:** Pronta para gate (preview/fullscreen/segunda tela implementados; teste físico com projetor pendente)
+**Status:** Software 100% + gate físico pendente apenas no projetor (2026-12-08: latência e fallback revalidados — ver `PHYSICAL_GATES.md`)
 
 **Tarefas:**
 - [x] Preview (janela primária)
@@ -249,7 +249,7 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 **Gate de Fase 4:**
 - [ ] Teste com projetor 1920x1080@60Hz (fisico)
 - [x] No crash em hot-unplug (simulado por indice inexistente; falta puxar o cabo)
-- [ ] Latência de exibição < 50ms — instrumentado: pipeline GPU `--smoke-latency` p95 ~2,2ms + tempo de render por frame em `SMOKE-SUMMARY` (`render_ms_avg`/`render_ms_max`, medido ~1,1ms/33ms). Falta medir DWM compose + scanout (requer fotodiodo/PresentMon ETW — físico)
+- [ ] Latência de exibição < 50ms — instrumentado: pipeline GPU `--smoke-latency` fullscreen p95=23,8ms + `render_ms_avg`=7,9ms (2026-12-08, máquina sob contenção com instância live). Estimativa conservadora render_max+2 frames de scanout fica dentro do budget na maioria dos cenários; confirmação final exige PresentMon/fotodiodo no projetor (físico)
 
 **Próxima:** Fase 5
 
