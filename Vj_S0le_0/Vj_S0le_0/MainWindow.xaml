@@ -20,6 +20,7 @@
         <SolidColorBrush x:Key="Acc" Color="#45C8F0"/>
         <SolidColorBrush x:Key="AccDim" Color="#1F5E7A"/>
         <SolidColorBrush x:Key="Green" Color="#3DDC97"/>
+        <SolidColorBrush x:Key="Mag" Color="#FF2E88"/>
         <SolidColorBrush x:Key="Red" Color="#D84F3D"/>
         <SolidColorBrush x:Key="Amber" Color="#FFB347"/>
 
@@ -372,6 +373,7 @@
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
                 <!-- video vem do OutputLayer atras; aqui fica so o header flutuante -->
@@ -493,6 +495,56 @@
                                       VerticalAlignment="Center">
                             <StackPanel x:Name="DeckScenePanel" Orientation="Horizontal"/>
                         </ScrollViewer>
+                    </DockPanel>
+                </Border>
+
+                <!-- AUDIO: medidores de banda (dados reais do AudioModule) -->
+                <Border x:Name="AudioStrip" Grid.Row="4" Background="{StaticResource Panel}"
+                        BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,0">
+                    <DockPanel Margin="10,3">
+                        <TextBlock Text="// AUDIO" Style="{StaticResource Lbl}" VerticalAlignment="Center"/>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" Margin="0,0,10,0">
+                                <StackPanel>
+                                    <Border Width="12" Height="30" Background="#FF0E0E11" BorderBrush="{StaticResource Hairline}" BorderThickness="1">
+                                        <Border x:Name="MeterLowFill" VerticalAlignment="Bottom" Height="0"
+                                                Background="{StaticResource Acc}"/>
+                                    </Border>
+                                </StackPanel>
+                                <TextBlock Text="LOW" Style="{StaticResource Mono}" FontSize="7"
+                                           Foreground="{StaticResource Faint}" Margin="3,0,0,0" VerticalAlignment="Bottom"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,10,0">
+                                <StackPanel>
+                                    <Border Width="12" Height="30" Background="#FF0E0E11" BorderBrush="{StaticResource Hairline}" BorderThickness="1">
+                                        <Border x:Name="MeterMidFill" VerticalAlignment="Bottom" Height="0"
+                                                Background="{StaticResource Mag}"/>
+                                    </Border>
+                                </StackPanel>
+                                <TextBlock Text="MID" Style="{StaticResource Mono}" FontSize="7"
+                                           Foreground="{StaticResource Faint}" Margin="3,0,0,0" VerticalAlignment="Bottom"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,10,0">
+                                <StackPanel>
+                                    <Border Width="12" Height="30" Background="#FF0E0E11" BorderBrush="{StaticResource Hairline}" BorderThickness="1">
+                                        <Border x:Name="MeterHighFill" VerticalAlignment="Bottom" Height="0"
+                                                Background="{StaticResource Amber}"/>
+                                    </Border>
+                                </StackPanel>
+                                <TextBlock Text="HIGH" Style="{StaticResource Mono}" FontSize="7"
+                                           Foreground="{StaticResource Faint}" Margin="3,0,0,0" VerticalAlignment="Bottom"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal">
+                                <StackPanel>
+                                    <Border Width="12" Height="30" Background="#FF0E0E11" BorderBrush="{StaticResource Hairline}" BorderThickness="1">
+                                        <Border x:Name="MeterRmsFill" VerticalAlignment="Bottom" Height="0"
+                                                Background="{StaticResource Text}"/>
+                                    </Border>
+                                </StackPanel>
+                                <TextBlock Text="RMS" Style="{StaticResource Mono}" FontSize="7"
+                                           Foreground="{StaticResource Faint}" Margin="3,0,0,0" VerticalAlignment="Bottom"/>
+                            </StackPanel>
+                        </StackPanel>
                     </DockPanel>
                 </Border>
 
@@ -725,6 +777,19 @@
                                         <TextBlock Text="LAYER RECT" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/>
                                         <TextBlock x:Name="LayerRectText" Text="--" Style="{StaticResource Mono}" FontSize="8" HorizontalAlignment="Right"/>
                                     </DockPanel>
+                                    <Border x:Name="LayerXYPad" Height="92" Margin="0,0,0,4"
+                                            Background="#FF0E0E11" BorderBrush="{StaticResource Hairline}" BorderThickness="1"
+                                            Cursor="SizeAll" ToolTip="XY pad: arraste para posicionar o centro do rect da layer (X/Y abaixo ajustam fino; W/H = tamanho)"
+                                            MouseLeftButtonDown="LayerXYPad_Down" MouseMove="LayerXYPad_Move"
+                                            MouseLeftButtonUp="LayerXYPad_Up">
+                                        <Grid>
+                                            <Rectangle Width="1" Height="9" Fill="{StaticResource Faint}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            <Rectangle Width="9" Height="1" Fill="{StaticResource Faint}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            <Ellipse x:Name="LayerXYDot" Width="9" Height="9" Fill="{StaticResource Acc}"
+                                                     HorizontalAlignment="Left" VerticalAlignment="Top"
+                                                     Margin="-4.5,-4.5,0,0" IsHitTestVisible="False"/>
+                                        </Grid>
+                                    </Border>
                                     <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="14"/>

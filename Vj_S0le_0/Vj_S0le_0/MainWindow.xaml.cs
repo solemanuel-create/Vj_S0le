@@ -4429,6 +4429,28 @@ void main()
         GlControl.DoRender();
     }
 
+    // ---- // AUDIO strip: LOW/MID/HIGH/RMS meters from AudioModule bands ----
+
+    private int _meterTick;
+
+    private void UpdateAudioMeters()
+    {
+        if ((_meterTick++ & 3) != 0) return; // ~15-20 Hz is plenty for meters
+        var a = _audio;
+        if (MeterLowFill == null) return;
+        // Band energies are unbounded FFT sums; gain+clamp gives a usable 0..1.
+        SetMeter(MeterLowFill, a?.LowBand ?? 0f);
+        SetMeter(MeterMidFill, a?.MidBand ?? 0f);
+        SetMeter(MeterHighFill, a?.HighBand ?? 0f);
+        SetMeter(MeterRmsFill, a?.Rms ?? 0f);
+    }
+
+    private static void SetMeter(System.Windows.Controls.Border fill, float v)
+    {
+        var level = Math.Clamp(v * 5f, 0f, 1f);
+        fill.Height = level * 28.0;
+    }
+
     private void GlControl_OpenGLDraw(object sender, OpenGLRoutedEventArgs args)
     {
         if (!_initialized || _modules == null) return;
@@ -4442,6 +4464,7 @@ void main()
         var renderSw = System.Diagnostics.Stopwatch.StartNew();
         _modules.RenderAll();
         renderSw.Stop();
+        UpdateAudioMeters();
         _renderMsSum += renderSw.Elapsed.TotalMilliseconds;
         _renderMsCount++;
         if (renderSw.Elapsed.TotalMilliseconds > _renderMsMax) _renderMsMax = renderSw.Elapsed.TotalMilliseconds;
@@ -5732,6 +5755,7 @@ void main()
                 LayerRectText.Text = $"x{layerData.RectX:0%} y{layerData.RectY:0%} · {layerData.RectW:0%}×{layerData.RectH:0%}";
             }
             else LayerRectText.Text = "--";
+            PositionLayerXYDot();
 
             SurfaceOpacitySlider.IsEnabled = surfaceEffective;
             SurfaceVisibleBtn.IsEnabled = surfaceEffective;
@@ -5806,6 +5830,70 @@ void main()
             _advancedOutput.SetMeshGrid(meshSlice, columns, rows);
         }
         RefreshMappingContext();
+    }
+
+    // ---- LAYER XY pad: 2D position of the selected layer's rect (center-mapped) ----
+
+    private bool _xyPadDragging;
+
+    private LayerData? SelectedLayerData()
+    {
+        var scenes = _project?.Current.Scenes;
+        var scene = _scenes != null && _scenes.ActiveSceneIndex >= 0 && _scenes.ActiveSceneIndex < scenes!.Count
+            ? scenes[_scenes.ActiveSceneIndex] : null;
+        return scene?.Layers.ElementAtOrDefault(_selectedLayerIndex);
+    }
+
+    private void PositionLayerXYDot()
+    {
+        if (LayerXYDot == null || LayerXYPad == null) return;
+        var layer = SelectedLayerData();
+        if (layer == null || LayerXYPad.ActualWidth <= 0 || LayerXYPad.ActualHeight <= 0)
+        {
+            LayerXYDot.Opacity = 0;
+            return;
+        }
+        LayerXYDot.Opacity = 1;
+        var cx = (layer.RectX + layer.RectW * 0.5) * LayerXYPad.ActualWidth;
+        var cy = (layer.RectY + layer.RectH * 0.5) * LayerXYPad.ActualHeight;
+        LayerXYDot.Margin = new Thickness(cx - 4.5, cy - 4.5, 0, 0);
+    }
+
+    private void LayerXYPad_Down(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        _xyPadDragging = true;
+        LayerXYPad.CaptureMouse();
+        ApplyLayerXYPad(e.GetPosition(LayerXYPad));
+    }
+
+    private void LayerXYPad_Move(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        if (_xyPadDragging) ApplyLayerXYPad(e.GetPosition(LayerXYPad));
+    }
+
+    private void LayerXYPad_Up(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        _xyPadDragging = false;
+        LayerXYPad.ReleaseMouseCapture();
+    }
+
+    private void ApplyLayerXYPad(System.Windows.Point pos)
+    {
+        if (_scenes == null || _project == null || LayerXYPad.ActualWidth <= 0 || LayerXYPad.ActualHeight <= 0) return;
+        var layer = SelectedLayerData();
+        if (layer == null) return;
+        var px = Math.Clamp(pos.X / LayerXYPad.ActualWidth, 0.0, 1.0);
+        var py = Math.Clamp(pos.Y / LayerXYPad.ActualHeight, 0.0, 1.0);
+        var w = layer.RectW;
+        var h = layer.RectH;
+        var x = Math.Clamp(px - w * 0.5, 0.0, 1.0 - w);
+        var y = Math.Clamp(py - h * 0.5, 0.0, 1.0 - h);
+        if (_scenes.SetLayerRect(_selectedLayerIndex, x, y, w, h))
+        {
+            _project.MarkDirty("layer-rect");
+            PositionLayerXYDot();
+            RefreshMappingContext();
+        }
     }
 
     private void MappingInspectorBtn_Click(object sender, RoutedEventArgs e)
