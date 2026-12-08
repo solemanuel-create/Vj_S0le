@@ -5538,6 +5538,8 @@ void main()
             grid.Children.Add(countBlock);
             var btn = new Button { Style = (Style)FindResource("SceneBtn"), Content = grid, Tag = idx };
             btn.Click += SceneBtn_Click;
+            btn.MouseDoubleClick += SceneCell_MouseDoubleClick;
+            btn.ContextMenu = BuildSceneContextMenu(idx);
             SceneListPanel.Children.Add(btn);
         }
         // Deck cells: compact fire buttons mirroring the scene list — same
@@ -5605,6 +5607,105 @@ void main()
             _selectedLayerIndex = 0;
             _sceneSig = "";
         }
+    }
+
+    // ---- Scene management: add (+), rename (double-click), delete (context menu) ----
+    // Cap of 9 matches the keyboard fire range (keys 1-9) and the deck cells.
+
+    private void AddSceneBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_scenes == null || _project == null) return;
+        if (_project.Current.Scenes.Count >= 9)
+        {
+            StatusText.Text = "Status: maximo de 9 cenas (teclas 1-9)";
+            return;
+        }
+        var idx = _scenes.AddScene();
+        _scenes.SwitchTo(idx);
+        _selectedLayerIndex = 0;
+        _sceneSig = "";
+        RefreshSceneList();
+        StatusText.Text = $"Status: cena {idx + 1} criada";
+    }
+
+    private void SceneCell_MouseDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (sender is Button { Tag: int idx }) BeginSceneRename(idx);
+    }
+
+    private ContextMenu BuildSceneContextMenu(int idx)
+    {
+        var menu = new ContextMenu();
+        var rename = new MenuItem { Header = "Renomear" };
+        rename.Click += (_, _) => BeginSceneRename(idx);
+        var del = new MenuItem { Header = "Excluir cena" };
+        del.Click += (_, _) => DeleteScene(idx);
+        menu.Items.Add(rename);
+        menu.Items.Add(del);
+        return menu;
+    }
+
+    private void DeleteScene(int idx)
+    {
+        if (_scenes == null || _project == null) return;
+        var scenes = _project.Current.Scenes;
+        if (idx < 0 || idx >= scenes.Count) return;
+        var name = scenes[idx].Name;
+        var r = System.Windows.MessageBox.Show(
+            $"Excluir a cena \"{name}\" e todas as suas layers?\nEsta acao nao pode ser desfeita.",
+            "Excluir cena", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+        if (r != MessageBoxResult.Yes) return;
+        if (_scenes.RemoveScene(idx))
+        {
+            _selectedLayerIndex = 0;
+            _sceneSig = "";
+            RefreshSceneList();
+            StatusText.Text = $"Status: cena \"{name}\" excluida";
+        }
+    }
+
+    // Inline rename: swaps the name TextBlock for a TextBox inside the cell
+    // grid; Enter/LostFocus commits, Esc cancels. RefreshSceneList rebuilds.
+    private void BeginSceneRename(int idx)
+    {
+        if (SceneListPanel == null || idx < 0 || idx >= SceneListPanel.Children.Count) return;
+        if (SceneListPanel.Children[idx] is not Button btn || btn.Content is not Grid grid) return;
+        if (grid.Children.Count < 4 || grid.Children[3] is not TextBlock nameBlock) return;
+
+        var tb = new System.Windows.Controls.TextBox
+        {
+            Text = nameBlock.Text,
+            FontSize = nameBlock.FontSize,
+            FontWeight = nameBlock.FontWeight,
+            Foreground = nameBlock.Foreground,
+            Background = new SolidColorBrush(Color.FromRgb(0x16, 0x1B, 0x24)),
+            BorderThickness = new Thickness(0),
+            Padding = new Thickness(2, 0, 2, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = nameBlock.Margin
+        };
+        var col = Grid.GetColumn(nameBlock);
+        grid.Children.Remove(nameBlock);
+        Grid.SetColumn(tb, col);
+        grid.Children.Add(tb);
+        tb.Focus();
+        tb.SelectAll();
+
+        var done = false;
+        void Finish(bool commit)
+        {
+            if (done) return;
+            done = true;
+            if (commit && _scenes != null) _scenes.RenameScene(idx, tb.Text);
+            _sceneSig = "";
+            RefreshSceneList();
+        }
+        tb.KeyDown += (_, ev) =>
+        {
+            if (ev.Key == System.Windows.Input.Key.Enter) { Finish(true); ev.Handled = true; }
+            else if (ev.Key == System.Windows.Input.Key.Escape) { Finish(false); ev.Handled = true; }
+        };
+        tb.LostFocus += (_, _) => Finish(true);
     }
 
     // ---- DECK strip: transition mode + duration (persisted via Settings.TransitionMs) ----
@@ -5965,7 +6066,7 @@ void main()
         }
         else if (target is "layer-rect-x" or "layer-rect-y" or "layer-rect-w" or "layer-rect-h" && _scenes != null)
         {
-            var scenes = _project.Current?.Scenes ?? new List<SceneData>();
+            var scenes = _project!.Current.Scenes;
             var scene = _scenes.ActiveSceneIndex >= 0 && _scenes.ActiveSceneIndex < scenes.Count
                 ? scenes[_scenes.ActiveSceneIndex] : null;
             var layer = scene?.Layers.ElementAtOrDefault(_selectedLayerIndex);

@@ -405,6 +405,10 @@
                         <DockPanel>
                             <TextBlock Text="// SCENES / COLUMNS" Style="{StaticResource Lbl}" VerticalAlignment="Center"/>
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                <Button x:Name="AddSceneBtn" Content="+" Style="{StaticResource PanelBtn}"
+                                        Padding="6,1" FontSize="10" Margin="0,0,6,0"
+                                        Click="AddSceneBtn_Click"
+                                        ToolTip="Nova cena (duplo-clique renomeia, botão direito exclui)"/>
                                 <TextBlock Text="MON" Style="{StaticResource Mono}" FontSize="8"
                                            Foreground="{StaticResource Faint}" VerticalAlignment="Center" Margin="0,0,4,0"/>
                                 <Button x:Name="MonitorSizeSmallBtn" Content="S" Tag="small" Style="{StaticResource PanelBtn}"
@@ -1306,7 +1310,8 @@
                             <Run Text="Slider ms  "/><Run Text="Duração da transição (0–5000ms). Salva no projeto (settings.transition_ms)."/><LineBreak/>
                             <Run Text="MASTER  "/><Run Text="Dimmer da saída: 100% = normal; abaixo disso escurece até o preto. Afeta só a tela Live Output — preview, gravação e NDI seguem intactos."/><LineBreak/>
                             <Run Text="PANIC  "/><Run Text="Emergência: saída preta na hora + desliga shader/generativo/piano e pausa o cinema. Segundo clique devolve a imagem (FX seguem desligados até religar com G/S)."/><LineBreak/>
-                            <Run Text="XFADE A/B  "/><Run Text="Crossfader manual entre duas cenas: escolha A e B nos combos, arraste o slider — 0 = só A, 100 = só B, meio = blend congelado. Vale na hora, não troca a cena ativa nem salva no projeto. OFF desengata."/>
+                            <Run Text="XFADE A/B  "/><Run Text="Crossfader manual entre duas cenas: escolha A e B nos combos, arraste o slider — 0 = só A, 100 = só B, meio = blend congelado. Vale na hora, não troca a cena ativa nem salva no projeto. OFF desengata."/><LineBreak/>
+                            <Run Text="Gerenciar  "/><Run Text="Botão + no painel // SCENES cria cena (máx. 9); duplo-clique renomeia; botão direito → Excluir com confirmação."/>
                         </TextBlock>
 
                         <TextBlock Text="TELA PRINCIPAL" Style="{StaticResource Lbl}" Margin="0,4,0,2"/>

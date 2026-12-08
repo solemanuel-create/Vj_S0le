@@ -271,6 +271,71 @@ public sealed class SceneModule : IModule
         return scenes.Count;
     }
 
+    /// <summary>Add a new empty scene (append, or insert at index). Returns its index.</summary>
+    public int AddScene(string? name = null, int at = -1)
+    {
+        lock (_gate)
+        {
+            var scenes = _project.Current.Scenes;
+            var scene = new SceneData
+            {
+                Name = string.IsNullOrWhiteSpace(name)
+                    ? $"Scene {scenes.Count + 1}"
+                    : name.Trim()
+            };
+            if (at >= 0 && at < scenes.Count) scenes.Insert(at, scene);
+            else scenes.Add(scene);
+            var index = scenes.IndexOf(scene);
+            InvalidateWallCache();
+            _project.MarkDirty("scene-add");
+            _logger.Info($"[Scenes] added '{scene.Name}' at {index} total={scenes.Count}");
+            return index;
+        }
+    }
+
+    /// <summary>Rename a scene. Returns false when index is out of range or name is empty.</summary>
+    public bool RenameScene(int index, string name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return false;
+        lock (_gate)
+        {
+            var scenes = _project.Current.Scenes;
+            if (index < 0 || index >= scenes.Count) return false;
+            scenes[index].Name = name.Trim();
+            _project.MarkDirty("scene-rename");
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Remove a scene. Refuses to remove the last one; keeps the active index
+    /// valid and disengages the crossfader (slot indices would shift).
+    /// </summary>
+    public bool RemoveScene(int index)
+    {
+        lock (_gate)
+        {
+            var scenes = _project.Current.Scenes;
+            if (index < 0 || index >= scenes.Count || scenes.Count <= 1) return false;
+
+            scenes.RemoveAt(index);
+            if (index < ActiveSceneIndex) ActiveSceneIndex--;
+            else if (index == ActiveSceneIndex && ActiveSceneIndex >= scenes.Count)
+                ActiveSceneIndex = scenes.Count - 1;
+            _project.Current.Settings.ActiveScene = ActiveSceneIndex;
+
+            _outgoing.Clear();
+            Phase = TransitionPhase.None;
+            TransitionProgress = 1.0;
+            ClearCrossfader();
+            Commit(ActiveSceneIndex, markDirty: false);
+            InvalidateWallCache();
+            _project.MarkDirty("scene-remove");
+            _logger.Info($"[Scenes] removed index={index} remaining={scenes.Count} active={ActiveSceneIndex}");
+            return true;
+        }
+    }
+
     /// <summary>
     /// Re-commit the scene saved in the project document without a crossfade
     /// and without marking the document dirty. Used after reloading the project
