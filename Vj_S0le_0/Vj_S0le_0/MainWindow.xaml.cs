@@ -5403,6 +5403,38 @@ void main()
             btn.Click += SceneBtn_Click;
             SceneListPanel.Children.Add(btn);
         }
+        // Deck cells: compact fire buttons mirroring the scene list — same
+        // SceneBtn_Click handler (Tag carries the index).
+        if (DeckScenePanel != null)
+        {
+            DeckScenePanel.Children.Clear();
+            for (var i = 0; i < scenes.Count && i < 9; i++)
+            {
+                var idx = i;
+                var active = idx == _scenes.ActiveSceneIndex;
+                var cell = new Button
+                {
+                    Style = (Style)FindResource("PanelBtn"),
+                    Padding = new Thickness(10, 4, 10, 4),
+                    Margin = new Thickness(0, 0, 4, 0),
+                    Tag = idx,
+                    Background = active
+                        ? new SolidColorBrush(Color.FromArgb(0x26, 0x45, 0xC8, 0xF0))
+                        : Brushes.Transparent,
+                    ToolTip = scenes[i].Name + "  [" + (idx + 1) + "]"
+                };
+                cell.Content = new TextBlock
+                {
+                    Text = $"{idx + 1:D2} {scenes[i].Name}",
+                    FontSize = 10,
+                    FontWeight = active ? FontWeights.Bold : FontWeights.Normal,
+                    Foreground = active ? (Brush)FindResource("Acc") : (Brush)FindResource("Text")
+                };
+                cell.Click += SceneBtn_Click;
+                DeckScenePanel.Children.Add(cell);
+            }
+        }
+        RefreshDeckTransUi();
         SceneBankText.Text = $"{scenes.Count} scenes · bank {_project.Current.MediaBank.Count}";
         if (_scenes.ActiveSceneIndex >= 0 && _scenes.ActiveSceneIndex < scenes.Count)
         {
@@ -5419,6 +5451,58 @@ void main()
             _selectedLayerIndex = 0;
             _sceneSig = "";
         }
+    }
+
+    // ---- DECK strip: transition mode + duration (persisted via Settings.TransitionMs) ----
+
+    private bool _deckUiSuspend;
+
+    private void DeckCutBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_scenes == null) return;
+        _deckUiSuspend = true;
+        _scenes.SetTransitionMs(0);
+        if (DeckTransSlider != null) DeckTransSlider.Value = 0;
+        _deckUiSuspend = false;
+        RefreshDeckTransUi();
+    }
+
+    private void DeckFadeBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_scenes == null) return;
+        var ms = Math.Max(50, (int)Math.Round(DeckTransSlider?.Value ?? 200));
+        _deckUiSuspend = true;
+        _scenes.SetTransitionMs(ms);
+        if (DeckTransSlider != null) DeckTransSlider.Value = ms;
+        _deckUiSuspend = false;
+        RefreshDeckTransUi();
+    }
+
+    private void DeckTransSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_deckUiSuspend || _scenes == null || DeckTransVal == null) return;
+        _scenes.SetTransitionMs((int)Math.Round(e.NewValue));
+        DeckTransVal.Text = $"{(int)Math.Round(e.NewValue)}ms";
+        RefreshDeckTransUi();
+    }
+
+    private void RefreshDeckTransUi()
+    {
+        if (DeckCutBtn == null || _scenes == null) return;
+        var ms = _scenes.TransitionMs;
+        var fade = ms > 0;
+        var seg = (Style)FindResource("SegBtn");
+        var segOn = (Style)FindResource("SegBtnOn");
+        DeckCutBtn.Style = fade ? seg : segOn;
+        DeckFadeBtn.Style = fade ? segOn : seg;
+        _deckUiSuspend = true;
+        if (DeckTransSlider != null)
+        {
+            var shown = Math.Clamp(ms, 0, (int)DeckTransSlider.Maximum);
+            if (Math.Abs(DeckTransSlider.Value - shown) > 0.5) DeckTransSlider.Value = shown;
+        }
+        if (DeckTransVal != null) DeckTransVal.Text = $"{ms}ms";
+        _deckUiSuspend = false;
     }
 
     private sealed class MatrixCellSelection

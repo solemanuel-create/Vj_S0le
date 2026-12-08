@@ -296,6 +296,10 @@ public sealed class ProjectSettings
 
     [JsonPropertyName("active_scene")]
     public int ActiveScene { get; set; }
+
+    /// <summary>Scene switch transition in ms; 0 = hard cut. Default 200ms crossfade.</summary>
+    [JsonPropertyName("transition_ms")]
+    public int TransitionMs { get; set; } = 200;
 }
 
 public sealed class SceneData

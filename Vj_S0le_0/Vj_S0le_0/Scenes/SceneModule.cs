@@ -37,7 +37,7 @@ public sealed class SceneModule : IModule
     private readonly List<SceneLayer> _outgoing = new();
     private readonly Dictionary<int, List<SceneLayer>> _wallLayers = new();
     private readonly Stopwatch _switchWatch = new();
-    private readonly double _crossfadeSeconds;
+    private double _crossfadeSeconds;
 
     private double _transitionElapsed;
 
@@ -108,6 +108,7 @@ public sealed class SceneModule : IModule
             }
 
             var index = Math.Clamp(doc.Settings.ActiveScene, 0, doc.Scenes.Count - 1);
+            _crossfadeSeconds = Math.Max(0, doc.Settings.TransitionMs) / 1000.0;
             Commit(index);
             Health = ModuleHealth.Healthy;
             _logger.Info($"[Scenes] Ready: scenes={doc.Scenes.Count} active={index} layers={_layers.Count}");
@@ -146,6 +147,20 @@ public sealed class SceneModule : IModule
     }
 
     public void Render() { }
+
+    /// <summary>Current transition duration in ms (0 = cut). Persisted in project settings.</summary>
+    public int TransitionMs => (int)Math.Round(_crossfadeSeconds * 1000.0);
+
+    /// <summary>Deck control: 0 = hard cut, otherwise crossfade duration in ms (max 10s).</summary>
+    public void SetTransitionMs(int ms)
+    {
+        ms = Math.Clamp(ms, 0, 10000);
+        _crossfadeSeconds = ms / 1000.0;
+        var settings = _project.Current.Settings;
+        if (settings.TransitionMs == ms) return;
+        settings.TransitionMs = ms;
+        _project.MarkDirty("transition-ms");
+    }
 
     /// <summary>Switch scenes with a crossfade from the outgoing to the incoming layers.</summary>
     public bool SwitchTo(int index)
