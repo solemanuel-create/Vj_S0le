@@ -556,7 +556,8 @@
                 <!-- DECK: scene cells + transition control -->
                 <Border x:Name="DeckStrip" Grid.Row="2" Background="{StaticResource Panel}"
                         BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,0">
-                    <DockPanel Margin="10,4">
+                    <StackPanel Margin="10,4">
+                    <DockPanel VerticalAlignment="Center">
                         <TextBlock Text="// DECK" Style="{StaticResource Lbl}" VerticalAlignment="Center"/>
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                             <TextBlock Text="TRANS" Style="{StaticResource Mono}" FontSize="8"
@@ -604,6 +605,34 @@
                             <StackPanel x:Name="DeckScenePanel" Orientation="Horizontal"/>
                         </ScrollViewer>
                     </DockPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,4,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="XFADE" Style="{StaticResource Lbl}" VerticalAlignment="Center"/>
+                        <TextBlock Text="A" Style="{StaticResource Mono}" FontSize="9"
+                                   Foreground="{StaticResource Acc}" VerticalAlignment="Center" Margin="8,0,3,0"/>
+                        <ComboBox x:Name="DeckXfaderA" Width="130" VerticalAlignment="Center"
+                                  Background="#FF1B1B22" Foreground="{StaticResource Text}"
+                                  SelectionChanged="DeckXfaderA_SelectionChanged"
+                                  ToolTip="Deck A do crossfader — cena do lado esquerdo"/>
+                        <TextBlock Text="B" Style="{StaticResource Mono}" FontSize="9"
+                                   Foreground="{StaticResource Mag}" VerticalAlignment="Center" Margin="10,0,3,0"/>
+                        <ComboBox x:Name="DeckXfaderB" Width="130" VerticalAlignment="Center"
+                                  Background="#FF1B1B22" Foreground="{StaticResource Text}"
+                                  SelectionChanged="DeckXfaderB_SelectionChanged"
+                                  ToolTip="Deck B do crossfader — cena do lado direito"/>
+                        <Slider x:Name="DeckXfaderSlider" Style="{StaticResource ThinSlider}" Width="150"
+                                Minimum="0" Maximum="1" Value="1" VerticalAlignment="Center"
+                                Margin="10,0,0,0" ValueChanged="DeckXfaderSlider_ValueChanged"
+                                ToolTip="Crossfader: 0 = só A, 100 = só B, meio = blend congelado"/>
+                        <TextBlock x:Name="DeckXfaderVal" Text="B" Style="{StaticResource Mono}" FontSize="9"
+                                   Foreground="{StaticResource Muted}" VerticalAlignment="Center"
+                                   Margin="6,0,0,0" Width="30"/>
+                        <Button x:Name="DeckXfaderOffBtn" Style="{StaticResource SegBtn}" Padding="8,2"
+                                Margin="8,0,0,0" Click="DeckXfaderOff_Click"
+                                ToolTip="Desengata o crossfader (A e B voltam para a cena ativa)">
+                            <TextBlock Text="OFF" FontSize="9" FontWeight="Bold"/>
+                        </Button>
+                    </StackPanel>
+                    </StackPanel>
                 </Border>
 
                 <!-- AUDIO: medidores de banda (dados reais do AudioModule) -->
@@ -1276,7 +1305,8 @@
                             <Run Text="CUT/FADE/WIPE  "/><Run Text="Tipo da próxima troca: CUT = corte seco; FADE = crossfade suave; WIPE = a cena nova revela da esquerda pra direita. O slider define a duração (salva no projeto)."/><LineBreak/>
                             <Run Text="Slider ms  "/><Run Text="Duração da transição (0–5000ms). Salva no projeto (settings.transition_ms)."/><LineBreak/>
                             <Run Text="MASTER  "/><Run Text="Dimmer da saída: 100% = normal; abaixo disso escurece até o preto. Afeta só a tela Live Output — preview, gravação e NDI seguem intactos."/><LineBreak/>
-                            <Run Text="PANIC  "/><Run Text="Emergência: saída preta na hora + desliga shader/generativo/piano e pausa o cinema. Segundo clique devolve a imagem (FX seguem desligados até religar com G/S)."/>
+                            <Run Text="PANIC  "/><Run Text="Emergência: saída preta na hora + desliga shader/generativo/piano e pausa o cinema. Segundo clique devolve a imagem (FX seguem desligados até religar com G/S)."/><LineBreak/>
+                            <Run Text="XFADE A/B  "/><Run Text="Crossfader manual entre duas cenas: escolha A e B nos combos, arraste o slider — 0 = só A, 100 = só B, meio = blend congelado. Vale na hora, não troca a cena ativa nem salva no projeto. OFF desengata."/>
                         </TextBlock>
 
                         <TextBlock Text="TELA PRINCIPAL" Style="{StaticResource Lbl}" Margin="0,4,0,2"/>

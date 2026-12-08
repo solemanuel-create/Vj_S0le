@@ -1352,6 +1352,15 @@ void main()
 
     private void DrawMedia(OpenGL gl)
     {
+        // A/B crossfader wins over timed transitions: explicit mixer state.
+        if (_scenes is { CrossfaderEngaged: true } xf)
+        {
+            var pos = (float)xf.CrossfaderPosition;
+            if (pos <= 0.001f) { DrawMediaFor(gl, xf.CrossfaderLayersA, false); return; }
+            if (pos >= 0.999f) { DrawMediaFor(gl, xf.CrossfaderLayersB, false); return; }
+            DrawSceneBlend(gl, xf.CrossfaderLayersA, xf.CrossfaderLayersB, pos, "fade");
+            return;
+        }
         if (_scenes is { Transitioning: true } scenes)
         {
             DrawCrossfade(gl, scenes);
@@ -1361,7 +1370,7 @@ void main()
         DrawMediaFor(gl, _scenes?.Layers);
     }
 
-    private void DrawMediaFor(OpenGL gl, IReadOnlyList<SceneLayer>? layers)
+    private void DrawMediaFor(OpenGL gl, IReadOnlyList<SceneLayer>? layers, bool allowPrimaryFallback = true)
     {
         if (layers != null && layers.Count > 0)
         {
@@ -1372,6 +1381,7 @@ void main()
             }
             return;
         }
+        if (!allowPrimaryFallback) return;
 
         // Scenes without media layers (or no scene module) fall back to the
         // module primary source, preserving the pre-scene behavior.
@@ -2911,12 +2921,24 @@ void main()
     private void DrawCrossfade(OpenGL gl, SceneModule scenes)
     {
         var t = (float)scenes.TransitionProgress;
+        DrawSceneBlend(gl, scenes.OutgoingLayers, scenes.Layers, t, scenes.TransitionKind);
+        ProbeCrossfade(gl, t);
+    }
+
+    /// <summary>
+    /// Renders two layer stacks into separate FBOs, then mixes them on screen
+    /// as incoming * t + outgoing * (1 - t). Shared by timed transitions and
+    /// the manual A/B crossfader.
+    /// </summary>
+    private void DrawSceneBlend(OpenGL gl, IReadOnlyList<SceneLayer> outLayers,
+        IReadOnlyList<SceneLayer> inLayers, float t, string kind)
+    {
         if (!EnsureCrossfadeFbos(gl))
         {
             // Fallback: outgoing opaque, incoming over it with transition alpha.
-            foreach (var layer in scenes.OutgoingLayers)
+            foreach (var layer in outLayers)
                 DrawLayer(gl, layer.Source, (float)layer.Opacity);
-            foreach (var layer in scenes.Layers)
+            foreach (var layer in inLayers)
                 DrawLayer(gl, layer.Source, (float)(layer.Opacity * t));
             return;
         }
@@ -2924,13 +2946,13 @@ void main()
         var restore = new int[1];
         gl.GetInteger(OpenGL.GL_FRAMEBUFFER_BINDING_EXT, restore);
 
-        RenderSceneToFbo(gl, _fboIds[0], scenes.OutgoingLayers);
-        RenderSceneToFbo(gl, _fboIds[1], scenes.Layers);
+        RenderSceneToFbo(gl, _fboIds[0], outLayers);
+        RenderSceneToFbo(gl, _fboIds[1], inLayers);
 
         gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, (uint)restore[0]);
         gl.Viewport(0, 0, ViewportWidth, ViewportHeight);
         gl.Clear(OpenGL.GL_COLOR_BUFFER_BIT | OpenGL.GL_DEPTH_BUFFER_BIT | OpenGL.GL_STENCIL_BUFFER_BIT);
-        if (scenes.TransitionKind == "wipe")
+        if (kind == "wipe")
         {
             // Left-to-right reveal: outgoing stays opaque, incoming is drawn
             // only inside a scissor window that grows with t.
@@ -2946,7 +2968,6 @@ void main()
             DrawFullscreenTexture(gl, _fboTexIds[0], 1f);
             DrawFullscreenTexture(gl, _fboTexIds[1], t);
         }
-        ProbeCrossfade(gl, t);
     }
 
     private void ProbeCrossfade(OpenGL gl, float t)

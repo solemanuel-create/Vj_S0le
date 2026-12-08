@@ -5588,6 +5588,7 @@ void main()
             }
         }
         RefreshDeckTransUi();
+        RefreshXfaderUi(scenes);
         SceneBankText.Text = $"{scenes.Count} scenes · bank {_project.Current.MediaBank.Count}";
         if (_scenes.ActiveSceneIndex >= 0 && _scenes.ActiveSceneIndex < scenes.Count)
         {
@@ -5668,6 +5669,73 @@ void main()
         if (_render == null || DeckMasterVal == null) return;
         _render.MasterDimmer = (float)e.NewValue;
         DeckMasterVal.Text = $"{(int)Math.Round(e.NewValue * 100)}%";
+    }
+
+    // ---- DECK row 2: A/B crossfader (manual blend between two scenes) ----
+
+    private bool _xfaderUiSuspend;
+
+    private void RefreshXfaderUi(IReadOnlyList<SceneData> scenes)
+    {
+        if (DeckXfaderA == null || _scenes == null) return;
+        _xfaderUiSuspend = true;
+        try
+        {
+            FillXfaderCombo(DeckXfaderA, scenes, _scenes.CrossfaderSceneA);
+            FillXfaderCombo(DeckXfaderB, scenes, _scenes.CrossfaderSceneB);
+            var pos = _scenes.CrossfaderPosition;
+            if (DeckXfaderSlider != null) DeckXfaderSlider.Value = pos;
+            if (DeckXfaderVal != null)
+                DeckXfaderVal.Text = pos >= 0.999 ? "B" : pos <= 0.001 ? "A" : $"{pos * 100:F0}%";
+        }
+        finally { _xfaderUiSuspend = false; }
+    }
+
+    private static void FillXfaderCombo(System.Windows.Controls.ComboBox combo, IReadOnlyList<SceneData> scenes, int select)
+    {
+        combo.Items.Clear();
+        for (var i = 0; i < scenes.Count; i++)
+        {
+            combo.Items.Add(new ComboBoxItem
+            {
+                Content = $"{i + 1:D2} {scenes[i].Name}",
+                Tag = i
+            });
+        }
+        combo.SelectedIndex = select >= 0 && select < scenes.Count ? select : 0;
+    }
+
+    private int XfaderSlotFromCombo(System.Windows.Controls.ComboBox combo)
+    {
+        if (combo.SelectedItem is ComboBoxItem { Tag: int idx }) return idx;
+        return combo.SelectedIndex >= 0 ? combo.SelectedIndex : -1;
+    }
+
+    private void DeckXfaderA_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_xfaderUiSuspend || _scenes == null) return;
+        _scenes.SetCrossfaderSlotA(XfaderSlotFromCombo(DeckXfaderA));
+    }
+
+    private void DeckXfaderB_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_xfaderUiSuspend || _scenes == null) return;
+        _scenes.SetCrossfaderSlotB(XfaderSlotFromCombo(DeckXfaderB));
+    }
+
+    private void DeckXfaderSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_xfaderUiSuspend || _scenes == null) return;
+        _scenes.SetCrossfaderPosition(e.NewValue);
+        if (DeckXfaderVal != null)
+            DeckXfaderVal.Text = e.NewValue >= 0.999 ? "B" : e.NewValue <= 0.001 ? "A" : $"{e.NewValue * 100:F0}%";
+    }
+
+    private void DeckXfaderOff_Click(object sender, RoutedEventArgs e)
+    {
+        if (_scenes == null) return;
+        _scenes.ClearCrossfader();
+        if (_project?.Current.Scenes is { } scenes) RefreshXfaderUi(scenes);
     }
 
     private void RefreshDeckTransUi()
@@ -5897,7 +5965,7 @@ void main()
         }
         else if (target is "layer-rect-x" or "layer-rect-y" or "layer-rect-w" or "layer-rect-h" && _scenes != null)
         {
-            var scenes = _project.Current.Scenes;
+            var scenes = _project.Current?.Scenes ?? new List<SceneData>();
             var scene = _scenes.ActiveSceneIndex >= 0 && _scenes.ActiveSceneIndex < scenes.Count
                 ? scenes[_scenes.ActiveSceneIndex] : null;
             var layer = scene?.Layers.ElementAtOrDefault(_selectedLayerIndex);

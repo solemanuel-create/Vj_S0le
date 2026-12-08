@@ -183,6 +183,41 @@ public sealed class SceneModule : IModule
         _project.MarkDirty("transition-ms");
     }
 
+    // ---- A/B crossfader: manual blend between two arbitrary scenes ----
+    // Mixer-style: slot A (left, pos 0) and slot B (right, pos 1); the
+    // position slider holds any blend indefinitely. Session-only state.
+
+    public int CrossfaderSceneA { get; private set; } = -1;
+    public int CrossfaderSceneB { get; private set; } = -1;
+    /// <summary>0 = full A, 1 = full B.</summary>
+    public double CrossfaderPosition { get; private set; } = 1.0;
+    /// <summary>Engaged only when both slots hold different valid scenes.</summary>
+    public bool CrossfaderEngaged => CrossfaderSceneA >= 0 && CrossfaderSceneB >= 0
+        && CrossfaderSceneA != CrossfaderSceneB;
+    public IReadOnlyList<SceneLayer> CrossfaderLayersA => LayersForScene(CrossfaderSceneA);
+    public IReadOnlyList<SceneLayer> CrossfaderLayersB => LayersForScene(CrossfaderSceneB);
+
+    private bool ValidSceneIndex(int index) =>
+        index >= 0 && index < _project.Current.Scenes.Count;
+
+    public void SetCrossfaderSlotA(int index) =>
+        CrossfaderSceneA = ValidSceneIndex(index) ? index : -1;
+
+    public void SetCrossfaderSlotB(int index) =>
+        CrossfaderSceneB = ValidSceneIndex(index) ? index : -1;
+
+    public void SetCrossfaderPosition(double pos) =>
+        CrossfaderPosition = Math.Clamp(pos, 0.0, 1.0);
+
+    /// <summary>Disengage: park both slots on the active scene.</summary>
+    public void ClearCrossfader()
+    {
+        var active = Math.Clamp(ActiveSceneIndex, 0, Math.Max(0, _project.Current.Scenes.Count - 1));
+        CrossfaderSceneA = active;
+        CrossfaderSceneB = active;
+        CrossfaderPosition = 1.0;
+    }
+
     /// <summary>Switch scenes with a crossfade from the outgoing to the incoming layers.</summary>
     public bool SwitchTo(int index)
     {
