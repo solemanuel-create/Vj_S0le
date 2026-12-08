@@ -128,6 +128,12 @@ Equivalente manual: `Vj_S0le_0.exe --list-audio` / `--list-cameras` listam dispo
 - **Comportamento:** a captura le o FBO da composicao (o frame real do show, depois do compose) via glReadPixels - nunca o backbuffer com overlays do operador; se o codificador atrasar, frames sao descartados em vez de travar a saida ao vivo.
 - **So a composicao no arquivo:** o MP4 contem media + FX (generativo/shader). Os overlays de diagnostico (barras de audio e grade do piano) sao exclusivos da tela do operador, desenhados depois de apresentar/espelhar a composicao - nunca entram no MP4 nem nos monitores PREVIEW/COMPOSITION.
 - **Validacao manual (2026-12-08):** o artista gravou com REC numa sessao real, abriu o MP4 e confirmou que grava e salva certo, sem a "imagem de som" (overlay de audio) sobre o registro. Smoke automatico `--smoke-record --smoke-audio` segue verde (`record=ok`, orientacao conferida, `shutdown clean`).
+## Console, monitores e emergencia (2026-12-08)
+
+- **Monitores PREVIEW/COMPOSITION assincronos (PBO):** a captura dos monitores (4 Hz) usa pixel-pack buffers em ping-pong - o `glReadPixels` enfileira na GPU sem esperar e o frame anterior e mapeado/publicado no tick seguinte, para o readback nao travar mais a thread de render ao vivo. O frame exibido fica ~250 ms mais velho que no modo sincrono (aceito nos monitores do operador). O log `[Render] monitor capture via PBO (async ping-pong)` comprova em runtime; qualquer falha no PBO volta sozinha para o readback sincrono.
+- **PANIC (topbar):** 1o clique = saida preta na hora (`RenderModule.Blackout`: o render so limpa preto, sem compor - monitores e REC pausam) + desliga shader/generativo/piano, pausa o cinema, limpa o test card e fecha os editores. 2o clique reconhece: a imagem volta, mas os FX continuam desligados ate serem religados (`S`/`G`). O estado do projeto nao e destruido por um panic.
+- **Transporte SET IN/OUT:** botoes `SET IN` / `SET OUT` na faixa de midia marcam a regiao do loop na posicao atual do video - mesma acao das teclas `I`/`O` (scrub continua com setas esquerda/direita +-1s e Home/End).
+
 ## Fase 3 - Midia/Codecs (pronta para gate físico)
 
 - `ImageMediaSource`: PNG/JPG/JPEG/BMP -> BGRA via WPF BitmapDecoder.

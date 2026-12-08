@@ -47,12 +47,12 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 
 - [x] **Dual monitor:** `PREVIEW` privado e `COMPOSITION` master empilhados de forma compacta abaixo de `// SCENES / COLUMNS`, na coluna lateral esquerda do workspace `LIVE`, sem sobrepor o Live Output; FBO de composição separado do FBO mestre e apresentação final preservada no canvas OpenGL.
 - [x] **Monitores alimentados por frames:** cards WPF exibem o FBO mestre (`PREVIEW`) e o FBO de composição (`COMPOSITION`), com escala `S/M/L` e captura limitada a 4 Hz para preservar o render principal.
-- [ ] **Captura assíncrona:** substituir o readback limitado por PBO/ponte gráfica não bloqueante para reduzir ainda mais a latência do preview.
+- [x] **Captura assíncrona (PBO):** monitores PREVIEW/COMPOSITION lêem via PBO ping-pong (pixel-pack buffer) — o readback sai da thread de render sem esperar a GPU e publica o frame anterior no tick seguinte (4 Hz, ~250 ms mais velho, aceito nos monitores do operador); qualquer falha cai para o readback síncrono. Log `monitor capture via PBO (async ping-pong)` comprova em runtime.
 - [x] **Monitores vivos em todos os caminhos:** `COMPOSITION` agora renderiza em todo path (normal, mapping legado, wall) e espelha o Live Output; `PREVIEW` espelha a composição fora do UV remap. Feed do remap passou a ser o programa da cena (layers), mantendo os controles de `// LAYERS` efetivos no caminho mapeado.
 - [x] **Opacidade de layer editável:** slider `LAYER OPACITY` no context inspector (layer selecionada via clique na lista `// LAYERS` ou na matrix); surfaces/slices mantêm seus sliders — cadeia Layer → Surface → Slice coerente, com controles de surface desabilitados quando o feed os bypassa.
 - [x] **GO LIVE (preview→program):** botão na top bar envia o programa fullscreen para a tela de saída e volta a PREVIEW; Esc sai do estágio MAP mesmo com overlay fechado.
 - [x] **Mapping Workspace — shell incremental:** seletor `LIVE/MAP`, nomenclatura explícita `Scenes/Columns` e `Layers/Inspector`, matriz inicial `Columns × Layers`, seleção contextual de `Layer/Surface/Slice`, rota persistente `Layer → Surface → Slice`, inspetor editável de opacidade/visibilidade/máscara, `Grid Mesh` conectado ao UV Remap e edição visual de vértices com fallback para quad.
-- [ ] **Console UI WPF:** traduzir `mockups/vj-live-deck/` (clip grid, monitores PREVIEW/PROGRAM, crossfader A/B, XY pad, faders, tap tempo) para o `MainWindow` real. Base já existe em `mockups/vj-console-ui/`.
+- [ ] **Console UI WPF:** traduzir `mockups/vj-live-deck/` (clip grid, monitores PREVIEW/PROGRAM, crossfader A/B, XY pad, faders, tap tempo) para o `MainWindow` real. Base já existe em `mockups/vj-console-ui/`. Fatia entregue (2026-12-08): o `PANIC` da topbar ganhou blackout real — 1º clique deixa a saída preta (inclusive a mídia) e desliga FX/piano pausando o cinema; 2º clique levanta o preto mantendo os FX desligados, sem tocar o estado do projeto (render só limpa preto; monitores/recorder pausam). O restante segue como fase de UX dedicada pós-gates de hardware, começando por tema + topbar + deck de cenas, conforme o README do mockup.
 - [x] **Output transform:** escala/posição global do programa (schema v12, seção `// OUTPUT TRANSFORM` no inspector) — base do "Transform" do Resolume; falta warp por cantos (= mapping `M`, já existe).
 - [x] **Wall por célula — atribuição de cena:** seção `// WALL` no inspector lista as células ativas e permite atribuir uma cena a cada tela (persiste em `wall.Scenes`, invalida cache de layers).
 - [x] **Wall por célula — overlays vivos:** generative e shader desenham por célula (clipados pelo scissor de cada tela); antes as células só compunham mídia estática da cena.
@@ -465,7 +465,7 @@ Loops complexos, composição, estruturas não lineares.
 
 **Pendente (gates):**
 - [ ] Validação de ping-pong com vídeo real (o seek reverso por frame é pesado; avaliar ring buffer de frames como Resolume faz no decoder)
-- [ ] Edição visual de in/out points na UI (hoje via JSON)
+- [x] Edição visual de in/out points na UI — botões `SET IN`/`SET OUT` na faixa de transporte (marcam na posição atual, mesma ação das teclas `I`/`O`); scrub segue por ←/→ ±1s e Home/End
 - [ ] Speed >1x em fontes MF consome frames mais rápido (funciona por pacing; validar em hardware)
 - [x] Atalho de teclado para transport (←/→ ±1s, Home/End, I/O para in/out)
 

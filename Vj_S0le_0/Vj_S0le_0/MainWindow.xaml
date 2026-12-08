@@ -239,7 +239,7 @@
 
                 <Button x:Name="PanicBtn" Grid.Column="8" Click="PanicBtn_Click"
                         Background="{StaticResource Red}" Foreground="White" BorderThickness="0"
-                        Padding="18,0" Margin="0,0,10,0" Cursor="Hand" ToolTip="Panic: desliga overlays">
+                        Padding="18,0" Margin="0,0,10,0" Cursor="Hand" ToolTip="PANIC: saída preta na hora + desliga FX/piano e pausa o cinema. Clique de novo: a imagem volta (FX seguem desligados até G/S).">
                     <StackPanel Orientation="Horizontal">
                         <Ellipse Width="5" Height="5" Fill="White" Margin="0,0,6,0"/>
                         <TextBlock Text="PANIC" FontWeight="Bold" FontSize="11"/>
@@ -380,10 +380,14 @@
                         <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="14,0,0,0">
                             <TextBlock Text="IN" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/>
                             <TextBlock x:Name="VtInText" Text="--:--" Style="{StaticResource Mono}" FontSize="10"/>
+                            <Button x:Name="VtInBtn" Style="{StaticResource SegBtn}" Padding="6,1" Margin="0,2,0,0" Click="VtInOutBtn_Click" Tag="in"
+                                    ToolTip="Marcar a entrada (IN) na posição atual do vídeo — mesmo que a tecla [I]"><TextBlock Text="SET IN" FontSize="8" FontWeight="Bold"/></Button>
                         </StackPanel>
                         <StackPanel Grid.Column="3" VerticalAlignment="Center" Margin="10,0,0,0">
                             <TextBlock Text="OUT" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/>
                             <TextBlock x:Name="VtOutText" Text="--:--" Style="{StaticResource Mono}" FontSize="10" Foreground="{StaticResource Acc}"/>
+                            <Button x:Name="VtOutBtn" Style="{StaticResource SegBtn}" Padding="6,1" Margin="0,2,0,0" Click="VtInOutBtn_Click" Tag="out"
+                                    ToolTip="Marcar a saída (OUT) na posição atual do vídeo — mesmo que a tecla [O]"><TextBlock Text="SET OUT" FontSize="8" FontWeight="Bold"/></Button>
                         </StackPanel>
                         <StackPanel Grid.Column="4" VerticalAlignment="Center" Margin="14,0,0,0" Width="90">
                             <DockPanel>

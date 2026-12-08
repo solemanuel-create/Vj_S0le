@@ -5805,15 +5805,19 @@ void main()
 
     private void PanicAll()
     {
-        // Second press only acknowledges the latched indicator — the kill
-        // itself is idempotent and modules are re-armed individually (G/S...).
+        // Second press acknowledges: the blackout lifts (live media returns)
+        // but the FX kill stays — modules are re-armed individually (G/S...).
         if (_panicActive)
         {
             _panicActive = false;
+            if (_render != null) _render.Blackout = false;
             PanicBtn.Background = (Brush)FindResource("Panel");
-            StatusText.Text = "Status: PANIC reconhecido";
+            StatusText.Text = "Status: PANIC reconhecido — saída de volta (FX seguem desligados; G/S religam)";
             return;
         }
+        // True emergency blackout: the projector goes dark at once, media
+        // included. Project state is untouched; lifting it resumes the show.
+        if (_render != null) _render.Blackout = true;
         _shader?.SetEnabled(false);
         _generative?.SetEnabled(false);
         _piano?.SetEnabled(false);
@@ -5826,8 +5830,8 @@ void main()
         _panicActive = true;
         PanicBtn.Background = (Brush)FindResource("Red");
         _project?.MarkDirty("panic");
-        StatusText.Text = "Status: PANIC — overlays desligados (G/S rearmam)";
-        _logger?.Warn("[PANIC] shader/generative/piano off, cinema paused, test card cleared, editors closed");
+        StatusText.Text = "Status: PANIC — saída preta + FX desligados (clique de novo: imagem volta, FX seguem off)";
+        _logger?.Warn("[PANIC] blackout on, shader/generative/piano off, cinema paused, test card cleared, editors closed");
     }
 
     private void VtModeBtn_Click(object sender, RoutedEventArgs e)
@@ -5839,6 +5843,33 @@ void main()
         _scenes.SetLayerTransport(found.Value.DataIndex, mode, data.InPoint, data.OutPoint, data.Speed);
         _project.MarkDirty("ui-transport");
         _layerSig = "";
+    }
+
+    // SET IN/OUT buttons: same action as the I/O keys (mark the loop region at
+    // the current playhead), for operators driving with the mouse.
+    private void VtInOutBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string which } || _scenes == null || _project == null) return;
+        var found = FindVideoLayer();
+        if (found == null || found.Value.Layer.Source is not IVideoTransport transport)
+        {
+            StatusText.Text = "Status: sem vídeo com transporte para marcar IN/OUT";
+            return;
+        }
+        var (di, data, _) = found.Value;
+        var pos = transport.PositionSeconds;
+        if (string.Equals(which, "in", StringComparison.OrdinalIgnoreCase))
+        {
+            _scenes.SetLayerTransport(di, data.Loop, pos, data.OutPoint, data.Speed);
+            StatusText.Text = $"Status: IN marcado em {FmtTc(pos)}";
+        }
+        else
+        {
+            _scenes.SetLayerTransport(di, data.Loop, data.InPoint, pos, data.Speed);
+            StatusText.Text = $"Status: OUT marcado em {FmtTc(pos)}";
+        }
+        _project.MarkDirty("ui-transport");
+        RefreshTransport();
     }
 
     private void VtSpeedSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)

@@ -441,6 +441,20 @@ void main()
     private readonly Stopwatch _monitorCaptureClock = new();
     private byte[]? _monitorPreviewBuffer;
     private byte[]? _monitorCompositionBuffer;
+    // Async monitor capture (PBO ping-pong): ReadPixels enqueues into a
+    // PIXEL_PACK_BUFFER without waiting for the GPU; the PREVIOUS capture is
+    // mapped/published on the next tick (250 ms later the GPU is long done,
+    // so the map does not stall the render thread). Any failure permanently
+    // falls back to the synchronous readback below.
+    private readonly uint[] _monitorPreviewPbos = new uint[2];
+    private readonly uint[] _monitorCompositionPbos = new uint[2];
+    private int _monitorPboWrite;
+    private bool _monitorPboPending;
+    private bool _monitorPboFailed;
+    private bool _monitorPboLogged;
+    private int _monitorPboSize;
+    private int _monitorPboPendingW;
+    private int _monitorPboPendingH;
 
     public event Action<byte[], byte[], int, int>? MonitorFramesReady;
 
@@ -690,6 +704,12 @@ void main()
     /// <summary>Optional recorder fed with the final composited frame.</summary>
     public VideoRecorder? Recorder { get; set; }
 
+    /// <summary>PANIC/blackout: while on, Render only clears to black and
+    /// skips composition, monitor publish and recorder capture — the projector
+    /// goes dark instantly without touching project state. Toggling off
+    /// resumes the exact live program.</summary>
+    public bool Blackout { get; set; }
+
     public void Initialize()
     {
         try
@@ -775,6 +795,11 @@ void main()
             if (ViewportWidth > 0 && ViewportHeight > 0)
                 gl.Viewport(0, 0, ViewportWidth, ViewportHeight);
             gl.Clear(OpenGL.GL_COLOR_BUFFER_BIT | OpenGL.GL_DEPTH_BUFFER_BIT | OpenGL.GL_STENCIL_BUFFER_BIT);
+            if (Blackout)
+            {
+                _compositionFrameActive = false;
+                return;
+            }
 
             gl.MatrixMode(OpenGL.GL_PROJECTION);
             gl.LoadIdentity();
@@ -941,6 +966,21 @@ void main()
         if (_monitorCompositionBuffer == null || _monitorCompositionBuffer.Length != size)
             _monitorCompositionBuffer = new byte[size];
 
+        if (!_monitorPboFailed)
+        {
+            try
+            {
+                CaptureMonitorFramesPbo(gl, mw, mh, cw, ch, size);
+                return;
+            }
+            catch (Exception ex)
+            {
+                _monitorPboFailed = true;
+                _logger.Warn($"[Render] monitor PBO capture unavailable, using sync readback: {ex.Message}");
+                DeleteMonitorPbos(gl);
+            }
+        }
+
         var previous = new int[1];
         gl.GetInteger(OpenGL.GL_FRAMEBUFFER_BINDING_EXT, previous);
         try
@@ -963,6 +1003,107 @@ void main()
         }
 
         MonitorFramesReady?.Invoke(_monitorPreviewBuffer, _monitorCompositionBuffer, mw, mh);
+    }
+
+    /// <summary>
+    /// Async path for <see cref="CaptureMonitorFrames"/>: publishes the PREVIOUS
+    /// capture (mapped from its PBO — the GPU finished it long ago at the 4 Hz
+    /// monitor rate, so this does not stall rendering), then enqueues the
+    /// current readback into the other PBO slot without waiting. The visible
+    /// monitor frame is therefore one capture tick (~250 ms) older than the
+    /// synchronous path; at 4 Hz operator monitors that lag is the accepted
+    /// trade for never stalling the live render thread.
+    /// </summary>
+    private void CaptureMonitorFramesPbo(OpenGL gl, int mw, int mh, int cw, int ch, int size)
+    {
+        EnsureMonitorPbos(gl, size);
+        var previousPack = new int[1];
+        gl.GetInteger(OpenGL.GL_PIXEL_PACK_BUFFER_BINDING, previousPack);
+        try
+        {
+            if (_monitorPboPending && _monitorPreviewBuffer != null && _monitorCompositionBuffer != null)
+            {
+                var read = _monitorPboWrite ^ 1;
+                CopyMonitorPbo(gl, _monitorPreviewPbos[read], _monitorPreviewBuffer, _monitorPboSize);
+                CopyMonitorPbo(gl, _monitorCompositionPbos[read], _monitorCompositionBuffer, _monitorPboSize);
+                _monitorPboPending = false;
+                MonitorFramesReady?.Invoke(_monitorPreviewBuffer, _monitorCompositionBuffer,
+                    _monitorPboPendingW, _monitorPboPendingH);
+                if (!_monitorPboLogged)
+                {
+                    _monitorPboLogged = true;
+                    _logger.Info("[Render] monitor capture via PBO (async ping-pong)");
+                }
+            }
+
+            var write = _monitorPboWrite;
+            var previous = new int[1];
+            gl.GetInteger(OpenGL.GL_FRAMEBUFFER_BINDING_EXT, previous);
+            try
+            {
+                gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, _masterFbo[0]);
+                gl.BindBuffer(OpenGL.GL_PIXEL_PACK_BUFFER, _monitorPreviewPbos[write]);
+                gl.ReadPixels(0, 0, mw, mh, OpenGL.GL_BGRA, OpenGL.GL_UNSIGNED_BYTE, IntPtr.Zero);
+                gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, _compositionFbo[0]);
+                gl.BindBuffer(OpenGL.GL_PIXEL_PACK_BUFFER, _monitorCompositionPbos[write]);
+                gl.ReadPixels(0, 0, cw, ch, OpenGL.GL_BGRA, OpenGL.GL_UNSIGNED_BYTE, IntPtr.Zero);
+            }
+            finally
+            {
+                gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, (uint)previous[0]);
+            }
+            _monitorPboWrite = write ^ 1;
+            _monitorPboPending = true;
+            _monitorPboPendingW = mw;
+            _monitorPboPendingH = mh;
+        }
+        finally
+        {
+            gl.BindBuffer(OpenGL.GL_PIXEL_PACK_BUFFER, (uint)previousPack[0]);
+        }
+    }
+
+    private void EnsureMonitorPbos(OpenGL gl, int size)
+    {
+        if (_monitorPboSize == size
+            && _monitorPreviewPbos[0] != 0 && _monitorPreviewPbos[1] != 0
+            && _monitorCompositionPbos[0] != 0 && _monitorCompositionPbos[1] != 0)
+            return;
+        DeleteMonitorPbos(gl);
+        gl.GenBuffers(2, _monitorPreviewPbos);
+        gl.GenBuffers(2, _monitorCompositionPbos);
+        foreach (var pbo in new[] { _monitorPreviewPbos[0], _monitorPreviewPbos[1], _monitorCompositionPbos[0], _monitorCompositionPbos[1] })
+        {
+            gl.BindBuffer(OpenGL.GL_PIXEL_PACK_BUFFER, pbo);
+            gl.BufferData(OpenGL.GL_PIXEL_PACK_BUFFER, size, IntPtr.Zero, OpenGL.GL_STREAM_READ);
+        }
+        gl.BindBuffer(OpenGL.GL_PIXEL_PACK_BUFFER, 0);
+        _monitorPboSize = size;
+        _monitorPboPending = false;
+        _monitorPboWrite = 0;
+    }
+
+    private void DeleteMonitorPbos(OpenGL gl)
+    {
+        if (_monitorPreviewPbos[0] != 0 || _monitorPreviewPbos[1] != 0)
+            gl.DeleteBuffers(2, _monitorPreviewPbos);
+        if (_monitorCompositionPbos[0] != 0 || _monitorCompositionPbos[1] != 0)
+            gl.DeleteBuffers(2, _monitorCompositionPbos);
+        Array.Clear(_monitorPreviewPbos, 0, _monitorPreviewPbos.Length);
+        Array.Clear(_monitorCompositionPbos, 0, _monitorCompositionPbos.Length);
+        _monitorPboSize = 0;
+        _monitorPboPending = false;
+        _monitorPboWrite = 0;
+    }
+
+    private static void CopyMonitorPbo(OpenGL gl, uint pbo, byte[] dest, int size)
+    {
+        gl.BindBuffer(OpenGL.GL_PIXEL_PACK_BUFFER, pbo);
+        var ptr = gl.MapBuffer(OpenGL.GL_PIXEL_PACK_BUFFER, OpenGL.GL_READ_ONLY);
+        if (ptr == IntPtr.Zero)
+            throw new InvalidOperationException("MapBuffer returned null for monitor PBO");
+        try { System.Runtime.InteropServices.Marshal.Copy(ptr, dest, 0, size); }
+        finally { gl.UnmapBuffer(OpenGL.GL_PIXEL_PACK_BUFFER); }
     }
 
     /// <summary>
@@ -3110,6 +3251,7 @@ void main()
                 _genProgram = 0;
             }
             DeleteCrossfadeFbos(gl);
+            DeleteMonitorPbos(gl);
             DeleteGenerativeFbos(gl);
             DeleteUvLookupMap(gl);
             DeleteMasterComposition(gl);
