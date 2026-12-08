@@ -296,3 +296,13 @@ Quando uma decisão arquitetural importante surge:
 **Trade-offs:** sem conversão YUV→RGB no receive (fontes que mandam UYVY/NV12 aparecem como Missing até suporte); send faz readback síncrono por frame (custo igual ao recorder — PBO seria otimização futura); sem persistência de config NDI OUT (runtime only); áudio NDI não implementado.
 
 **Bug correlato:** NDI Webcam Video (ponte virtual→webcam) entrega UYVY — adicionado `TryUyvyToBgra` ao WebcamMediaSource.
+
+## ADR — Tap tempo do cinema (topbar)
+
+**Data:** 2026-12 | **Status:** Aceito
+
+**Contexto:** BPM do cinema existia (settings + setlists + MIDI clock sync) mas só editável via setlist; operador não tinha como marcar tempo na hora.
+
+**Decisão:** botão `TAP` na topbar ao lado do readout de BPM. Algoritmo = consenso das referências (UltimateVJ/Mixxx/LMMS/makepad): ≥4 toques produzem BPM, janela de 8, gap >2.5s reinicia, intervalos <0.12s ignorados, **mediana** dos intervalos (rejeita double-tap sem custo de EMA), snap 0.5 BPM, clamp 20–300. Resultado persiste em `cinema.bpm` (reuso de `Settings.Bpm` + setlists que já o carregam).
+
+**Trade-offs:** mediana ignora refinamento temporal — aceitável para cues em batidas; sem feedback visual de "toque registrado" além do BPM mudar (status bar mostra o valor).

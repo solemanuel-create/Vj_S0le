@@ -750,3 +750,14 @@ O que foi aplicado:
 - **OBS obs-ndi** (github.com/Palakis/obs-ndi): referência de como receber/enviar NDI maduro; frames v2 com `line_stride_in_bytes` e timestamp.
 - **docs.ndi.video**: frame types e semântica de FourCC (BGRA = bytes B,G,R,A não-premultiplicados).
 - Aprendizado de campo: NDI Webcam Video N-1..4 são webcams virtuais que só produzem conteúdo quando o NDI Virtual Input/Studio Monitor alimenta; entrega UYVY via BufferMediaFrame.
+
+## Tap tempo (pesquisa 2026-12)
+
+Fontes consultadas para o algoritmo de TAP BPM do cinema:
+
+- **UltimateVJ docs** (ultimatevj.com/docs/timing/tempo-link-and-quantization): spec de referência — mínimo 4 taps, janela de 8, gap >3s reseta, intervalos <0.12s ignorados, clamp 20–300 BPM.
+- **Mixxx `bpmcontrol.cpp`** (github.com/mixxxdj/mixxx): confirma média de intervalos → BPM; ignora amostras <4.
+- **LMMS PR #8098** (github.com/LMMS/lmms): median filtering rejeita double-click; EMA suaviza jitter; pausa >2s reseta.
+- **makepad `beat_sync.rs`** (apps/vj): TAP_MAX_GAP 2.5s, TAP_MIN_GAP 0.25s, histórico de 6 gaps, 4 taps mínimos, tolerância de 35% reinicia run.
+
+O que foi aplicado: mediana dos intervalos (robusta a double-tap, mais simples que EMA), janela de 8 toques, gap >2.5s reseta, intervalo <0.12s ignorado, snap de 0.5 BPM, clamp 20–300 via `CinemaModule.SetBpm`.

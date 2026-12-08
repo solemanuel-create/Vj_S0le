@@ -6670,6 +6670,36 @@ void main()
     private void CinemaPlayBtn_Click(object sender, RoutedEventArgs e) => _cinema?.TogglePlay();
     private void CinemaStopBtn_Click(object sender, RoutedEventArgs e) => _cinema?.Stop();
 
+    // Tap tempo — consenso das referências (UltimateVJ, Mixxx, LMMS, makepad):
+    // mínimo 4 toques, janela de 8, gap >2.5s reinicia a série, intervalos
+    // <0.12s são ignorados (bounce), mediana dos intervalos → BPM, clamp 20–300.
+    private readonly List<DateTimeOffset> _tapTimes = new();
+    private const double TapMaxGapSecs = 2.5;
+    private const double TapMinIntervalSecs = 0.12;
+
+    private void CinemaTapBtn_Click(object sender, RoutedEventArgs e)
+    {
+        var now = DateTimeOffset.UtcNow;
+        if (_tapTimes.Count > 0 && (now - _tapTimes[^1]).TotalSeconds > TapMaxGapSecs)
+            _tapTimes.Clear();
+        _tapTimes.Add(now);
+        if (_tapTimes.Count > 8) _tapTimes.RemoveAt(0);
+        if (_tapTimes.Count < 4) return;
+
+        var intervals = new List<double>(_tapTimes.Count - 1);
+        for (var i = 1; i < _tapTimes.Count; i++)
+        {
+            var d = (_tapTimes[i] - _tapTimes[i - 1]).TotalSeconds;
+            if (d >= TapMinIntervalSecs) intervals.Add(d);
+        }
+        if (intervals.Count < 3) return;
+        intervals.Sort();
+        var bpm = 60.0 / intervals[intervals.Count / 2];
+        if (bpm < 20 || bpm > 300) return;
+        _cinema?.SetBpm(Math.Round(bpm * 2) / 2);
+        StatusText.Text = $"Status: tap tempo {bpm:F1} BPM";
+    }
+
     private void NextCueBtn_Click(object sender, RoutedEventArgs e)
     {
         var fired = _cinema?.FireNextCue();

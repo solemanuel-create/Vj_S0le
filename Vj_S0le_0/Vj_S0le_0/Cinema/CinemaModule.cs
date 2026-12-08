@@ -232,6 +232,13 @@ public sealed class CinemaModule : IModule
         Advance(avg);
     }
 
+    /// <summary>Set the cinema tempo (tap tempo, manual entry). 20–300 BPM.</summary>
+    public void SetBpm(double bpm)
+    {
+        Settings.Bpm = Math.Clamp(bpm, 20.0, 300.0);
+        _project.MarkDirty("cinema-bpm");
+    }
+
     public void SetSpeed(double speed)
     {
         Settings.Speed = Math.Clamp(speed, 0.25, 4.0);

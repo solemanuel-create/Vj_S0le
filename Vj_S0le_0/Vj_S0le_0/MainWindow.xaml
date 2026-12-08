@@ -324,9 +324,15 @@
                     </StackPanel>
                 </StackPanel>
 
-                <StackPanel Grid.Column="3" VerticalAlignment="Center" Margin="0,0,10,0">
-                    <TextBlock x:Name="BpmText" Style="{StaticResource Mono}" FontSize="13">--</TextBlock>
-                    <TextBlock Text="BPM" Style="{StaticResource Mono}" FontSize="9" Foreground="{StaticResource Faint}"/>
+                <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0">
+                    <Button x:Name="CinemaTapBtn" Style="{StaticResource PanelBtn}" Padding="6,1" Margin="0,0,6,0"
+                            Click="CinemaTapBtn_Click" ToolTip="Tap tempo — 4+ toques marcam o BPM do cinema">
+                        <TextBlock FontFamily="Consolas" FontSize="9" Foreground="{StaticResource Muted}">TAP</TextBlock>
+                    </Button>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock x:Name="BpmText" Style="{StaticResource Mono}" FontSize="13">--</TextBlock>
+                        <TextBlock Text="BPM" Style="{StaticResource Mono}" FontSize="9" Foreground="{StaticResource Faint}"/>
+                    </StackPanel>
                 </StackPanel>
 
                 <StackPanel Grid.Column="4" VerticalAlignment="Center" Margin="0,0,10,0">
@@ -1292,7 +1298,8 @@
                         <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="10" Margin="0,0,0,8">
                             <Run Text="Cues  "/><Run Text="Ações agendadas na timeline: SCN (troca cena), LAY (opacidade de layer), GEN (liga/desliga modo generativo)."/><LineBreak/>
                             <Run Text="Shift+clique  "/><Run Text="Adiciona cue no tempo clicado; arrastar move; botão direito remove."/><LineBreak/>
-                            <Run Text="SETLIST  "/><Run Text="Conjunto de cues; PageUp/PageDown troca de set; SAVE grava no projeto."/>
+                            <Run Text="SETLIST  "/><Run Text="Conjunto de cues; PageUp/PageDown troca de set; SAVE grava no projeto."/><LineBreak/>
+                            <Run Text="TAP (topbar)  "/><Run Text="Marca o BPM do cinema: 4+ toques no ritmo; a mediana dos intervalos vira o tempo. Use para cues em batidas sem digitar BPM."/>
                         </TextBlock>
 
                         <TextBlock Text="MIDI E LEARN" Style="{StaticResource Lbl}" Margin="0,4,0,2"/>
