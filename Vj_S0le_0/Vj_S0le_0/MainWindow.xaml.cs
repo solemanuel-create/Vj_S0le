@@ -1748,6 +1748,7 @@ public partial class MainWindow : System.Windows.Window
         _render.SetGenerativeModule(_generative);
         _ndiSender = new Media.NdiSender(_logger);
         _render.NdiSender = _ndiSender;
+        _render.SceneThumbnailReady += OnSceneThumbnailReady;
         _modules.Add(_output);
         _modules.Add(_project);
         // Kinect degrades to "no-sdk"/"no-sensor" on its own: it never blocks
@@ -5422,7 +5423,9 @@ void main()
             SceneListPanel.Children.Add(btn);
         }
         // Deck cells: compact fire buttons mirroring the scene list — same
-        // SceneBtn_Click handler (Tag carries the index).
+        // SceneBtn_Click handler (Tag carries the index). Each cell carries a
+        // live thumbnail fed by RenderModule.SceneThumbnailReady.
+        _deckThumbs.Clear();
         if (DeckScenePanel != null)
         {
             DeckScenePanel.Children.Clear();
@@ -5433,7 +5436,7 @@ void main()
                 var cell = new Button
                 {
                     Style = (Style)FindResource("PanelBtn"),
-                    Padding = new Thickness(10, 4, 10, 4),
+                    Padding = new Thickness(4, 3, 8, 3),
                     Margin = new Thickness(0, 0, 4, 0),
                     Tag = idx,
                     Background = active
@@ -5441,13 +5444,27 @@ void main()
                         : Brushes.Transparent,
                     ToolTip = scenes[i].Name + "  [" + (idx + 1) + "]"
                 };
-                cell.Content = new TextBlock
+                var thumb = new System.Windows.Controls.Image
+                {
+                    Width = 34,
+                    Height = 20,
+                    Stretch = Stretch.UniformToFill,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(0, 0, 6, 0)
+                };
+                _deckThumbs[idx] = thumb;
+                var label = new TextBlock
                 {
                     Text = $"{idx + 1:D2} {scenes[i].Name}",
                     FontSize = 10,
                     FontWeight = active ? FontWeights.Bold : FontWeights.Normal,
-                    Foreground = active ? (Brush)FindResource("Acc") : (Brush)FindResource("Text")
+                    Foreground = active ? (Brush)FindResource("Acc") : (Brush)FindResource("Text"),
+                    VerticalAlignment = VerticalAlignment.Center
                 };
+                var cellGrid = new StackPanel { Orientation = Orientation.Horizontal };
+                cellGrid.Children.Add(thumb);
+                cellGrid.Children.Add(label);
+                cell.Content = cellGrid;
                 cell.Click += SceneBtn_Click;
                 DeckScenePanel.Children.Add(cell);
             }
@@ -5474,6 +5491,16 @@ void main()
     // ---- DECK strip: transition mode + duration (persisted via Settings.TransitionMs) ----
 
     private bool _deckUiSuspend;
+    private readonly Dictionary<int, System.Windows.Controls.Image> _deckThumbs = new();
+
+    // RenderModule fires this on the UI thread (CompositionTarget.Rendering).
+    private void OnSceneThumbnailReady(int index, byte[] bgra, int w, int h)
+    {
+        if (!_deckThumbs.TryGetValue(index, out var img)) return;
+        var bmp = BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgra32, null, bgra, w * 4);
+        bmp.Freeze();
+        img.Source = bmp;
+    }
 
     private void DeckCutBtn_Click(object sender, RoutedEventArgs e)
     {

@@ -46,6 +46,7 @@ public sealed class SceneModule : IModule
     public string? LastError { get; private set; }
 
     public int ActiveSceneIndex { get; private set; }
+    public int SceneCount => _project.Current.Scenes.Count;
     public TransitionPhase Phase { get; private set; } = TransitionPhase.None;
     public bool Transitioning => Phase != TransitionPhase.None;
     public double TransitionProgress { get; private set; } = 1.0;

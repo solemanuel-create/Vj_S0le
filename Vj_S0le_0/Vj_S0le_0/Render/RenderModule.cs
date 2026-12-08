@@ -694,6 +694,117 @@ void main()
 
     public void SetSceneModule(SceneModule scenes) => _scenes = scenes;
 
+    // ---- Deck scene thumbnails: round-robin tiny-FBO renders of every scene,
+    // read back as BGRA and handed to the UI for the // DECK cells. One scene
+    // per ~120ms keeps the cost negligible while the whole deck refreshes
+    // about once a second. ----
+    private readonly uint[] _thumbFbo = new uint[1];
+    private readonly uint[] _thumbTex = new uint[1];
+    private const int ThumbW = 160;
+    private const int ThumbH = 90;
+    private int _thumbCursor;
+    private long _thumbNextMs;
+    private bool _thumbFailed;
+    public bool DeckThumbnails { get; set; } = true;
+    public event Action<int, byte[], int, int>? SceneThumbnailReady;
+
+    private void MaybeRenderSceneThumbnail(OpenGL gl)
+    {
+        var scenes = _scenes;
+        if (!DeckThumbnails || scenes == null || Blackout) return;
+        var now = Environment.TickCount64;
+        if (now < _thumbNextMs) return;
+        _thumbNextMs = now + 120;
+        var count = scenes.SceneCount;
+        if (count <= 0) return;
+        var index = _thumbCursor++ % count;
+        if (!EnsureThumbFbo(gl)) return;
+
+        var previous = new int[1];
+        gl.GetInteger(OpenGL.GL_FRAMEBUFFER_BINDING_EXT, previous);
+        var saveW = ViewportWidth;
+        var saveH = ViewportHeight;
+        var pixels = new byte[ThumbW * ThumbH * 4];
+        try
+        {
+            ViewportWidth = ThumbW;
+            ViewportHeight = ThumbH;
+            gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, _thumbFbo[0]);
+            gl.Viewport(0, 0, ThumbW, ThumbH);
+            gl.MatrixMode(OpenGL.GL_PROJECTION);
+            gl.LoadIdentity();
+            gl.MatrixMode(OpenGL.GL_MODELVIEW);
+            gl.LoadIdentity();
+            gl.Clear(OpenGL.GL_COLOR_BUFFER_BIT | OpenGL.GL_DEPTH_BUFFER_BIT | OpenGL.GL_STENCIL_BUFFER_BIT);
+            DrawMediaFor(gl, scenes.LayersForScene(index));
+            gl.ReadPixels(0, 0, ThumbW, ThumbH, OpenGL.GL_BGRA, OpenGL.GL_UNSIGNED_BYTE, pixels);
+            FlipRowsBgra(pixels, ThumbW, ThumbH);
+            SceneThumbnailReady?.Invoke(index, pixels, ThumbW, ThumbH);
+        }
+        catch (Exception ex)
+        {
+            _logger.Warn($"[Deck] scene thumbnail {index} failed: {ex.Message}");
+        }
+        finally
+        {
+            ViewportWidth = saveW;
+            ViewportHeight = saveH;
+            gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, (uint)previous[0]);
+            gl.Viewport(0, 0, saveW, saveH);
+        }
+    }
+
+    private static void FlipRowsBgra(byte[] px, int w, int h)
+    {
+        var stride = w * 4;
+        var row = new byte[stride];
+        for (var y = 0; y < h / 2; y++)
+        {
+            var top = y * stride;
+            var bottom = (h - 1 - y) * stride;
+            Array.Copy(px, top, row, 0, stride);
+            Array.Copy(px, bottom, px, top, stride);
+            Array.Copy(row, 0, px, bottom, stride);
+        }
+    }
+
+    private bool EnsureThumbFbo(OpenGL gl)
+    {
+        if (_thumbFailed || _thumbFbo[0] != 0) return _thumbFbo[0] != 0;
+        try
+        {
+            var previous = new int[1];
+            gl.GetInteger(OpenGL.GL_FRAMEBUFFER_BINDING_EXT, previous);
+            gl.GenTextures(1, _thumbTex);
+            gl.BindTexture(OpenGL.GL_TEXTURE_2D, _thumbTex[0]);
+            gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_MIN_FILTER, OpenGL.GL_LINEAR);
+            gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_MAG_FILTER, OpenGL.GL_LINEAR);
+            gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_WRAP_S, OpenGL.GL_CLAMP_TO_EDGE);
+            gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_WRAP_T, OpenGL.GL_CLAMP_TO_EDGE);
+            gl.TexImage2D(OpenGL.GL_TEXTURE_2D, 0, OpenGL.GL_RGBA8,
+                ThumbW, ThumbH, 0, OpenGL.GL_BGRA, OpenGL.GL_UNSIGNED_BYTE, IntPtr.Zero);
+            gl.GenFramebuffersEXT(1, _thumbFbo);
+            gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, _thumbFbo[0]);
+            gl.FramebufferTexture2DEXT(OpenGL.GL_FRAMEBUFFER_EXT, OpenGL.GL_COLOR_ATTACHMENT0_EXT,
+                OpenGL.GL_TEXTURE_2D, _thumbTex[0], 0);
+            var status = gl.CheckFramebufferStatusEXT(OpenGL.GL_FRAMEBUFFER_EXT);
+            gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, (uint)previous[0]);
+            gl.BindTexture(OpenGL.GL_TEXTURE_2D, 0);
+            if (status != OpenGL.GL_FRAMEBUFFER_COMPLETE_EXT)
+            {
+                _thumbFailed = true;
+                return false;
+            }
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _thumbFailed = true;
+            _logger.Warn("[Deck] thumbnail FBO failed: " + ex.Message);
+            return false;
+        }
+    }
+
     public void SetMappingModule(MappingModule mapping) => _mapping = mapping;
 
     public void SetAdvancedOutputModule(AdvancedOutputModule advancedOutput) => _advancedOutput = advancedOutput;
@@ -941,6 +1052,7 @@ void main()
             // stall must not be counted as GPU render time.
             if (Recorder is { IsRecording: true } recorder) CaptureForRecording(gl, recorder);
             if (NdiSender is { Enabled: true } ndiSender) CaptureForNdi(gl, ndiSender);
+            MaybeRenderSceneThumbnail(gl);
             _compositionFrameActive = false;
             if (Health == ModuleHealth.Degraded) Health = ModuleHealth.Healthy;
         }
@@ -2193,6 +2305,8 @@ void main()
         }
         _compositionW = 0;
         _compositionH = 0;
+        if (_thumbFbo[0] != 0) { gl.DeleteFramebuffersEXT(1, _thumbFbo); _thumbFbo[0] = 0; }
+        if (_thumbTex[0] != 0) { gl.DeleteTextures(1, _thumbTex); _thumbTex[0] = 0; }
     }
 
     private bool TryBeginComposition(OpenGL gl, out uint previousFbo)
