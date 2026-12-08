@@ -140,6 +140,9 @@ public partial class MainWindow : System.Windows.Window
     private string _workspaceMode = "live";
      private string _monitorSize = "medium";
     private int _selectedLayerIndex;
+    private string? _cinemaDragCueId;
+    private string? _cinemaSelectedCueId;
+    private readonly List<(string Id, double X0, double X1)> _cinemaCueRects = new();
     private bool _uiSync;
     private bool _initialized;
     private bool _renderLoopActive;
@@ -5883,6 +5886,127 @@ void main()
         var playing = c.Playing;
         CinemaPlayGlyph.Text = playing ? "❚❚" : "▶";
         CinemaPlayBtn.ToolTip = playing ? "Pause [C]" : "Play [C]";
+        RefreshCinemaTimeline();
+    }
+
+    // Visual cue editor: markers on a 0..Duration strip. Drag retimes a cue
+    // live (resort+dirty on drop), click on empty track seeks the playhead,
+    // right-click on a marker deletes it. Rebuilt each UI tick (~8 Hz) —
+    // cheap at cue-list sizes and keeps the playhead line honest.
+    private void RefreshCinemaTimeline()
+    {
+        var canvas = CinemaTimeline;
+        var c = _cinema;
+        if (canvas == null || c == null) return;
+        canvas.Children.Clear();
+        _cinemaCueRects.Clear();
+        var w = canvas.ActualWidth;
+        var h = canvas.ActualHeight;
+        if (w <= 0 || h <= 0) return;
+        var duration = c.Duration;
+
+        double TimeToX(double t) => duration > 0 ? Math.Clamp(t / duration, 0, 1) * w : 0;
+
+        foreach (var cue in c.Settings.Cues)
+        {
+            var x = TimeToX(cue.Time);
+            var brush = cue.Action switch
+            {
+                "scene.switch" => (Brush)FindResource("Acc"),
+                "layer.opacity" => (Brush)FindResource("Green"),
+                "generative.mode" => (Brush)FindResource("Muted"),
+                _ => (Brush)FindResource("Faint")
+            };
+            var selected = cue.Id == _cinemaSelectedCueId;
+            var marker = new Border
+            {
+                Width = selected ? 7 : 5,
+                Height = h - 4,
+                Background = brush,
+                Opacity = selected ? 1.0 : 0.85,
+                ToolTip = $"{cue.Action}:{cue.Target} @{cue.Time:F1}s"
+            };
+            Canvas.SetLeft(marker, x - marker.Width / 2);
+            Canvas.SetTop(marker, 2);
+            canvas.Children.Add(marker);
+            _cinemaCueRects.Add((cue.Id, x - 4, x + 4));
+        }
+
+        if (duration > 0)
+        {
+            var playhead = new Border
+            {
+                Width = 1,
+                Height = h,
+                Background = (Brush)FindResource("White")
+            };
+            Canvas.SetLeft(playhead, TimeToX(c.Position) - 0.5);
+            canvas.Children.Add(playhead);
+        }
+    }
+
+    private double CinemaTimelineTime(System.Windows.Input.MouseEventArgs e)
+    {
+        var canvas = CinemaTimeline;
+        var c = _cinema;
+        if (canvas == null || c == null) return 0;
+        var w = canvas.ActualWidth;
+        if (w <= 0 || c.Duration <= 0) return 0;
+        var x = e.GetPosition(canvas).X;
+        return Math.Clamp(x / w, 0, 1) * c.Duration;
+    }
+
+    private void CinemaTimeline_MouseDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (_cinema == null) return;
+        var pos = e.GetPosition(CinemaTimeline);
+        var hit = _cinemaCueRects.FirstOrDefault(r => pos.X >= r.X0 && pos.X <= r.X1);
+        if (hit.Id != null)
+        {
+            _cinemaDragCueId = hit.Id;
+            _cinemaSelectedCueId = hit.Id;
+            CinemaTimeline.CaptureMouse();
+            e.Handled = true;
+            return;
+        }
+        if (e.ChangedButton == System.Windows.Input.MouseButton.Left)
+        {
+            _cinema.Seek(CinemaTimelineTime(e));
+            e.Handled = true;
+        }
+    }
+
+    private void CinemaTimeline_MouseMove(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        if (_cinemaDragCueId == null || _cinema == null || e.LeftButton != System.Windows.Input.MouseButtonState.Pressed) return;
+        var cue = _cinema.FindCue(_cinemaDragCueId);
+        if (cue == null) { _cinemaDragCueId = null; return; }
+        cue.Time = Math.Max(0, CinemaTimelineTime(e));
+        RefreshCinemaTimeline();
+    }
+
+    private void CinemaTimeline_MouseUp(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (_cinemaDragCueId == null) return;
+        _cinemaDragCueId = null;
+        CinemaTimeline.ReleaseMouseCapture();
+        _cinema?.ResortCues();
+        RefreshCinemaPanel();
+    }
+
+    private void CinemaTimeline_MouseRightDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (_cinema == null) return;
+        var pos = e.GetPosition(CinemaTimeline);
+        var hit = _cinemaCueRects.FirstOrDefault(r => pos.X >= r.X0 && pos.X <= r.X1);
+        if (hit.Id == null) return;
+        if (_cinema.RemoveCue(hit.Id))
+        {
+            if (_cinemaSelectedCueId == hit.Id) _cinemaSelectedCueId = null;
+            StatusText.Text = "Status: cue removido";
+            RefreshCinemaPanel();
+        }
+        e.Handled = true;
     }
 
     private void RefreshAudioPanel()

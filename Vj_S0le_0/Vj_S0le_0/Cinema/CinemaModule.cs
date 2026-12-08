@@ -174,6 +174,16 @@ public sealed class CinemaModule : IModule
     public CinemaCueData? NextCue()
         => Settings.Cues.FirstOrDefault(c => FireTime(c) > Settings.Position);
 
+    public CinemaCueData? FindCue(string id)
+        => Settings.Cues.Find(c => c.Id == id);
+
+    /// <summary>Re-sort after a live drag mutated cue times; marks the project dirty once.</summary>
+    public void ResortCues()
+    {
+        Settings.Cues = Settings.Cues.OrderBy(c => c.Time).ToList();
+        _project.MarkDirty("cinema-cue-move");
+    }
+
     /// <summary>
     /// Manual GO (VJ-Link/CueSync style): fires the next pending cue right now,
     /// whatever the playhead says. Returns the fired cue or null.

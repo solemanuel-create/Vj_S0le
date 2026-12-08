@@ -514,6 +514,16 @@
                                     <Run Text=","/><Run Text="."/> speed · <Run Text=";"/> clock MIDI · PageUp/PageDown setlist
                                 </TextBlock>
                             </Border>
+                            <Border Height="18" Background="#0B1220" CornerRadius="2" Margin="0,6,0,0"
+                                    BorderBrush="{StaticResource Hairline}" BorderThickness="1">
+                                <Canvas x:Name="CinemaTimeline" ClipToBounds="True" Background="Transparent"
+                                        MouseLeftButtonDown="CinemaTimeline_MouseDown"
+                                        MouseMove="CinemaTimeline_MouseMove"
+                                        MouseLeftButtonUp="CinemaTimeline_MouseUp"
+                                        MouseRightButtonDown="CinemaTimeline_MouseRightDown"/>
+                            </Border>
+                            <TextBlock Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}" Margin="0,3,0,0"
+                                       Text="timeline: arrastar cue move · clique busca · botão dir. remove"/>
                         </StackPanel>
                     </Border>
                 </Grid>
