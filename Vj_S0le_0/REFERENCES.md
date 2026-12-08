@@ -761,3 +761,9 @@ Fontes consultadas para o algoritmo de TAP BPM do cinema:
 - **makepad `beat_sync.rs`** (apps/vj): TAP_MAX_GAP 2.5s, TAP_MIN_GAP 0.25s, histórico de 6 gaps, 4 taps mínimos, tolerância de 35% reinicia run.
 
 O que foi aplicado: mediana dos intervalos (robusta a double-tap, mais simples que EMA), janela de 8 toques, gap >2.5s reseta, intervalo <0.12s ignorado, snap de 0.5 BPM, clamp 20–300 via `CinemaModule.SetBpm`.
+
+## NDI audio frame (pesquisa 2026-12)
+
+- **NDIlib_audio_frame_v2_t** (docs.ndi.video frame-types + mirror Processing.NDI.structs.h + binding Rust ndi-sys): layout x64 = sample_rate/no_channels/no_samples (int×3), timecode i64, p_data float*, channel_stride_in_bytes, p_metadata, timestamp i64 → 56 bytes. Formato FLTP planar: canal c em p_data + c*stride, no_samples floats -1..1 por canal.
+- **keylase/ndi NDIlib_Send_Audio.cpp**: confirma planar por canal (channel_stride = no_samples*4).
+- Decisão de design: claim único do barramento de áudio (primeira fonte NDI com som vence; liberar no Close) — múltiplas fontes injetando na mesma fila _pending corromperia bandas/onsets.

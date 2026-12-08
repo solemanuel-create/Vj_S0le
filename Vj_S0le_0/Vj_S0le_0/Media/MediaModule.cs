@@ -20,6 +20,12 @@ public sealed class MediaModule : IModule
     public IReadOnlyDictionary<string, IMediaSource> Sources => _sources;
     public IMediaSource? PrimarySource { get; private set; }
 
+    /// <summary>
+    /// Sink for NDI audio PCM (mono float, source sample rate). Wired by the
+    /// shell to the audio analyzer; null = NDI audio is dropped as before.
+    /// </summary>
+    public Action<float[], int>? PcmSink { get; set; }
+
     public MediaModule(ILogger logger)
     {
         _logger = logger;
@@ -185,7 +191,9 @@ public sealed class MediaModule : IModule
 
         if (uri.StartsWith("ndi:", StringComparison.OrdinalIgnoreCase))
         {
-            return new NdiMediaSource(key, uri, _logger);
+            var ndi = new NdiMediaSource(key, uri, _logger);
+            ndi.PcmReady += (pcm, rate) => PcmSink?.Invoke(pcm, rate);
+            return ndi;
         }
 
         var ext = Path.GetExtension(uri);

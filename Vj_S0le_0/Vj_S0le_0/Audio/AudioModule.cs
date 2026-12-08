@@ -193,6 +193,35 @@ public sealed class AudioModule : IModule
         _smokeSource = false;
     }
 
+    /// <summary>
+    /// External PCM source (NDI audio, tests): mono float -1..1 at srcRate.
+    /// Resamples linearly to the module rate when they differ — good enough
+    /// for band/onset analysis, not for playback.
+    /// </summary>
+    public void InjectExternalPcm(float[] samples, int srcRate)
+    {
+        if (samples.Length == 0) return;
+        if (srcRate > 0 && srcRate != _sampleRate && _sampleRate > 0)
+            samples = ResampleLinear(samples, srcRate, _sampleRate);
+        InjectSamplesForSmoke(samples);
+    }
+
+    private static float[] ResampleLinear(float[] src, int srcRate, int dstRate)
+    {
+        var ratio = (double)srcRate / dstRate;
+        var outLen = Math.Max(1, (int)Math.Round(src.Length / ratio));
+        var dst = new float[outLen];
+        for (var i = 0; i < outLen; i++)
+        {
+            var pos = i * ratio;
+            var i0 = (int)pos;
+            var i1 = Math.Min(i0 + 1, src.Length - 1);
+            var frac = (float)(pos - i0);
+            dst[i] = src[i0] * (1f - frac) + src[i1] * frac;
+        }
+        return dst;
+    }
+
     public void InjectSamplesForSmoke(float[] samples)
     {
         if (samples.Length == 0) return;

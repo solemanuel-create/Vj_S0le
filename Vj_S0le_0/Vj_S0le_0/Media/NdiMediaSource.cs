@@ -56,6 +56,17 @@ public sealed class NdiMediaSource : IMediaSource
     public bool HasNewFrame { get { lock (_frameGate) return _newFrame; } }
     public string? ConnectedName => _connectedName;
 
+    /// <summary>
+    /// Fires on the capture thread with mono float PCM (-1..1) and its sample
+    /// rate, for the audio analyzer. Only ONE source may claim the audio bus
+    /// at a time (first to deliver a frame wins; released on Close) — mixing
+    /// streams in the analysis queue would corrupt the bands.
+    /// </summary>
+    public event Action<float[], int>? PcmReady;
+    private static int _audioClaimed;
+    private bool _audioClaimedHere;
+    private int _audioFrames;
+
     private string WantedName
     {
         get
@@ -134,7 +145,7 @@ public sealed class NdiMediaSource : IMediaSource
             while (!_stop)
             {
                 var type = NdiInterop.RecvCapture(_recv, out var vptr, out var aptr, out var mptr, CaptureTimeoutMs);
-                if (aptr != IntPtr.Zero) NdiInterop.RecvFreeAudio(_recv, aptr);
+                if (aptr != IntPtr.Zero) OnAudioFrame(aptr);
                 if (mptr != IntPtr.Zero) NdiInterop.RecvFreeMetadata(_recv, mptr);
                 if (type == NdiInterop.FrameTypeVideo && vptr != IntPtr.Zero)
                 {
@@ -163,6 +174,60 @@ public sealed class NdiMediaSource : IMediaSource
         finally
         {
             CleanupNative();
+        }
+    }
+
+    /// <summary>
+    /// NDI audio arrives as planar float32 (FLTP): channel c at
+    /// p_data + c*channel_stride_in_bytes, no_samples floats each. We downmix
+    /// to mono and hand it to the analyzer via PcmReady — only when a
+    /// subscriber exists and this source holds the single audio claim.
+    /// </summary>
+    private void OnAudioFrame(IntPtr aptr)
+    {
+        try
+        {
+            var frame = Marshal.PtrToStructure<NdiInterop.NdiAudioFrameV2>(aptr);
+            var channels = frame.no_channels;
+            var samples = frame.no_samples;
+            var rate = frame.sample_rate;
+            var stride = frame.channel_stride_in_bytes;
+            if (PcmReady == null || frame.p_data == IntPtr.Zero ||
+                channels < 1 || samples < 1 || samples > 1_000_000 || rate < 8000 || rate > 192000)
+                return;
+
+            if (!_audioClaimedHere)
+            {
+                if (System.Threading.Interlocked.CompareExchange(ref _audioClaimed, 1, 0) != 0)
+                    return; // another NDI source owns the audio bus
+                _audioClaimedHere = true;
+                _logger.Info($"[NDI] {Uri}: audio claimed ({rate}Hz x{channels}ch)");
+            }
+
+            var mono = new float[samples];
+            unsafe
+            {
+                var basePtr = (byte*)frame.p_data;
+                for (var ch = 0; ch < channels; ch++)
+                {
+                    var chPtr = (float*)(basePtr + ch * stride);
+                    for (var i = 0; i < samples; i++)
+                        mono[i] += chPtr[i];
+                }
+            }
+            var inv = 1f / channels;
+            for (var i = 0; i < samples; i++) mono[i] *= inv;
+
+            _audioFrames++;
+            PcmReady?.Invoke(mono, rate);
+        }
+        catch (Exception ex)
+        {
+            _logger.Warn($"[NDI] {Uri}: audio frame failed: {ex.Message}");
+        }
+        finally
+        {
+            try { NdiInterop.RecvFreeAudio(_recv, aptr); } catch { }
         }
     }
 
@@ -277,7 +342,12 @@ public sealed class NdiMediaSource : IMediaSource
         }
         if (State != MediaSourceState.Faulted && State != MediaSourceState.Missing)
             State = MediaSourceState.Unloaded;
-        _logger.Info($"[NDI] closed {Uri} frames={_framesReceived}");
+        if (_audioClaimedHere)
+        {
+            _audioClaimedHere = false;
+            System.Threading.Interlocked.Exchange(ref _audioClaimed, 0);
+        }
+        _logger.Info($"[NDI] closed {Uri} frames={_framesReceived} audio={_audioFrames}");
     }
 
     public void Dispose() => Close();

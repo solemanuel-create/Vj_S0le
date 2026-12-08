@@ -53,6 +53,24 @@ internal static class NdiInterop
         public long timestamp;
     }
 
+    /// <summary>
+    /// NDIlib_audio_frame_v2_t (NDI Advanced SDK, public header): planar
+    /// 32-bit float (FLTP) — channel c lives at p_data + c*channel_stride.
+    /// Layout verified against Processing.NDI.structs.h / ndi-sys bindings.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct NdiAudioFrameV2
+    {
+        public int sample_rate;
+        public int no_channels;
+        public int no_samples;
+        public long timecode;
+        public IntPtr p_data;
+        public int channel_stride_in_bytes;
+        public IntPtr p_metadata;
+        public long timestamp;
+    }
+
     [StructLayout(LayoutKind.Sequential)]
     internal struct NdiFindCreate
     {

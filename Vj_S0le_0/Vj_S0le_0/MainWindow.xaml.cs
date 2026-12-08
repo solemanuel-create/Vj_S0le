@@ -1721,6 +1721,13 @@ public partial class MainWindow : System.Windows.Window
         _piano = new PianoModule(_project, _media, _midi, _logger, pianoWebcam,
             autoEnable: !_smokePiano, forceEnable: _pianoArg);
         _audio = new AudioModule(_project, _logger, _audioInSpec, forceEnable: _audioArg);
+        // NDI audio -> analyzer: first ndi:// source with sound feeds the
+        // band/onset pipeline (meters, generative, shader uniforms).
+        _media.PcmSink = (pcm, rate) =>
+        {
+            var a = _audio;
+            if (a is { Active: true }) a.InjectExternalPcm(pcm, rate);
+        };
         var shaderDir = _smokeShader
             ? PrepareShaderSmokeDir()
             : _shaderDirArg;

@@ -306,3 +306,16 @@ Quando uma decisão arquitetural importante surge:
 **Decisão:** botão `TAP` na topbar ao lado do readout de BPM. Algoritmo = consenso das referências (UltimateVJ/Mixxx/LMMS/makepad): ≥4 toques produzem BPM, janela de 8, gap >2.5s reinicia, intervalos <0.12s ignorados, **mediana** dos intervalos (rejeita double-tap sem custo de EMA), snap 0.5 BPM, clamp 20–300. Resultado persiste em `cinema.bpm` (reuso de `Settings.Bpm` + setlists que já o carregam).
 
 **Trade-offs:** mediana ignora refinamento temporal — aceitável para cues em batidas; sem feedback visual de "toque registrado" além do BPM mudar (status bar mostra o valor).
+
+## ADR — NDI audio receive → analisador (claim único)
+
+**Data:** 2026-12 | **Status:** Aceito
+
+**Contexto:** RecvCapture já entregava frames de áudio e o código os liberava sem uso (`RecvFreeAudio`). O AudioModule tem fila `_pending` + `InjectSamplesForSmoke` — injeção de PCM externo sai de graça.
+
+**Decisão:**
+- `NdiAudioFrameV2` (56B, planar FLTP) em NdiInterop; `NdiMediaSource.OnAudioFrame` mixa canais→mono float e dispara `PcmReady`.
+- `MediaModule.PcmSink` (Action<float[],int>) ligado no MainWindow → `AudioModule.InjectExternalPcm` (resample linear pro sample rate interno quando difere — suficiente pra análise).
+- **Claim único** via `_audioClaimed` estático: só a primeira fonte NDI com áudio alimenta o analisador; Close libera. Alternativa (mix das fontes) corromperia a FFT; NDI send de áudio segue fora (não existe device de saída no app).
+
+**Trade-offs:** sem monitor/medidor dedicado de "NDI audio" (os medidores LOW/MID/HIGH/RMS já refletem); resample linear é aproximado; claim é first-come (determinístico, documentado no log).
