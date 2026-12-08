@@ -100,6 +100,17 @@ dotnet build Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release
 dotnet run --project Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release
 ```
 
+### Pacote portable (para o show)
+
+```powershell
+powershell -File tools/package-portable.ps1 -Configuration Release
+```
+
+Gera `dist/VjS0le-portable/app/` autocontido (single-file, sem .NET na
+maquina do show) com shaders, projects e KinectBridge. Zipar a pasta
+`app` inteira. Dependencias externas listadas no `LEIA-ME.txt` do pacote
+(NDI Runtime, drivers de camera/audio).
+
 ## Teste rapido (vj-test.bat)
 
 O launcher `Vj_S0le_0/vj-test.bat` reune os cenarios de validacao — duplo clique e escolha:

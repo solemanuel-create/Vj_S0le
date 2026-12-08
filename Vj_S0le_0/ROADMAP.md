@@ -83,7 +83,7 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 - [x] **UI — coerência:** removidos botões de debug da interface de performance ("Marcar", "Simular falha"); handlers de smoke continuam via args.
 - [ ] **Branches legadas:** `solemanuel-create-gate-1-implementation` e `solemanuel-create-phase-1-runtime-checks` têm commits não mergeados (renderer OpenTK experimental `OpenTkRenderModule`, `tools/glwpfcontrol-benchmark`, perfil GTX 1650, docs de gate). Avaliar merge seletivo ou arquivar.
 - [x] **Geral — dados fora do exe:** `--data-dir <pasta>` redireciona `projects/` e `logs/` (ex.: `%LOCALAPPDATA%\Vj_S0le_0`); `media/` e `shaders/` continuam junto ao exe (conteúdo, não dado de usuário). Padrão segue portátil/opt-in.
-- [ ] **Geral — packaging/instalador:** MSI/Inno Setup ou portable zip assinado.
+- [x] **Geral — packaging portátil:** `tools/package-portable.ps1` gera `dist/VjS0le-portable/app/` — publish self-contained single-file win-x64 (~190MB, sem .NET na máquina do show) + `shaders/` + `projects/` + `KinectBridge.exe`/`Microsoft.Kinect.dll` + `LEIA-ME.txt` com dependências externas (NDI Runtime, drivers). Validado com `--smoke-output` (`output=ok`). MSI/Inno assinado segue opcional.
 - [x] **Geral — `ProjectValidator`:** `ProjectStore.Load`/`LoadOrCreate` sanitizam o documento após `ParseAndMigrate` (paths inválidos clampados, arrays truncados, strings limitadas).
 
 ---
