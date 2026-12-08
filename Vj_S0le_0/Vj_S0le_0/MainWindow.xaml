@@ -421,15 +421,21 @@
                     <Border Background="{StaticResource Panel}" BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,1,0">
                         <StackPanel Margin="12,8">
                             <DockPanel Margin="0,0,0,6">
-                                <TextBlock Text="// GENERATIVE" Style="{StaticResource Lbl}" VerticalAlignment="Center"/>
-                                <TextBlock x:Name="GenStateText" Text="off" Style="{StaticResource Mono}" FontSize="9"
-                                           Foreground="{StaticResource Faint}" HorizontalAlignment="Right"/>
+                                <TextBlock Text="// FX (SHADER / GENERATIVE)" Style="{StaticResource Lbl}" VerticalAlignment="Center"/>
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <Button x:Name="VideoOnlyBtn" Style="{StaticResource SegBtn}" Padding="6,2" Click="VideoOnlyBtn_Click" ToolTip="Desliga shader e generativo: mostra só o vídeo/composição de mídia">
+                                        <TextBlock Text="SÓ VÍDEO" FontSize="8" FontWeight="Bold"/>
+                                    </Button>
+                                    <TextBlock x:Name="GenStateText" Text="off" Style="{StaticResource Mono}" FontSize="9"
+                                               Foreground="{StaticResource Faint}" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                                </StackPanel>
                             </DockPanel>
                             <StackPanel x:Name="GenModePanel" Orientation="Horizontal"/>
                             <Grid Margin="0,6,0,0">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" Margin="0,0,8,0">
                                     <DockPanel><TextBlock Text="SPEED" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/><TextBlock x:Name="GenSpeedVal" Text="1.00" Style="{StaticResource Mono}" FontSize="9" HorizontalAlignment="Right"/></DockPanel>
@@ -443,9 +449,13 @@
                                     <DockPanel><TextBlock Text="TRAIL" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/><TextBlock x:Name="GenTrailVal" Text="0.92" Style="{StaticResource Mono}" FontSize="9" HorizontalAlignment="Right"/></DockPanel>
                                     <Slider x:Name="GenTrailSlider" Style="{StaticResource ThinSlider}" Minimum="0.8" Maximum="0.985" Value="0.92" ValueChanged="GenParamSlider_ValueChanged" Tag="trail"/>
                                 </StackPanel>
-                                <StackPanel Grid.Column="3">
+                                <StackPanel Grid.Column="3" Margin="0,0,8,0">
                                     <DockPanel><TextBlock Text="SEED" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/><TextBlock x:Name="GenSeedVal" Text="0" Style="{StaticResource Mono}" FontSize="9" HorizontalAlignment="Right"/></DockPanel>
                                     <Slider x:Name="GenSeedSlider" Style="{StaticResource ThinSlider}" Minimum="0" Maximum="999" Value="0" ValueChanged="GenParamSlider_ValueChanged" Tag="seed"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="4">
+                                    <DockPanel><TextBlock Text="ALPHA" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/><TextBlock x:Name="GenAlphaVal" Text="1.00" Style="{StaticResource Mono}" FontSize="9" HorizontalAlignment="Right"/></DockPanel>
+                                    <Slider x:Name="GenAlphaSlider" Style="{StaticResource ThinSlider}" Minimum="0" Maximum="1" Value="1" ValueChanged="GenParamSlider_ValueChanged" Tag="alpha" ToolTip="Opacidade do generativo sobre o vídeo (0 = só vídeo, 1 = cobre)"/>
                                 </StackPanel>
                             </Grid>
                         </StackPanel>
@@ -510,6 +520,9 @@
                                 </ScrollViewer>
                                 <Button x:Name="CameraRefreshBtn" Content="⟳  procurar cameras" Margin="0,6,0,0"
                                         Style="{StaticResource PanelBtn}" Padding="6,3" Click="CameraRefresh_Click"/>
+                                <Button x:Name="CameraOffBtn" Content="⏻  desligar câmera (OFF)" Margin="0,4,0,0"
+                                        Style="{StaticResource PanelBtn}" Padding="6,3" Click="CameraOff_Click"
+                                        ToolTip="Desliga o aparelho: a imagem some da cena, a câmera é liberada (luz apaga) e o resto da composição fica. Para ligar de novo, clique no nome da câmera na lista."/>
                                 <TextBlock x:Name="CameraHint" Text="" FontSize="8"
                                            Foreground="{StaticResource Faint}" Margin="0,4,0,0" TextWrapping="Wrap"/>
                             </StackPanel>

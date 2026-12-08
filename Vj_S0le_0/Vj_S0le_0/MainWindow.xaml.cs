@@ -2183,6 +2183,56 @@ public partial class MainWindow : System.Windows.Window
         await RefreshCameraListAsync();
     }
 
+    // OFF: takes the webcam layer(s) out of the active scene AND truly stops
+    // the device (MediaModule.Release closes the capture, so the camera light
+    // goes off and other apps can use it). The rest of the composition is
+    // untouched. Naming the device again in the list above reopens it
+    // (UseCamera -> Resolve creates a fresh source).
+    private void CameraOff_Click(object sender, RoutedEventArgs e)
+    {
+        if (_project == null || _scenes == null)
+        {
+            CameraHint.Text = "projeto ainda carregando";
+            return;
+        }
+        try
+        {
+            var scenes = _project.Current.Scenes;
+            var index = _scenes.ActiveSceneIndex;
+            var uris = new List<string>();
+            if (index >= 0 && index < scenes.Count)
+            {
+                uris.AddRange(scenes[index].Layers
+                    .Where(l => !string.IsNullOrWhiteSpace(l.MediaUri)
+                        && l.MediaUri.StartsWith("webcam:", StringComparison.OrdinalIgnoreCase))
+                    .Select(l => l.MediaUri));
+                scenes[index].Layers.RemoveAll(l => uris.Contains(l.MediaUri));
+            }
+            if (!string.IsNullOrWhiteSpace(_webcamUri)) uris.Add(_webcamUri);
+            _scenes.Reapply();
+            var released = 0;
+            if (_media != null)
+            {
+                foreach (var uri in uris.Distinct(StringComparer.OrdinalIgnoreCase))
+                {
+                    if (_media.Release(uri)) released++;
+                }
+            }
+            if (CameraActive != null) CameraActive.Text = "nenhuma";
+            if (CameraLed != null) CameraLed.Fill = (Brush)FindResource("Faint");
+            CameraHint.Text = released > 0
+                ? "câmera desligada (OFF) — aparelho liberado"
+                : "nenhuma câmera ligada";
+            _logger?.Info($"[Camera] off: layers_removed_uris={uris.Count} released={released} scene={index}");
+            StatusText.Text = "Status: câmera OFF (aparelho desligado)";
+        }
+        catch (Exception ex)
+        {
+            _logger?.Warn($"[Camera] off failed: {ex.Message}");
+            CameraHint.Text = "falha: " + ex.Message;
+        }
+    }
+
     private async System.Threading.Tasks.Task RefreshCameraListAsync()
     {
         if (_cameraListBusy) return;
@@ -2261,6 +2311,7 @@ public partial class MainWindow : System.Windows.Window
             if (_render != null)
                 _render.MediaMode = Vj_S0le_0.Render.MediaFillMode.Fit;
             if (CameraActive != null) CameraActive.Text = name;
+            if (CameraLed != null) CameraLed.Fill = (Brush)FindResource("Green");
             _logger?.Info($"[Camera] selected '{name}' -> scene '{scene.Name}' (layers={_scenes.Layers.Count})");
             CameraHint.Text = "ao vivo: " + name;
         }
@@ -5609,10 +5660,12 @@ void main()
         GenScaleSlider.Value = Math.Clamp(s.Scale, 0.1, 4);
         GenTrailSlider.Value = Math.Clamp(s.Trail, 0.8, 0.985);
         GenSeedSlider.Value = Math.Clamp(s.Seed, 0, 999);
+        GenAlphaSlider.Value = Math.Clamp(s.Alpha, 0, 1);
         GenSpeedVal.Text = $"{s.Speed:F2}";
         GenScaleVal.Text = $"{s.Scale:F2}";
         GenTrailVal.Text = $"{s.Trail:F2}";
         GenSeedVal.Text = s.Seed.ToString();
+        GenAlphaVal.Text = $"{s.Alpha:F2}";
         _uiSync = false;
     }
 
@@ -5815,6 +5868,17 @@ void main()
         }
     }
 
+    private void VideoOnlyBtn_Click(object sender, RoutedEventArgs e)
+    {
+        // "Só vídeo" = desligar FX globais (shader/generativo) para ver/registrar
+        // apenas a composição de mídia. Coerente com VJ: FX são camadas de cima;
+        // desligar = tira as camadas de cima e sobra o vídeo.
+        _shader?.SetEnabled(false);
+        _generative?.SetEnabled(false);
+        RefreshGenerativePanel();
+        StatusText.Text = "Status: só vídeo (shader/generativo desligados)";
+    }
+
     private void GenParamSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (_uiSync || _generative == null || _project == null) return;
@@ -5826,6 +5890,7 @@ void main()
             case "scale": s.Scale = e.NewValue; GenScaleVal.Text = $"{e.NewValue:F2}"; break;
             case "trail": s.Trail = e.NewValue; GenTrailVal.Text = $"{e.NewValue:F2}"; break;
             case "seed": s.Seed = (int)Math.Round(e.NewValue); GenSeedVal.Text = s.Seed.ToString(); break;
+            case "alpha": s.Alpha = Math.Clamp(e.NewValue, 0, 1); GenAlphaVal.Text = $"{s.Alpha:F2}"; break;
         }
         _project.MarkDirty("ui-generative");
     }

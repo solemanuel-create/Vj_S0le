@@ -139,6 +139,38 @@ public sealed class MediaModule : IModule
         _logger.Info($"[Media] Primary set: {uri}");
     }
 
+    /// <summary>
+    /// Truly stops a source (e.g. the webcam): removes it from the cache and
+    /// closes/disposes it, so the physical device is released (camera light
+    /// off). Resolving the same uri again later creates and opens a fresh
+    /// source — that is the ON path. Returns false when nothing was cached.
+    /// </summary>
+    public bool Release(string uri)
+    {
+        if (string.IsNullOrWhiteSpace(uri)) return false;
+        if (!uri.StartsWith("webcam:", StringComparison.OrdinalIgnoreCase))
+            uri = ProjectStore.ResolveMediaPath(uri);
+        var key = Normalize(uri);
+        IMediaSource? src = null;
+        lock (_gate)
+        {
+            if (_sources.TryGetValue(key, out var found))
+            {
+                src = found;
+                _sources.Remove(key);
+                if (ReferenceEquals(PrimarySource, src))
+                    PrimarySource = _sources.Values.FirstOrDefault();
+            }
+        }
+        if (src == null) return false;
+        try { src.Close(); }
+        catch (Exception ex) { _logger.Warn($"[Media] Release close failed: {uri}: {ex.Message}"); }
+        try { src.Dispose(); }
+        catch (Exception ex) { _logger.Warn($"[Media] Release dispose failed: {uri}: {ex.Message}"); }
+        _logger.Info($"[Media] Released (device stopped): {uri}");
+        return true;
+    }
+
     private IMediaSource CreateSource(string key, string uri)
     {
         if (string.IsNullOrWhiteSpace(uri))

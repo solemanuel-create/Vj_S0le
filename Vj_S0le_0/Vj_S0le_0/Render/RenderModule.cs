@@ -399,6 +399,7 @@ void main()
     private int _uMapFeather = -1;
     private bool _probeMappingRequested;
     private bool _recordSizeWarned;
+    private bool _compositionFrameActive;
     private readonly float[] _homography = new float[9];
 
     private uint _uvBakeProgram;
@@ -806,8 +807,12 @@ void main()
             // COMPOSITION monitor always mirrors the live output frame.
             var compBound = false;
             var previousFbo = 0u;
+            _compositionFrameActive = false;
             if (wallCells == null && !remapPath)
+            {
                 compBound = TryBeginComposition(gl, out previousFbo);
+                _compositionFrameActive = compBound;
+            }
 
             if (wallCells != null)
             {
@@ -818,16 +823,11 @@ void main()
                 if (remapPath)
                 {
                     DrawUvRemappedOutput(gl, _advancedOutput!, _mapping!);
-                    // Back to backbuffer space for the diagnostic overlays.
+                    _compositionFrameActive = true;
+                    // Back to backbuffer space for probes/overlays.
                     ViewportWidth = _screenW;
                     ViewportHeight = _screenH;
                     gl.Viewport(0, 0, _screenW, _screenH);
-                    // Piano/audio are diagnostic overlays: they stay flat on
-                    // screen (not warped into the remap) like the normal path.
-                    if (_piano is { Enabled: true } pianoOverlay)
-                        DrawPianoOverlay(gl, pianoOverlay);
-                    if (_audio is { Active: true } audioOverlay)
-                        DrawAudioOverlay(gl, audioOverlay);
                     if (_probeMappingRequested) ProbeMapping(gl);
                     if (_probeFrameRequested) ProbeFrame(gl);
                 }
@@ -845,18 +845,7 @@ void main()
             else
             {
                 DrawMedia(gl);
-
-                if (_generative is { Enabled: true } generative)
-                    DrawGenerative(gl, generative);
-
-                if (_shader is { Enabled: true } shader)
-                    DrawShader(gl, shader);
-
-                if (_piano is { Enabled: true } piano)
-                    DrawPianoOverlay(gl, piano);
-
-                if (_audio is { Active: true } audio)
-                    DrawAudioOverlay(gl, audio);
+                DrawProgramEffects(gl);
             }
 
             if (compBound)
@@ -871,6 +860,10 @@ void main()
                 gl.LoadIdentity();
                 DrawCompositionPresent(gl);
                 MirrorCompositionToMaster(gl);
+                // Operator-only overlays: drawn after the composition is
+                // presented/mirrored so they never leak into the recorded file
+                // or the PREVIEW/COMPOSITION monitors.
+                DrawDiagnosticOverlays(gl);
             }
             else if (remapPath)
             {
@@ -884,6 +877,7 @@ void main()
                 // prevent. Mirror once, after the live present, so both
                 // viewports come from the same composition texture.
                 MirrorCompositionToMaster(gl);
+                DrawDiagnosticOverlays(gl);
             }
 
             // Safety: never leave the logical viewport scaled for
@@ -909,6 +903,7 @@ void main()
             // Capture happens after the latency probe on purpose: the readback
             // stall must not be counted as GPU render time.
             if (Recorder is { IsRecording: true } recorder) CaptureForRecording(gl, recorder);
+            _compositionFrameActive = false;
             if (Health == ModuleHealth.Degraded) Health = ModuleHealth.Healthy;
         }
         catch (Exception ex)
@@ -971,29 +966,38 @@ void main()
     }
 
     /// <summary>
-    /// Copy the finished framebuffer into a recorder buffer. GL pixels are
-    /// bottom-up; VideoRecorder flips the rows before encoding so the MP4 is
-    /// upright. Skipped silently (counted as drops) when the encoder is behind.
+    /// Copy the finished composition into a recorder buffer. The source is the
+    /// composition FBO (the real show image) when available; this keeps operator
+    /// overlays (audio/piano) out of the file. Wall mode renders directly to the
+    /// backbuffer with no overlays, so it reads from the backbuffer. GL pixels are
+    /// bottom-up; VideoRecorder flips rows so the MP4 is upright. Skipped silently
+    /// (counted as drops) when the encoder is behind.
     /// </summary>
     private void CaptureForRecording(OpenGL gl, VideoRecorder recorder)
     {
-        var w = ViewportWidth & ~1;
-        var h = ViewportHeight & ~1;
+        var useComposition = _compositionFrameActive && _compositionFbo[0] != 0 && _compositionW > 0 && _compositionH > 0;
+        var w = (useComposition ? _compositionW : ViewportWidth) & ~1;
+        var h = (useComposition ? _compositionH : ViewportHeight) & ~1;
         if (w < 16 || h < 16) return;
         if (w != recorder.Width || h != recorder.Height)
         {
             if (!_recordSizeWarned)
             {
                 _recordSizeWarned = true;
-                _logger.Warn($"[Recorder] viewport {w}x{h} differs from recorded {recorder.Width}x{recorder.Height}; resize mid-recording is not captured");
+                _logger.Warn($"[Recorder] source {(useComposition ? "composition" : "viewport")} {w}x{h} differs from recorded {recorder.Width}x{recorder.Height}; resize mid-recording is not captured");
             }
             return;
         }
 
         var buffer = recorder.TryRentFrame();
         if (buffer == null) return;
+        var previous = new int[1];
+        if (useComposition) gl.GetInteger(OpenGL.GL_FRAMEBUFFER_BINDING_EXT, previous);
         try
         {
+            // Read composition FBO when present; it never contains diagnostic overlays.
+            if (useComposition)
+                gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, _compositionFbo[0]);
             gl.ReadPixels(0, 0, w, h, OpenGL.GL_BGRA, OpenGL.GL_UNSIGNED_BYTE, buffer);
             recorder.SubmitFrame(buffer);
         }
@@ -1001,6 +1005,11 @@ void main()
         {
             recorder.ReturnFrame(buffer);
             _logger.Warn("[Recorder] capture failed: " + ex.Message);
+        }
+        finally
+        {
+            if (useComposition)
+                gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, (uint)previous[0]);
         }
     }
 
@@ -1639,12 +1648,25 @@ void main()
     /// the non-remap paths. In the UV-remap path they are baked into the
     /// master composition instead (see EnsureMasterComposition).
     /// </summary>
+    /// <summary>
+    /// Program visuals that are part of the composition (the actual show image).
+    /// Diagnostic overlays (piano/audio) are intentionally excluded so the
+    /// recorded/exported composition stays clean.
+    /// </summary>
     private void DrawProgramEffects(OpenGL gl)
     {
         if (_generative is { Enabled: true } generative)
             DrawGenerative(gl, generative);
         if (_shader is { Enabled: true } shader)
             DrawShader(gl, shader);
+    }
+
+    /// <summary>
+    /// Diagnostic overlays drawn on top of the final output for the operator.
+    /// Never part of the composition FBO / recording.
+    /// </summary>
+    private void DrawDiagnosticOverlays(OpenGL gl)
+    {
         if (_piano is { Enabled: true } piano)
             DrawPianoOverlay(gl, piano);
         if (_audio is { Active: true } audio)

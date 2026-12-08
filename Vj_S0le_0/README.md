@@ -125,7 +125,9 @@ Equivalente manual: `Vj_S0le_0.exe --list-audio` / `--list-cameras` listam dispo
 - **CLI:** --record "C:\caminho\saida.mp4" grava durante a sessao e finaliza ao fechar a janela.
 - **Smoke:** --smoke-record grava ~4 s, reabre o MP4 com o proprio leitor do app e confere bytes, tamanho e orientacao (amostra de pixel topo/base). Rodar junto com --smoke-seconds N --smoke-exit --no-dialog.
 - **Limitacao medida:** video sem audio � o app ainda nao tem mix master de audio para gravar junto.
-- **Comportamento:** a captura pega o frame final depois do compose (glReadPixels); se o codificador atrasar, frames sao descartados em vez de travar a saida ao vivo.
+- **Comportamento:** a captura le o FBO da composicao (o frame real do show, depois do compose) via glReadPixels - nunca o backbuffer com overlays do operador; se o codificador atrasar, frames sao descartados em vez de travar a saida ao vivo.
+- **So a composicao no arquivo:** o MP4 contem media + FX (generativo/shader). Os overlays de diagnostico (barras de audio e grade do piano) sao exclusivos da tela do operador, desenhados depois de apresentar/espelhar a composicao - nunca entram no MP4 nem nos monitores PREVIEW/COMPOSITION.
+- **Validacao manual (2026-12-08):** o artista gravou com REC numa sessao real, abriu o MP4 e confirmou que grava e salva certo, sem a "imagem de som" (overlay de audio) sobre o registro. Smoke automatico `--smoke-record --smoke-audio` segue verde (`record=ok`, orientacao conferida, `shutdown clean`).
 ## Fase 3 - Midia/Codecs (pronta para gate físico)
 
 - `ImageMediaSource`: PNG/JPG/JPEG/BMP -> BGRA via WPF BitmapDecoder.
@@ -137,6 +139,8 @@ Equivalente manual: `Vj_S0le_0.exe --list-audio` / `--list-cameras` listam dispo
 - Smokes nao bloqueiam mais a UI: o timer de smoke usa prioridade Normal e os checks de video/webcam/midia sao feitos em pool no tick. Antes disso o smoke esperava ~50s e derrubava o FPS medido.
 - `--media-file <caminho>` / `--media=<caminho>` abre um video especifico para teste (senao usa o sample padrao).
 - Escolha de camera: `--webcam 0` (indice), `--webcam EOS` (trecho do nome) ou `--webcam default`. `--list-cameras` lista tudo que o Windows enxerga, na ordem dos indices.
+- Painel `// CAMERA` (inspetor): `procurar cameras` lista os dispositivos; clicar no nome coloca a camera na cena ativa (camada `webcam`, LED verde) e clicar em outro nome troca na hora. O botao `desligar camera (OFF)` e OFF de verdade: tira a camada `webcam:` da cena E libera o aparelho via `MediaModule.Release` (fecha o MediaCapture - a luz da camera apaga e outro app pode usar); ela nao se religa sozinha (`WebcamMediaSource._stopped`). Para religar, clicar no nome de novo (abre uma fonte nova). Validado manualmente pelo artista em 2026-12-08 (luz apaga no OFF, imagem volta ao religar).
+- Kinect (v1/1473) e fonte de SINAL (esqueleto), nao de video: nao tem botao/tecla liga-desliga - plugar o sensor conecta sozinho (com reconexao a cada 5s) e desconectar/desligar e pelo cabo ou fechando o app.
 - Diagnostico por frame no log: `mf_ms <leitura>/<copia>`, `up_ms <upload>` e `MF color: matrix=... range=...`.
 
 ### Video 1080p - diagnostico medido (Intel UHD, OpenGL 4.6)
@@ -316,6 +320,7 @@ Medido nesta maquina: `shader=ok:lib=4:pass=ok:probe=px=51,204,102:isf=ok:isf_pr
 - Contrato de uniforms compartilhado com a Fase 10: `u_time`, `u_delta`, `u_resolution`, `u_alpha`, `u_audio_low/mid/high`, mais `u_beat` (pulso 0..1 no onset, decai ~3.5/s), `u_bands[12]` (bandas log 30 Hz-20 kHz — cada registro do fret pre-colombiano ressoa na sua faixa), `u_seed`, `u_scale`, `u_speed`, `u_trail` e `u_prev` (feedback). Mesmas bandas do `AudioModule`.
 - Render: `RenderModule` compila o fragment shader sob demanda por revisao, desenha o quad fullscreen com blend sobre a cena (e sob os shaders da Fase 10) e, no modo feedback, faz ping-pong em duas FBOs RGBA8 dedicadas antes de compor na tela. Nenhuma alocacao por frame.
 - Teclado: `G` cicla `off -> noise -> geometry -> particles -> feedback -> precolombian -> rotoscope -> signals -> off` e persiste `enabled/mode`. Aliases aceitos no projeto/API incluem `aquarela`/`watercolor` e `silhouette`/`circle-000`. HUD ganha a linha Generative (modo, estado de compilacao, alpha, speed).
+- **Ordem de camadas e opacidade (logica VJ):** a midia e a base; generativo e shader sao FX por cima (generativo sob o shader). O quanto o FX cobre o video e o `alpha` de cada um: 0 = so o video aparece, 1 = o FX cobre tudo (blend SRC_ALPHA sobre a cena). A tira GENERATIVE ganhou o slider `ALPHA` (persiste em `generative.alpha`) e o bloco virou `// FX (SHADER / GENERATIVE)` com o botao `SO VIDEO`, que desliga shader e generativo para ver/registrar so a composicao de midia. Teclas `S` (shader) e `G` (generativo) seguem ciclando liga/desliga.
 - Args: `--generative` (liga no modo persistida) e `--smoke-generative`.
 
 ```powershell

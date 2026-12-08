@@ -28,6 +28,11 @@ public sealed class WebcamMediaSource : IMediaSource
     private DateTimeOffset _frameCapturedAt = DateTimeOffset.MinValue;
     private DateTimeOffset _lastOpenAttempt = DateTimeOffset.MinValue;
     private int _openAttempts;
+    // True device OFF: set by Close(), cleared only by an explicit Open().
+    // Update()/TryOpen must never resurrect a stopped camera, and an
+    // OpenAsync that is still in flight when OFF is pressed must stand down
+    // instead of finishing the boot and turning the camera back on.
+    private volatile bool _stopped;
 
     public WebcamMediaSource(string id, string uri, ILogger logger)
     {
@@ -48,11 +53,13 @@ public sealed class WebcamMediaSource : IMediaSource
 
     public void Open()
     {
+        _stopped = false;
         TryOpen(force: true);
     }
 
     private void TryOpen(bool force)
     {
+        if (_stopped) return;
         if (_opening) return;
         if (!force && State != MediaSourceState.Faulted && State != MediaSourceState.Missing && State != MediaSourceState.Unloaded) return;
         var now = DateTimeOffset.UtcNow;
@@ -88,6 +95,7 @@ public sealed class WebcamMediaSource : IMediaSource
             if (!string.IsNullOrEmpty(deviceId)) settings.VideoDeviceId = deviceId;
             await capture.InitializeAsync(settings);
             _capture = capture;
+            if (_stopped) { CleanupCapture(); return; }
             capture.Failed += Capture_Failed;
             _logger.Info($"[Webcam] initialized device='{(deviceId ?? "default")}' sources={capture.FrameSources.Count}");
 
@@ -112,6 +120,7 @@ public sealed class WebcamMediaSource : IMediaSource
             _logger.Info($"[Webcam] source '{frameSource.Info.Id}' native={nativeSubtype} " +
                          $"formats={frameSource.SupportedFormats.Count}");
             var reader = await capture.CreateFrameReaderAsync(frameSource, nativeSubtype);
+            if (_stopped) { CleanupCapture(); return; }
             reader.FrameArrived += Reader_FrameArrived;
             _reader = reader;
             _logger.Info($"[Webcam] reader created, starting");
@@ -119,6 +128,7 @@ public sealed class WebcamMediaSource : IMediaSource
             _logger.Info($"[Webcam] StartAsync -> {status}");
             if (status != MediaFrameReaderStartStatus.Success)
                 throw new InvalidOperationException($"FrameReader start failed: {status}");
+            if (_stopped) { CleanupCapture(); return; }
 
             var wasDown = _downSince != DateTimeOffset.MinValue;
             State = MediaSourceState.Ready;
@@ -316,6 +326,7 @@ public sealed class WebcamMediaSource : IMediaSource
             }
         }
 
+        if (_stopped) return;
         if (State == MediaSourceState.Faulted || State == MediaSourceState.Missing)
             TryOpen(force: false);
     }
@@ -363,6 +374,7 @@ public sealed class WebcamMediaSource : IMediaSource
 
     public void Close()
     {
+        _stopped = true;
         CleanupCapture();
         State = MediaSourceState.Unloaded;
     }
