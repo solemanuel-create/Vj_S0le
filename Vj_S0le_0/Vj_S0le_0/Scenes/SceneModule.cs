@@ -425,22 +425,52 @@ public sealed class SceneModule : IModule
     }
 
     /// <summary>
+    /// Resolve the raw <see cref="LayerData"/> behind a resolved
+    /// <see cref="SceneLayer"/> in the active scene — immune to index drift
+    /// when layers are filtered out of the resolved list. Call under _gate.
+    /// </summary>
+    private LayerData? FindActiveLayerData(SceneLayer layer)
+    {
+        var data = layer.Data;
+        if (data == null) return null;
+        var scenes = _project.Current.Scenes;
+        if (ActiveSceneIndex < 0 || ActiveSceneIndex >= scenes.Count) return null;
+        return scenes[ActiveSceneIndex].Layers
+            .FirstOrDefault(l => ReferenceEquals(l, data) || l.Id == data.Id);
+    }
+
+    /// <summary>
     /// Live layer opacity addressed by the resolved <see cref="SceneLayer"/> —
     /// immune to index drift when layers are filtered out of the resolved list
     /// (invisible or empty media URI). Caller decides when to mark dirty.
     /// </summary>
     public bool SetLayerOpacity(SceneLayer layer, double opacity)
     {
-        var data = layer.Data;
-        if (data == null) return false;
         lock (_gate)
         {
-            var scenes = _project.Current.Scenes;
-            if (ActiveSceneIndex < 0 || ActiveSceneIndex >= scenes.Count) return false;
-            var target = scenes[ActiveSceneIndex].Layers
-                .FirstOrDefault(l => ReferenceEquals(l, data) || l.Id == data.Id);
+            var target = FindActiveLayerData(layer);
             if (target == null) return false;
             target.Opacity = Math.Clamp(opacity, 0.0, 1.0);
+            RebuildLayers(ActiveSceneIndex);
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Live layer rectangle addressed by the resolved <see cref="SceneLayer"/>.
+    /// Size is clamped first so position can never push the rect off-canvas.
+    /// Caller decides when to mark the project dirty.
+    /// </summary>
+    public bool SetLayerRect(SceneLayer layer, double x, double y, double w, double h)
+    {
+        lock (_gate)
+        {
+            var target = FindActiveLayerData(layer);
+            if (target == null) return false;
+            target.RectW = Math.Clamp(w, 0.02, 1.0);
+            target.RectH = Math.Clamp(h, 0.02, 1.0);
+            target.RectX = Math.Clamp(x, 0.0, 1.0 - target.RectW);
+            target.RectY = Math.Clamp(y, 0.0, 1.0 - target.RectH);
             RebuildLayers(ActiveSceneIndex);
             return true;
         }

@@ -2356,8 +2356,8 @@ public partial class MainWindow : System.Windows.Window
                 l => string.Equals(l.MediaUri, uri, StringComparison.OrdinalIgnoreCase));
             if (existing >= 0)
             {
-                _selectedLayerIndex = existing;
                 _scenes.Reapply();
+                SelectLayerByDataId(scene.Layers[existing].Id);
                 if (CameraActive != null) CameraActive.Text = name;
                 CameraHint.Text = "já na cena: " + name;
                 RefreshMappingContext();
@@ -2380,8 +2380,8 @@ public partial class MainWindow : System.Windows.Window
                 RectW = rw,
                 RectH = rh
             });
-            _selectedLayerIndex = scene.Layers.Count - 1;
             _scenes.Reapply();
+            SelectLayerByDataId(scene.Layers[^1].Id);
             // The piano watches the same camera the operator just picked —
             // otherwise it analyzes the default device and never fires.
             _piano?.RetargetCamera(uri);
@@ -2471,8 +2471,8 @@ public partial class MainWindow : System.Windows.Window
                 l => string.Equals(l.MediaUri, uri, StringComparison.OrdinalIgnoreCase));
             if (existing >= 0)
             {
-                _selectedLayerIndex = existing;
                 _scenes.Reapply();
+                SelectLayerByDataId(scene.Layers[existing].Id);
                 NdiHint.Text = "já na cena: " + name;
                 RefreshLayers();
                 return;
@@ -2495,8 +2495,8 @@ public partial class MainWindow : System.Windows.Window
                 RectW = rw,
                 RectH = rh
             });
-            _selectedLayerIndex = scene.Layers.Count - 1;
             _scenes.Reapply();
+            SelectLayerByDataId(scene.Layers[^1].Id);
             _project.MarkDirty("ndi-add");
             _logger?.Info($"[NDI] added '{name}' -> scene '{scene.Name}' slot={slot}");
             NdiHint.Text = "ao vivo: " + name + (slot > 0 ? $" (slot {slot + 1})" : "");
@@ -5609,6 +5609,27 @@ void main()
         }
     }
 
+    // _selectedLayerIndex indexes the RESOLVED layer list (_scenes.Layers),
+    // which filters invisible/empty-URI layers. Raw SceneData.Layers indices
+    // (matrix, transport DataIndex) must be converted through LayerData.Id.
+    private void SelectLayerByDataId(string? layerId)
+    {
+        if (_scenes == null) return;
+        if (!string.IsNullOrEmpty(layerId))
+        {
+            var layers = _scenes.Layers;
+            for (var i = 0; i < layers.Count; i++)
+            {
+                if (layers[i].Data?.Id == layerId)
+                {
+                    _selectedLayerIndex = i;
+                    return;
+                }
+            }
+        }
+        _selectedLayerIndex = 0;
+    }
+
     // ---- Scene management: add (+), rename (double-click), delete (context menu) ----
     // Cap of 9 matches the keyboard fire range (keys 1-9) and the deck cells.
 
@@ -5976,7 +5997,11 @@ void main()
     {
         if (sender is not Button { Tag: MatrixCellSelection selection } || _scenes == null) return;
         _scenes.SwitchTo(selection.SceneIndex);
-        _selectedLayerIndex = selection.LayerIndex;
+        // Matrix LayerIndex is a RAW SceneData.Layers slot; convert to the
+        // resolved index via LayerData.Id (filtered layers shift positions).
+        var rawLayer = _project?.Current.Scenes.ElementAtOrDefault(selection.SceneIndex)
+            ?.Layers.ElementAtOrDefault(selection.LayerIndex);
+        SelectLayerByDataId(rawLayer?.Id);
         _sceneSig = "";
         _layerSig = "";
         _matrixSig = "";
@@ -6005,9 +6030,10 @@ void main()
             return;
         }
 
-        if (scene.Layers.Count == 0) _selectedLayerIndex = 0;
-        else _selectedLayerIndex = Math.Clamp(_selectedLayerIndex, 0, scene.Layers.Count - 1);
-        RestorePersistedMappingRoute(scene.Layers.ElementAtOrDefault(_selectedLayerIndex));
+        var resolvedLayers = _scenes.Layers;
+        if (resolvedLayers.Count == 0) _selectedLayerIndex = 0;
+        else _selectedLayerIndex = Math.Clamp(_selectedLayerIndex, 0, resolvedLayers.Count - 1);
+        RestorePersistedMappingRoute(resolvedLayers.ElementAtOrDefault(_selectedLayerIndex)?.Data);
 
         SurfaceSelectionPanel.Children.Clear();
         if (_mapping != null && _mapping.Surfaces.Count > 0)
@@ -6073,8 +6099,8 @@ void main()
             });
         }
 
-        var layerName = scene.Layers.Count > 0
-            ? scene.Layers[_selectedLayerIndex].Name
+        var layerName = _scenes.Layers.Count > 0
+            ? (_scenes.Layers[_selectedLayerIndex].Data?.Name ?? "--")
             : "--";
         var surfaceName = _mapping?.Surfaces.ElementAtOrDefault(_mapping.SelectedIndex)?.Name ?? "--";
         var sliceName = _advancedOutput?.SelectedSlice?.Name ?? "--";
@@ -6099,10 +6125,7 @@ void main()
             && _mapping != null && (_scenes?.Layers.Count ?? 0) > 0;
         var surfaceEffective = hasSurface && !remapFeedActive;
 
-        var scenes = _project?.Current.Scenes;
-        var scene = scenes != null && _scenes != null && _scenes.ActiveSceneIndex >= 0 &&
-            _scenes.ActiveSceneIndex < scenes.Count ? scenes[_scenes.ActiveSceneIndex] : null;
-        var layerData = scene?.Layers.ElementAtOrDefault(_selectedLayerIndex);
+        var layerData = _scenes?.Layers.ElementAtOrDefault(_selectedLayerIndex)?.Data;
         var hasLayer = layerData != null;
 
         _uiSync = true;
@@ -6173,18 +6196,16 @@ void main()
         }
         else if (target is "layer-rect-x" or "layer-rect-y" or "layer-rect-w" or "layer-rect-h" && _scenes != null)
         {
-            var scenes = _project!.Current.Scenes;
-            var scene = _scenes.ActiveSceneIndex >= 0 && _scenes.ActiveSceneIndex < scenes.Count
-                ? scenes[_scenes.ActiveSceneIndex] : null;
-            var layer = scene?.Layers.ElementAtOrDefault(_selectedLayerIndex);
-            if (layer != null)
+            var sl = _scenes.Layers.ElementAtOrDefault(_selectedLayerIndex);
+            var layer = sl?.Data;
+            if (sl != null && layer != null)
             {
                 var x = target == "layer-rect-x" ? e.NewValue : layer.RectX;
                 var y = target == "layer-rect-y" ? e.NewValue : layer.RectY;
                 var w = target == "layer-rect-w" ? e.NewValue : layer.RectW;
                 var h = target == "layer-rect-h" ? e.NewValue : layer.RectH;
-                if (_scenes.SetLayerRect(_selectedLayerIndex, x, y, w, h))
-                    _project.MarkDirty("layer-rect");
+                if (_scenes.SetLayerRect(sl, x, y, w, h))
+                    _project!.MarkDirty("layer-rect");
             }
         }
         else if (target == "surface-opacity" && _mapping != null)
@@ -6208,13 +6229,10 @@ void main()
 
     private bool _xyPadDragging;
 
-    private LayerData? SelectedLayerData()
-    {
-        var scenes = _project?.Current.Scenes;
-        var scene = _scenes != null && _scenes.ActiveSceneIndex >= 0 && _scenes.ActiveSceneIndex < scenes!.Count
-            ? scenes[_scenes.ActiveSceneIndex] : null;
-        return scene?.Layers.ElementAtOrDefault(_selectedLayerIndex);
-    }
+    private SceneLayer? SelectedSceneLayer() =>
+        _scenes?.Layers.ElementAtOrDefault(_selectedLayerIndex);
+
+    private LayerData? SelectedLayerData() => SelectedSceneLayer()?.Data;
 
     private void PositionLayerXYDot()
     {
@@ -6252,15 +6270,16 @@ void main()
     private void ApplyLayerXYPad(System.Windows.Point pos)
     {
         if (_scenes == null || _project == null || LayerXYPad.ActualWidth <= 0 || LayerXYPad.ActualHeight <= 0) return;
-        var layer = SelectedLayerData();
-        if (layer == null) return;
+        var sl = SelectedSceneLayer();
+        var layer = sl?.Data;
+        if (sl == null || layer == null) return;
         var px = Math.Clamp(pos.X / LayerXYPad.ActualWidth, 0.0, 1.0);
         var py = Math.Clamp(pos.Y / LayerXYPad.ActualHeight, 0.0, 1.0);
         var w = layer.RectW;
         var h = layer.RectH;
         var x = Math.Clamp(px - w * 0.5, 0.0, 1.0 - w);
         var y = Math.Clamp(py - h * 0.5, 0.0, 1.0 - h);
-        if (_scenes.SetLayerRect(_selectedLayerIndex, x, y, w, h))
+        if (_scenes.SetLayerRect(sl, x, y, w, h))
         {
             _project.MarkDirty("layer-rect");
             PositionLayerXYDot();
@@ -6341,8 +6360,7 @@ void main()
     private void PersistMappingRoute()
     {
         if (_project == null || _scenes == null) return;
-        var scene = _project.Current.Scenes.ElementAtOrDefault(_scenes.ActiveSceneIndex);
-        var layer = scene?.Layers.ElementAtOrDefault(_selectedLayerIndex);
+        var layer = _scenes?.Layers.ElementAtOrDefault(_selectedLayerIndex)?.Data;
         if (layer == null) return;
 
         var route = _project.Current.MappingRoutes.FirstOrDefault(item => item.LayerId == layer.Id);
@@ -6430,6 +6448,30 @@ void main()
         }
         LayerMatrixPanel.Children.Add(header);
 
+        // Cells carry RAW SceneData.Layers indices; _selectedLayerIndex is a
+        // RESOLVED index — map raw->resolved for the active scene so the
+        // highlight lands on the right cell when layers are filtered.
+        int[]? activeRawToResolved = null;
+        var activeIdx = _scenes.ActiveSceneIndex;
+        if (activeIdx >= 0 && activeIdx < scenes.Count)
+        {
+            var rawLayers = scenes[activeIdx].Layers;
+            var resolved = _scenes.Layers;
+            activeRawToResolved = new int[rawLayers.Count];
+            for (var r = 0; r < rawLayers.Count; r++)
+            {
+                activeRawToResolved[r] = -1;
+                for (var q = 0; q < resolved.Count; q++)
+                {
+                    if (resolved[q].Data?.Id == rawLayers[r].Id)
+                    {
+                        activeRawToResolved[r] = q;
+                        break;
+                    }
+                }
+            }
+        }
+
         for (var layerIndex = 0; layerIndex < maxLayers; layerIndex++)
         {
             var row = new StackPanel { Orientation = Orientation.Horizontal };
@@ -6454,8 +6496,9 @@ void main()
                     Margin = new Thickness(1),
                     Tag = new MatrixCellSelection { SceneIndex = sceneIndex, LayerIndex = layerIndex },
                     IsEnabled = exists,
-                    Style = (Style)FindResource(sceneIndex == _scenes.ActiveSceneIndex &&
-                        layerIndex == _selectedLayerIndex && exists ? "SegBtnOn" : "SegBtn"),
+                    Style = (Style)FindResource(sceneIndex == _scenes.ActiveSceneIndex && exists &&
+                        activeRawToResolved != null && layerIndex < activeRawToResolved.Length &&
+                        activeRawToResolved[layerIndex] == _selectedLayerIndex ? "SegBtnOn" : "SegBtn"),
                     ToolTip = exists ? $"{scenes[sceneIndex].Name} · Layer {layerIndex + 1}" : "slot vazio"
                 };
                 cell.Click += MatrixCell_Click;
@@ -6475,9 +6518,8 @@ void main()
             return;
         }
 
-        var scene = _project.Current.Scenes[_scenes.ActiveSceneIndex];
-        var layerName = scene.Layers.Count > 0
-            ? scene.Layers[0].Name ?? Path.GetFileName(scene.Layers[0].MediaUri)
+        var layerName = _scenes.Layers.Count > 0
+            ? (_scenes.Layers[0].Data?.Name ?? Path.GetFileName(_scenes.Layers[0].Data?.MediaUri ?? ""))
             : "sem layer";
         var slice = _advancedOutput?.SelectedSlice;
         var sliceName = slice?.Name ?? "sem slice";
