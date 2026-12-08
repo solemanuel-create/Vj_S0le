@@ -5470,6 +5470,7 @@ void main()
         if (sig == _sceneSig) return;
         _sceneSig = sig;
         SceneListPanel.Children.Clear();
+        _sceneThumbs.Clear();
         for (var i = 0; i < scenes.Count && i < 9; i++)
         {
             var idx = i;
@@ -5503,6 +5504,7 @@ void main()
             var grid = new Grid();
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(46) });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             bar.SetValue(Grid.RowSpanProperty, 1);
@@ -5517,10 +5519,21 @@ void main()
                 Margin = new Thickness(0, 0, 8, 0)
             };
             Grid.SetColumn(idxText, 1);
-            Grid.SetColumn(nameBlock, 2);
-            Grid.SetColumn(countBlock, 3);
+            var thumb = new System.Windows.Controls.Image
+            {
+                Width = 42,
+                Height = 24,
+                Stretch = Stretch.UniformToFill,
+                VerticalAlignment = System.Windows.VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 8, 0)
+            };
+            _sceneThumbs[idx] = thumb;
+            Grid.SetColumn(thumb, 2);
+            Grid.SetColumn(nameBlock, 3);
+            Grid.SetColumn(countBlock, 4);
             grid.Children.Add(bar);
             grid.Children.Add(idxText);
+            grid.Children.Add(thumb);
             grid.Children.Add(nameBlock);
             grid.Children.Add(countBlock);
             var btn = new Button { Style = (Style)FindResource("SceneBtn"), Content = grid, Tag = idx };
@@ -5597,14 +5610,15 @@ void main()
 
     private bool _deckUiSuspend;
     private readonly Dictionary<int, System.Windows.Controls.Image> _deckThumbs = new();
+    private readonly Dictionary<int, System.Windows.Controls.Image> _sceneThumbs = new();
 
     // RenderModule fires this on the UI thread (CompositionTarget.Rendering).
     private void OnSceneThumbnailReady(int index, byte[] bgra, int w, int h)
     {
-        if (!_deckThumbs.TryGetValue(index, out var img)) return;
         var bmp = BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgra32, null, bgra, w * 4);
         bmp.Freeze();
-        img.Source = bmp;
+        if (_deckThumbs.TryGetValue(index, out var deckImg)) deckImg.Source = bmp;
+        if (_sceneThumbs.TryGetValue(index, out var sceneImg)) sceneImg.Source = bmp;
     }
 
     private void DeckCutBtn_Click(object sender, RoutedEventArgs e)
