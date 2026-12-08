@@ -39,7 +39,7 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 - [ ] **Gate A — Projetor/mapping:** olhar a saída real, `M` para posicionar quads na superfície projetada. Checklist em `PHYSICAL_GATES.md`.
 - [ ] **Gate B — MIDI físico:** fader/knob/crossfader respondendo ao vivo; `Ctrl+M` learn; desconexão/reconexão sem crash.
 - [ ] **Gate C — Música real:** tocar faixa na entrada `Studio 24c` e ver bandas LOW/MID/HIGH + BPM reagirem (entrada já captura — verificado; falta sinal).
-- [ ] **Gate D — Câmera + som:** `vj-test.bat` opção 3 — mover a mão na EOS e ouvir notas no synth (notas MIDI já saem; falta confirmação auditiva).
+- [x] **Gate D — Câmera + som:** mover a mão sobre os pads e ouvir notas no **Vital** via cabo virtual `Live TD` do loopMIDI (app `--piano --midi-out "Live TD"`). Confirmado manualmente pelo artista em 2026-12-08 ("funciona"), com grade encaixada no Live Output, sensibilidade/faders ajustáveis e escalas dórica/harmônica menor/yaman.
 - [ ] **Gate E — 2x2 wall:** só com 4 telas; hoje 1x2 validado (`--wall --wall-screens=0,1`).
 - [ ] **Fase 3 residual:** instrumentar latência real webcam→ framebuffer (hoje só FPS de smoke); validar crash-free em desconexão física da EOS; WebM depende de codec (n/a no host).
 
@@ -352,7 +352,7 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 - [x] Note on/off por transicao + all-notes-off em disable/shutdown
 - [x] Schema v5 (`piano`) + migracao v4→v5
 - [x] Overlay GL dos pads; `P` / `[` `]` / `-` `+`; `--piano`, `--piano-webcam`, `--smoke-piano`
-- [ ] Teste com camera real + sintetizador/DAW
+- [x] Teste com camera real + sintetizador/DAW — confirmado pelo artista em 2026-12-08 (câmera da cena via grade encaixada; som no Vital pelo cabo `Live TD`/loopMIDI)
 
 **Critério de Pronto:**
 - [x] Movimento dispara nota MIDI (smoke com frames preto/branco sinteticos)
