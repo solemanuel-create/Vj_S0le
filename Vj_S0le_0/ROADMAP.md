@@ -41,7 +41,7 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 - [ ] **Gate C — Música real:** tocar faixa na entrada `Studio 24c` e ver bandas LOW/MID/HIGH + BPM reagirem (entrada já captura — verificado; falta sinal).
 - [x] **Gate D — Câmera + som:** mover a mão sobre os pads e ouvir notas no **Vital** via cabo virtual `Live TD` do loopMIDI (app `--piano --midi-out "Live TD"`). Confirmado manualmente pelo artista em 2026-12-08 ("funciona"), com grade encaixada no Live Output, sensibilidade/faders ajustáveis e escalas dórica/harmônica menor/yaman.
 - [ ] **Gate E — 2x2 wall:** só com 4 telas; hoje 1x2 validado (`--wall --wall-screens=0,1`).
-- [ ] **Fase 3 residual:** instrumentar latência real webcam→ framebuffer (hoje só FPS de smoke); validar crash-free em desconexão física da EOS; WebM depende de codec (n/a no host).
+- [x] **Fase 3 residual:** latência webcam→framebuffer medida (`--smoke-webcam`: p50=5,4ms/p95=11,3ms); crash-free em desconexão física da EOS validado 2026-12-08; WebM = n/a neste host.
 
 ### P1 — Próximo código
 
@@ -186,7 +186,7 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 
 ### Fase 3 - Midia/Codecs
 
-**Status:** Pronta para gate fisico (latencia e formatos medidos em 2026-12-08; falta desconexao/reconexao fisica da webcam; WebM depende de codec do host = n/a neste PC)
+**Status:** ✅ Concluída (gate físico validado em 2026-12-08: desconexão/reconexão USB da EOS sem crash — imagem congelou no último frame e voltou sozinha; device virtual EOS Webcam Utility absorveu o disconnect sem fault, zero recoveries necessárias; WebM = n/a neste host por codec)
 
 **Tarefas:**
 - [x] Estrutura base MediaModule + contratos (IMediaSource, registry)
@@ -214,7 +214,7 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 
 **Gate de Fase 3:**
 - [x] Teste de midia reference concluido (quadrantes de cor conferidos no framebuffer)
-- [ ] Zero crash em desconexao/reconexao webcam (falta validacao fisica de tirar/colocar o cabo; o smoke ja contabiliza faults/recoveries/downtime)
+- [x] Zero crash em desconexao/reconexao webcam (validado fisicamente 2026-12-08 com EOS: cabo USB fora ~10s -> imagem congelou -> reconexao -> stream voltou; processo vivo, zero fault/recovery no log — o device virtual EOS Webcam Utility manteve a sessão MediaCapture ativa)
 - [x] FPS drop < 10% com video 1080p (91,64 vs ~100 = ~8%)
 
 **Proxima:** Fase 4
