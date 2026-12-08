@@ -142,6 +142,7 @@ public partial class MainWindow : System.Windows.Window
     private int _selectedLayerIndex;
     private string? _cinemaDragCueId;
     private string? _cinemaSelectedCueId;
+    private string _cueAction = "scene.switch";
     private readonly List<(string Id, double X0, double X1)> _cinemaCueRects = new();
     private bool _uiSync;
     private bool _initialized;
@@ -5886,6 +5887,11 @@ void main()
         var playing = c.Playing;
         CinemaPlayGlyph.Text = playing ? "❚❚" : "▶";
         CinemaPlayBtn.ToolTip = playing ? "Pause [C]" : "Play [C]";
+        var on = (Style)FindResource("SegBtnOn");
+        var off = (Style)FindResource("SegBtn");
+        CueActSceneBtn.Style = _cueAction == "scene.switch" ? on : off;
+        CueActLayerBtn.Style = _cueAction == "layer.opacity" ? on : off;
+        CueActGenBtn.Style = _cueAction == "generative.mode" ? on : off;
         RefreshCinemaTimeline();
     }
 
@@ -5971,7 +5977,26 @@ void main()
         }
         if (e.ChangedButton == System.Windows.Input.MouseButton.Left)
         {
-            _cinema.Seek(CinemaTimelineTime(e));
+            var t = CinemaTimelineTime(e);
+            if (System.Windows.Input.Keyboard.Modifiers.HasFlag(System.Windows.Input.ModifierKeys.Shift))
+            {
+                var target = CueTargetBox?.Text?.Trim() ?? "";
+                double? value = null;
+                if (_cueAction == "layer.opacity"
+                    && double.TryParse(CueValueBox?.Text,
+                        System.Globalization.NumberStyles.Float,
+                        System.Globalization.CultureInfo.InvariantCulture, out var v))
+                    value = Math.Clamp(v, 0, 1);
+                var cue = _cinema.AddCue(t, _cueAction,
+                    string.IsNullOrEmpty(target) ? "0" : target, value);
+                _cinemaSelectedCueId = cue.Id;
+                StatusText.Text = $"Status: cue {_cueAction}:{cue.Target} @{cue.Time:F1}s";
+            }
+            else
+            {
+                _cinema.Seek(t);
+            }
+            RefreshCinemaPanel();
             e.Handled = true;
         }
     }
@@ -6113,6 +6138,13 @@ void main()
                 StatusText.Text = $"Status: setlist '{setName}' salva ({_cinema.Settings.Cues.Count} cues)";
                 break;
         }
+        RefreshCinemaPanel();
+    }
+
+    private void CueActionBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string action })
+            _cueAction = action;
         RefreshCinemaPanel();
     }
 

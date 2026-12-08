@@ -514,6 +514,28 @@
                                     <Run Text=","/><Run Text="."/> speed · <Run Text=";"/> clock MIDI · PageUp/PageDown setlist
                                 </TextBlock>
                             </Border>
+                            <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
+                                <Button x:Name="CueActSceneBtn" Style="{StaticResource SegBtn}" Padding="6,2" Click="CueActionBtn_Click" Tag="scene.switch"
+                                        ToolTip="Cue de troca de cena — alvo = índice da cena">
+                                    <TextBlock Text="SCN" FontSize="8"/>
+                                </Button>
+                                <Button x:Name="CueActLayerBtn" Style="{StaticResource SegBtn}" Padding="6,2" Margin="3,0,0,0" Click="CueActionBtn_Click" Tag="layer.opacity"
+                                        ToolTip="Cue de opacidade — alvo = índice da layer, valor = 0..1">
+                                    <TextBlock Text="LAY" FontSize="8"/>
+                                </Button>
+                                <Button x:Name="CueActGenBtn" Style="{StaticResource SegBtn}" Padding="6,2" Margin="3,0,0,0" Click="CueActionBtn_Click" Tag="generative.mode"
+                                        ToolTip="Cue de modo generativo — alvo = nome do modo ou 'off'">
+                                    <TextBlock Text="GEN" FontSize="8"/>
+                                </Button>
+                                <TextBox x:Name="CueTargetBox" Text="1" Width="34" Height="20" Margin="6,0,0,0"
+                                         Background="#0B1220" Foreground="{StaticResource Text}" BorderBrush="{StaticResource Hairline}"
+                                         FontFamily="Consolas" FontSize="9" Padding="2,0" VerticalContentAlignment="Center"
+                                         ToolTip="Alvo do cue (scene/layer = índice, generative = modo)"/>
+                                <TextBox x:Name="CueValueBox" Text="1.0" Width="30" Height="20" Margin="3,0,0,0"
+                                         Background="#0B1220" Foreground="{StaticResource Text}" BorderBrush="{StaticResource Hairline}"
+                                         FontFamily="Consolas" FontSize="9" Padding="2,0" VerticalContentAlignment="Center"
+                                         ToolTip="Valor (só layer.opacity: 0..1)"/>
+                            </StackPanel>
                             <Border Height="18" Background="#0B1220" CornerRadius="2" Margin="0,6,0,0"
                                     BorderBrush="{StaticResource Hairline}" BorderThickness="1">
                                 <Canvas x:Name="CinemaTimeline" ClipToBounds="True" Background="Transparent"
@@ -523,7 +545,7 @@
                                         MouseRightButtonDown="CinemaTimeline_MouseRightDown"/>
                             </Border>
                             <TextBlock Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}" Margin="0,3,0,0"
-                                       Text="timeline: arrastar cue move · clique busca · botão dir. remove"/>
+                                       Text="timeline: arrastar move · clique busca · Shift+clique adiciona cue · dir. remove"/>
                         </StackPanel>
                     </Border>
                 </Grid>
