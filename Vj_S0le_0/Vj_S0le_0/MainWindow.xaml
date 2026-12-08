@@ -636,6 +636,11 @@
                             <TextBlock Text="OFF" FontSize="9" FontWeight="Bold"/>
                         </Button>
                     </StackPanel>
+                    <StackPanel x:Name="DeckLayerRow" Orientation="Horizontal" Margin="0,4,0,0"
+                                VerticalAlignment="Center" Visibility="Collapsed">
+                        <TextBlock Text="LYR" Style="{StaticResource Lbl}" VerticalAlignment="Center"/>
+                        <StackPanel x:Name="DeckLayerPanel" Orientation="Horizontal" Margin="8,0,0,0"/>
+                    </StackPanel>
                     </StackPanel>
                 </Border>
 
@@ -1311,7 +1316,8 @@
                             <Run Text="MASTER  "/><Run Text="Dimmer da saída: 100% = normal; abaixo disso escurece até o preto. Afeta só a tela Live Output — preview, gravação e NDI seguem intactos."/><LineBreak/>
                             <Run Text="PANIC  "/><Run Text="Emergência: saída preta na hora + desliga shader/generativo/piano e pausa o cinema. Segundo clique devolve a imagem (FX seguem desligados até religar com G/S)."/><LineBreak/>
                             <Run Text="XFADE A/B  "/><Run Text="Crossfader manual entre duas cenas: escolha A e B nos combos, arraste o slider — 0 = só A, 100 = só B, meio = blend congelado. Vale na hora, não troca a cena ativa nem salva no projeto. OFF desengata."/><LineBreak/>
-                            <Run Text="Gerenciar  "/><Run Text="Botão + no painel // SCENES cria cena (máx. 9); duplo-clique renomeia; botão direito → Excluir com confirmação."/>
+                            <Run Text="Gerenciar  "/><Run Text="Botão + no painel // SCENES cria cena (máx. 9); duplo-clique renomeia; botão direito → Excluir com confirmação."/><LineBreak/>
+                            <Run Text="LYR  "/><Run Text="Faders de opacidade das layers da cena ativa — um por layer, ao vivo. Clicar seleciona a layer no inspector; arrastar faz mix na hora (mesmo backend do learn MIDI)."/>
                         </TextBlock>
 
                         <TextBlock Text="TELA PRINCIPAL" Style="{StaticResource Lbl}" Margin="0,4,0,2"/>

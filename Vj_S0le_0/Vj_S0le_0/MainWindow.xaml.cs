@@ -5839,6 +5839,112 @@ void main()
         if (_project?.Current.Scenes is { } scenes) RefreshXfaderUi(scenes);
     }
 
+    // ---- DECK row 3: per-layer opacity faders (active scene) ----
+    // Structure rebuilds only when the layer set changes; values sync every
+    // RefreshLayers tick under _uiSync so external edits (inspector, MIDI,
+    // cinema cues) are reflected without fighting an in-progress drag.
+
+    private string _deckFaderSig = "";
+    private readonly List<Slider> _deckFaders = new();
+    private readonly List<TextBlock> _deckFaderVals = new();
+
+    private void RefreshDeckFaders()
+    {
+        if (DeckLayerRow == null || DeckLayerPanel == null || _scenes == null) return;
+        var layers = _scenes.Layers;
+        var sig = $"{_scenes.ActiveSceneIndex}|{layers.Count}|" + string.Join(',',
+            layers.Select(l => l.Data?.Name ?? l.Source.Uri));
+        if (sig != _deckFaderSig)
+        {
+            _deckFaderSig = sig;
+            DeckLayerPanel.Children.Clear();
+            _deckFaders.Clear();
+            _deckFaderVals.Clear();
+            var i = 0;
+            foreach (var layer in layers)
+            {
+                var li = i;
+                var data = layer.Data;
+                var uri = data?.MediaUri ?? layer.Source.Uri;
+                var name = data?.Name ?? System.IO.Path.GetFileName(uri);
+                if (name.Length > 14) name = name[..14];
+                var strip = new StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    Margin = new Thickness(0, 0, 12, 0),
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                strip.Children.Add(new TextBlock
+                {
+                    Text = $"L{li + 1} {name}",
+                    FontSize = 8,
+                    Foreground = (Brush)FindResource("Muted"),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(0, 0, 5, 0),
+                    ToolTip = uri
+                });
+                var slider = new Slider
+                {
+                    Style = (Style)FindResource("ThinSlider"),
+                    Width = 80,
+                    Minimum = 0,
+                    Maximum = 1,
+                    Value = layer.Opacity,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Tag = li
+                };
+                slider.ValueChanged += DeckLayerSlider_ValueChanged;
+                slider.PreviewMouseLeftButtonDown += (_, _) =>
+                {
+                    _selectedLayerIndex = li;
+                    RefreshMappingContext();
+                };
+                var val = new TextBlock
+                {
+                    Text = $"{layer.Opacity * 100:F0}%",
+                    Style = (Style)FindResource("Mono"),
+                    FontSize = 8,
+                    Foreground = (Brush)FindResource("Muted"),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(4, 0, 0, 0),
+                    Width = 30
+                };
+                strip.Children.Add(slider);
+                strip.Children.Add(val);
+                DeckLayerPanel.Children.Add(strip);
+                _deckFaders.Add(slider);
+                _deckFaderVals.Add(val);
+                i++;
+            }
+            DeckLayerRow.Visibility = layers.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+        _uiSync = true;
+        try
+        {
+            for (var i = 0; i < _deckFaders.Count && i < layers.Count; i++)
+            {
+                var op = layers[i].Opacity;
+                if (Math.Abs(_deckFaders[i].Value - op) > 0.001) _deckFaders[i].Value = op;
+                _deckFaderVals[i].Text = $"{op * 100:F0}%";
+            }
+        }
+        finally { _uiSync = false; }
+    }
+
+    private void DeckLayerSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_uiSync || _scenes == null || _project == null) return;
+        if (sender is not Slider { Tag: int idx }) return;
+        var sl = _scenes.Layers.ElementAtOrDefault(idx);
+        if (sl == null) return;
+        if (_scenes.SetLayerOpacity(sl, e.NewValue))
+        {
+            _project.MarkDirty("layer-opacity");
+            if (idx < _deckFaderVals.Count)
+                _deckFaderVals[idx].Text = $"{e.NewValue * 100:F0}%";
+        }
+    }
+
     private void RefreshDeckTransUi()
     {
         if (DeckCutBtn == null || _scenes == null) return;
@@ -6061,7 +6167,8 @@ void main()
         if (_uiSync || _project == null || sender is not Slider { Tag: string target }) return;
         if (target == "layer-opacity" && _scenes != null && _project != null)
         {
-            if (_scenes.SetLayerOpacity(_selectedLayerIndex, e.NewValue))
+            var sl = _scenes.Layers.ElementAtOrDefault(_selectedLayerIndex);
+            if (sl != null && _scenes.SetLayerOpacity(sl, e.NewValue))
                 _project.MarkDirty("layer-opacity");
         }
         else if (target is "layer-rect-x" or "layer-rect-y" or "layer-rect-w" or "layer-rect-h" && _scenes != null)
@@ -6386,6 +6493,7 @@ void main()
         var sig = $"{active}|{_selectedLayerIndex}|" + string.Join(',', _scenes.Layers.Select(l =>
             (l.Data?.Name ?? l.Source.Uri) + ":" + l.Opacity.ToString("F2")));
         LayerSceneText.Text = active >= 0 && active < scenes.Count ? $"scene {active + 1:D2}" : "scene --";
+        RefreshDeckFaders();
         if (sig == _layerSig) return;
         _layerSig = sig;
         LayerListPanel.Children.Clear();

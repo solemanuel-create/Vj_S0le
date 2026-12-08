@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using Vj_S0le_0.Core;
 using Vj_S0le_0.Media;
 using Vj_S0le_0.Project;
@@ -418,6 +419,28 @@ public sealed class SceneModule : IModule
             var layers = scenes[ActiveSceneIndex].Layers;
             if (layerIndex < 0 || layerIndex >= layers.Count) return false;
             layers[layerIndex].Opacity = Math.Clamp(opacity, 0.0, 1.0);
+            RebuildLayers(ActiveSceneIndex);
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Live layer opacity addressed by the resolved <see cref="SceneLayer"/> —
+    /// immune to index drift when layers are filtered out of the resolved list
+    /// (invisible or empty media URI). Caller decides when to mark dirty.
+    /// </summary>
+    public bool SetLayerOpacity(SceneLayer layer, double opacity)
+    {
+        var data = layer.Data;
+        if (data == null) return false;
+        lock (_gate)
+        {
+            var scenes = _project.Current.Scenes;
+            if (ActiveSceneIndex < 0 || ActiveSceneIndex >= scenes.Count) return false;
+            var target = scenes[ActiveSceneIndex].Layers
+                .FirstOrDefault(l => ReferenceEquals(l, data) || l.Id == data.Id);
+            if (target == null) return false;
+            target.Opacity = Math.Clamp(opacity, 0.0, 1.0);
             RebuildLayers(ActiveSceneIndex);
             return true;
         }
