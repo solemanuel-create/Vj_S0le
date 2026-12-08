@@ -712,6 +712,10 @@ void main()
     /// <summary>Optional NDI program output fed with the same clean composition frame.</summary>
     public NdiSender? NdiSender { get; set; }
 
+    /// <summary>Master dimmer 0..1 applied only at final present (output stays
+    /// clean for recorder/NDI/monitors). Momentary — not persisted; 1 = full.</summary>
+    public float MasterDimmer { get; set; } = 1f;
+
     /// <summary>PANIC/blackout: while on, Render only clears to black and
     /// skips composition, monitor publish and recorder capture — the projector
     /// goes dark instantly without touching project state. Toggling off
@@ -2130,6 +2134,7 @@ void main()
             gl.Viewport(r.X, r.Y, r.Width, r.Height);
         }
         DrawCompositionTexture(gl);
+        DrawMasterDimmer(gl);
         if (transformed)
         {
             gl.Disable(OpenGL.GL_SCISSOR_TEST);
@@ -2155,6 +2160,23 @@ void main()
         gl.TexCoord(0f, 1f); gl.Vertex(-1f, 1f);
         gl.End();
         gl.BindTexture(OpenGL.GL_TEXTURE_2D, 0);
+    }
+
+    /// <summary>Black overlay at final present — dims toward black (the safe
+    /// VJ behavior), leaving composition/recorder/NDI frames untouched.</summary>
+    private void DrawMasterDimmer(OpenGL gl)
+    {
+        if (MasterDimmer >= 0.999f) return;
+        gl.Disable(OpenGL.GL_TEXTURE_2D);
+        gl.Color(0f, 0f, 0f, 1f - MasterDimmer);
+        gl.Begin(OpenGL.GL_QUADS);
+        gl.Vertex(-1f, -1f);
+        gl.Vertex(1f, -1f);
+        gl.Vertex(1f, 1f);
+        gl.Vertex(-1f, 1f);
+        gl.End();
+        gl.Color(1f, 1f, 1f, 1f);
+        gl.Enable(OpenGL.GL_TEXTURE_2D);
     }
 
     private void DeleteCompositionOutput(OpenGL gl)

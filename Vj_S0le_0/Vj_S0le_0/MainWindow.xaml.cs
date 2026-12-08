@@ -5486,6 +5486,13 @@ void main()
         RefreshDeckTransUi();
     }
 
+    private void DeckMasterSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_render == null || DeckMasterVal == null) return;
+        _render.MasterDimmer = (float)e.NewValue;
+        DeckMasterVal.Text = $"{(int)Math.Round(e.NewValue * 100)}%";
+    }
+
     private void RefreshDeckTransUi()
     {
         if (DeckCutBtn == null || _scenes == null) return;

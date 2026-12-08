@@ -465,6 +465,16 @@
                             <TextBlock x:Name="DeckTransVal" Text="200ms" Style="{StaticResource Mono}" FontSize="9"
                                        Foreground="{StaticResource Muted}" VerticalAlignment="Center"
                                        Margin="6,0,0,0" Width="46"/>
+                            <TextBlock Text="MASTER" Style="{StaticResource Mono}" FontSize="8"
+                                       Foreground="{StaticResource Faint}" VerticalAlignment="Center"
+                                       Margin="12,0,4,0"/>
+                            <Slider x:Name="DeckMasterSlider" Style="{StaticResource ThinSlider}" Width="80"
+                                    Minimum="0" Maximum="1" Value="1" VerticalAlignment="Center"
+                                    ValueChanged="DeckMasterSlider_ValueChanged"
+                                    ToolTip="Dimmer master da saída (escurece até o preto; não afeta preview/gravação/NDI)"/>
+                            <TextBlock x:Name="DeckMasterVal" Text="100%" Style="{StaticResource Mono}" FontSize="9"
+                                       Foreground="{StaticResource Muted}" VerticalAlignment="Center"
+                                       Margin="6,0,0,0" Width="36"/>
                         </StackPanel>
                         <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
                                       VerticalAlignment="Center">
