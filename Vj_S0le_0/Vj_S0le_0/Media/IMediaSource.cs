@@ -6,6 +6,7 @@ public enum MediaSourceKind
     Image,
     Video,
     Webcam,
+    Ndi,
     Generated
 }
 

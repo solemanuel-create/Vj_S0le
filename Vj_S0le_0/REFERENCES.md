@@ -742,3 +742,11 @@ O que foi aplicado:
 - Menu bar slim no topo (Arquivo/Efeitos/Dispositivos/Ajuda) — padrão desktop, nãofullscreen-friendly mas discreto; efeitos como itens checkable que refletem estado real.
 - Painel de dispositivos overlay: combos MIDI IN/OUT (com "(auto)" que volta ao auto-select preferindo hardware), combo AUDIO IN listando devices winmm, botões PIANO/AUDIO ON-OFF.
 - **ASIO adiado**: nossa captura é winmm/MME shared-mode; ASIO exige driver nativo C# (ex.: NAUDIO/portaudio) — registrado como fase futura; hint exibido no próprio painel.
+
+## NDI SDK (pesquisa 2026-12-08)
+
+- **Processing.NDI.structs.h** (mirror do SDK em github.com/anome/Unity-VideoOutput): layout exato de `NDIlib_video_frame_v2_t` (xres,yres,FourCC,fps_N/D,PAR float,frame_format_type,timecode,p_data,stride,p_metadata,timestamp = 72B x64), FourCC BGRA=0x42475241, frame types, `NDIlib_send_timecode_synthesize=INT64_MAX`.
+- **Tractus.Ndi.Sdk / NDILibDotNetCoreBase** (NuGet): wrappers .NET existentes; o segundo está deprecated — decisão foi P/Invoke direto.
+- **OBS obs-ndi** (github.com/Palakis/obs-ndi): referência de como receber/enviar NDI maduro; frames v2 com `line_stride_in_bytes` e timestamp.
+- **docs.ndi.video**: frame types e semântica de FourCC (BGRA = bytes B,G,R,A não-premultiplicados).
+- Aprendizado de campo: NDI Webcam Video N-1..4 são webcams virtuais que só produzem conteúdo quando o NDI Virtual Input/Studio Monitor alimenta; entrega UYVY via BufferMediaFrame.

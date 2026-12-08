@@ -369,7 +369,39 @@ public sealed class WebcamMediaSource : IMediaSource
         if (string.Equals(subtype, "YUY2", StringComparison.OrdinalIgnoreCase)
             || subtype.Contains("32595559", StringComparison.OrdinalIgnoreCase))
             return TryYuy2ToBgra(data, w, h, out bgra);
+        // NDI virtual cameras (NDI Webcam Video 1-4) deliver packed 4:2:2 as
+        // UYVY — {59565955-...} is its Media Foundation subtype GUID.
+        if (string.Equals(subtype, "UYVY", StringComparison.OrdinalIgnoreCase)
+            || subtype.Contains("59565955", StringComparison.OrdinalIgnoreCase))
+            return TryUyvyToBgra(data, w, h, out bgra);
         return false;
+    }
+
+    // UYVY: per 4-byte pair the order is U,Y0,V,Y1 (chroma shared by both
+    // pixels) — the inverse siting of YUY2's Y0,U,Y1,V.
+    private static bool TryUyvyToBgra(byte[] data, int w, int h, out byte[] bgra)
+    {
+        bgra = Array.Empty<byte>();
+        var frameSize = w * h * 2;
+        if (data.Length < frameSize) return false;
+        bgra = new byte[w * h * 4];
+        for (var y = 0; y < h; y++)
+        {
+            var srcRow = y * w * 2;
+            var dstRow = y * w * 4;
+            for (var x = 0; x < w; x += 2)
+            {
+                var s = srcRow + x * 2;
+                var u = data[s];
+                var y0 = data[s + 1];
+                var v = data[s + 2];
+                var y1 = data[s + 3];
+                YuvToBgra(y0, u, v, bgra, dstRow + x * 4);
+                if (x + 1 < w)
+                    YuvToBgra(y1, u, v, bgra, dstRow + (x + 1) * 4);
+            }
+        }
+        return true;
     }
 
     private static bool TryI420ToBgra(byte[] data, int w, int h, out byte[] bgra)

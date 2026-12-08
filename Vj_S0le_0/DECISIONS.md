@@ -279,3 +279,20 @@ Quando uma decisão arquitetural importante surge:
 - ASIO **não** implementado: exigiria reescrever AudioModule sobre ASIO SDK/NAUDIO — trade-off documentado; painel exibe o hint. MIDI já é dispositivo-nomeado (winmm enumera ASIO-like controllers normalmente).
 
 **Trade-offs:** menu sempre visível ocupa ~22px (aceitável; fullscreen F11 continua escondendo HUD). Combos com "(auto)" preservam comportamento anterior. Troca de device MIDI fecha/reabre handle — mappings persistidos por nome de device sobrevivem; learn por device físico precisa re-apontar se o nome mudar.
+
+## ADR — NDI via P/Invoke direto (receive + send)
+
+**Data:** 2026-12-08 | **Status:** Aceito
+
+**Contexto:** usuário pediu testar NDI; NDI 6 Tools já instalado na máquina (`Processing.NDI.Lib.x64.dll` presente, NDI Webcam Video 1-4 e NDI Test Patterns disponíveis).
+
+**Decisão:**
+- **P/Invoke direto** em vez de wrapper NuGet (Tractus.Ndi.Sdk / NDILibDotNetCoreBase — este deprecated): coerente com AudioInterop/MidiInterop/MediaFoundationInterop do projeto, zero dependência nova, controle total de ownership de frames.
+- DLL resolvida via `NativeLibrary.SetDllImportResolver` sondando AppContext + pastas padrão do instalador NDI — sem copiar binário de terceiro pro output.
+- Receive: `ndi://<nome>` → `NdiMediaSource` (IMediaSource), thread dedicada, double-buffer latest-wins, cópia sob `_frameGate` (swap atômico), só BGRA/BGRX em v1 (UYVY/NV12 logados e pulados).
+- Send: `NdiSender` recebe o mesmo frame limpo do `VideoRecorder` (composition FBO, sem overlays), flip de linhas no worker, timecode sintetizado pelo SDK, pool de 2 buffers com drop-on-busy.
+- Struct `NDIlib_video_frame_v2_t` copiada do header público do SDK (72 bytes x64) — verificado contra Processing.NDI.structs.h.
+
+**Trade-offs:** sem conversão YUV→RGB no receive (fontes que mandam UYVY/NV12 aparecem como Missing até suporte); send faz readback síncrono por frame (custo igual ao recorder — PBO seria otimização futura); sem persistência de config NDI OUT (runtime only); áudio NDI não implementado.
+
+**Bug correlato:** NDI Webcam Video (ponte virtual→webcam) entrega UYVY — adicionado `TryUyvyToBgra` ao WebcamMediaSource.

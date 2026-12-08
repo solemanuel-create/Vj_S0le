@@ -45,6 +45,7 @@ public partial class MainWindow : System.Windows.Window
     private AdvancedOutputModule? _advancedOutput;
     private MidiModule? _midi;
     private PianoModule? _piano;
+    private Media.NdiSender? _ndiSender;
     private AudioModule? _audio;
     private ShaderModule? _shader;
     private GenerativeModule? _generative;
@@ -1737,6 +1738,8 @@ public partial class MainWindow : System.Windows.Window
         _render.SetAudioModule(_audio);
         _render.SetShaderModule(_shader);
         _render.SetGenerativeModule(_generative);
+        _ndiSender = new Media.NdiSender(_logger);
+        _render.NdiSender = _ndiSender;
         _modules.Add(_output);
         _modules.Add(_project);
         // Kinect degrades to "no-sdk"/"no-sensor" on its own: it never blocks
@@ -2243,7 +2246,8 @@ public partial class MainWindow : System.Windows.Window
             {
                 uris.AddRange(scenes[index].Layers
                     .Where(l => !string.IsNullOrWhiteSpace(l.MediaUri)
-                        && l.MediaUri.StartsWith("webcam:", StringComparison.OrdinalIgnoreCase))
+                        && (l.MediaUri.StartsWith("webcam:", StringComparison.OrdinalIgnoreCase)
+                            || l.MediaUri.StartsWith("ndi:", StringComparison.OrdinalIgnoreCase)))
                     .Select(l => l.MediaUri));
                 scenes[index].Layers.RemoveAll(l => uris.Contains(l.MediaUri));
             }
@@ -2388,6 +2392,125 @@ public partial class MainWindow : System.Windows.Window
             _logger?.Warn($"[Camera] select '{name}' failed: {ex.Message}");
             CameraHint.Text = "falha: " + ex.Message;
         }
+    }
+
+    // ---- NDI ----
+
+    private bool _ndiListBusy;
+
+    private async void NdiRefresh_Click(object sender, RoutedEventArgs e)
+    {
+        await RefreshNdiListAsync();
+    }
+
+    private async System.Threading.Tasks.Task RefreshNdiListAsync()
+    {
+        if (_ndiListBusy || NdiListPanel == null) return;
+        _ndiListBusy = true;
+        try
+        {
+            NdiListPanel.Children.Clear();
+            NdiHint.Text = "procurando fontes NDI...";
+            var sources = await System.Threading.Tasks.Task.Run(
+                () => Media.NdiInterop.FindSources(3000));
+            if (sources.Count == 0)
+            {
+                NdiHint.Text = "nenhuma fonte NDI (abra o NDI Test Patterns ou Studio Monitor)";
+                return;
+            }
+            foreach (var (name, url) in sources)
+            {
+                var btn = new Button
+                {
+                    Content = name,
+                    Style = (Style)FindResource("PanelBtn"),
+                    Padding = new Thickness(6, 3, 6, 3),
+                    Margin = new Thickness(0, 0, 0, 2),
+                    HorizontalContentAlignment = System.Windows.HorizontalAlignment.Left,
+                    ToolTip = "colocar " + name + " na cena"
+                };
+                var captured = name;
+                btn.Click += (_, __) => UseNdiSource(captured);
+                NdiListPanel.Children.Add(btn);
+            }
+            NdiHint.Text = $"{sources.Count} fonte(s) NDI";
+        }
+        catch (Exception ex)
+        {
+            NdiHint.Text = "falha: " + ex.Message;
+        }
+        finally
+        {
+            _ndiListBusy = false;
+        }
+    }
+
+    // Same add-a-layer semantics as UseCamera, but the uri is ndi:// so the
+    // MediaModule routes it to NdiMediaSource instead of a webcam.
+    private void UseNdiSource(string name)
+    {
+        if (_project == null || _scenes == null || _media == null)
+        {
+            NdiHint.Text = "projeto ainda carregando";
+            return;
+        }
+        try
+        {
+            _scenes.EnsureScenes(1);
+            var scene = _project.Current.Scenes[_scenes.ActiveSceneIndex];
+            var uri = "ndi://" + Uri.EscapeDataString(name);
+            var existing = scene.Layers.FindIndex(
+                l => string.Equals(l.MediaUri, uri, StringComparison.OrdinalIgnoreCase));
+            if (existing >= 0)
+            {
+                _selectedLayerIndex = existing;
+                _scenes.Reapply();
+                NdiHint.Text = "já na cena: " + name;
+                RefreshLayers();
+                return;
+            }
+            var slot = scene.Layers.Count(l =>
+                l.MediaUri != null &&
+                (l.MediaUri.StartsWith("webcam:", StringComparison.OrdinalIgnoreCase) ||
+                 l.MediaUri.StartsWith("ndi:", StringComparison.OrdinalIgnoreCase)));
+            var (rx, ry, rw, rh) = CameraSlotRect(slot);
+            scene.Layers.Add(new LayerData
+            {
+                Name = "ndi:" + name,
+                MediaUri = uri,
+                Opacity = 1.0,
+                Visible = true,
+                Loop = "loop",
+                Speed = 1.0,
+                RectX = rx,
+                RectY = ry,
+                RectW = rw,
+                RectH = rh
+            });
+            _selectedLayerIndex = scene.Layers.Count - 1;
+            _scenes.Reapply();
+            _project.MarkDirty("ndi-add");
+            _logger?.Info($"[NDI] added '{name}' -> scene '{scene.Name}' slot={slot}");
+            NdiHint.Text = "ao vivo: " + name + (slot > 0 ? $" (slot {slot + 1})" : "");
+            if (CameraActive != null) CameraActive.Text = "NDI: " + name;
+            RefreshMappingContext();
+            RefreshLayers();
+        }
+        catch (Exception ex)
+        {
+            _logger?.Warn($"[NDI] select '{name}' failed: {ex.Message}");
+            NdiHint.Text = "falha: " + ex.Message;
+        }
+    }
+
+    private void DevNdiOut_Click(object sender, RoutedEventArgs e)
+    {
+        if (_ndiSender == null) return;
+        _ndiSender.SetEnabled(!_ndiSender.Enabled);
+        RefreshDeviceButtons();
+        StatusText.Text = _ndiSender.Enabled
+            ? $"Status: NDI OUT ON — '{_ndiSender.SenderName}' visível na rede"
+            : "Status: NDI OUT OFF";
     }
 
     // Normalized slot presets (origin top-left): first camera keeps the
@@ -4628,6 +4751,12 @@ void main()
     {
         DevPianoBtn.Content = $"PIANO {(_piano?.Enabled == true ? "ON" : "OFF")}";
         DevAudioBtn.Content = $"AUDIO {(_audio?.Enabled == true ? "ON" : "OFF")}";
+        if (DevNdiOutBtn != null)
+            DevNdiOutBtn.Content = new TextBlock
+            {
+                Text = $"NDI OUT {( _ndiSender?.Enabled == true ? "ON" : "OFF")} — '{_ndiSender?.SenderName}'",
+                TextWrapping = TextWrapping.Wrap
+            };
     }
 
     private void DevPiano_Click(object sender, RoutedEventArgs e)
@@ -6586,6 +6715,7 @@ void main()
             StopRenderLoop();
             _smokeTimer.Stop();
             _recorder?.Stop();
+            _ndiSender?.Dispose();
             if (_fpsSamples > 0) LogSmokeSummary();
             _modules?.ShutdownAll();
             _logger?.Info("=== shutdown clean ===");

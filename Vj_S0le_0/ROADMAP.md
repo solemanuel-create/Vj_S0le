@@ -59,6 +59,9 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 - [ ] **Wall por célula — restante:** overlays *distintos* por célula (modo generative diferente por tela — exige schema/módulo por cena), edge blending.
 - [ ] **Fase 12:** timecode externo (MTC/LTC), setlist real, speed multiplier, UI de edição de cues.
 - [ ] **Fase 13:** ping-pong com vídeo real em hardware; UI de in/out points; atalho de teclado para transport. (Smoke `--smoke-videoart` verde; bug NV12 resolvido — ver KNOWN_ISSUES.)
+- [x] **NDI receive:** `ndi://<fonte>` como `IMediaSource` — P/Invoke direto no `Processing.NDI.Lib.x64.dll` (runtime dos NDI Tools, resolvido via `DllImportResolver` sem copiar DLL), finder com fontes locais/loopback, receiver dedicado com double-buffer latest-wins, só FourCC BGRA/BGRX em v1. Picker "NDI FONTES" no painel // CAMERA; layers persistem no projeto; CameraOff libera fontes `ndi:` junto com webcams.
+- [x] **NDI send:** `NdiSender` transmite o program output (mesmo frame limpo do recorder, composition FBO sem overlays) como fonte `Vj_S0le_0` na rede — toggle NDI OUT no painel // DISPOSITIVOS; worker dedicado com flip de linhas e drop-on-busy.
+- [x] **Webcam UYVY:** conversor adicionado — as NDI Webcam Video 1-4 (ponte virtual) entregam `{59565955-...}`=UYVY em `BufferMediaFrame` e antes caíam no warning "no bitmap/surface" (tela preta).
 
 ### P2 — Polish / infra
 

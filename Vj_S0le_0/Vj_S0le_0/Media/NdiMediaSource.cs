@@ -1,0 +1,284 @@
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+using Vj_S0le_0.Core;
+
+namespace Vj_S0le_0.Media;
+
+/// <summary>
+/// NDI video source: discovers senders on the local network via NDIlib and
+/// receives BGRA frames on a dedicated thread into a latest-wins double
+/// buffer, mirroring WebcamMediaSource's contract for the renderer.
+/// Uri form: "ndi://&lt;source name&gt;" (the "MACHINE (SOURCE)" string the
+/// finder reports) or "ndi://auto" for the first discovered source.
+/// </summary>
+public sealed class NdiMediaSource : IMediaSource
+{
+    private const int SourceWaitMs = 4000;
+    private const int ConnectTimeoutMs = 3000;
+    private const int CaptureTimeoutMs = 200;
+    private const int MaxErrorFrames = 25;
+
+    private readonly ILogger _logger;
+    private readonly object _frameGate = new();
+    private Thread? _thread;
+    private volatile bool _stop;
+
+    private IntPtr _recv;
+    private IntPtr _finder;
+
+    private byte[]? _latest;
+    private byte[]? _spare;
+    private bool _newFrame;
+    private int _w, _h;
+    private long _framesReceived;
+    private int _errorFrames;
+    private string? _connectedName;
+    private int _unsupportedFourCC;
+
+    public NdiMediaSource(string id, string uri, ILogger logger)
+    {
+        Id = id;
+        Uri = uri;
+        _logger = logger;
+    }
+
+    public string Id { get; }
+    public string Uri { get; }
+    public MediaSourceKind Kind => MediaSourceKind.Ndi;
+    public MediaSourceState State { get; private set; } = MediaSourceState.Unloaded;
+    public string? LastError { get; private set; }
+    public int Width => _w;
+    public int Height => _h;
+    public byte[]? PixelsBgra { get { lock (_frameGate) return _latest; } }
+    public bool HasNewFrame { get { lock (_frameGate) return _newFrame; } }
+    public string? ConnectedName => _connectedName;
+
+    private string WantedName
+    {
+        get
+        {
+            var rest = Uri.StartsWith("ndi://", StringComparison.OrdinalIgnoreCase)
+                ? Uri.Substring(6)
+                : Uri.StartsWith("ndi:", StringComparison.OrdinalIgnoreCase) ? Uri.Substring(4) : Uri;
+            if (string.IsNullOrWhiteSpace(rest) || rest.Equals("auto", StringComparison.OrdinalIgnoreCase)) return "";
+            try { return System.Uri.UnescapeDataString(rest); }
+            catch { return rest; }
+        }
+    }
+
+    public void Open()
+    {
+        _stop = false;
+        if (_thread != null) return;
+        State = MediaSourceState.Loading;
+        _thread = new Thread(CaptureLoop) { IsBackground = true, Name = "ndi-recv" };
+        _thread.Start();
+    }
+
+    private void CaptureLoop()
+    {
+        try
+        {
+            if (!NdiInterop.Initialize())
+            {
+                Fail("NDI runtime not found (Processing.NDI.Lib.x64.dll)");
+                return;
+            }
+
+            // The finder stays alive for the connection's lifetime: the
+            // source array (and its strings) is owned by the finder.
+            _finder = NdiInterop.CreateFinder();
+            if (_finder == IntPtr.Zero) { Fail("NDIlib_find_create failed"); return; }
+
+            NdiInterop.FindWaitForSources(_finder, SourceWaitMs);
+            var sources = NdiInterop.GetCurrentSources(_finder);
+            if (sources.Count == 0)
+            {
+                State = MediaSourceState.Missing;
+                LastError = "nenhuma fonte NDI na rede";
+                _logger.Warn($"[NDI] no sources found for '{Uri}'");
+                return;
+            }
+
+            var wanted = WantedName;
+            var srcPtr = IntPtr.Zero;
+            string? picked = null;
+            foreach (var s in sources)
+            {
+                if (wanted.Length == 0 || s.Name.Contains(wanted, StringComparison.OrdinalIgnoreCase) ||
+                    wanted.Contains(s.Name, StringComparison.OrdinalIgnoreCase))
+                {
+                    srcPtr = s.Ptr;
+                    picked = s.Name;
+                    break;
+                }
+            }
+            if (srcPtr == IntPtr.Zero)
+            {
+                State = MediaSourceState.Missing;
+                LastError = $"fonte NDI '{wanted}' não encontrada ({sources.Count} disponíveis)";
+                _logger.Warn($"[NDI] source '{wanted}' not found; available: {string.Join(" | ", sources.ConvertAll(s => s.Name))}");
+                return;
+            }
+
+            _recv = NdiInterop.RecvCreate();
+            if (_recv == IntPtr.Zero) { Fail("NDIlib_recv_create failed"); return; }
+            NdiInterop.RecvConnect(_recv, srcPtr, ConnectTimeoutMs);
+            _connectedName = picked;
+            _logger.Info($"[NDI] connected '{picked}' for {Uri}");
+            State = MediaSourceState.Ready;
+
+            while (!_stop)
+            {
+                var type = NdiInterop.RecvCapture(_recv, out var vptr, out var aptr, out var mptr, CaptureTimeoutMs);
+                if (aptr != IntPtr.Zero) NdiInterop.RecvFreeAudio(_recv, aptr);
+                if (mptr != IntPtr.Zero) NdiInterop.RecvFreeMetadata(_recv, mptr);
+                if (type == NdiInterop.FrameTypeVideo && vptr != IntPtr.Zero)
+                {
+                    OnVideoFrame(vptr);
+                    NdiInterop.RecvFreeVideo(_recv, vptr);
+                    _errorFrames = 0;
+                }
+                else if (type == NdiInterop.FrameTypeError)
+                {
+                    if (++_errorFrames > MaxErrorFrames)
+                    {
+                        Fail($"NDI stream error x{_errorFrames} ({_connectedName})");
+                        return;
+                    }
+                }
+                else if (type == NdiInterop.FrameTypeNone)
+                {
+                    _errorFrames = 0;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Fail("capture loop: " + ex.Message);
+        }
+        finally
+        {
+            CleanupNative();
+        }
+    }
+
+    private void OnVideoFrame(IntPtr vptr)
+    {
+        var frame = Marshal.PtrToStructure<NdiInterop.NdiVideoFrameV2>(vptr);
+        var w = frame.xres;
+        var h = frame.yres;
+        if (w < 8 || h < 8 || frame.p_data == IntPtr.Zero) return;
+        var isBgra = frame.FourCC == NdiInterop.FourCC_BGRA;
+        var isBgrx = frame.FourCC == NdiInterop.FourCC_BGRX;
+        if (!isBgra && !isBgrx)
+        {
+            // UYVY/NV12/I420 etc are not handled in v1 — skip silently except
+            // for a one-time log of the format we saw.
+            if (_unsupportedFourCC != frame.FourCC)
+            {
+                _unsupportedFourCC = frame.FourCC;
+                _logger.Warn($"[NDI] {Uri}: unsupported FourCC 0x{frame.FourCC:X8} ({w}x{h}); only BGRA/BGRX accepted");
+            }
+            return;
+        }
+        _unsupportedFourCC = 0;
+
+        var need = w * h * 4;
+        var stride = frame.line_stride_in_bytes > 0 ? frame.line_stride_in_bytes : w * 4;
+        var rowBytes = w * 4;
+
+        // Copy under the frame gate: the renderer reads _latest without the
+        // gate after ConsumeFrame, so the swap must be atomic with the fill.
+        lock (_frameGate)
+        {
+            if (_latest == null || _latest.Length < need || _spare == null || _spare.Length < need)
+            {
+                _latest = new byte[need];
+                _spare = new byte[need];
+            }
+            var dst = _spare!;
+            unsafe
+            {
+                var src = (byte*)frame.p_data;
+                fixed (byte* d = dst)
+                {
+                    for (var y = 0; y < h; y++)
+                        Buffer.MemoryCopy(src + y * stride, d + y * rowBytes, rowBytes, rowBytes);
+                }
+            }
+            if (isBgrx)
+            {
+                // BGRX carries no alpha; force opaque for deterministic blending.
+                for (var i = 3; i < need; i += 4) dst[i] = 255;
+            }
+            (_latest, _spare) = (_spare, _latest);
+            _w = w;
+            _h = h;
+            _newFrame = true;
+            _framesReceived++;
+        }
+    }
+
+    private void Fail(string reason)
+    {
+        State = MediaSourceState.Faulted;
+        LastError = reason;
+        _logger.Warn($"[NDI] {Uri}: {reason}");
+    }
+
+    private void CleanupNative()
+    {
+        if (_recv != IntPtr.Zero)
+        {
+            try { NdiInterop.RecvDisconnect(_recv); } catch { }
+            try { NdiInterop.RecvDestroy(_recv); } catch { }
+            _recv = IntPtr.Zero;
+        }
+        if (_finder != IntPtr.Zero)
+        {
+            try { NdiInterop.FindDestroy(_finder); } catch { }
+            _finder = IntPtr.Zero;
+        }
+    }
+
+    public void Update(double deltaTime)
+    {
+        if (State == MediaSourceState.Ready && (_thread == null || !_thread.IsAlive) && !_stop)
+            Fail("capture thread exited");
+    }
+
+    public byte[]? ConsumeFrame()
+    {
+        lock (_frameGate)
+        {
+            if (!_newFrame) return null;
+            _newFrame = false;
+            return _latest;
+        }
+    }
+
+    public void Close()
+    {
+        _stop = true;
+        var t = _thread;
+        _thread = null;
+        if (t != null && t.IsAlive && !t.Join(1500))
+            _logger.Warn($"[NDI] capture thread did not stop for {Uri}");
+        CleanupNative();
+        lock (_frameGate)
+        {
+            _latest = null;
+            _spare = null;
+            _newFrame = false;
+        }
+        if (State != MediaSourceState.Faulted && State != MediaSourceState.Missing)
+            State = MediaSourceState.Unloaded;
+        _logger.Info($"[NDI] closed {Uri} frames={_framesReceived}");
+    }
+
+    public void Dispose() => Close();
+}

@@ -709,6 +709,9 @@ void main()
     /// <summary>Optional recorder fed with the final composited frame.</summary>
     public VideoRecorder? Recorder { get; set; }
 
+    /// <summary>Optional NDI program output fed with the same clean composition frame.</summary>
+    public NdiSender? NdiSender { get; set; }
+
     /// <summary>PANIC/blackout: while on, Render only clears to black and
     /// skips composition, monitor publish and recorder capture — the projector
     /// goes dark instantly without touching project state. Toggling off
@@ -933,6 +936,7 @@ void main()
             // Capture happens after the latency probe on purpose: the readback
             // stall must not be counted as GPU render time.
             if (Recorder is { IsRecording: true } recorder) CaptureForRecording(gl, recorder);
+            if (NdiSender is { Enabled: true } ndiSender) CaptureForNdi(gl, ndiSender);
             _compositionFrameActive = false;
             if (Health == ModuleHealth.Degraded) Health = ModuleHealth.Healthy;
         }
@@ -1151,6 +1155,42 @@ void main()
         {
             recorder.ReturnFrame(buffer);
             _logger.Warn("[Recorder] capture failed: " + ex.Message);
+        }
+        finally
+        {
+            if (useComposition)
+                gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, (uint)previous[0]);
+        }
+    }
+
+    /// <summary>
+    /// Same clean-frame policy as the recorder: the NDI program feed reads the
+    /// composition FBO (no operator overlays) when present, falling back to
+    /// the backbuffer in wall mode. GL pixels are bottom-up; NdiSender flips
+    /// rows before handing the frame to NDIlib.
+    /// </summary>
+    private void CaptureForNdi(OpenGL gl, NdiSender sender)
+    {
+        var useComposition = _compositionFrameActive && _compositionFbo[0] != 0 && _compositionW > 0 && _compositionH > 0;
+        var w = (useComposition ? _compositionW : ViewportWidth) & ~1;
+        var h = (useComposition ? _compositionH : ViewportHeight) & ~1;
+        if (w < 16 || h < 16) return;
+
+        var buffer = sender.TryRentFrame(w, h);
+        if (buffer == null) return;
+        var previous = new int[1];
+        if (useComposition) gl.GetInteger(OpenGL.GL_FRAMEBUFFER_BINDING_EXT, previous);
+        try
+        {
+            if (useComposition)
+                gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, _compositionFbo[0]);
+            gl.ReadPixels(0, 0, w, h, OpenGL.GL_BGRA, OpenGL.GL_UNSIGNED_BYTE, buffer);
+            sender.SubmitFrame(buffer, w, h);
+        }
+        catch (Exception ex)
+        {
+            sender.ReturnFrame(buffer);
+            _logger.Warn("[NDI] capture failed: " + ex.Message);
         }
         finally
         {

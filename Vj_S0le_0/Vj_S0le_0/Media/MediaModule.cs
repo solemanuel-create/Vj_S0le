@@ -83,7 +83,8 @@ public sealed class MediaModule : IModule
         // source in the app is opened through this method.
         // Device URIs ("webcam:default", "webcam:EOS") are not file paths: they
         // must reach CreateSource untouched or they open as a bogus file.
-        if (!uri.StartsWith("webcam:", StringComparison.OrdinalIgnoreCase))
+        if (!uri.StartsWith("webcam:", StringComparison.OrdinalIgnoreCase) &&
+            !uri.StartsWith("ndi:", StringComparison.OrdinalIgnoreCase))
             uri = ProjectStore.ResolveMediaPath(uri);
         var key = Normalize(uri);
         lock (_gate)
@@ -148,7 +149,8 @@ public sealed class MediaModule : IModule
     public bool Release(string uri)
     {
         if (string.IsNullOrWhiteSpace(uri)) return false;
-        if (!uri.StartsWith("webcam:", StringComparison.OrdinalIgnoreCase))
+        if (!uri.StartsWith("webcam:", StringComparison.OrdinalIgnoreCase) &&
+            !uri.StartsWith("ndi:", StringComparison.OrdinalIgnoreCase))
             uri = ProjectStore.ResolveMediaPath(uri);
         var key = Normalize(uri);
         IMediaSource? src = null;
@@ -179,6 +181,11 @@ public sealed class MediaModule : IModule
         if (uri.StartsWith("webcam:", StringComparison.OrdinalIgnoreCase))
         {
             return new WebcamMediaSource(key, uri, _logger);
+        }
+
+        if (uri.StartsWith("ndi:", StringComparison.OrdinalIgnoreCase))
+        {
+            return new NdiMediaSource(key, uri, _logger);
         }
 
         var ext = Path.GetExtension(uri);
