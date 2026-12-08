@@ -378,8 +378,7 @@ public partial class MainWindow : System.Windows.Window
 
         if (_advancedOutput != null && e.Key == System.Windows.Input.Key.T && !ctrl)
         {
-            _advancedOutput.SetTestCard(!_advancedOutput.TestCardEnabled);
-            StatusText.Text = $"Status: test card {(_advancedOutput.TestCardEnabled ? "on" : "off")}";
+            ToggleTestCard();
             e.Handled = true;
             return;
         }
@@ -4857,6 +4856,8 @@ void main()
             else if (tag == "mon:small") item.IsChecked = _monitorSize == "small";
             else if (tag == "mon:medium") item.IsChecked = _monitorSize == "medium";
             else if (tag == "mon:large") item.IsChecked = _monitorSize == "large";
+            else if (tag == "out:record") item.IsChecked = _recorder is { IsRecording: true };
+            else if (tag == "out:testcard") item.IsChecked = _advancedOutput?.TestCardEnabled == true;
         }
         foreach (var sub in item.Items.OfType<MenuItem>()) SyncOptionItem(sub, scale, mode);
     }
@@ -4885,6 +4886,26 @@ void main()
     {
         if (sender is not MenuItem { Tag: string tag } || !tag.StartsWith("mon:", StringComparison.Ordinal)) return;
         ApplyMonitorSize(tag[4..]);
+        SyncOptionsMenu();
+    }
+
+    private void OptFullscreen_Click(object sender, RoutedEventArgs e)
+    {
+        if (_output != null) _output.ToggleFullscreen();
+    }
+
+    private void OptRecord_Click(object sender, RoutedEventArgs e) => ToggleRecording();
+
+    private void ToggleTestCard()
+    {
+        if (_advancedOutput == null) return;
+        _advancedOutput.SetTestCard(!_advancedOutput.TestCardEnabled);
+        StatusText.Text = $"Status: test card {(_advancedOutput.TestCardEnabled ? "on" : "off")}";
+    }
+
+    private void OptTestCard_Click(object sender, RoutedEventArgs e)
+    {
+        if (_advancedOutput != null) ToggleTestCard();
         SyncOptionsMenu();
     }
 

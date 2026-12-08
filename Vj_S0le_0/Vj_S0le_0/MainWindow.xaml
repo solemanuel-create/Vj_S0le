@@ -220,6 +220,11 @@
                 <MenuItem Header="Médio" IsCheckable="True" Tag="mon:medium" Click="OptMonitorSize_Click"/>
                 <MenuItem Header="Grande" IsCheckable="True" Tag="mon:large" Click="OptMonitorSize_Click"/>
             </MenuItem>
+            <MenuItem Header="Saída" SubmenuOpened="OptionsMenu_SubmenuOpened">
+                <MenuItem Header="Tela cheia na saída (F11)" Click="OptFullscreen_Click"/>
+                <MenuItem Header="Gravar saída (Ctrl+R)" IsCheckable="True" Tag="out:record" Click="OptRecord_Click"/>
+                <MenuItem Header="Test card (T)" IsCheckable="True" Tag="out:testcard" Click="OptTestCard_Click"/>
+            </MenuItem>
             <Separator/>
             <MenuItem Header="Painel de dispositivos…" Click="DevicesMenu_Click"/>
         </MenuItem>
