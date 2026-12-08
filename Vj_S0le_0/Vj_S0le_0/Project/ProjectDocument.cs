@@ -300,6 +300,10 @@ public sealed class ProjectSettings
     /// <summary>Scene switch transition in ms; 0 = hard cut. Default 200ms crossfade.</summary>
     [JsonPropertyName("transition_ms")]
     public int TransitionMs { get; set; } = 200;
+
+    /// <summary>Transition effect when TransitionMs &gt; 0: "fade" (crossfade) or "wipe" (left-to-right reveal).</summary>
+    [JsonPropertyName("transition_kind")]
+    public string TransitionKind { get; set; } = "fade";
 }
 
 public sealed class SceneData

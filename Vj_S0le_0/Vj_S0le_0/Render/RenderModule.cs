@@ -2930,8 +2930,22 @@ void main()
         gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, (uint)restore[0]);
         gl.Viewport(0, 0, ViewportWidth, ViewportHeight);
         gl.Clear(OpenGL.GL_COLOR_BUFFER_BIT | OpenGL.GL_DEPTH_BUFFER_BIT | OpenGL.GL_STENCIL_BUFFER_BIT);
-        DrawFullscreenTexture(gl, _fboTexIds[0], 1f);
-        DrawFullscreenTexture(gl, _fboTexIds[1], t);
+        if (scenes.TransitionKind == "wipe")
+        {
+            // Left-to-right reveal: outgoing stays opaque, incoming is drawn
+            // only inside a scissor window that grows with t.
+            DrawFullscreenTexture(gl, _fboTexIds[0], 1f);
+            var wipeW = Math.Max(1, (int)Math.Round(ViewportWidth * t));
+            gl.Enable(OpenGL.GL_SCISSOR_TEST);
+            gl.Scissor(0, 0, wipeW, ViewportHeight);
+            DrawFullscreenTexture(gl, _fboTexIds[1], 1f);
+            gl.Disable(OpenGL.GL_SCISSOR_TEST);
+        }
+        else
+        {
+            DrawFullscreenTexture(gl, _fboTexIds[0], 1f);
+            DrawFullscreenTexture(gl, _fboTexIds[1], t);
+        }
         ProbeCrossfade(gl, t);
     }
 

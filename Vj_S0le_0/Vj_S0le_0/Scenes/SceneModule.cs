@@ -152,7 +152,27 @@ public sealed class SceneModule : IModule
     /// <summary>Current transition duration in ms (0 = cut). Persisted in project settings.</summary>
     public int TransitionMs => (int)Math.Round(_crossfadeSeconds * 1000.0);
 
-    /// <summary>Deck control: 0 = hard cut, otherwise crossfade duration in ms (max 10s).</summary>
+    /// <summary>Transition effect for ms &gt; 0: "fade" or "wipe". Persisted in project settings.</summary>
+    public string TransitionKind
+    {
+        get
+        {
+            var k = _project.Current.Settings.TransitionKind;
+            return k is "fade" or "wipe" ? k : "fade";
+        }
+    }
+
+    /// <summary>Deck control: pick the transition effect used when TransitionMs &gt; 0.</summary>
+    public void SetTransitionKind(string kind)
+    {
+        if (kind is not ("fade" or "wipe")) return;
+        var settings = _project.Current.Settings;
+        if (settings.TransitionKind == kind) return;
+        settings.TransitionKind = kind;
+        _project.MarkDirty("transition-kind");
+    }
+
+    /// <summary>Deck control: 0 = hard cut, otherwise transition duration in ms (max 10s).</summary>
     public void SetTransitionMs(int ms)
     {
         ms = Math.Clamp(ms, 0, 10000);

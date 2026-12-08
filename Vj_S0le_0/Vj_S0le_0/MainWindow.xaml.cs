@@ -5517,6 +5517,19 @@ void main()
         if (_scenes == null) return;
         var ms = Math.Max(50, (int)Math.Round(DeckTransSlider?.Value ?? 200));
         _deckUiSuspend = true;
+        _scenes.SetTransitionKind("fade");
+        _scenes.SetTransitionMs(ms);
+        if (DeckTransSlider != null) DeckTransSlider.Value = ms;
+        _deckUiSuspend = false;
+        RefreshDeckTransUi();
+    }
+
+    private void DeckWipeBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_scenes == null) return;
+        var ms = Math.Max(50, (int)Math.Round(DeckTransSlider?.Value ?? 200));
+        _deckUiSuspend = true;
+        _scenes.SetTransitionKind("wipe");
         _scenes.SetTransitionMs(ms);
         if (DeckTransSlider != null) DeckTransSlider.Value = ms;
         _deckUiSuspend = false;
@@ -5542,11 +5555,13 @@ void main()
     {
         if (DeckCutBtn == null || _scenes == null) return;
         var ms = _scenes.TransitionMs;
-        var fade = ms > 0;
+        var trans = ms > 0;
+        var wipe = trans && _scenes.TransitionKind == "wipe";
         var seg = (Style)FindResource("SegBtn");
         var segOn = (Style)FindResource("SegBtnOn");
-        DeckCutBtn.Style = fade ? seg : segOn;
-        DeckFadeBtn.Style = fade ? segOn : seg;
+        DeckCutBtn.Style = trans ? seg : segOn;
+        DeckFadeBtn.Style = trans && !wipe ? segOn : seg;
+        if (DeckWipeBtn != null) DeckWipeBtn.Style = wipe ? segOn : seg;
         _deckUiSuspend = true;
         if (DeckTransSlider != null)
         {

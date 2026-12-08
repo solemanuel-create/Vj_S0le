@@ -459,6 +459,10 @@
                                     Click="DeckFadeBtn_Click" ToolTip="Crossfade com a duração do slider">
                                 <TextBlock Text="FADE" FontSize="9" FontWeight="Bold"/>
                             </Button>
+                            <Button x:Name="DeckWipeBtn" Style="{StaticResource SegBtn}" Padding="8,2" Margin="2,0"
+                                    Click="DeckWipeBtn_Click" ToolTip="Wipe: a cena nova revela da esquerda pra direita na duração do slider">
+                                <TextBlock Text="WIPE" FontSize="9" FontWeight="Bold"/>
+                            </Button>
                             <Slider x:Name="DeckTransSlider" Style="{StaticResource ThinSlider}" Width="90"
                                     Minimum="0" Maximum="5000" VerticalAlignment="Center"
                                     ValueChanged="DeckTransSlider_ValueChanged"
@@ -1096,7 +1100,7 @@
                         <TextBlock Text="DECK (faixa sob o canvas)" Style="{StaticResource Lbl}" Margin="0,4,0,2"/>
                         <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="10" Margin="0,0,0,8">
                             <Run Text="01–09  "/><Run Text="Células de cena — um clique troca a cena ativa (mesmo efeito das teclas 1–9). A célula acesa é a cena no ar; durante um FADE as duas envolvidas piscam."/><LineBreak/>
-                            <Run Text="CUT/FADE  "/><Run Text="Tipo da próxima troca: CUT = corte seco; FADE = crossfade suave entre as duas cenas."/><LineBreak/>
+                            <Run Text="CUT/FADE/WIPE  "/><Run Text="Tipo da próxima troca: CUT = corte seco; FADE = crossfade suave; WIPE = a cena nova revela da esquerda pra direita. O slider define a duração (salva no projeto)."/><LineBreak/>
                             <Run Text="Slider ms  "/><Run Text="Duração da transição (0–5000ms). Salva no projeto (settings.transition_ms)."/><LineBreak/>
                             <Run Text="MASTER  "/><Run Text="Dimmer da saída: 100% = normal; abaixo disso escurece até o preto. Afeta só a tela Live Output — preview, gravação e NDI seguem intactos."/><LineBreak/>
                             <Run Text="PANIC  "/><Run Text="Emergência: saída preta na hora + desliga shader/generativo/piano e pausa o cinema. Segundo clique devolve a imagem (FX seguem desligados até religar com G/S)."/>
