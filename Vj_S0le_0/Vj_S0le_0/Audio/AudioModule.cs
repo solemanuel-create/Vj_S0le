@@ -277,8 +277,15 @@ public sealed class AudioModule : IModule
             if (index < 0)
             {
                 Health = ModuleHealth.Degraded;
-                LastError = "no audio input device";
-                _logger.Warn($"[Audio] No input device (spec='{_inputMatch ?? Settings.InputDevice}', count={devices.Count})");
+                // Zero MME devices is ambiguous: no hardware OR the Windows
+                // Audio service down. Audiosrv crash-loops were observed on
+                // Win11 (audiosrv.dll 0xc0000005) silently killing every
+                // capture path — name the real cause when we can see it.
+                var svc = AudioInterop.WindowsAudioServiceState();
+                LastError = svc is AudioInterop.ServiceState.Stopped or AudioInterop.ServiceState.Other
+                    ? $"Windows Audio service {svc.ToString().ToLowerInvariant()} — sem captura (ver KNOWN_ISSUES)"
+                    : $"no audio input device (count={devices.Count})";
+                _logger.Warn($"[Audio] No input device (spec='{_inputMatch ?? Settings.InputDevice}', count={devices.Count}, audiosrv={svc})");
                 return;
             }
 

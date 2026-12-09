@@ -15,6 +15,9 @@ namespace Vj_S0le_0.Media;
 ///
 /// URI: kinect:color | kinect:depth | kinect:rawdepth | kinect:infrared |
 ///      kinect:player | kinect:pointcloud-depth | kinect:pointcloud-color
+/// Append ":mic" (or "+mic") to any visual mode to also stream the Kinect
+/// microphone array as 16kHz mono PCM16 (KFB1 mode=8 packets) — feeds the
+/// audio bus via PcmReady so bands/onsets/shader uniforms react to it.
 /// </summary>
 public sealed class KinectMediaSource : IMediaSource
 {
@@ -22,6 +25,7 @@ public sealed class KinectMediaSource : IMediaSource
     private readonly object _frameGate = new();
     private readonly object _lifeGate = new();
     private readonly string _mode;
+    private readonly bool _mic;
     private Process? _process;
     private Thread? _reader;
     private volatile bool _stop;
@@ -59,12 +63,24 @@ public sealed class KinectMediaSource : IMediaSource
 
     public FrameStats Stats { get { lock (_frameGate) return _stats; } }
 
+    /// <summary>Fired on the reader thread with mono PCM samples (float -1..1)
+    /// and the source sample rate, for KFB1 mode=8 packets.</summary>
+    public event Action<float[], int>? PcmReady;
+
+    /// <summary>True when the bridge was launched with --mic (mic suffix on URI).</summary>
+    public bool WantsMic => _mic;
+
     public KinectMediaSource(string id, string uri, ILogger logger)
     {
         Id = id;
         Uri = uri;
         _logger = logger;
-        _mode = ParseMode(uri);
+        var rest = (uri ?? "").Trim();
+        _mic = rest.EndsWith(":mic", StringComparison.OrdinalIgnoreCase)
+            || rest.EndsWith("+mic", StringComparison.OrdinalIgnoreCase)
+            || rest.EndsWith("-mic", StringComparison.OrdinalIgnoreCase);
+        if (_mic) rest = rest.Substring(0, rest.Length - 4); // "kinect:color:mic" -> "kinect:color"
+        _mode = ParseMode(rest);
     }
 
     public string Id { get; }
@@ -132,7 +148,7 @@ public sealed class KinectMediaSource : IMediaSource
 
             var psi = new ProcessStartInfo(exe)
             {
-                Arguments = "--stream " + _mode,
+                Arguments = "--stream " + _mode + (_mic ? " --mic" : ""),
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
                 UseShellExecute = false,
@@ -196,6 +212,20 @@ public sealed class KinectMediaSource : IMediaSource
                 int w = header[8] | (header[9] << 8);
                 int h = header[10] | (header[11] << 8);
                 int len = header[12] | (header[13] << 8) | (header[14] << 16) | (header[15] << 24);
+                // KFB1 mode=8: Kinect mic — w=sampleRate, h=channels, payload
+                // is s16le PCM. Routed to PcmReady instead of the frame path.
+                if (header[4] == 8)
+                {
+                    if (len <= 0 || len > 4 * 1024 * 1024 || w <= 0)
+                    {
+                        if (!ReadExact(s, new byte[Math.Min(Math.Max(len, 0), 1 << 20)], 0, Math.Min(Math.Max(len, 0), 1 << 20))) { }
+                        continue;
+                    }
+                    var pcm = new byte[len];
+                    if (!ReadExact(s, pcm, 0, len)) break;
+                    DeliverAudio(pcm, len, w, h);
+                    continue;
+                }
                 if (w <= 0 || h <= 0 || w > 4096 || h > 4096 || len <= 0 || len > 64 * 1024 * 1024)
                 {
                     LastError = $"frame invalido {w}x{h} len={len}";
@@ -244,6 +274,29 @@ public sealed class KinectMediaSource : IMediaSource
                 if (State == MediaSourceState.Loading) State = MediaSourceState.Faulted;
             }
         }
+    }
+
+    /// <summary>s16le PCM -> float[] mono (channels mixed down if needed),
+    /// then PcmReady. Runs on the reader thread; subscribers must be cheap.</summary>
+    private void DeliverAudio(byte[] pcm, int len, int sampleRate, int channels)
+    {
+        if (channels < 1) channels = 1;
+        int frames = len / (2 * channels);
+        if (frames <= 0) return;
+        var samples = new float[frames];
+        for (int i = 0; i < frames; i++)
+        {
+            float acc = 0;
+            for (int c = 0; c < channels; c++)
+            {
+                int o = (i * channels + c) * 2;
+                short v = (short)(pcm[o] | (pcm[o + 1] << 8));
+                acc += v / 32768f;
+            }
+            samples[i] = acc / channels;
+        }
+        try { PcmReady?.Invoke(samples, sampleRate); }
+        catch { /* subscriber errors must not kill the stream */ }
     }
 
     private static bool ReadExact(Stream s, byte[] buf, int offset, int count)
@@ -453,6 +506,13 @@ public sealed class KinectMediaSource : IMediaSource
                     State = MediaSourceState.Ready;
                     LastError = null;
                 }
+                // Synthetic mic: 512 samples @16kHz of a 220Hz sine so the
+                // PcmReady -> audio-bus path is exercisable without hardware.
+                var pcm = new float[512];
+                double ph = t * 2 * Math.PI * 220 / 16000.0;
+                for (int i = 0; i < pcm.Length; i++)
+                    pcm[i] = (float)(0.2 * Math.Sin(ph + i * 2 * Math.PI * 220 / 16000.0));
+                try { PcmReady?.Invoke(pcm, 16000); } catch { }
                 Thread.Sleep(33);
             }
         }) { IsBackground = true, Name = "KinectTestPattern" };

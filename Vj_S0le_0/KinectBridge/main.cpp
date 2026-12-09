@@ -9,12 +9,12 @@
 //
 // Binary packet (little-endian), per frame:
 //   'K','F','B','1'  (4 bytes magic)
-//   mode             (1 byte)  1=color 2=depth 3=rawdepth 4=infrared 5=player 6=pcdepth 7=pccolor
+//   mode             (1 byte)  1=color 2=depth 3=rawdepth 4=infrared 5=player 6=pcdepth 7=pccolor 8=audio
 //   flags            (1 byte)
 //   reserved         (2 bytes)
-//   width            (uint16)
-//   height           (uint16)
-//   payloadBytes     (uint32)  BGRA
+//   width            (uint16)  image: px width; audio: sample rate (16000)
+//   height           (uint16)  image: px height; audio: channels (1)
+//   payloadBytes     (uint32)  BGRA image / s16le PCM audio
 //   payload          (payloadBytes)
 //
 // Why a separate native process: Microsoft.Kinect.dll (SDK v1.8) cannot be
@@ -22,6 +22,7 @@
 #define NOMINMAX
 #include <windows.h>
 #include <NuiApi.h>
+#include <NuiSensor.h>
 #include <cstdio>
 #include <cstring>
 #include <cstdint>
@@ -31,6 +32,13 @@
 #include <cmath>
 #include <io.h>
 #include <fcntl.h>
+#include <dmoreg.h>
+#include <propsys.h>
+#include <mmdeviceapi.h>
+#include <Audioclient.h>
+#include <functiondiscoverykeys.h>
+#include <wmcodecdsp.h>
+#include <uuids.h>
 
 static const char* JN[] = {
   "SpineBase","SpineMid","Neck","Head","ShoulderLeft","ElbowLeft","WristLeft","HandLeft",
@@ -60,6 +68,9 @@ static int modeId(const std::string& m) {
     return 0;
 }
 
+static CRITICAL_SECTION g_writeLock;
+static bool g_writeLockReady = false;
+
 static void writeFrame(uint8_t mode, uint16_t w, uint16_t h, const uint8_t* bgra, uint32_t bytes) {
     uint8_t hdr[16];
     hdr[0]='K'; hdr[1]='F'; hdr[2]='B'; hdr[3]='1';
@@ -68,9 +79,145 @@ static void writeFrame(uint8_t mode, uint16_t w, uint16_t h, const uint8_t* bgra
     hdr[10]=(uint8_t)(h & 0xFF); hdr[11]=(uint8_t)((h>>8)&0xFF);
     hdr[12]=(uint8_t)(bytes & 0xFF); hdr[13]=(uint8_t)((bytes>>8)&0xFF);
     hdr[14]=(uint8_t)((bytes>>16)&0xFF); hdr[15]=(uint8_t)((bytes>>24)&0xFF);
+    if (g_writeLockReady) EnterCriticalSection(&g_writeLock);
     fwrite(hdr,1,16,stdout);
     fwrite(bgra,1,bytes,stdout);
     fflush(stdout);
+    if (g_writeLockReady) LeaveCriticalSection(&g_writeLock);
+}
+
+// ---- Mic (opt-in --mic): Kinect audio DMO -> KFB1 mode=8 packets ----
+// Recipe from the official C++ samples (SpeechBasics / KinectCommonBridge):
+// NuiGetAudioSource -> IMediaObject + IPropertyStore, PCM 16kHz mono s16 out.
+static const int AUDIO_MODE_ID = 8;
+static const int AUDIO_RATE = 16000;
+
+class StaticMediaBuffer : public IMediaBuffer {
+public:
+    StaticMediaBuffer() : m_ref(1), m_len(0) {}
+    STDMETHODIMP QueryInterface(REFIID riid, void** ppv) override {
+        if (riid == IID_IUnknown || riid == IID_IMediaBuffer) { *ppv = this; AddRef(); return S_OK; }
+        *ppv = nullptr; return E_NOINTERFACE;
+    }
+    STDMETHODIMP_(ULONG) AddRef() override { return ++m_ref; }
+    STDMETHODIMP_(ULONG) Release() override { ULONG r = --m_ref; if (r == 0) delete this; return r; }
+    STDMETHODIMP SetLength(DWORD cb) override {
+        if (cb > sizeof(m_data)) return E_INVALIDARG; m_len = cb; return S_OK;
+    }
+    STDMETHODIMP GetBufferAndLength(BYTE** ppb, DWORD* pcb) override {
+        if (ppb) *ppb = m_data; if (pcb) *pcb = m_len; return S_OK;
+    }
+    STDMETHODIMP GetMaxLength(DWORD* pcb) override { if (pcb) *pcb = sizeof(m_data); return S_OK; }
+private:
+    ULONG m_ref;
+    DWORD m_len;
+    BYTE m_data[32768];
+};
+
+struct MicCtx {
+    IMediaObject* dmo = nullptr;
+    HANDLE stop = nullptr;
+    HANDLE thread = nullptr;
+};
+static MicCtx g_mic;
+
+static DWORD WINAPI micThread(LPVOID) {
+    StaticMediaBuffer buf;
+    DMO_OUTPUT_DATA_BUFFER ob = {};
+    ob.pBuffer = &buf;
+    DWORD status = 0;
+    while (WaitForSingleObject(g_mic.stop, 0) != WAIT_OBJECT_0) {
+        ob.dwStatus = 0;
+        buf.SetLength(0);
+        HRESULT hr = g_mic.dmo->ProcessOutput(0, 1, &ob, &status);
+        if (FAILED(hr)) { Sleep(50); continue; }
+        if (hr == S_OK) {
+            BYTE* data = nullptr; DWORD len = 0;
+            buf.GetBufferAndLength(&data, &len);
+            if (len > 0)
+                writeFrame((uint8_t)AUDIO_MODE_ID, (uint16_t)AUDIO_RATE, 1, data, len);
+        }
+        if (!(ob.dwStatus & DMO_OUTPUT_DATA_BUFFERF_INCOMPLETE)) Sleep(5);
+    }
+    return 0;
+}
+
+// Returns true when the mic stream started; failures are non-fatal (the
+// video modes keep working — the mic is an extra reactive channel).
+static bool startMic() {
+    // The audio DMO is an in-proc COM object — ProcessOutput/SetOutputType
+    // fail with CO_E_NOTINITIALIZED (0x800401F0) without this.
+    HRESULT hrCom = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    (void)hrCom; // RPC_E_CHANGED_MODE/ALREADY_INIT are fine
+    INuiAudioBeam* beam = nullptr;
+    // Prefer the sensor-object API (KCB pattern): the global NuiGetAudioSource
+    // returns a beam whose DMO fails ProcessOutput with ERROR_NOT_FOUND on
+    // this SDK build. Sensor 0 is already initialized by runStream's
+    // NuiInitialize, so we only need the object handle, not re-init.
+    INuiSensor* sensor = nullptr;
+    HRESULT hr = NuiCreateSensorByIndex(0, &sensor);
+    if (SUCCEEDED(hr) && sensor)
+        hr = sensor->NuiGetAudioSource(&beam); // KCB pattern: sensor-object API
+    if (FAILED(hr) || !beam) {
+        beam = nullptr;
+        hr = NuiGetAudioSource(&beam); // legacy fallback
+    }
+    if (sensor) sensor->Release();
+    if (FAILED(hr) || !beam) {
+        fprintf(stderr, "{\"warn\":\"NuiGetAudioSource: 0x%08lX\"}\n", (unsigned long)hr);
+        return false;
+    }
+    IMediaObject* dmo = nullptr;
+    IPropertyStore* ps = nullptr;
+    beam->QueryInterface(IID_IMediaObject, (void**)&dmo);
+    beam->QueryInterface(IID_IPropertyStore, (void**)&ps);
+    beam->Release();
+    if (!dmo) { fprintf(stderr, "{\"warn\":\"audio DMO indisponivel\"}\n"); return false; }
+
+    if (ps) {
+        // AEC_SYSTEM_MODE: 4=OPTIBEAM_ARRAY_AND_AEC (needs render endpoint),
+        // 5=SINGLE_CHANNEL_NSAGC (mic+NS/AGC only, no echo reference).
+        PROPVARIANT pv; PropVariantInit(&pv); pv.vt = VT_I4; pv.lVal = 5;
+        ps->SetValue(MFPKEY_WMAAECMA_SYSTEM_MODE, pv);
+        PropVariantClear(&pv);
+        ps->Release();
+    }
+
+    WAVEFORMATEX wf = {};
+    wf.wFormatTag = WAVE_FORMAT_PCM;
+    wf.nChannels = 1;
+    wf.nSamplesPerSec = AUDIO_RATE;
+    wf.wBitsPerSample = 16;
+    wf.nBlockAlign = 2;
+    wf.nAvgBytesPerSec = AUDIO_RATE * 2;
+    DMO_MEDIA_TYPE mt = {};
+    mt.majortype = MEDIATYPE_Audio;
+    mt.subtype = MEDIASUBTYPE_PCM;
+    mt.lSampleSize = 0;
+    mt.bFixedSizeSamples = TRUE;
+    mt.bTemporalCompression = FALSE;
+    mt.formattype = FORMAT_WaveFormatEx;
+    mt.cbFormat = sizeof(wf);
+    mt.pbFormat = (BYTE*)CoTaskMemAlloc(sizeof(wf));
+    if (!mt.pbFormat) { dmo->Release(); return false; }
+    memcpy(mt.pbFormat, &wf, sizeof(wf));
+    hr = dmo->SetOutputType(0, &mt, 0);
+    CoTaskMemFree(mt.pbFormat);
+    if (FAILED(hr)) {
+        fprintf(stderr, "{\"warn\":\"audio SetOutputType: 0x%08lX\"}\n", (unsigned long)hr);
+        dmo->Release(); return false;
+    }
+    // Optional per IMediaObject docs — some builds return ERROR_NOT_FOUND;
+    // ProcessOutput works regardless, so warn and continue.
+    hr = dmo->AllocateStreamingResources();
+    if (FAILED(hr))
+        fprintf(stderr, "{\"warn\":\"audio AllocateStreamingResources: 0x%08lX\"}\n", (unsigned long)hr);
+    g_mic.dmo = dmo;
+    g_mic.stop = CreateEvent(nullptr, TRUE, FALSE, nullptr);
+    g_mic.thread = CreateThread(nullptr, 0, micThread, nullptr, 0, nullptr);
+    if (!g_mic.thread) { dmo->Release(); g_mic.dmo = nullptr; return false; }
+    fprintf(stderr, "{\"info\":\"kinect mic ok: %dHz mono s16\"}\n", AUDIO_RATE);
+    return true;
 }
 
 static inline void putBGRA(uint8_t* p, uint8_t b,uint8_t g,uint8_t r,uint8_t a=255){ p[0]=b;p[1]=g;p[2]=r;p[3]=a; }
@@ -170,7 +317,7 @@ static bool getInfraredFrame(HANDLE stream, std::vector<uint8_t>& bgra, int& w, 
     return ok;
 }
 
-static int runStream(const std::string& modeStr) {
+static int runStream(const std::string& modeStr, bool wantMic) {
     int mid = modeId(modeStr);
     if (mid == 0) { fprintf(stderr, "{\"error\":\"modo desconhecido: %s\"}\n", modeStr.c_str()); return 2; }
 
@@ -181,6 +328,7 @@ static int runStream(const std::string& modeStr) {
     if (needColor) flags |= NUI_INITIALIZE_FLAG_USES_COLOR;
     if (needDepth) flags |= NUI_INITIALIZE_FLAG_USES_DEPTH_AND_PLAYER_INDEX;
     if (needIr)    flags |= NUI_INITIALIZE_FLAG_USES_COLOR; // IR uses color camera in IR mode on v1
+    if (wantMic)   flags |= NUI_INITIALIZE_FLAG_USES_AUDIO;
 
     // Mode switches kill the previous bridge and start this one immediately;
     // the SDK releases the sensor a beat after Process.Kill, so retry while
@@ -211,6 +359,10 @@ static int runStream(const std::string& modeStr) {
     }
 
     _setmode(_fileno(stdout), _O_BINARY);
+    InitializeCriticalSection(&g_writeLock);
+    g_writeLockReady = true;
+
+    if (wantMic) startMic(); // non-fatal: visual modes still stream without it
 
     std::vector<uint8_t> outBgra;
     std::vector<uint8_t> colorBgra;
@@ -445,14 +597,16 @@ int main(int argc, char** argv) {
     bool doSnapshot = false;
     const char* snapPath = "kinect-snapshot.ppm";
     std::string streamMode;
+    bool wantMic = false;
 
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
         if (a == "--snapshot" && i + 1 < argc) { doSnapshot = true; snapPath = argv[++i]; }
         else if (a == "--stream" && i + 1 < argc) { streamMode = argv[++i]; }
+        else if (a == "--mic") { wantMic = true; }
         else if (a == "--snapshot") { doSnapshot = true; }
     }
 
-    if (!streamMode.empty()) return runStream(streamMode);
+    if (!streamMode.empty()) return runStream(streamMode, wantMic);
     return runLegacy(doSnapshot, snapPath);
 }

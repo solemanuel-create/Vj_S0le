@@ -947,6 +947,7 @@
                                             <Button Content="Player Index" Style="{StaticResource PanelBtn}" Padding="6,3" Margin="0,0,4,4" Click="KinectMode_Click" Tag="player" ToolTip="Silhueta por pessoa (segmentacao). Otimo para mascara/recorte."/>
                                             <Button Content="Color Point Cloud" Style="{StaticResource PanelBtn}" Padding="6,3" Margin="0,0,4,4" Click="KinectMode_Click" Tag="pointcloud-color" ToolTip="Nuvem de pontos 3D reprojetada em 2D com cor."/>
                                             <Button Content="Depth Point Cloud" Style="{StaticResource PanelBtn}" Padding="6,3" Margin="0,0,4,4" Click="KinectMode_Click" Tag="pointcloud-depth" ToolTip="Nuvem de pontos 3D reprojetada em 2D por distancia."/>
+                                            <Button x:Name="KinectMicBtn" Content="MIC" Style="{StaticResource PanelBtn}" Padding="6,3" Margin="0,0,4,4" Click="KinectMic_Click" ToolTip="Liga/desliga o microfone do array Kinect (4 mics, AEC) junto do modo visual ativo. O PCM entra no barramento de audio: bandas/onsets/shaders reagem (u_audio_*)."/>
                                         </WrapPanel>
                                         <TextBlock x:Name="KinectHint" Text="" FontSize="8"
                                                    Foreground="{StaticResource Faint}" Margin="0,2,0,0" TextWrapping="Wrap"/>

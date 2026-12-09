@@ -87,6 +87,63 @@ internal static class AudioInterop
     [DllImport("winmm.dll")]
     internal static extern uint waveInClose(IntPtr handle);
 
+    // --- Windows Audio service (Audiosrv) health ---
+    // waveInGetNumDevs()==0 is ambiguous: "no capture devices" vs "the Windows
+    // Audio service is stopped/crash-looping", which silently kills ALL
+    // capture — including the Kinect USB Audio endpoint and the Kinect SDK
+    // audio DMO (ProcessOutput -> ERROR_NOT_FOUND). Diagnose explicitly.
+    internal enum ServiceState { Unknown, Running, Stopped, Other }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ServiceStatus
+    {
+        public uint DwServiceType;
+        public uint DwCurrentState;
+        public uint DwControlsAccepted;
+        public uint DwWin32ExitCode;
+        public uint DwServiceSpecificExitCode;
+        public uint DwCheckPoint;
+        public uint DwWaitHint;
+    }
+
+    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern IntPtr OpenSCManagerW(string? machineName, string? databaseName, uint desiredAccess);
+
+    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern IntPtr OpenServiceW(IntPtr scmHandle, string serviceName, uint desiredAccess);
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    private static extern bool QueryServiceStatus(IntPtr serviceHandle, out ServiceStatus status);
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    private static extern bool CloseServiceHandle(IntPtr handle);
+
+    private const uint ScManagerConnect = 0x0001;
+    private const uint ServiceQueryStatus = 0x0004;
+
+    internal static ServiceState WindowsAudioServiceState()
+    {
+        var scm = OpenSCManagerW(null, null, ScManagerConnect);
+        if (scm == IntPtr.Zero) return ServiceState.Unknown;
+        try
+        {
+            var svc = OpenServiceW(scm, "Audiosrv", ServiceQueryStatus);
+            if (svc == IntPtr.Zero) return ServiceState.Unknown;
+            try
+            {
+                if (!QueryServiceStatus(svc, out var st)) return ServiceState.Unknown;
+                return st.DwCurrentState switch
+                {
+                    4 => ServiceState.Running,   // SERVICE_RUNNING
+                    1 => ServiceState.Stopped,   // SERVICE_STOPPED
+                    _ => ServiceState.Other,
+                };
+            }
+            finally { CloseServiceHandle(svc); }
+        }
+        finally { CloseServiceHandle(scm); }
+    }
+
     internal static List<(int Index, string Name, uint Formats)> ListDevices()
     {
         var count = (int)waveInGetNumDevs();

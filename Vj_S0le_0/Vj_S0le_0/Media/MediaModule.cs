@@ -200,7 +200,9 @@ public sealed class MediaModule : IModule
 
         if (uri.StartsWith("kinect:", StringComparison.OrdinalIgnoreCase))
         {
-            return new KinectMediaSource(key, uri, _logger);
+            var kin = new KinectMediaSource(key, uri, _logger);
+            kin.PcmReady += (pcm, rate) => PcmSink?.Invoke(pcm, rate);
+            return kin;
         }
 
         var ext = Path.GetExtension(uri);

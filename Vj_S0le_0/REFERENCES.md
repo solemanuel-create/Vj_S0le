@@ -822,3 +822,65 @@ Decisão: 4 canais normalizados por frame (grade 80×60 no reader thread,
 README; modos generativos embutidos reagem nos mesmos pontos dos
 audio-uniforms, shaders custom recebem os mesmos nomes. Zero quando não
 há layer kinect — setups sem sensor ficam intactos. ADR em DECISIONS.md.
+
+## Varredura — curadoria arte reativa Kinect v1 (mãos→MIDI/OSC, mic array, point cloud, tipografia) — 2026-12-09
+
+Pesquisa pedida para a instalação reativa (Win11 + Kinect 1473 + SDK 1.8).
+Fontes organizadas por sistema; o que se aplica ao stack C#+KinectBridge
+está marcado.
+
+### Hand tracking → MIDI/OSC
+
+| Fonte | O que foi observado |
+|---|---|
+| [clovistessier/kinect-hand-tracker-osc](https://github.com/clovistessier/kinect-hand-tracker-osc) | oF+ofxKinect+ofxOsc: mãos como **blob de depth** (centroide → XYZ → OSC). Alternativa ao esqueleto quando só posição importa. |
+| [mihoo/KinectTrackingApplication](https://github.com/mihoo/KinectTrackingApplication) | Referência de arquitetura oF: mãos+esqueleto+blobs → OSC com config XML. |
+| [jonasfehr/HandTracker_KinectV1](https://github.com/jonasfehr/HandTracker_KinectV1) | Palms via contour de antebraço + mundo real — precisão além do skeleton SDK. |
+| [bmwesting/Kinect-Hand-Processing](https://github.com/bmwesting/Kinect-Hand-Processing) | OpenCV: hull+convexity defects → **fingertips** — método clássico de dedos abertos no v1. |
+| [jackromo/gestures](https://github.com/jackromo/gestures) | Dedos abertos/fechados por **regiões angulares da palma** — heurística simples de portar. |
+| [krmnn/midiKinect](https://github.com/krmnn/midiKinect) | grid depth→notas MIDI via ofxMidi (RtMidi). Conceito grid→nota. |
+| [Aresga/HandSynth](https://github.com/Aresga/HandSynth) | Melhor mapa gesto→CCs: pinch→cutoff, openness→LFO, finger count→reso, tilt→attack — tabela de referência para gestures→parâmetros. |
+
+Nota: SDK v1.8 não tem hand tracking dedicado — `HandLeft/Right`+`Wrist*`
+são os joints; "aberta/fechada" é sempre heurística derivada.
+
+### Mic array → FFT / beamforming
+
+| Fonte | O que foi observado |
+|---|---|
+| [ovrsr/kinect-senses](https://github.com/ovrsr/kinect-senses) | ⭐ Referência máxima: libfreenect+libusb sem runtime MS, **funciona com HVCI**. `kinect_audio.py` (WAV 4ch), `kinect_doa.py` (**SRP-PHAT→azimute**), `kinect_fusion.py` (som→XYZ na depth). Documenta: array = interface 3 do composite `045E:02BB`, driver no *parent* via Zadig. |
+| [birbilis/KinectAudioPositioning](https://github.com/birbilis/KinectAudioPositioning) | C#+WPF SDK 1.8: `INuiAudioBeam.GetPosition` → `BeamAngle`+`SourceAngle` — prova de que beam angle nativo funciona. |
+| [izmhr/KinectAudioBasics](https://github.com/izmhr/KinectAudioBasics) | Port oF do AudioBasics-D2D: loop ProcessOutput + ring buffer de volume/ângulo. |
+| [microsoftarchive/KinectCommonBridge](https://github.com/microsoftarchive/KinectCommonBridge) | Fonte canônica do DMO (`DataStreamAudio.cpp`, `KinectAudioStream.cpp`) — validou que a implementação do `--mic` no bridge está correta; falha é ambiental (Audiosrv). |
+
+### Point cloud + GLSL
+
+| Fonte | O que foi observado |
+|---|---|
+| [shiffman/OpenKinect-for-Processing](https://github.com/shiffman/OpenKinect-for-Processing) | `PointCloud.pde` + `PointCloudOGL` com `vert.glsl`/`frag.glsl` — depth→world `z=1/(d*-0.0030711016+3.3309495161)`. |
+| [ThomasLengeling/KinectPV2](https://github.com/ThomasLengeling/KinectPV2) | PointCloudOGL com **VBO na GPU** — upload 1×, N draws — padrão eficiente. |
+| [kamend/Kinect-DOF](https://github.com/kamend/Kinect-DOF) | point cloud + depth-of-field em GLSL — referência estética de deformação. |
+
+### Tipografia cinética
+
+| Fonte | O que foi observado |
+|---|---|
+| [seanburg.com/din-flux](https://seanburg.com/din-flux/) | letterforms Geomerative + pontos deformados por movimento — tipo cinético clássico. |
+| [matthalm/kinect-write](https://github.com/matthalm/kinect-write) | ⭐ Mais direto: Processing+Kinect — escreve com as mãos; velocidade→peso, depth→cor, tempo→tamanho. 8 sketches. |
+| [sarweshshah/truth_fabric](https://github.com/sarweshshah/truth_fabric) | blob depth → partículas de texto atraídas — gesto→tipografia. |
+
+### Drivers / plataforma
+
+| Fonte | O que foi observado |
+|---|---|
+| [i4M1k0SU/kinect-winusb](https://github.com/i4M1k0SU/kinect-winusb) | `kinect10.dll` drop-in: SDK v1.x funciona COM Memory Integrity (HVCI) — só a câmera precisa de workaround. |
+| [ovrsr/kinect-senses — seção Zadig](https://github.com/ovrsr/kinect-senses) | Receita USB completa: camera `045E:02AE`→libusbK, motor `02B0`→WinUSB, **audio composite parent `02BB`→libusbK** (não a interface — senão o array não funciona). |
+| [ofxKinect README](https://github.com/openframeworks/openframeworks/blob/master/addons/ofxKinect/README.md) | Confirma: ofxKinect=libfreenect, exige driver Zadig — **incompatível com driver Kinect for Windows**; modelos 1473+ têm firmware que congela no OSX (Windows OK). |
+| [Microsoft Q&A / pangodream — Win10/11](https://www.pangodream.es/xbox-360-kinect-windows-10) | Sintomas clássicos: Code 39 Bad Image no Windows 11, fix = SDK 1.8 (não 2.0), driver correto por modelo, cabos/porta USB. |
+| Microsoft Learn — [Getting Started SDK 1.8](https://learn.microsoft.com/en-us/previous-versions/windows/kinect-1.8/hh855354(v=ieb.10)) | Regra oficial: sensor NÃO pode estar plugado durante install do SDK; upgrades 1.x são retrocompatíveis. |
+
+Decisão/estado: implementação `--mic`+`:mic`+`PcmReady` commitada; bloqueio
+real = `Audiosrv` em crash-loop na máquina de desenvolvimento (documentado
+em KNOWN_ISSUES.md com cadeia causal completa). Fallback waveIn = selecionar
+"Kinect USB Audio" no picker `// AUDIO` quando o serviço estabilizar —
+nenhuma linha extra necessária (`FindDeviceIndex` já faz substring match).

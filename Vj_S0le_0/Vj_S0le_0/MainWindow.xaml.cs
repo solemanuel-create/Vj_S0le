@@ -2870,6 +2870,72 @@ public partial class MainWindow : System.Windows.Window
         }
     }
 
+    /// <summary>Toggles the Kinect microphone array on the active kinect
+    /// layer: appends/strips the ":mic" URI suffix, which respawns the bridge
+    /// with --mic (KFB1 mode=8 PCM packets -> audio bus -> bands/onsets/shaders).</summary>
+    private void KinectMic_Click(object sender, RoutedEventArgs e)
+    {
+        if (_project == null || _scenes == null || _media == null)
+        {
+            if (KinectHint != null) KinectHint.Text = "projeto ainda carregando";
+            return;
+        }
+        try
+        {
+            var scene = _project.Current.Scenes[_scenes.ActiveSceneIndex];
+            // Prefer the selected layer when it is a kinect source; else the
+            // first kinect layer in the scene (single-owner: normally one).
+            LayerData? target = null;
+            var sel = _scenes.Layers.ElementAtOrDefault(_selectedLayerIndex)?.Data;
+            if (sel?.MediaUri?.StartsWith("kinect:", StringComparison.OrdinalIgnoreCase) == true)
+                target = sel;
+            else
+                target = scene.Layers.FirstOrDefault(
+                    l => l.MediaUri?.StartsWith("kinect:", StringComparison.OrdinalIgnoreCase) == true);
+            if (target == null)
+            {
+                if (KinectHint != null) KinectHint.Text = "adicione um modo Kinect antes de ligar o MIC";
+                return;
+            }
+            var oldUri = target.MediaUri!;
+            var hasMic = oldUri.EndsWith(":mic", StringComparison.OrdinalIgnoreCase)
+                || oldUri.EndsWith("+mic", StringComparison.OrdinalIgnoreCase)
+                || oldUri.EndsWith("-mic", StringComparison.OrdinalIgnoreCase);
+            var newUri = hasMic
+                ? oldUri.Substring(0, oldUri.Length - 4)
+                : oldUri + ":mic";
+            _media.Release(oldUri);
+            target.MediaUri = newUri;
+            _scenes.Reapply();
+            _project.MarkDirty("kinect-mic");
+            _logger?.Info($"[Kinect] mic {(hasMic ? "off" : "on")} uri={newUri}");
+            if (KinectHint != null)
+                KinectHint.Text = hasMic
+                    ? "MIC desligado — so video"
+                    : "MIC ligado — array 4 vias + AEC, PCM 16kHz no barramento de audio";
+            UpdateKinectMicButton();
+            RefreshLayers();
+        }
+        catch (Exception ex)
+        {
+            _logger?.Warn($"[Kinect] mic toggle failed: {ex.Message}");
+            if (KinectHint != null) KinectHint.Text = "mic falhou: " + ex.Message;
+        }
+    }
+
+    private void UpdateKinectMicButton()
+    {
+        if (KinectMicBtn == null || _project == null || _scenes == null) return;
+        var scene = _project.Current.Scenes[_scenes.ActiveSceneIndex];
+        var on = scene.Layers.Any(l =>
+            l.MediaUri != null
+            && l.MediaUri.StartsWith("kinect:", StringComparison.OrdinalIgnoreCase)
+            && (l.MediaUri.EndsWith(":mic", StringComparison.OrdinalIgnoreCase)
+                || l.MediaUri.EndsWith("+mic", StringComparison.OrdinalIgnoreCase)
+                || l.MediaUri.EndsWith("-mic", StringComparison.OrdinalIgnoreCase)));
+        KinectMicBtn.Content = on ? "MIC ON" : "MIC";
+    }
+
     private async System.Threading.Tasks.Task LogCameraDevicesAsync()
     {
         try
@@ -6989,6 +7055,7 @@ void main()
             (l.Data?.Name ?? l.Source.Uri) + ":" + l.Opacity.ToString("F2")));
         LayerSceneText.Text = active >= 0 && active < scenes.Count ? $"scene {active + 1:D2}" : "scene --";
         RefreshDeckFaders();
+        UpdateKinectMicButton();
         // While an opacity-bar drag is captured, rebuilding rows would kill the
         // mouse capture — skip the rebuild; drag-end calls RefreshLayers.
         if (_layerOpDrag != null) return;

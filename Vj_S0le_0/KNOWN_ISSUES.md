@@ -59,6 +59,97 @@ thread GL (a thread de decode continua dona de `_yPlane`/`_uvPlane`).
 
 ---
 
+## Hardware — Kinect v1 / áudio do sistema
+
+### [ABERTO] Audiosrv (Windows Audio) em crash-loop — mata toda captura de áudio
+
+**Problema:**  
+Nesta máquina (Win11 26100), o serviço `Audiosrv` cai repetidamente:
+`svchost.exe_Audiosrv` → `audiosrv.dll` exception `0xc0000005` no mesmo
+offset (`0x4f59b`), ~40–50 crashes registrados no Application log
+(eventos 1000/7031). O serviço fica `Stopped` na maior parte do tempo.
+
+**Impacto:**  
+- `waveInGetNumDevs() = 0` → **nenhum** dispositivo de captura MME existe
+  para o `// AUDIO` (mics Realtek, NDI audio, **Kinect USB Audio**).
+- O DMO de áudio do Kinect SDK (`INuiAudioBeam` → `IMediaObject`) retorna
+  `ERROR_NOT_FOUND (0x80070490)` em `AllocateStreamingResources` e
+  `ProcessOutput` — o array de 4 mics do 1473 fica inacessível via SDK.
+- NDI áudio recebido continua funcionando (PCM injetado direto no
+  AudioModule, não passa pelo Windows Audio).
+
+**Diagnóstico implementado:**  
+`AudioInterop.WindowsAudioServiceState()` (advapi32, sem dependências)
+consulta o estado do serviço; quando a captura falha por falta de
+dispositivos e o Audiosrv não está `Running`, o `LastError` do AudioModule
+diz explicitamente "Windows Audio service stopped" em vez do genérico
+"no audio input device".
+
+**Workaround:**  
+1. `services.msc` → "Windows Audio" → verificar causa das quedas
+   (Event Viewer → Application → "Application Error" / fonte
+   `audiosrv.dll`).
+2. Isolar o driver culpado: desabilitar endpoints de áudio um a um no
+   Gerenciador de Dispositivos (suspeitos: "NDI Webcam Audio" ×4 +
+   driver `ROOT\MEDIA\0000`, "Kinect USB Audio", interface
+   "Studio 24c" ausente, HDMI NVIDIA) e ver se o serviço estabiliza.
+3. Atualizar/reinstalar drivers de áudio; checar Windows Update
+   (audiosrv.dll 10.0.26100.9974).
+4. Quando o serviço estiver estável: o endpoint **"Kinect USB Audio"**
+   aparece como dispositivo waveIn — selecionar no picker `// AUDIO`
+   (substring "kinect" já funciona via `FindDeviceIndex`). É o fallback
+   que dispensa o DMO do SDK.
+
+**Status:** 🟠 ALTO — bloqueia áudio reativo por hardware até o serviço
+estabilizar; o pipeline interno (NDI/PCM injetado) não é afetado.
+
+---
+
+### [ABERTO] KinectBridge `--mic`: DMO pronto, bloqueado pelo Audiosrv
+
+**Problema:**  
+Implementado `--mic` no `KinectBridge.exe` (SDK 1.8: `NuiGetAudioSource`
+via `INuiSensor` → QI `IMediaObject`+`IPropertyStore` → PCM 16kHz mono
+s16 → pacotes KFB1 mode=8 intercalados aos frames, `CoInitializeEx` MTA,
+`OPTIBEAM`→`SINGLE_CHANNEL_NSAGC` mode=5). `KinectMediaSource` aceita o
+sufixo `:mic` na URI, emite `PcmReady` → `MediaModule.PcmSink` →
+`AudioModule.InjectExternalPcm`. Tudo correto conforme KinectCommonBridge
+(`DataStreamAudio.cpp`/`KinectAudioStream.cpp`), mas `ProcessOutput`
+retorna `ERROR_NOT_FOUND` enquanto o Audiosrv estiver em crash-loop
+(ver issue acima).
+
+**Impacto:**  
+Feature "Kinect mic reativo" (botão MIC no painel KINECT) fica
+inoperante até o Windows Audio estabilizar. Sem o sufixo `:mic` o
+comportamento visual é idêntico ao anterior.
+
+**Status:** 🟡 MÉDIO — código pronto e testado até o limite do SO;
+depende da resolução do issue do Audiosrv.
+
+---
+
+### [CONHECIDO] Conflitos de driver Kinect v1 no Windows 11
+
+**Problema:**  
+- Driver de câmera `kinectcamera.sys` (KMDF 2013) falha com **Code 39 /
+  "Bad Image"** quando **Memory Integrity (HVCI)** está ativa.
+- **libfreenect/ofxKinect exigem Zadig (WinUSB/libusbK)** — instalar
+  remove o driver "Kinect for Windows" e quebra o SDK 1.8 (DMO de áudio,
+  skeleton). Escolher UM ecossistema.
+- Segundo `NuiInitialize` no mesmo processo derruba os image streams —
+  APIs legada (global) e por-sensor (`INuiSensor`) não se misturam para
+  init; usar a global para streams de imagem e `NuiGetAudioSource` por
+  sensor para o DMO (ambos no mesmo bridge, sem re-init).
+
+**Referências de contorno:**  
+`i4M1k0SU/kinect-winusb` (kinect10.dll drop-in que funciona com HVCI),
+`ovrsr/kinect-senses` (libfreenect+libusb completo, sem runtime MS,
+mic array via interface 3 do composite `045E:02BB`).
+
+**Status:** ⚪ BAIXO — documentado; só relevante se HVCI for exigido.
+
+---
+
 ## Como Reportar
 
 Encontrou um issue? Adicione aqui com:
