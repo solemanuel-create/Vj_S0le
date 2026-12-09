@@ -11,7 +11,7 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 | **Data/Sessao** | 2026-12-09 |
 | **Fase Atual** | **Fase 12 (Live Cinema) CONCLUÍDA** — timeline/cues/setlist+auto-next/speed/MIDI Clock/MTC/LTC todos implementados e validados; gate de equipamento LTC real fica como nota externa. Próxima: Fases 14+ ou gates físicos do MVP |
 | **Branch/Commits locais** | `main`; pushes periódicos em `origin/main` (último: `cc8b138` LTC demo+fix encoder) |
-| **Status** | Build limpo, suíte 36/36, smoke `--smoke-cinema` verde com `ltc=ok`. **Audiosrv recuperado** (Running estável, `Studio 24c` capturando). **LTC validado ao vivo** via `--ltc-demo` (PCM injetado no funil real → decoder → `OnLtc` → playhead, contagem 30fps confirmada). **Kinect visual 100% funcional**; piano funciona com `kinect:*`. |
+| **Status** | Build limpo, suíte 36/36. **Output transform v2 entregue:** rotation/mirror/crop no `OutputTransform` + `DrawOutputTransformed` em todos os alvos + `_programPresentFbo` (program-out agora mostra o frame transformado). **Bug corrigido:** program-out ficava preto com UV Remap ativo (`RenderProgramPresent` não rodava no branch `remapPath`). Validado em tela real (DISPLAY5): feed com transform visível. |
 
 ### ⏸️ Retomar depois — pendências Kinect (ver KNOWN_ISSUES.md)
 

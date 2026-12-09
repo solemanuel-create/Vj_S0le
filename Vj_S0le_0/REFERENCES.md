@@ -1010,3 +1010,19 @@ exclusiva de programa em fullscreen no display de destino:
 | Resolume Output > Fullscreen > Display N | Saida dedicada por display; a janela de interface nunca e bloqueada pela saida. | `ProgramOutWindow`: borderless/topmost/sem cursor/taskbar no display escolhido; UI permanece na tela 1. |
 | Padrao "clean feed" de video mapping | Saida = somente composicao final, sem HUD; render em resolucao do output, nao da janela de UI. | Composition FBO passa a renderizar em `program_out.width/height` (native/HD/QHD/UHD) independente do tamanho da janela; present faz aspect-fit (letterbox) no preview. |
 | Limitacao conhecida | GPUs/GL contexts separados nao compartilham texturas trivialmente (SharpGL/WPF nao expoe share lists). | Feed via readback PBO ping-pong do framebuffer de composicao — mesmo caminho do NDI/monitores, mas por frame. Custo: ~8 MB/frame em 1080p; UHD sai mais pesado (otimizacao futura: frame-skip ou DXGI share). |
+
+### Adendo 2 — Output transform estendido (rot/mirror/crop) (2026-12-09)
+
+Pesquisa antes de estender o `OutputTransform` (regra de ouro):
+
+| Fonte | O que foi observado | Aplicacao |
+|---|---|---|
+| [Resolume — Transform](https://resolume.com/support/en/transform) | Transform (posicao/escala/rotacao/anchor) e aplicado por clip/layer/group **e a composicao inteira**; o widget edita direto no monitor. | Nosso `OutputTransform` e o equivalente composition-level: scale/offset ja existiam; rotation/mirror/crop completam o conjunto Resolume-style. |
+| [Khronos — General OpenGL: Transformations](https://wikis.khronos.org/opengl/General_OpenGL%3A_Transformations) | NDC [-1,1] -> janela via viewport; modelview/projection se aplicam a `ftransform()` em shaders GLSL 120. | O transform e feito em **vertex space** (quad NDC calculado em C#), nao por matriz GL — mesmo resultado, sem depender de `glRotatef`/`glOrtho` deprecated. |
+| [LearnOpenGL — Framebuffers](https://learnopengl.com/Advanced-OpenGL/Framebuffers) / [RasterTek FBO](https://www.rastertek.com/gl4linuxtut25.html) | Todo render target exige `glViewport` no tamanho do alvo; textura FBO e "render output armazenado em imagem". | `RenderProgramPresent` faz bind do `_programPresentFbo` + viewport no tamanho do program-out antes do blit transformado — padrao identico ao mirror master/monitores. |
+
+**Conclusao:** a arquitetura (transform no present, FBO dedicado para o
+program-out, viewport por alvo) segue o padrao da industria. O bug
+encontrado na validacao era estado GL local (unidade de textura ativa /
+caminho fixed-function vs shader composto), nao conceitual — corrigido
+roteando o blit transformado pelo `_compositeProgram` quando disponivel.

@@ -377,6 +377,10 @@ void main()
     private double _outScale = 1.0;
     private double _outOffX;
     private double _outOffY;
+    private double _outRotDeg;
+    private bool _outMirrorX;
+    private bool _outMirrorY;
+    private double _outCropL, _outCropT, _outCropR, _outCropB;
     private readonly uint[] _genFboIds = new uint[2];
     private readonly uint[] _genFboTexIds = new uint[2];
     private int _genFboW;
@@ -498,6 +502,14 @@ void main()
     // frame (WriteableBitmap.WritePixels already does).
     private int _programW;
     private int _programH;
+    // Post-transform present target: the program-out window must show the
+    // SAME transformed frame the local output shows (scale/offset/rotation/
+    // mirror/crop), so the composition is blitted through the transform
+    // into this FBO once per frame and THAT is what gets read back.
+    private readonly uint[] _programPresentFbo = new uint[1];
+    private readonly uint[] _programPresentTex = new uint[1];
+    private int _programPresentW;
+    private int _programPresentH;
     private byte[]? _programBuffer;
     private readonly uint[] _programPbos = new uint[2];
     private int _programPboWrite;
@@ -697,29 +709,28 @@ void main()
     /// plus fractional offsets applied to the composed program on the
     /// single-view path. Identity values disable the transform.
     /// </summary>
-    public void SetOutputTransform(double scale, double offsetX, double offsetY)
+    public void SetOutputTransform(double scale, double offsetX, double offsetY,
+        double rotationDeg = 0, bool mirrorX = false, bool mirrorY = false,
+        double cropLeft = 0, double cropTop = 0, double cropRight = 0, double cropBottom = 0)
     {
         _outScale = Math.Clamp(scale, 0.05, 8.0);
         _outOffX = Math.Clamp(offsetX, -1.0, 1.0);
         _outOffY = Math.Clamp(offsetY, -1.0, 1.0);
+        _outRotDeg = Math.Clamp(rotationDeg, -180.0, 180.0);
+        _outMirrorX = mirrorX;
+        _outMirrorY = mirrorY;
+        _outCropL = Math.Clamp(cropLeft, 0.0, 0.45);
+        _outCropT = Math.Clamp(cropTop, 0.0, 0.45);
+        _outCropR = Math.Clamp(cropRight, 0.0, 0.45);
+        _outCropB = Math.Clamp(cropBottom, 0.0, 0.45);
     }
 
-    /// <summary>Program rect in GL bottom-up coords, or null when identity.</summary>
-    private (int X, int Y, int Width, int Height)? OutputRect()
-    {
-        // Transform is applied at the final present, so it always lives in
-        // backbuffer (screen) space — never in the supersampled FBO space.
-        var vw = _screenW > 0 ? _screenW : ViewportWidth;
-        var vh = _screenH > 0 ? _screenH : ViewportHeight;
-        if (vw <= 0 || vh <= 0) return null;
-        if (Math.Abs(_outScale - 1.0) < 0.001 && Math.Abs(_outOffX) < 0.001 && Math.Abs(_outOffY) < 0.001)
-            return null;
-        var w = Math.Max(1, (int)Math.Round(vw * _outScale));
-        var h = Math.Max(1, (int)Math.Round(vh * _outScale));
-        var x = (int)Math.Round((vw - w) / 2.0 + _outOffX * vw);
-        var yTop = (int)Math.Round((vh - h) / 2.0 + _outOffY * vh);
-        return (x, vh - yTop - h, w, h);
-    }
+    /// <summary>True when the transform is identity — callers can take the
+    /// plain fullscreen blit path.</summary>
+    private bool OutputTransformIsIdentity =>
+        Math.Abs(_outScale - 1.0) < 0.001 && Math.Abs(_outOffX) < 0.001 && Math.Abs(_outOffY) < 0.001
+        && Math.Abs(_outRotDeg) < 0.01 && !_outMirrorX && !_outMirrorY
+        && _outCropL < 0.001 && _outCropT < 0.001 && _outCropR < 0.001 && _outCropB < 0.001;
 
     public int ViewportWidth { get; private set; }
     /// <summary>Internal render scale (supersampling): the program renders at
@@ -1090,6 +1101,7 @@ void main()
                 gl.MatrixMode(OpenGL.GL_MODELVIEW);
                 gl.LoadIdentity();
                 DrawCompositionPresent(gl);
+                if (ProgramOutEnabled) RenderProgramPresent(gl);
                 // Operator-only overlays: drawn after the composition is
                 // presented/mirrored so they never leak into the recorded file
                 // or the PREVIEW/COMPOSITION monitors.
@@ -1120,6 +1132,10 @@ void main()
                     ViewportHeight = _screenH;
                     gl.Viewport(0, 0, _screenW, _screenH);
                 }
+                // The UV-remap path also fills _compositionFbo — the program-out
+                // feed must be fed here too, otherwise the dedicated window
+                // freezes on black whenever remap is active.
+                if (ProgramOutEnabled) RenderProgramPresent(gl);
                 DrawDiagnosticOverlays(gl);
             }
 
@@ -1329,15 +1345,116 @@ void main()
 
     // ---- Program-out frame feed (dedicated output window) ----
 
-    /// <summary>Read the composition FBO every frame for the program-out
+    /// <summary>Blit the composition through the output transform into the
+    /// program-present FBO — the frame the dedicated output window shows is
+    /// identical to what the local present shows, transform included.</summary>
+    private void RenderProgramPresent(OpenGL gl)
+    {
+        var w = _programW;
+        var h = _programH;
+        if (w <= 0 || h <= 0 || _compositionTex[0] == 0) return;
+        if (!EnsureProgramPresent(gl, w, h)) return;
+
+        var previous = new int[1];
+        gl.GetInteger(OpenGL.GL_FRAMEBUFFER_BINDING_EXT, previous);
+        try
+        {
+            gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, _programPresentFbo[0]);
+            gl.Viewport(0, 0, w, h);
+            gl.Disable(OpenGL.GL_SCISSOR_TEST);
+            gl.ClearColor(0f, 0f, 0f, 1f);
+            gl.Clear(OpenGL.GL_COLOR_BUFFER_BIT);
+            gl.MatrixMode(OpenGL.GL_PROJECTION);
+            gl.LoadIdentity();
+            gl.MatrixMode(OpenGL.GL_MODELVIEW);
+            gl.LoadIdentity();
+            if (OutputTransformIsIdentity)
+                DrawFullscreenTexture(gl, _compositionTex[0], 1f);
+            else
+                DrawOutputTransformed(gl, _compositionTex[0], w, h);
+        }
+        finally
+        {
+            gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, (uint)previous[0]);
+            var vw = _screenW > 0 ? _screenW : ViewportWidth;
+            var vh = _screenH > 0 ? _screenH : ViewportHeight;
+            gl.Viewport(0, 0, vw, vh);
+            gl.MatrixMode(OpenGL.GL_PROJECTION);
+            gl.LoadIdentity();
+            gl.MatrixMode(OpenGL.GL_MODELVIEW);
+            gl.LoadIdentity();
+        }
+    }
+
+    private bool EnsureProgramPresent(OpenGL gl, int w, int h)
+    {
+        if (_programPresentFbo[0] != 0 && _programPresentW == w && _programPresentH == h)
+            return true;
+        var restore = new int[1];
+        gl.GetInteger(OpenGL.GL_FRAMEBUFFER_BINDING_EXT, restore);
+        try
+        {
+            DeleteProgramPresent(gl);
+            gl.GenTextures(1, _programPresentTex);
+            gl.GenFramebuffersEXT(1, _programPresentFbo);
+            gl.BindTexture(OpenGL.GL_TEXTURE_2D, _programPresentTex[0]);
+            gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_MIN_FILTER, OpenGL.GL_LINEAR);
+            gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_MAG_FILTER, OpenGL.GL_LINEAR);
+            gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_WRAP_S, OpenGL.GL_CLAMP_TO_EDGE);
+            gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_WRAP_T, OpenGL.GL_CLAMP_TO_EDGE);
+            gl.TexImage2D(OpenGL.GL_TEXTURE_2D, 0, OpenGL.GL_RGBA, w, h, 0,
+                OpenGL.GL_RGBA, OpenGL.GL_UNSIGNED_BYTE, IntPtr.Zero);
+            gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, _programPresentFbo[0]);
+            gl.FramebufferTexture2DEXT(OpenGL.GL_FRAMEBUFFER_EXT, OpenGL.GL_COLOR_ATTACHMENT0_EXT,
+                OpenGL.GL_TEXTURE_2D, _programPresentTex[0], 0);
+            if (gl.CheckFramebufferStatusEXT(OpenGL.GL_FRAMEBUFFER_EXT) != OpenGL.GL_FRAMEBUFFER_COMPLETE_EXT)
+            {
+                _logger.Warn("[Render] program-present FBO incomplete");
+                DeleteProgramPresent(gl);
+                return false;
+            }
+            _programPresentW = w;
+            _programPresentH = h;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _logger.Warn($"[Render] program-present FBO setup failed: {ex.Message}");
+            DeleteProgramPresent(gl);
+            return false;
+        }
+        finally
+        {
+            gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, (uint)restore[0]);
+            gl.BindTexture(OpenGL.GL_TEXTURE_2D, 0);
+        }
+    }
+
+    private void DeleteProgramPresent(OpenGL gl)
+    {
+        if (_programPresentFbo[0] != 0)
+        {
+            gl.DeleteFramebuffersEXT(1, _programPresentFbo);
+            _programPresentFbo[0] = 0;
+        }
+        if (_programPresentTex[0] != 0)
+        {
+            gl.DeleteTextures(1, _programPresentTex);
+            _programPresentTex[0] = 0;
+        }
+        _programPresentW = 0;
+        _programPresentH = 0;
+    }
+
+    /// <summary>Read the program-present FBO every frame for the program-out
     /// window. Uses the same PBO ping-pong as the monitor capture so the GPU
     /// readback never stalls the render thread; publishes the PREVIOUS frame
     /// (one frame of latency, invisible at show rates).</summary>
     private void CaptureProgramFrame(OpenGL gl)
     {
         if (!ProgramOutEnabled) return;
-        var w = _compositionW;
-        var h = _compositionH;
+        var w = _programPresentW;
+        var h = _programPresentH;
         if (w <= 0 || h <= 0) return;
         var size = checked(w * h * 4);
         if (_programBuffer == null || _programBuffer.Length != size)
@@ -1345,7 +1462,7 @@ void main()
 
         // Panic blackout must reach the program-out window too — publish a
         // black frame instead of freezing on the last composition image.
-        if (Blackout || !_compositionFrameActive || _compositionFbo[0] == 0)
+        if (Blackout || !_compositionFrameActive || _programPresentFbo[0] == 0)
         {
             Array.Clear(_programBuffer, 0, size);
             ProgramFramesReady?.Invoke(_programBuffer, w, h);
@@ -1371,7 +1488,7 @@ void main()
         gl.GetInteger(OpenGL.GL_FRAMEBUFFER_BINDING_EXT, previous);
         try
         {
-            gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, _compositionFbo[0]);
+            gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, _programPresentFbo[0]);
             gl.ReadPixels(0, 0, w, h, OpenGL.GL_BGRA, OpenGL.GL_UNSIGNED_BYTE, _programBuffer);
         }
         catch (Exception ex)
@@ -1406,7 +1523,7 @@ void main()
             gl.GetInteger(OpenGL.GL_FRAMEBUFFER_BINDING_EXT, previous);
             try
             {
-                gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, _compositionFbo[0]);
+                gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, _programPresentFbo[0]);
                 gl.BindBuffer(OpenGL.GL_PIXEL_PACK_BUFFER, _programPbos[write]);
                 gl.ReadPixels(0, 0, w, h, OpenGL.GL_BGRA, OpenGL.GL_UNSIGNED_BYTE, IntPtr.Zero);
             }
@@ -2616,40 +2733,109 @@ void main()
     /// (normal, advanced non-remap, UV remap) uniformly at the final blit.</summary>
     private void DrawCompositionPresent(OpenGL gl)
     {
-        var t = OutputRect();
-        var transformed = t.HasValue;
-        // Program-out aspect fit: the composition may render at a fixed
-        // output resolution whose aspect differs from the backbuffer (e.g.
-        // 16:9 program inside a narrow preview window). Letterbox instead of
-        // stretching; the dedicated output window shows the same frame at
-        // native resolution.
-        var fit = !transformed && _compositionFrameActive && _compositionW > 1 && _compositionH > 1
-            ? FitAspectRect(_screenW, _screenH, _compositionW, _compositionH) : null;
-        if (transformed)
+        var vw = _screenW > 0 ? _screenW : ViewportWidth;
+        var vh = _screenH > 0 ? _screenH : ViewportHeight;
+        if (!OutputTransformIsIdentity && _compositionTex[0] != 0)
         {
-            var r = t!.Value;
-            gl.Enable(OpenGL.GL_SCISSOR_TEST);
-            gl.Scissor(r.X, r.Y, r.Width, r.Height);
-            gl.Viewport(r.X, r.Y, r.Width, r.Height);
+            // Full transform (scale/offset/rotation/mirror/crop) in vertex
+            // space — the quad itself carries the transform, so GL clips at
+            // the backbuffer and no scissor state is needed.
+            DrawOutputTransformed(gl, _compositionTex[0], vw, vh);
+            DrawMasterDimmer(gl);
+            return;
         }
-        else if (fit.HasValue)
+
+        // Identity transform: aspect-fit the composition into the backbuffer
+        // when the program resolution's aspect differs from the window's.
+        var fit = _compositionFrameActive && _compositionW > 1 && _compositionH > 1
+            ? FitAspectRect(vw, vh, _compositionW, _compositionH) : null;
+        if (fit.HasValue)
         {
             var f = fit!.Value;
             gl.Viewport(f.X, f.Y, f.W, f.H);
         }
         DrawCompositionTexture(gl);
         DrawMasterDimmer(gl);
-        if (transformed || fit.HasValue)
+        if (fit.HasValue)
         {
-            if (transformed) gl.Disable(OpenGL.GL_SCISSOR_TEST);
-            var vw = _screenW > 0 ? _screenW : ViewportWidth;
-            var vh = _screenH > 0 ? _screenH : ViewportHeight;
             gl.Viewport(0, 0, vw, vh);
             gl.MatrixMode(OpenGL.GL_PROJECTION);
             gl.LoadIdentity();
             gl.MatrixMode(OpenGL.GL_MODELVIEW);
             gl.LoadIdentity();
         }
+    }
+
+    /// <summary>
+    /// Blit a composition-space texture through the whole output transform
+    /// (scale, offset, rotation, mirror, crop) in vertex space. vw/vh are the
+    /// TARGET's pixel dimensions in GL bottom-up coords — works identically
+    /// for the backbuffer, the master preview FBO and the program-out FBO,
+    /// which is what keeps preview, local output, program-out and recording
+    /// coherent under the same transform.
+    /// </summary>
+    private void DrawOutputTransformed(OpenGL gl, uint tex, int vw, int vh)
+    {
+        if (vw <= 0 || vh <= 0) return;
+        // Route through the composite program when available: it is the same
+        // shader path DrawFullscreenTexture uses for the identity blit, so the
+        // transformed present stays pixel-identical in behavior (fixed-function
+        // fallback kept for contexts where the program failed to build).
+        var useShader = _compositeProgram != 0;
+        gl.UseProgram(useShader ? _compositeProgram : 0);
+        gl.ActiveTexture(OpenGL.GL_TEXTURE0);
+        gl.Enable(OpenGL.GL_TEXTURE_2D);
+        gl.BindTexture(OpenGL.GL_TEXTURE_2D, tex);
+        if (useShader)
+        {
+            gl.Uniform1(_uCompTex, 0);
+            gl.Uniform1(_uCompAlpha, 1f);
+        }
+        else
+        {
+            gl.Color(1f, 1f, 1f, 1f);
+        }
+
+        var cx = vw * 0.5;
+        var cy = vh * 0.5;
+        var w = vw * _outScale;
+        var h = vh * _outScale;
+        var x0 = cx - w * 0.5 + _outOffX * vw;
+        var y0 = cy - h * 0.5 + _outOffY * vh;
+        var x1 = x0 + w;
+        var y1 = y0 + h;
+
+        // Crop window in texture space (v: 0=bottom of FBO, 1=top).
+        var u0 = _outCropL; var u1 = 1.0 - _outCropR;
+        var v0 = _outCropB; var v1 = 1.0 - _outCropT;
+        if (_outMirrorX) (u0, u1) = (u1, u0);
+        if (_outMirrorY) (v0, v1) = (v1, v0);
+
+        var rad = _outRotDeg * Math.PI / 180.0;
+        var cos = Math.Cos(rad);
+        var sin = Math.Sin(rad);
+
+        // GL_QUADS order: bottom-left, bottom-right, top-right, top-left.
+        Span<(double X, double Y)> corners = stackalloc (double, double)[4];
+        corners[0] = (x0, y0); corners[1] = (x1, y0); corners[2] = (x1, y1); corners[3] = (x0, y1);
+        ReadOnlySpan<(double U, double V)> uvs = stackalloc (double, double)[4]
+            { (u0, v0), (u1, v0), (u1, v1), (u0, v1) };
+
+        gl.Begin(OpenGL.GL_QUADS);
+        for (var i = 0; i < 4; i++)
+        {
+            var (px, py) = corners[i];
+            var dx = px - cx;
+            var dy = py - cy;
+            var rx = cx + dx * cos - dy * sin;
+            var ry = cy + dx * sin + dy * cos;
+            var (uu, vv) = uvs[i];
+            gl.TexCoord((float)uu, (float)vv);
+            gl.Vertex((float)(rx / cx - 1.0), (float)(ry / cy - 1.0));
+        }
+        gl.End();
+        gl.BindTexture(OpenGL.GL_TEXTURE_2D, 0);
+        gl.Color(1f, 1f, 1f, 1f);
     }
 
     /// <summary>Largest centered rect of the composition's aspect inside the
@@ -2759,23 +2945,15 @@ void main()
             gl.LoadIdentity();
             gl.MatrixMode(OpenGL.GL_MODELVIEW);
             gl.LoadIdentity();
-            // Mirror what the screen actually shows: apply the output
-            // transform when master and backbuffer share dimensions.
-            var t = _masterW == _screenW && _masterH == _screenH ? OutputRect() : null;
-            if (t.HasValue)
-            {
-                var r = t!.Value;
-                gl.Enable(OpenGL.GL_SCISSOR_TEST);
-                gl.Scissor(r.X, r.Y, r.Width, r.Height);
-                gl.Viewport(r.X, r.Y, r.Width, r.Height);
-            }
-            DrawFullscreenTexture(gl, _compositionTex[0], 1f);
+            // Mirror what the outputs actually show: the transform is
+            // normalized, so it applies identically at master resolution —
+            // preview, local present, program-out and recording stay
+            // coherent even under supersample/program-out res changes.
+            if (OutputTransformIsIdentity)
+                DrawFullscreenTexture(gl, _compositionTex[0], 1f);
+            else
+                DrawOutputTransformed(gl, _compositionTex[0], _masterW, _masterH);
             LastPreviewMirrorFrame = LastCompositionFrame;
-            if (t.HasValue)
-            {
-                gl.Disable(OpenGL.GL_SCISSOR_TEST);
-                gl.Viewport(0, 0, _masterW, _masterH);
-            }
         }
         finally
         {
@@ -4136,6 +4314,7 @@ void main()
             }
             DeleteMonitorPbos(gl);
             DeleteProgramPbos(gl);
+            DeleteProgramPresent(gl);
             DeleteGenerativeFbos(gl);
             DeleteUvLookupMap(gl);
             DeleteMasterComposition(gl);

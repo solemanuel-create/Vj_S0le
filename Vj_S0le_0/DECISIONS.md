@@ -489,3 +489,31 @@ estrela abstratos).
 GLSL 120 puro e compila em todos os drivers testados. O medallion de 8
 celulas e o "layout" fixo — presets por motivo ficam para um schema de
 variantes futuro (mesma limitacao consciente do parameter mapping).
+
+## ADR — OutputTransform v2: rotation/mirror/crop + program-present FBO (2026-12-09)
+
+**Contexto:** o transform de saida (scale/offset) existia so no present do
+backbuffer via scissor+viewport; o program-out lia o `_compositionFbo` cru
+e mostrava frame **sem** transform — preview, local e program-out
+divergiam. Pedido do VJ: rotacao, espelhamento e crop no output inteiro
+(estilo Resolume Transform composition-level).
+
+**Decisao:**
+1. `OutputTransformSettings` ganha `rotation` (±180), `mirror_x/y`,
+   `crop_left/top/right/bottom` (0..0.45, soma segura < 1) — schema
+   retrocompativel (defaults = identidade, sem migracao).
+2. Novo `DrawOutputTransformed`: quad unico com posicao/rotacao/espelho/
+   crop calculados em C# para NDC — aplicado **em todo alvo** (backbuffer,
+   master preview FBO, program-present FBO), mantendo preview/program-out/
+   gravacao coerentes. Usa `_compositeProgram` quando compilado
+   (fixed-function como fallback).
+3. `RenderProgramPresent`: blit da composicao atraves do transform para um
+   FBO dedicado (`_programPresentFbo`) na resolucao do program-out;
+   `CaptureProgramFrame` le ESSE FBO — o feed dedicado passa a mostrar
+   exatamente o que a saida local mostra, transform incluido.
+4. UI: ROT slider, MIRROR X/Y, CROP L/R e T/B no painel OUTPUT TRANSFORM;
+   RESET zera tudo. `ProjectStore` sanitiza os novos campos no load.
+
+**Trade-off:** o readback do program-out continua por frame (PBO ping-pong,
+~8 MB em 1080p) — aceito; DXGI share fica como otimizacao futura ja
+registrada. Crop limitado a 0.45/lado para nunca gerar janela vazia.

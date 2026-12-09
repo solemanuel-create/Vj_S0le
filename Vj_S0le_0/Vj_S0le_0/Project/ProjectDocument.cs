@@ -810,6 +810,30 @@ public sealed class OutputTransformSettings
     /// <summary>Vertical offset as a fraction of viewport height (-1..1).</summary>
     [JsonPropertyName("offset_y")]
     public double OffsetY { get; set; }
+
+    /// <summary>Rotation in degrees around the output center (-180..180).</summary>
+    [JsonPropertyName("rotation")]
+    public double Rotation { get; set; }
+
+    /// <summary>Mirror the program horizontally (Resolume-style flip).</summary>
+    [JsonPropertyName("mirror_x")]
+    public bool MirrorX { get; set; }
+
+    /// <summary>Mirror the program vertically.</summary>
+    [JsonPropertyName("mirror_y")]
+    public bool MirrorY { get; set; }
+
+    /// <summary>Crop fractions 0..0.45 removed from each edge of the
+    /// composition before the transform — crop+scale combined lets the VJ
+    /// cut dead space without touching layers.</summary>
+    [JsonPropertyName("crop_left")]
+    public double CropLeft { get; set; }
+    [JsonPropertyName("crop_top")]
+    public double CropTop { get; set; }
+    [JsonPropertyName("crop_right")]
+    public double CropRight { get; set; }
+    [JsonPropertyName("crop_bottom")]
+    public double CropBottom { get; set; }
 }
 
 /// <summary>

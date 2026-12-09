@@ -1333,6 +1333,35 @@
                                 </DockPanel>
                                 <Slider x:Name="OutPosYSlider" Style="{StaticResource ThinSlider}" Minimum="-1" Maximum="1"
                                         Value="0" ValueChanged="OutPosYSlider_ValueChanged"/>
+                                <DockPanel Margin="0,6,0,2">
+                                    <TextBlock Text="ROT" FontSize="9" FontWeight="SemiBold" Foreground="{StaticResource Muted}"/>
+                                    <TextBlock x:Name="OutRotText" Text="0°" Style="{StaticResource Mono}" FontSize="9" HorizontalAlignment="Right"/>
+                                </DockPanel>
+                                <Slider x:Name="OutRotSlider" Style="{StaticResource ThinSlider}" Minimum="-180" Maximum="180"
+                                        Value="0" ValueChanged="OutRotSlider_ValueChanged"/>
+                                <StackPanel Orientation="Horizontal" Margin="0,6,0,2">
+                                    <CheckBox x:Name="OutMirrorXBtn" Content="MIRROR X" FontSize="8" Foreground="{StaticResource Muted}"
+                                              VerticalAlignment="Center" Margin="0,0,10,0" Checked="OutMirror_Changed" Unchecked="OutMirror_Changed"/>
+                                    <CheckBox x:Name="OutMirrorYBtn" Content="MIRROR Y" FontSize="8" Foreground="{StaticResource Muted}"
+                                              VerticalAlignment="Center" Checked="OutMirror_Changed" Unchecked="OutMirror_Changed"/>
+                                </StackPanel>
+                                <TextBlock Text="CROP" FontSize="9" FontWeight="SemiBold" Foreground="{StaticResource Muted}" Margin="0,2,0,0"/>
+                                <DockPanel Margin="0,2,0,0">
+                                    <TextBlock Text="L / R" FontSize="8" Foreground="{StaticResource Faint}"/>
+                                    <TextBlock x:Name="OutCropLText" Text="0%" Style="{StaticResource Mono}" FontSize="8" HorizontalAlignment="Right"/>
+                                </DockPanel>
+                                <Slider x:Name="OutCropLSlider" Style="{StaticResource ThinSlider}" Minimum="0" Maximum="0.45"
+                                        Value="0" ValueChanged="OutCropLSlider_ValueChanged"/>
+                                <Slider x:Name="OutCropRSlider" Style="{StaticResource ThinSlider}" Minimum="0" Maximum="0.45"
+                                        Value="0" ValueChanged="OutCropRSlider_ValueChanged" Margin="0,-2,0,4"/>
+                                <DockPanel Margin="0,0,0,0">
+                                    <TextBlock Text="T / B" FontSize="8" Foreground="{StaticResource Faint}"/>
+                                    <TextBlock x:Name="OutCropTText" Text="0%" Style="{StaticResource Mono}" FontSize="8" HorizontalAlignment="Right"/>
+                                </DockPanel>
+                                <Slider x:Name="OutCropTSlider" Style="{StaticResource ThinSlider}" Minimum="0" Maximum="0.45"
+                                        Value="0" ValueChanged="OutCropTSlider_ValueChanged"/>
+                                <Slider x:Name="OutCropBSlider" Style="{StaticResource ThinSlider}" Minimum="0" Maximum="0.45"
+                                        Value="0" ValueChanged="OutCropBSlider_ValueChanged" Margin="0,-2,0,4"/>
                                 <Button Style="{StaticResource PanelBtn}" Margin="0,8,0,0" Click="OutResetBtn_Click"
                                         ToolTip="Volta scale=1 pos=0">
                                     <TextBlock Text="RESET" FontFamily="Consolas" FontSize="9" FontWeight="Bold"

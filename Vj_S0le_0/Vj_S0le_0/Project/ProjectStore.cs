@@ -412,6 +412,11 @@ public sealed class ProjectStore
         ot.Scale = ClampV("output_transform.scale", ot.Scale, 0.05, 8.0, 1.0);
         ot.OffsetX = ClampV("output_transform.offset_x", ot.OffsetX, -1.0, 1.0, 0.0);
         ot.OffsetY = ClampV("output_transform.offset_y", ot.OffsetY, -1.0, 1.0, 0.0);
+        ot.Rotation = ClampV("output_transform.rotation", ot.Rotation, -180.0, 180.0, 0.0);
+        ot.CropLeft = ClampV("output_transform.crop_left", ot.CropLeft, 0.0, 0.45, 0.0);
+        ot.CropTop = ClampV("output_transform.crop_top", ot.CropTop, 0.0, 0.45, 0.0);
+        ot.CropRight = ClampV("output_transform.crop_right", ot.CropRight, 0.0, 0.45, 0.0);
+        ot.CropBottom = ClampV("output_transform.crop_bottom", ot.CropBottom, 0.0, 0.45, 0.0);
 
         var wall = doc.Wall ??= new WallSettings();
         wall.Screens ??= new List<int>();
