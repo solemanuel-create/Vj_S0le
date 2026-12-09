@@ -90,7 +90,8 @@ public sealed class MediaModule : IModule
         // Device URIs ("webcam:default", "webcam:EOS") are not file paths: they
         // must reach CreateSource untouched or they open as a bogus file.
         if (!uri.StartsWith("webcam:", StringComparison.OrdinalIgnoreCase) &&
-            !uri.StartsWith("ndi:", StringComparison.OrdinalIgnoreCase))
+            !uri.StartsWith("ndi:", StringComparison.OrdinalIgnoreCase) &&
+            !uri.StartsWith("kinect:", StringComparison.OrdinalIgnoreCase))
             uri = ProjectStore.ResolveMediaPath(uri);
         var key = Normalize(uri);
         lock (_gate)
@@ -194,6 +195,11 @@ public sealed class MediaModule : IModule
             var ndi = new NdiMediaSource(key, uri, _logger);
             ndi.PcmReady += (pcm, rate) => PcmSink?.Invoke(pcm, rate);
             return ndi;
+        }
+
+        if (uri.StartsWith("kinect:", StringComparison.OrdinalIgnoreCase))
+        {
+            return new KinectMediaSource(key, uri, _logger);
         }
 
         var ext = Path.GetExtension(uri);

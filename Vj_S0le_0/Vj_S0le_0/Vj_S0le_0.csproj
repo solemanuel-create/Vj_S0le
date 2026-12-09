@@ -33,11 +33,15 @@
     binary below; KinectModule spawns it and reports "no-bridge" when absent.
   -->
   <!-- The native Kinect bridge travels with the app; KinectModule finds it next
-       to the binary. A wildcard Include is used on purpose: a missing file
-       removes nothing, while a missing HintPath in an ItemGroup Condition
-       silently skipped the whole copy on this toolchain. -->
+       to the binary. Sources live one level up in Vj_S0le_0\KinectBridge\ (the
+       tracked canonical copy); the exe is a local build artefact (gitignored).
+       A wildcard Include is used on purpose: a missing exe (bridge not built
+       yet) removes nothing, while a missing HintPath silently skipped the
+       whole copy on this toolchain. Link flattens to the output root so
+       BridgePath() and package-portable.ps1 find KinectBridge.exe directly. -->
   <ItemGroup>
-    <None Include="KinectBridge\*.exe">
+    <None Include="..\KinectBridge\*.exe">
+      <Link>%(Filename)%(Extension)</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
   </ItemGroup>

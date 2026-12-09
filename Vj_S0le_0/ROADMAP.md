@@ -314,7 +314,7 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 - [x] `UvLookupMapFbo` em `RGBA32F` e shader Remap opt-in (`R`/`--uv-remap`), com fallback geométrico.
 - [x] Roteamento de slice para superfície de origem por `source_surface_id`, com fallback compatível para a primeira superfície visível.
 - [x] Composição mestre em FBO RGBA8 antes do Remap UV, com reconstrução por resolução e liberação no shutdown.
-- [ ] Abas visuais, handles de aresta/centro e mesh Bezier.
+- [~] Mesh warp: `smooth` (Catmull-Rom bicúbico, 6×6 sub-células no bake) + handles de bounding box (centro translada / arestas escalam) + wireframe de borda + sanitize de mesh no ProjectStore. Pendente: abas visuais e curvatura de borda externa (spline no OutputQuad).
 - [ ] Gate físico com projetor e múltiplas saídas.
 
 **Próxima:** Fase 7

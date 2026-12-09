@@ -1,0 +1,343 @@
+﻿using System;
+using System.Diagnostics;
+using System.IO;
+using System.Threading;
+using Vj_S0le_0.Core;
+
+namespace Vj_S0le_0.Media;
+
+/// <summary>
+/// Kinect v1 (Xbox 360 / 1473, SDK v1.8) visual source.
+/// Runs KinectBridge.exe --stream &lt;mode&gt; and reads BGRA frames from stdout
+/// using a small binary packet protocol (KFB1). This keeps the SDK in a native
+/// process (required on .NET 9) and delivers frames as IMediaSource BGRA so the
+/// whole pipeline (shaders, FX, mapping, wall, recorder) works unchanged.
+///
+/// URI: kinect:color | kinect:depth | kinect:rawdepth | kinect:infrared |
+///      kinect:player | kinect:pointcloud-depth | kinect:pointcloud-color
+/// </summary>
+public sealed class KinectMediaSource : IMediaSource
+{
+    private readonly ILogger _logger;
+    private readonly object _frameGate = new();
+    private readonly string _mode;
+    private Process? _process;
+    private Thread? _reader;
+    private volatile bool _stop;
+    private byte[]? _latest;
+    private int _w, _h;
+    private bool _newFrame;
+    private long _frameCount;
+    private DateTimeOffset _lastFrameAt = DateTimeOffset.MinValue;
+
+    public KinectMediaSource(string id, string uri, ILogger logger)
+    {
+        Id = id;
+        Uri = uri;
+        _logger = logger;
+        _mode = ParseMode(uri);
+    }
+
+    public string Id { get; }
+    public string Uri { get; }
+    public MediaSourceKind Kind => MediaSourceKind.Webcam; // treated as live device source
+    public MediaSourceState State { get; private set; } = MediaSourceState.Unloaded;
+    public string? LastError { get; private set; }
+    public int Width => _w;
+    public int Height => _h;
+    public byte[]? PixelsBgra { get { lock (_frameGate) return _latest; } }
+    public bool HasNewFrame { get { lock (_frameGate) return _newFrame; } }
+
+    public static string ParseMode(string uri)
+    {
+        var rest = (uri ?? "").Trim();
+        if (rest.StartsWith("kinect://", StringComparison.OrdinalIgnoreCase)) rest = rest.Substring(9);
+        else if (rest.StartsWith("kinect:", StringComparison.OrdinalIgnoreCase)) rest = rest.Substring(7);
+        rest = rest.Trim().ToLowerInvariant();
+        return rest switch
+        {
+            "color" or "rgb" => "color",
+            "depth" => "depth",
+            "rawdepth" or "depthraw" or "raw-depth" => "rawdepth",
+            "infrared" or "ir" => "infrared",
+            "player" or "playerindex" or "player-index" or "bodyindex" => "player",
+            "pointcloud-depth" or "pointclouddepth" or "depth-pointcloud" => "pointcloud-depth",
+            "pointcloud-color" or "pointcloudcolor" or "color-pointcloud" => "pointcloud-color",
+            "test" or "smoke" => "test",
+            _ => "color"
+        };
+    }
+
+    public static string LabelForMode(string mode) => mode switch
+    {
+        "color" => "Color",
+        "depth" => "Depth",
+        "rawdepth" => "Raw Depth",
+        "infrared" => "Infrared",
+        "player" => "Player Index",
+        "pointcloud-depth" => "Depth Point Cloud",
+        "pointcloud-color" => "Color Point Cloud",
+        _ => mode
+    };
+
+    public void Open()
+    {
+        if (_process != null) return;
+        _stop = false;
+        State = MediaSourceState.Loading;
+        if (_mode == "test")
+        {
+            StartTestPattern();
+            return;
+        }
+        try
+        {
+            var exe = BridgePath();
+            if (exe == null)
+            {
+                State = MediaSourceState.Missing;
+                LastError = "KinectBridge.exe nao encontrado ao lado do app";
+                _logger.Warn("[KinectSrc] " + LastError);
+                return;
+            }
+
+            var psi = new ProcessStartInfo(exe)
+            {
+                Arguments = "--stream " + _mode,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            };
+            _process = Process.Start(psi);
+            if (_process == null)
+            {
+                State = MediaSourceState.Faulted;
+                LastError = "Process.Start retornou null";
+                return;
+            }
+
+            _reader = new Thread(ReadLoop) { IsBackground = true, Name = "KinectStream-" + _mode };
+            _reader.Start();
+            // drain stderr to log (small)
+            new Thread(ReadErrLoop) { IsBackground = true, Name = "KinectStreamErr-" + _mode }.Start();
+            _logger.Info($"[KinectSrc] bridge started mode={_mode} uri={Uri}");
+        }
+        catch (Exception ex)
+        {
+            State = MediaSourceState.Faulted;
+            LastError = ex.Message;
+            _logger.Warn($"[KinectSrc] open failed: {ex.Message}");
+        }
+    }
+
+    private static string? BridgePath()
+    {
+        var dir = AppContext.BaseDirectory;
+        foreach (var candidate in new[] { "KinectBridge.exe", Path.Combine("KinectBridge", "KinectBridge.exe") })
+        {
+            var full = Path.Combine(dir, candidate);
+            if (File.Exists(full)) return full;
+        }
+        return null;
+    }
+
+    private void ReadLoop()
+    {
+        var p = _process;
+        if (p == null) return;
+        try
+        {
+            // Binary stdout. Protocol per frame:
+            // magic[4] = 'K','F','B','1'
+            // mode[1], flags[1], reserved[2]
+            // width[2 LE], height[2 LE]
+            // payloadBytes[4 LE]
+            // payload BGRA
+            using var s = p.StandardOutput.BaseStream;
+            var header = new byte[16];
+            while (!_stop)
+            {
+                if (!ReadExact(s, header, 0, 16)) break;
+                if (header[0] != (byte)'K' || header[1] != (byte)'F' || header[2] != (byte)'B' || header[3] != (byte)'1')
+                {
+                    // Lost sync or bridge printed text; try to resync by scanning for magic.
+                    if (!Resync(s, header)) break;
+                }
+                int w = header[8] | (header[9] << 8);
+                int h = header[10] | (header[11] << 8);
+                int len = header[12] | (header[13] << 8) | (header[14] << 16) | (header[15] << 24);
+                if (w <= 0 || h <= 0 || w > 4096 || h > 4096 || len <= 0 || len > 64 * 1024 * 1024)
+                {
+                    LastError = $"frame invalido {w}x{h} len={len}";
+                    State = MediaSourceState.Faulted;
+                    break;
+                }
+                var buf = new byte[len];
+                if (!ReadExact(s, buf, 0, len)) break;
+                lock (_frameGate)
+                {
+                    _latest = buf;
+                    _w = w;
+                    _h = h;
+                    _newFrame = true;
+                    _frameCount++;
+                    _lastFrameAt = DateTimeOffset.UtcNow;
+                    State = MediaSourceState.Ready;
+                    LastError = null;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            if (!_stop)
+            {
+                LastError = ex.Message;
+                State = MediaSourceState.Faulted;
+                _logger.Warn($"[KinectSrc] read failed ({_mode}): {ex.Message}");
+            }
+        }
+        finally
+        {
+            if (!_stop && State != MediaSourceState.Ready)
+            {
+                try
+                {
+                    if (p.HasExited && p.ExitCode != 0)
+                        LastError = $"bridge saiu ({p.ExitCode})";
+                }
+                catch { }
+                if (State == MediaSourceState.Loading) State = MediaSourceState.Faulted;
+            }
+        }
+    }
+
+    private static bool ReadExact(Stream s, byte[] buf, int offset, int count)
+    {
+        int read = 0;
+        while (read < count)
+        {
+            int n = s.Read(buf, offset + read, count - read);
+            if (n <= 0) return false;
+            read += n;
+        }
+        return true;
+    }
+
+    private static bool Resync(Stream s, byte[] header)
+    {
+        // shift window byte-by-byte looking for KFB1
+        var window = new byte[4];
+        Array.Copy(header, 0, window, 0, 4);
+        while (true)
+        {
+            if (window[0] == (byte)'K' && window[1] == (byte)'F' && window[2] == (byte)'B' && window[3] == (byte)'1')
+            {
+                Array.Copy(window, 0, header, 0, 4);
+                return ReadExact(s, header, 4, 12);
+            }
+            window[0] = window[1]; window[1] = window[2]; window[2] = window[3];
+            int b = s.ReadByte();
+            if (b < 0) return false;
+            window[3] = (byte)b;
+        }
+    }
+
+    private void ReadErrLoop()
+    {
+        try
+        {
+            var p = _process;
+            if (p == null) return;
+            string? line;
+            while (!_stop && (line = p.StandardError.ReadLine()) != null)
+            {
+                line = line.Trim();
+                if (line.Length == 0) continue;
+                _logger.Warn($"[KinectSrc:{_mode}] {line}");
+                // capture last meaningful error for UI
+                if (line.Contains("error", StringComparison.OrdinalIgnoreCase) || line.Contains("falha", StringComparison.OrdinalIgnoreCase))
+                    LastError = line;
+            }
+        }
+        catch { }
+    }
+
+    public void Update(double deltaTime)
+    {
+        // If process died, surface it.
+        var p = _process;
+        if (p != null && p.HasExited && State == MediaSourceState.Loading)
+        {
+            State = MediaSourceState.Faulted;
+            if (string.IsNullOrEmpty(LastError)) LastError = $"bridge saiu ({p.ExitCode})";
+        }
+    }
+
+    public byte[]? ConsumeFrame()
+    {
+        lock (_frameGate)
+        {
+            if (!_newFrame) return null;
+            _newFrame = false;
+            return _latest;
+        }
+    }
+
+    private void StartTestPattern()
+    {
+        // Synthetic frame so the full pipeline (shader/FX/mapping/recorder) can be
+        // validated without a physical Kinect. Simulates a depth-like gradient + moving blob.
+        var th = new Thread(() =>
+        {
+            int w = 640, h = 480;
+            var buf = new byte[w * h * 4];
+            double t0 = Environment.TickCount64 / 1000.0;
+            while (!_stop)
+            {
+                double t = Environment.TickCount64 / 1000.0 - t0;
+                int cx = (int)(w * (0.5 + 0.25 * Math.Sin(t * 1.1)));
+                int cy = (int)(h * (0.5 + 0.20 * Math.Cos(t * 0.9)));
+                for (int y = 0; y < h; y++)
+                {
+                    int row = y * w * 4;
+                    for (int x = 0; x < w; x++)
+                    {
+                        double dx = (x - cx) / 90.0; double dy = (y - cy) / 90.0;
+                        double d = Math.Sqrt(dx * dx + dy * dy);
+                        double blob = Math.Max(0, 1.0 - d);
+                        byte depth = (byte)(30 + 180 * (1.0 - (double)y / h));
+                        byte r = (byte)Math.Clamp(depth * 0.2 + blob * 220 + 40 * Math.Sin(t + x * 0.02), 0, 255);
+                        byte g = (byte)Math.Clamp(depth * 0.8 + blob * 80, 0, 255);
+                        byte bcol = (byte)Math.Clamp(220 - depth + blob * 40, 0, 255);
+                        int i = row + x * 4;
+                        buf[i + 0] = bcol; buf[i + 1] = g; buf[i + 2] = r; buf[i + 3] = 255;
+                    }
+                }
+                lock (_frameGate)
+                {
+                    _latest = (byte[])buf.Clone();
+                    _w = w; _h = h; _newFrame = true; _frameCount++;
+                    _lastFrameAt = DateTimeOffset.UtcNow;
+                    State = MediaSourceState.Ready;
+                    LastError = null;
+                }
+                Thread.Sleep(33);
+            }
+        }) { IsBackground = true, Name = "KinectTestPattern" };
+        _reader = th;
+        th.Start();
+        _logger.Info("[KinectSrc] synthetic test pattern running (no hardware)");
+    }
+
+    public void Close()
+    {
+        _stop = true;
+        try { if (_process is { HasExited: false }) _process.Kill(entireProcessTree: true); } catch { }
+        try { _process?.Dispose(); } catch { }
+        _process = null;
+        State = MediaSourceState.Unloaded;
+    }
+
+    public void Dispose() => Close();
+}

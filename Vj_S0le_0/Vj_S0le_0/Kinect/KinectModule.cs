@@ -24,6 +24,7 @@ public sealed class KinectModule : IModule
     private readonly ILogger _logger;
     private readonly KinectProbe _access;
     private DateTimeOffset _lastAttempt = DateTimeOffset.MinValue;
+    private bool _suspendedForVisual;
 
     public KinectModule(ILogger logger)
     {
@@ -42,8 +43,29 @@ public sealed class KinectModule : IModule
 
     public void Initialize() => TryStart();
 
+    /// <summary>Kinect v1 SDK is single-owner: pause skeleton bridge while a visual kinect:* stream owns the device.</summary>
+    public void SuspendForVisual()
+    {
+        if (_suspendedForVisual) return;
+        _suspendedForVisual = true;
+        try { _access.Stop(); } catch { }
+        Health = ModuleHealth.Degraded;
+        LastError = "pausado: stream visual Kinect ativo";
+        _logger.Info("[Kinect] skeleton bridge suspended (visual stream active)");
+    }
+
+    public void ResumeAfterVisual()
+    {
+        if (!_suspendedForVisual) return;
+        _suspendedForVisual = false;
+        LastError = null;
+        _lastAttempt = DateTimeOffset.MinValue;
+        _logger.Info("[Kinect] skeleton bridge resume requested");
+    }
+
     public void Update(double deltaTime)
     {
+        if (_suspendedForVisual) return;
         if (_access.Ready)
         {
             // A talkative bridge with nobody in front of it is still healthy:

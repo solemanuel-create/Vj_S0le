@@ -99,6 +99,9 @@ public partial class MainWindow : System.Windows.Window
     private bool _smokeKinect;
     private bool _smokeKinectDone;
     private string? _smokeKinectStatus;
+    private bool _smokeKinectSource;
+    private bool _smokeKinectSourceDone;
+    private string? _startupKinectMode;
     private string? _smokePianoStatus;
     private bool _pianoArg;
     private string? _pianoWebcamSpec;
@@ -1588,6 +1591,10 @@ public partial class MainWindow : System.Windows.Window
                 _smokePiano = true;
             else if (a.Equals("--smoke-kinect", StringComparison.OrdinalIgnoreCase))
                 _smokeKinect = true;
+            else if (a.Equals("--smoke-kinect-source", StringComparison.OrdinalIgnoreCase))
+                _smokeKinectSource = true;
+            else if (a.Equals("--kinect", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+                _startupKinectMode = args[++i].Trim().ToLowerInvariant();
             else if (a.Equals("--smoke-audio", StringComparison.OrdinalIgnoreCase))
                 _smokeAudio = true;
             else if (a.Equals("--smoke-shader", StringComparison.OrdinalIgnoreCase))
@@ -2062,6 +2069,13 @@ public partial class MainWindow : System.Windows.Window
             StageWebcamIntoScene();
         }
 
+        if (!string.IsNullOrWhiteSpace(_startupKinectMode) && _project != null && _scenes != null)
+        {
+            var mode = _startupKinectMode!;
+            _startupKinectMode = null;
+            AddKinectLayer(mode);
+        }
+
         if (_smokeWebcam && !_smokeWebcamDone && elapsed >= 2)
         {
             RunWebcamSmoke();
@@ -2070,6 +2084,22 @@ public partial class MainWindow : System.Windows.Window
         if (_smokeKinect && !_smokeKinectDone && elapsed >= 3)
         {
             RunKinectSmoke();
+        }
+
+        if (_smokeKinectSource && !_smokeKinectSourceDone && elapsed >= 2)
+        {
+            _smokeKinectSourceDone = true;
+            try
+            {
+                AddKinectLayer("test");
+                _smokeKinectStatus = "kinect-source=test";
+                _logger?.Info("[SMOKE] kinect-source synthetic layer added");
+            }
+            catch (Exception ex)
+            {
+                _smokeKinectStatus = "kinect-source-error:" + ex.Message;
+                _logger?.Warn("[SMOKE] kinect-source failed: " + ex.Message);
+            }
         }
 
         // Second phase: the camera opened and is staged on a layer, now check the
@@ -2470,7 +2500,8 @@ public partial class MainWindow : System.Windows.Window
                 uris.AddRange(scenes[index].Layers
                     .Where(l => !string.IsNullOrWhiteSpace(l.MediaUri)
                         && (l.MediaUri.StartsWith("webcam:", StringComparison.OrdinalIgnoreCase)
-                            || l.MediaUri.StartsWith("ndi:", StringComparison.OrdinalIgnoreCase)))
+                            || l.MediaUri.StartsWith("ndi:", StringComparison.OrdinalIgnoreCase)
+                            || l.MediaUri.StartsWith("kinect:", StringComparison.OrdinalIgnoreCase)))
                     .Select(l => l.MediaUri));
                 scenes[index].Layers.RemoveAll(l => uris.Contains(l.MediaUri));
             }
@@ -2486,10 +2517,11 @@ public partial class MainWindow : System.Windows.Window
                 }
             }
             if (CameraActive != null) CameraActive.Text = "nenhuma";
+            _kinect?.ResumeAfterVisual();
             if (CameraLed != null) CameraLed.Fill = (Brush)FindResource("Faint");
             CameraHint.Text = released > 0
-                ? "câmera desligada (OFF) — aparelho liberado"
-                : "nenhuma câmera ligada";
+                ? "camera/Kinect desligado (OFF) - aparelho liberado"
+                : "nenhuma camera ligada";
             _logger?.Info($"[Camera] off: layers_removed_uris={uris.Count} released={released} scene={index}");
             StatusText.Text = "Status: câmera OFF (aparelho desligado)";
         }
@@ -2749,6 +2781,89 @@ public partial class MainWindow : System.Windows.Window
         5 => (0.0, 0.5, 0.5, 0.5),
         _ => (0.5, 0.5, 0.5, 0.5)
     };
+
+    private void KinectMode_Click(object sender, RoutedEventArgs e)
+    {
+        var mode = (sender as FrameworkElement)?.Tag as string;
+        if (string.IsNullOrWhiteSpace(mode)) return;
+        AddKinectLayer(mode);
+    }
+
+    private void AddKinectLayer(string mode)
+    {
+        if (_project == null || _scenes == null)
+        {
+            if (KinectHint != null) KinectHint.Text = "projeto ainda carregando";
+            return;
+        }
+        try
+        {
+            _scenes.EnsureScenes(1);
+            var scene = _project.Current.Scenes[_scenes.ActiveSceneIndex];
+            var uri = "kinect:" + mode;
+            var label = Vj_S0le_0.Media.KinectMediaSource.LabelForMode(mode);
+            var existing = scene.Layers.FindIndex(
+                l => string.Equals(l.MediaUri, uri, StringComparison.OrdinalIgnoreCase));
+            if (existing >= 0)
+            {
+                _scenes.Reapply();
+                SelectLayerByDataId(scene.Layers[existing].Id);
+                if (KinectHint != null) KinectHint.Text = "ja na cena: " + label;
+                RefreshMappingContext();
+                RefreshLayers();
+                return;
+            }
+
+            // Kinect v1 SDK ? single-owner e o USB aguenta 1 stream est?vel por vez.
+            // Trocar modo = substituir camada/modo anterior (upcycle realista do 1473).
+            var oldKinectUris = scene.Layers
+                .Where(l => !string.IsNullOrWhiteSpace(l.MediaUri)
+                    && l.MediaUri.StartsWith("kinect:", StringComparison.OrdinalIgnoreCase)
+                    && !string.Equals(l.MediaUri, uri, StringComparison.OrdinalIgnoreCase))
+                .Select(l => l.MediaUri)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            scene.Layers.RemoveAll(l => oldKinectUris.Contains(l.MediaUri));
+            if (_media != null)
+            {
+                foreach (var old in oldKinectUris)
+                    _media.Release(old);
+            }
+
+            var slot = scene.Layers.Count(l =>
+                l.MediaUri != null && l.MediaUri.StartsWith("kinect:", StringComparison.OrdinalIgnoreCase));
+            var (rx, ry, rw, rh) = CameraSlotRect(slot);
+            scene.Layers.Add(new LayerData
+            {
+                Name = "kinect:" + label,
+                MediaUri = uri,
+                Opacity = 1.0,
+                Visible = true,
+                Loop = "loop",
+                Speed = 1.0,
+                RectX = rx,
+                RectY = ry,
+                RectW = rw,
+                RectH = rh
+            });
+            _scenes.Reapply();
+            SelectLayerByDataId(scene.Layers[^1].Id);
+            // Kinect v1 SDK is single-owner: skeleton bridge must release device.
+            _kinect?.SuspendForVisual();
+            if (_render != null)
+                _render.MediaMode = Vj_S0le_0.Render.MediaFillMode.Fit;
+            _project.MarkDirty("kinect-add");
+            _logger?.Info($"[Kinect] added mode={mode} uri={uri} scene='{scene.Name}' slot={slot}");
+            if (KinectHint != null) KinectHint.Text = "ao vivo: " + label + " (Kinect 1473 / SDK v1.8)";
+            RefreshMappingContext();
+            RefreshLayers();
+        }
+        catch (Exception ex)
+        {
+            _logger?.Warn($"[Kinect] add failed: {ex.Message}");
+            if (KinectHint != null) KinectHint.Text = "falhou: " + ex.Message;
+        }
+    }
 
     private async System.Threading.Tasks.Task LogCameraDevicesAsync()
     {

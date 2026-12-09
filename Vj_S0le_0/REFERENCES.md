@@ -767,3 +767,18 @@ O que foi aplicado: mediana dos intervalos (robusta a double-tap, mais simples q
 - **NDIlib_audio_frame_v2_t** (docs.ndi.video frame-types + mirror Processing.NDI.structs.h + binding Rust ndi-sys): layout x64 = sample_rate/no_channels/no_samples (int×3), timecode i64, p_data float*, channel_stride_in_bytes, p_metadata, timestamp i64 → 56 bytes. Formato FLTP planar: canal c em p_data + c*stride, no_samples floats -1..1 por canal.
 - **keylase/ndi NDIlib_Send_Audio.cpp**: confirma planar por canal (channel_stride = no_samples*4).
 - Decisão de design: claim único do barramento de áudio (primeira fonte NDI com som vence; liberar no Close) — múltiplas fontes injetando na mesma fila _pending corromperia bandas/onsets.
+
+## Mesh warp / Bezier em video mapping (pesquisa 2026-12-09)
+
+- **Resolume Arena — Output Transformation / Edit Points** (resolume.com/support/en/output-transformation + fórum t=27095, t=13175): slices têm pontos de canto (perspectiva) e modo Bezier que adiciona handles de curvatura nas arestas; poligons auto-dividem em triângulos. Curve handles vivem na camada de output, não no clip.
+- **HeavyM — Warping module** (help.heavym.net/articles/4410182398098 + 360018758119): dois tipos — Perspective (4 cantos) e Points (grid de subdivisões 1–15/eixo); modo Linear vs Bézier no mesmo grid de pontos; faces com pontos corner/symmetric/asymmetric.
+- **Zmaper** (github.com/zenith600/Zmaper, MIT, Electron/WebGL2 — o análogo open-source mais próximo): Quad = homografia projetiva por frame; Mesh = grid n×m de pontos de controle, modo **Smooth = patch Catmull-Rom** (paredes curvas, colunas, domos), Linear = arestas retas; densidade do grid reamostra a forma sem resetar.
+- **NawsMapper** (github.com/faradox/NawsMapper, Rust/wgpu): Mesh Warp `W` — grid até 12×12, "smooth curves through the points or straight lines"; cantos continuam pinando a superfície.
+
+O que foi aplicado: schema `output_mesh` já existia (grid de vértices em espaço de slice); faltava o modo suave. Implementado `smooth` = patch bicúbico Catmull-Rom (mesma família do Zmaper/NawsMapper) tessellado no bake do UV lookup — custo zero por frame pois o bake é por revisão. Handles de bounding box (centro translada, meio de aresta escala) cobrem edição em massa que a pesquisa mostra ser necessária em grids.
+
+## Kinect bridge órfão (bug 2026-12-09)
+
+- Sintoma: "nao aparece imagem" — `kinect:*` sources e skeleton falhavam com "outro programa esta segurando o Kinect".
+- Causa 1: `KinectBridge.exe` ausente do `bin/Debug` (só existia em Release e na pasta `KinectBridge/` do projeto — o rebuild copiou, `BridgePath()` cobre os dois caminhos).
+- Causa 2: `KinectBridge.exe` órfão (PID 4428) sobrevivia ao app e segurava o sensor — o watchdog só mata o bridge quando o pai sai *enquanto ele vive*; órfãos de sessões anteriores persistem. Mitigação aplicada: kill manual + rebuild; robustez futura = bridge verificar pai no arranque.

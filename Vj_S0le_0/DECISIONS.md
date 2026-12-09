@@ -344,3 +344,16 @@ Quando uma decisão arquitetural importante surge:
 **Trade-offs:** settings globais (alpha/speed/scale/seed base) continuam compartilhados — só o *modo* é por célula; feedback não é replicável por célula (documentado); custo = 1 programa GPU por modo usado (máx. 6 extras).
 
 **Bug colateral corrigido:** `--smoke-wall` era vacuoso quando `wall.console_screen>=0` persistia (SyncWallCells devolvia zero células e o smoke só checava health=Healthy). Agora força `console_screen=-1` e o summary exige `WallCellCount==4`.
+
+## ADR — Mesh warp suave (Catmull-Rom) + handles de bounding box (2026-12-09)
+
+**Contexto:** o item "mesh Bezier / handles de aresta-centro" do roadmap Advanced Output. O schema `output_mesh` e a tesselação linear já existiam (bake do UV lookup); faltavam superfície suave e edição em massa.
+
+**Decisão:**
+- `AdvancedMeshData.Smooth` (`smooth`, bool) — quando true, cada célula do grid é subdividida em 6×6 micro-quads amostrados numa superfície **bicúbica Catmull-Rom** através dos vértices de controle (bordas clampadas, interpola os pontos). Referências: Zmaper ("Smooth = Catmull-Rom patch"), NawsMapper ("smooth curves through the points"), HeavyM (Linear vs Bézier no mesmo grid).
+- Custo zero por frame: a malha só é avaliada no **bake** do UV lookup (`BakeRevision`), não no render — subdivisão pesada é one-time.
+- Handles de bounding box no overlay (5 retângulos azuis): **centro translada** o grid inteiro, **meio das arestas escala** o grid no eixo ancorado na aresta oposta. Cada mouse-move restaura o snapshot do início do drag e reaplica o transform — fatores nunca acumulam.
+- Limite honesto: a fronteira do slice continua sendo o `OutputQuad` bilinear (4 pontos); curvatura de borda externa exigiria spline no próprio quad — fora de escopo, documentado.
+- `ProjectStore` sanitiza mesh: colunas/rows clamp 2–32, vértices clamp 0–1, lista não-vazia com count errado é reconstruída em grid (vazia = modo quad, não é corrupção).
+
+**Trade-offs:** Catmull-Rom pode dar overshoot leve com vértices muito dispostos (aceito — é o comportamento padrão dos referentes); interpolação do input-UV acompanha o mesmo parâmetro suave, mantendo texto/mídia coerente com a deformação.
