@@ -115,6 +115,7 @@ public partial class MainWindow : System.Windows.Window
     private readonly System.Collections.Generic.List<System.Windows.Shapes.Ellipse> _mappingHandles = new();
     private readonly System.Collections.Generic.List<System.Windows.Shapes.Ellipse> _advancedOutputHandles = new();
     private readonly System.Collections.Generic.List<System.Windows.Shapes.Ellipse> _advancedMeshHandles = new();
+    private readonly System.Collections.Generic.List<System.Windows.Shapes.Rectangle> _advancedBBoxHandles = new();
     private bool _mappingOverlayBuilt;
     private bool _advancedOutputOverlayBuilt;
     private bool _midiMapOpen;
@@ -123,6 +124,11 @@ public partial class MainWindow : System.Windows.Window
     private int _dragCorner = -1;
     private int _advancedDragPoint = -1;
     private int _advancedDragMeshPoint = -1;
+    private string? _advancedDragBBox;
+    private AdvancedSliceData? _advancedDragSlice;
+    private System.Windows.Point _advancedBBoxGrabUV;
+    private bool _advancedBBoxGrabInit;
+    private System.Collections.Generic.List<AdvancedPoint>? _advancedMeshSnapshot;
     private bool _advancedPanning;
     private System.Windows.Point _advancedPanStart;
     private double _advancedZoom = 1.0;
@@ -1080,6 +1086,10 @@ public partial class MainWindow : System.Windows.Window
             // not write to a slice that is no longer selected.
             _advancedDragPoint = -1;
             _advancedDragMeshPoint = -1;
+            _advancedDragBBox = null;
+            _advancedDragSlice = null;
+            _advancedMeshSnapshot = null;
+            _advancedBBoxGrabInit = false;
             _advancedPanning = false;
             AdvancedOutputOverlay.ReleaseMouseCapture();
         }
@@ -1092,6 +1102,22 @@ public partial class MainWindow : System.Windows.Window
 
     private void AdvancedOutputHandle_MouseLeftButtonDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
     {
+        if (sender is System.Windows.Shapes.Rectangle { Tag: BBoxHandleTag bbox })
+        {
+            var slice = _advancedOutput?.SelectedSlice;
+            var mesh = slice?.OutputMesh;
+            if (slice == null || mesh == null || mesh.Vertices.Count < mesh.Columns * mesh.Rows) return;
+            _advancedDragBBox = bbox.Kind;
+            _advancedDragSlice = slice;
+            _advancedMeshSnapshot = mesh.Vertices
+                .Take(mesh.Columns * mesh.Rows)
+                .Select(v => new AdvancedPoint { X = v.X, Y = v.Y })
+                .ToList();
+            _advancedBBoxGrabInit = false;
+            AdvancedOutputOverlay.CaptureMouse();
+            e.Handled = true;
+            return;
+        }
         if (sender is System.Windows.Shapes.Ellipse { Tag: MeshHandleTag meshHandle })
         {
             _advancedDragMeshPoint = meshHandle.Index;
@@ -1115,6 +1141,11 @@ public partial class MainWindow : System.Windows.Window
             _advancedPan += current - _advancedPanStart;
             _advancedPanStart = current;
             RefreshAdvancedOutputOverlay();
+            return;
+        }
+        if (_advancedDragBBox != null)
+        {
+            HandleAdvancedBBoxDrag(e);
             return;
         }
         if (_advancedOutput == null || (_advancedDragPoint < 0 && _advancedDragMeshPoint < 0)) return;
@@ -1163,11 +1194,101 @@ public partial class MainWindow : System.Windows.Window
 
     private void AdvancedOutputOverlay_MouseLeftButtonUp(object sender, System.Windows.Input.MouseButtonEventArgs e)
     {
-        if (_advancedDragPoint < 0 && _advancedDragMeshPoint < 0) return;
+        if (_advancedDragPoint < 0 && _advancedDragMeshPoint < 0 && _advancedDragBBox == null) return;
         _advancedDragPoint = -1;
         _advancedDragMeshPoint = -1;
+        _advancedDragBBox = null;
+        _advancedDragSlice = null;
+        _advancedMeshSnapshot = null;
+        _advancedBBoxGrabInit = false;
         AdvancedOutputOverlay.ReleaseMouseCapture();
         e.Handled = true;
+    }
+
+    /// <summary>
+    /// Bounding-box handles shown in mesh mode: the center handle translates the
+    /// whole grid and the four edge midpoints scale it along one axis (anchored
+    /// at the opposite edge). Each move restores the drag-start snapshot and
+    /// re-applies the transform, so scale factors never compound.
+    /// </summary>
+    private void HandleAdvancedBBoxDrag(System.Windows.Input.MouseEventArgs e)
+    {
+        var slice = _advancedDragSlice ?? _advancedOutput?.SelectedSlice;
+        var mesh = slice?.OutputMesh;
+        var snap = _advancedMeshSnapshot;
+        var w = AdvancedOutputOverlay.ActualWidth;
+        var h = AdvancedOutputOverlay.ActualHeight;
+        if (_advancedOutput == null || slice == null || mesh == null || snap == null ||
+            snap.Count < mesh.Columns * mesh.Rows || slice.OutputQuad.Count != 4 ||
+            w <= 0 || h <= 0) return;
+
+        var pos = e.GetPosition(AdvancedOutputOverlay);
+        var x = Math.Clamp((pos.X - _advancedPan.X) / w / _advancedZoom, 0, 1);
+        var y = Math.Clamp((pos.Y - _advancedPan.Y) / h / _advancedZoom, 0, 1);
+        var quad = slice.OutputQuad;
+        var left = quad.Min(p => p.X);
+        var right = quad.Max(p => p.X);
+        var top = quad.Min(p => p.Y);
+        var bottom = quad.Max(p => p.Y);
+        var u = Math.Abs(right - left) < 1e-6 ? 0.0 : (x - left) / (right - left);
+        var v = Math.Abs(bottom - top) < 1e-6 ? 0.0 : (y - top) / (bottom - top);
+        if (!_advancedBBoxGrabInit)
+        {
+            _advancedBBoxGrabUV = new System.Windows.Point(u, v);
+            _advancedBBoxGrabInit = true;
+            return;
+        }
+
+        var count = mesh.Columns * mesh.Rows;
+        var minX = snap.Min(p => p.X); var maxX = snap.Max(p => p.X);
+        var minY = snap.Min(p => p.Y); var maxY = snap.Max(p => p.Y);
+        var kind = _advancedDragBBox!;
+        bool skip;
+        if (kind == "center")
+        {
+            var du = Math.Clamp(u - _advancedBBoxGrabUV.X, -minX, 1.0 - maxX);
+            var dv = Math.Clamp(v - _advancedBBoxGrabUV.Y, -minY, 1.0 - maxY);
+            skip = Math.Abs(du) < 1e-9 && Math.Abs(dv) < 1e-9;
+        }
+        else
+        {
+            var xAxis = kind is "left" or "right";
+            var cur = xAxis ? u : v;
+            var edge = kind switch
+            {
+                "left" => minX, "right" => maxX, "top" => minY, _ => maxY
+            };
+            var anchor = kind switch
+            {
+                "left" => maxX, "right" => minX, "top" => maxY, _ => minY
+            };
+            var denom = edge - anchor;
+            if (Math.Abs(denom) < 1e-6) return;
+            // The grabbed edge follows the cursor; the mesh scales proportionally
+            // around the opposite edge (anchor).
+            var factor = (cur - anchor) / (edge - anchor);
+            skip = Math.Abs(factor - 1.0) < 1e-6 || factor <= 0.001;
+            if (!skip)
+            {
+                for (var i = 0; i < count; i++)
+                {
+                    mesh.Vertices[i].X = snap[i].X;
+                    mesh.Vertices[i].Y = snap[i].Y;
+                }
+                _advancedOutput.ScaleMesh(slice, xAxis, anchor, factor);
+                RefreshAdvancedOutputOverlay();
+            }
+            return;
+        }
+
+        if (skip) return;
+        for (var i = 0; i < count; i++)
+        {
+            mesh.Vertices[i].X = snap[i].X;
+            mesh.Vertices[i].Y = snap[i].Y;
+        }
+        _advancedOutput.TranslateMesh(slice, u - _advancedBBoxGrabUV.X, v - _advancedBBoxGrabUV.Y);
+        RefreshAdvancedOutputOverlay();
     }
 
     private void AdvancedOutputOverlay_MouseRightButtonDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
@@ -1228,6 +1349,7 @@ public partial class MainWindow : System.Windows.Window
             AdvancedOutputWireframe.Points = new PointCollection();
             foreach (var handle in _advancedOutputHandles) handle.Visibility = Visibility.Collapsed;
             foreach (var handle in _advancedMeshHandles) handle.Visibility = Visibility.Collapsed;
+            foreach (var handle in _advancedBBoxHandles) handle.Visibility = Visibility.Collapsed;
             AdvancedOutputHintText.Text = "Sem slice. Use o modelo JSON para criar uma ou pressione Tab novamente.";
             return;
         }
@@ -1236,14 +1358,23 @@ public partial class MainWindow : System.Windows.Window
         var hasMesh = mesh?.Columns >= 2 && mesh.Rows >= 2 &&
                       mesh.Vertices.Count >= mesh.Columns * mesh.Rows;
         EnsureAdvancedMeshHandles(hasMesh ? mesh!.Columns * mesh.Rows : 0);
+        EnsureAdvancedBBoxHandles();
         foreach (var handle in _advancedOutputHandles) handle.Visibility = hasMesh ? Visibility.Collapsed : Visibility.Visible;
         foreach (var handle in _advancedMeshHandles) handle.Visibility = Visibility.Collapsed;
+        foreach (var handle in _advancedBBoxHandles) handle.Visibility = hasMesh ? Visibility.Visible : Visibility.Collapsed;
 
         if (hasMesh)
         {
-            for (var index = 0; index < mesh!.Columns * mesh.Rows; index++)
+            var cols = mesh!.Columns;
+            var rows = mesh.Rows;
+            var boundary = new PointCollection();
+            var minX = double.MaxValue; var maxX = double.MinValue;
+            var minY = double.MaxValue; var maxY = double.MinValue;
+            for (var index = 0; index < cols * rows; index++)
             {
                 var vertex = mesh.Vertices[index];
+                minX = Math.Min(minX, vertex.X); maxX = Math.Max(maxX, vertex.X);
+                minY = Math.Min(minY, vertex.Y); maxY = Math.Max(maxY, vertex.Y);
                 var point = BilinearOutputPoint(slice.OutputQuad, vertex.X, vertex.Y);
                 var x = point.X * w * _advancedZoom + _advancedPan.X - _advancedClipX;
                 var y = point.Y * h * _advancedZoom + _advancedPan.Y - _advancedClipY;
@@ -1251,11 +1382,34 @@ public partial class MainWindow : System.Windows.Window
                 Canvas.SetTop(_advancedMeshHandles[index], y - 5);
                 _advancedMeshHandles[index].Visibility = Visibility.Visible;
             }
-            AdvancedOutputWireframe.Points = new PointCollection();
+            // Boundary loop (top row L→R, right col, bottom row R→L, left col)
+            // gives the operator the deformed outline; interior vertices show
+            // as handles. Smooth mode still renders the patch boundary through
+            // the same edge vertices, so this outline stays accurate.
+            for (var c = 0; c < cols; c++) boundary.Add(MeshHandleScreenPoint(slice, 0, c));
+            for (var r = 1; r < rows; r++) boundary.Add(MeshHandleScreenPoint(slice, r, cols - 1));
+            for (var c = cols - 2; c >= 0; c--) boundary.Add(MeshHandleScreenPoint(slice, rows - 1, c));
+            for (var r = rows - 2; r >= 1; r--) boundary.Add(MeshHandleScreenPoint(slice, r, 0));
+            boundary.Add(boundary[0]);
+            AdvancedOutputWireframe.Points = boundary;
+            // Bounding-box handles: center translates, edge midpoints scale.
+            var midX = (minX + maxX) * 0.5;
+            var midY = (minY + maxY) * 0.5;
+            var bboxUV = new (string Kind, double U, double V)[]
+            {
+                ("center", midX, midY), ("left", minX, midY), ("right", maxX, midY),
+                ("top", midX, minY), ("bottom", midX, maxY)
+            };
+            for (var i = 0; i < _advancedBBoxHandles.Count && i < bboxUV.Length; i++)
+            {
+                var p = MeshHandleScreenPoint(slice, bboxUV[i].U, bboxUV[i].V);
+                Canvas.SetLeft(_advancedBBoxHandles[i], p.X - 5);
+                Canvas.SetTop(_advancedBBoxHandles[i], p.Y - 5);
+            }
             AdvancedOutputHintText.Text =
                 $"Tela {_advancedOutput.SelectedScreenIndex + 1} | Slice {_advancedOutput.SelectedSliceIndex + 1} | " +
-                $"mesh={mesh.Columns}×{mesh.Rows} | modo={_advancedOutput.EditorMode}\n" +
-                "Arraste os pontos da malha. Roda do mouse = zoom | botão direito = pan";
+                $"mesh={cols}×{rows}{(mesh.Smooth ? " smooth" : "")} | modo={_advancedOutput.EditorMode}\n" +
+                "Pontos = vértices | quadrados azuis: centro move, bordas escalam | roda = zoom | botão direito = pan";
             return;
         }
 
@@ -1290,6 +1444,11 @@ public partial class MainWindow : System.Windows.Window
         public int Index { get; init; }
     }
 
+    private sealed class BBoxHandleTag
+    {
+        public string Kind { get; init; } = "";
+    }
+
     private void EnsureAdvancedMeshHandles(int count)
     {
         while (_advancedMeshHandles.Count < count)
@@ -1310,6 +1469,39 @@ public partial class MainWindow : System.Windows.Window
             _advancedMeshHandles.Add(handle);
             AdvancedOutputHandles.Children.Add(handle);
         }
+    }
+
+    private static readonly string[] BBoxHandleKinds = { "center", "left", "right", "top", "bottom" };
+
+    private void EnsureAdvancedBBoxHandles()
+    {
+        while (_advancedBBoxHandles.Count < BBoxHandleKinds.Length)
+        {
+            var handle = new System.Windows.Shapes.Rectangle
+            {
+                Width = 10,
+                Height = 10,
+                Fill = new SolidColorBrush(Color.FromArgb(230, 120, 220, 255)),
+                Stroke = Brushes.Black,
+                StrokeThickness = 1,
+                Tag = new BBoxHandleTag { Kind = BBoxHandleKinds[_advancedBBoxHandles.Count] },
+                Cursor = System.Windows.Input.Cursors.SizeAll,
+                Visibility = Visibility.Collapsed
+            };
+            handle.MouseLeftButtonDown += AdvancedOutputHandle_MouseLeftButtonDown;
+            _advancedBBoxHandles.Add(handle);
+            AdvancedOutputHandles.Children.Add(handle);
+        }
+    }
+
+    private System.Windows.Point MeshHandleScreenPoint(AdvancedSliceData slice, double u, double v)
+    {
+        var w = AdvancedOutputOverlay.ActualWidth;
+        var h = AdvancedOutputOverlay.ActualHeight;
+        var point = BilinearOutputPoint(slice.OutputQuad, u, v);
+        return new System.Windows.Point(
+            point.X * w * _advancedZoom + _advancedPan.X - _advancedClipX,
+            point.Y * h * _advancedZoom + _advancedPan.Y - _advancedClipY);
     }
 
     private static AdvancedPoint BilinearOutputPoint(IReadOnlyList<AdvancedPoint> quad, double u, double v)
@@ -6258,6 +6450,7 @@ void main()
             OutputModeBtn.IsEnabled = hasSlice;
             GridColumnsSlider.IsEnabled = hasSlice;
             GridRowsSlider.IsEnabled = hasSlice;
+            MeshSmoothBtn.IsEnabled = hasSlice;
             SliceOpacitySlider.Value = slice?.Opacity ?? 0;
             SliceOpacityText.Text = hasSlice ? $"{slice!.Opacity:0%}" : "--";
             GridColumnsSlider.Value = slice?.OutputMesh?.Columns ?? 2;
@@ -6268,6 +6461,8 @@ void main()
             InputModeBtn.Style = (Style)FindResource(hasSlice && _advancedOutput!.EditorMode == AdvancedOutputEditorMode.InputSelection
                 ? "SegBtnOn" : "SegBtn");
             OutputModeBtn.Style = (Style)FindResource(hasSlice && _advancedOutput!.EditorMode == AdvancedOutputEditorMode.OutputTransformation
+                ? "SegBtnOn" : "SegBtn");
+            MeshSmoothBtn.Style = (Style)FindResource(hasSlice && slice!.OutputMesh?.Smooth == true
                 ? "SegBtnOn" : "SegBtn");
         }
         finally
@@ -6410,6 +6605,10 @@ void main()
                 break;
             case "output-mode" when _advancedOutput != null:
                 _advancedOutput.EditorMode = AdvancedOutputEditorMode.OutputTransformation;
+                ToggleAdvancedOutputOverlay(true);
+                break;
+            case "mesh-smooth" when slice != null && _advancedOutput != null:
+                _advancedOutput.SetMeshSmooth(slice, !(slice.OutputMesh?.Smooth == true));
                 ToggleAdvancedOutputOverlay(true);
                 break;
         }
@@ -6853,6 +7052,13 @@ void main()
         var pct = c.Duration > 0 ? Math.Clamp(c.Position / c.Duration, 0, 1) : 0;
         var trackW = (CinemaFill.Parent as FrameworkElement)?.ActualWidth ?? 0;
         CinemaFill.Width = Math.Max(0, trackW * pct);
+        if (CinemaSpeedSlider != null)
+        {
+            _uiSync = true;
+            CinemaSpeedSlider.Value = Math.Clamp(c.Settings.Speed <= 0 ? 1.0 : c.Settings.Speed, 0.25, 4);
+            if (CinemaSpeedText != null) CinemaSpeedText.Text = $"{(c.Settings.Speed <= 0 ? 1.0 : c.Settings.Speed):0.##}x";
+            _uiSync = false;
+        }
         var playing = c.Playing;
         CinemaPlayGlyph.Text = playing ? "❚❚" : "▶";
         CinemaPlayBtn.ToolTip = playing ? "Pause [C]" : "Play [C]";
@@ -7080,6 +7286,14 @@ void main()
     private void CinemaPlayBtn_Click(object sender, RoutedEventArgs e) => _cinema?.TogglePlay();
     private void CinemaStopBtn_Click(object sender, RoutedEventArgs e) => _cinema?.Stop();
 
+    private void CinemaSpeedSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_uiSync || _cinema == null || _project == null) return;
+        _cinema.SetSpeed(e.NewValue);
+        if (CinemaSpeedText != null) CinemaSpeedText.Text = $"{_cinema.Settings.Speed:0.##}x";
+        _project.MarkDirty("ui-cinema-speed");
+    }
+
     // Tap tempo — consenso das referências (UltimateVJ, Mixxx, LMMS, makepad):
     // mínimo 4 toques, janela de 8, gap >2.5s reinicia a série, intervalos
     // <0.12s são ignorados (bounce), mediana dos intervalos → BPM, clamp 20–300.
@@ -7145,6 +7359,36 @@ void main()
         if (sender is Button { Tag: string action })
             _cueAction = action;
         RefreshCinemaPanel();
+    }
+
+    private void AddCueBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_cinema == null) return;
+        var target = CueTargetBox?.Text?.Trim() ?? "";
+        double? value = null;
+        if (_cueAction == "layer.opacity"
+            && double.TryParse(CueValueBox?.Text,
+                System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out var v))
+            value = Math.Clamp(v, 0, 1);
+        var cue = _cinema.AddCue(_cinema.Position, _cueAction,
+            string.IsNullOrEmpty(target) ? "0" : target, value);
+        _cinemaSelectedCueId = cue.Id;
+        StatusText.Text = $"Status: cue + {_cueAction}:{cue.Target} @{cue.Time:F1}s";
+        RefreshCinemaPanel();
+    }
+
+    private void DeleteCueBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_cinema == null) return;
+        var id = _cinemaSelectedCueId ?? _cinema.NextCue()?.Id;
+        if (id == null) { StatusText.Text = "Status: sem cue para remover"; return; }
+        if (_cinema.RemoveCue(id))
+        {
+            if (_cinemaSelectedCueId == id) _cinemaSelectedCueId = null;
+            StatusText.Text = "Status: cue removido";
+            RefreshCinemaPanel();
+        }
     }
 
     private void WallBtn_Click(object sender, RoutedEventArgs e) => ToggleWall();

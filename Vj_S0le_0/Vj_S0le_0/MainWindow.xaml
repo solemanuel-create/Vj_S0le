@@ -775,6 +775,12 @@
                                 <Border x:Name="CinemaFill" HorizontalAlignment="Left" Width="0"
                                         Background="{StaticResource AccDim}" CornerRadius="1"/>
                             </Border>
+                            <DockPanel Margin="0,6,0,0">
+                                <TextBlock Text="SPEED" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}" VerticalAlignment="Center" Margin="0,0,6,0" ToolTip="Velocidade da timeline (0.25x lento .. 4x rápido). Teclas , e ."/>
+                                <TextBlock x:Name="CinemaSpeedText" Text="1.00x" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Amber}" DockPanel.Dock="Right" Width="38" TextAlignment="Right" VerticalAlignment="Center"/>
+                                <Slider x:Name="CinemaSpeedSlider" Style="{StaticResource ThinSlider}" Minimum="0.25" Maximum="4" Value="1"
+                                        ValueChanged="CinemaSpeedSlider_ValueChanged" ToolTip="Velocidade da timeline do cinema"/>
+                            </DockPanel>
                             <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
                                 <Button Style="{StaticResource SegBtn}" Padding="6,2" Click="CinemaSetlistBtn_Click" Tag="setlist-prev"
                                         ToolTip="Setlist anterior [PageUp]">
@@ -816,7 +822,15 @@
                                 <TextBox x:Name="CueValueBox" Text="1.0" Width="30" Height="20" Margin="3,0,0,0"
                                          Background="#0B1220" Foreground="{StaticResource Text}" BorderBrush="{StaticResource Hairline}"
                                          FontFamily="Consolas" FontSize="9" Padding="2,0" VerticalContentAlignment="Center"
-                                         ToolTip="Valor (só layer.opacity: 0..1)"/>
+                                         ToolTip="Valor (s? layer.opacity: 0..1)"/>
+                                <Button Style="{StaticResource SegBtn}" Padding="6,2" Margin="6,0,0,0" Click="AddCueBtn_Click"
+                                        ToolTip="Adicionar cue na posi??o atual do playhead">
+                                    <TextBlock Text="+CUE" FontSize="8"/>
+                                </Button>
+                                <Button Style="{StaticResource SegBtn}" Padding="6,2" Margin="3,0,0,0" Click="DeleteCueBtn_Click"
+                                        ToolTip="Remover cue selecionado (ou clique direito no marcador)">
+                                    <TextBlock Text="DEL" FontSize="8"/>
+                                </Button>
                             </StackPanel>
                             <Border Height="18" Background="#0B1220" CornerRadius="2" Margin="0,6,0,0"
                                     BorderBrush="{StaticResource Hairline}" BorderThickness="1">
@@ -1002,6 +1016,8 @@
                                                 Click="MappingInspectorBtn_Click" Tag="input-mode"><TextBlock Text="INPUT" FontSize="8"/></Button>
                                         <Button x:Name="OutputModeBtn" Style="{StaticResource SegBtn}" Padding="6,2"
                                                 Click="MappingInspectorBtn_Click" Tag="output-mode"><TextBlock Text="OUTPUT" FontSize="8"/></Button>
+                                        <Button x:Name="MeshSmoothBtn" Style="{StaticResource SegBtn}" Padding="6,2"
+                                                Click="MappingInspectorBtn_Click" Tag="mesh-smooth"><TextBlock Text="SMOOTH" FontSize="8"/></Button>
                                     </StackPanel>
                                     <DockPanel Margin="0,6,0,2">
                                         <TextBlock Text="GRID MESH" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/>

@@ -249,6 +249,10 @@ public sealed class AdvancedMeshData
     [JsonPropertyName("rows")]
     public int Rows { get; set; } = 2;
 
+    /// <summary>Smooth (Catmull-Rom) surface through the vertices instead of per-cell bilinear patches.</summary>
+    [JsonPropertyName("smooth")]
+    public bool Smooth { get; set; }
+
     [JsonPropertyName("vertices")]
     public List<AdvancedPoint> Vertices { get; set; } = new();
 }

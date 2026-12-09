@@ -459,6 +459,34 @@ public sealed class ProjectStore
                     point.X = ClampV("advanced_output.output_quad.x", point.X, 0.0, 1.0, 0.0);
                     point.Y = ClampV("advanced_output.output_quad.y", point.Y, 0.0, 1.0, 0.0);
                 }
+                if (slice.OutputMesh is { } mesh)
+                {
+                    mesh.Columns = (int)ClampV("advanced_output.mesh.columns", mesh.Columns, 2, 32, 2);
+                    mesh.Rows = (int)ClampV("advanced_output.mesh.rows", mesh.Rows, 2, 32, 2);
+                    mesh.Vertices ??= new List<AdvancedPoint>();
+                    // Empty Vertices means "no mesh" (quad mode) — only a
+                    // non-empty list with the wrong count is corrupt data.
+                    if (mesh.Vertices.Count > 0 && mesh.Vertices.Count != mesh.Columns * mesh.Rows)
+                    {
+                        fixes.Add("advanced_output.mesh.vertices rebuilt");
+                        mesh.Vertices = new List<AdvancedPoint>(mesh.Columns * mesh.Rows);
+                        for (var row = 0; row < mesh.Rows; row++)
+                        {
+                            var y = row / (double)(mesh.Rows - 1);
+                            for (var column = 0; column < mesh.Columns; column++)
+                                mesh.Vertices.Add(new AdvancedPoint
+                                {
+                                    X = column / (double)(mesh.Columns - 1),
+                                    Y = y
+                                });
+                        }
+                    }
+                    foreach (var vertex in mesh.Vertices)
+                    {
+                        vertex.X = ClampV("advanced_output.mesh.vertex.x", vertex.X, 0.0, 1.0, 0.0);
+                        vertex.Y = ClampV("advanced_output.mesh.vertex.y", vertex.Y, 0.0, 1.0, 0.0);
+                    }
+                }
             }
         }
 

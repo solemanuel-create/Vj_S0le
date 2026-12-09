@@ -2715,22 +2715,102 @@ void main()
             return;
         }
 
+        var smooth = mesh?.Smooth == true;
+        var sub = smooth ? MeshSmoothSubdivisions : 1;
         for (var row = 0; row < rows - 1; row++)
         {
             for (var column = 0; column < columns - 1; column++)
             {
-                var topLeft = vertices![row * columns + column];
-                var topRight = vertices[row * columns + column + 1];
-                var bottomRight = vertices[(row + 1) * columns + column + 1];
-                var bottomLeft = vertices[(row + 1) * columns + column];
-                EmitUvLookupMeshVertex(gl, slice.OutputQuad, topLeft, rect);
-                EmitUvLookupMeshVertex(gl, slice.OutputQuad, topRight, rect);
-                EmitUvLookupMeshVertex(gl, slice.OutputQuad, bottomRight, rect);
-                EmitUvLookupMeshVertex(gl, slice.OutputQuad, bottomLeft, rect);
+                for (var sy = 0; sy < sub; sy++)
+                {
+                    for (var sx = 0; sx < sub; sx++)
+                    {
+                        var u0 = (column + (double)sx / sub) / (columns - 1);
+                        var v0 = (row + (double)sy / sub) / (rows - 1);
+                        var u1 = (column + (double)(sx + 1) / sub) / (columns - 1);
+                        var v1 = (row + (double)(sy + 1) / sub) / (rows - 1);
+                        EmitUvLookupMeshVertex(gl, slice.OutputQuad,
+                            SampleMeshPoint(vertices!, columns, rows, u0, v0, smooth), rect);
+                        EmitUvLookupMeshVertex(gl, slice.OutputQuad,
+                            SampleMeshPoint(vertices!, columns, rows, u1, v0, smooth), rect);
+                        EmitUvLookupMeshVertex(gl, slice.OutputQuad,
+                            SampleMeshPoint(vertices!, columns, rows, u1, v1, smooth), rect);
+                        EmitUvLookupMeshVertex(gl, slice.OutputQuad,
+                            SampleMeshPoint(vertices!, columns, rows, u0, v1, smooth), rect);
+                    }
+                }
             }
         }
         gl.End();
     }
+
+    /// <summary>Micro-quads per mesh cell when Smooth (Catmull-Rom) is enabled — bake-time only.</summary>
+    private const int MeshSmoothSubdivisions = 6;
+
+    /// <summary>
+    /// Samples the mesh control grid at global (u, v) in 0..1. Linear mode reads
+    /// the cell's four vertices; smooth mode evaluates a tensor-product
+    /// Catmull-Rom patch through the 4x4 neighborhood (clamped borders), the
+    /// same curve family Zmaper/NawsMapper use for "smooth" mesh warps.
+    /// </summary>
+    private static AdvancedPoint SampleMeshPoint(IReadOnlyList<AdvancedPoint> vertices,
+        int columns, int rows, double u, double v, bool smooth)
+    {
+        if (!smooth)
+        {
+            var cx = Math.Clamp(u * (columns - 1), 0, columns - 1.001);
+            var cy = Math.Clamp(v * (rows - 1), 0, rows - 1.001);
+            var x0 = (int)cx;
+            var y0 = (int)cy;
+            var fx = cx - x0;
+            var fy = cy - y0;
+            var p00 = vertices[y0 * columns + x0];
+            var p10 = vertices[y0 * columns + Math.Min(x0 + 1, columns - 1)];
+            var p01 = vertices[Math.Min(y0 + 1, rows - 1) * columns + x0];
+            var p11 = vertices[Math.Min(y0 + 1, rows - 1) * columns + Math.Min(x0 + 1, columns - 1)];
+            return new AdvancedPoint
+            {
+                X = (p00.X + (p10.X - p00.X) * fx) + (((p01.X + (p11.X - p01.X) * fx) - (p00.X + (p10.X - p00.X) * fx)) * fy),
+                Y = (p00.Y + (p10.Y - p00.Y) * fx) + (((p01.Y + (p11.Y - p01.Y) * fx) - (p00.Y + (p10.Y - p00.Y) * fx)) * fy)
+            };
+        }
+
+        var fu = Math.Clamp(u, 0, 1) * (columns - 1);
+        var fv = Math.Clamp(v, 0, 1) * (rows - 1);
+        var ix = Math.Clamp((int)Math.Floor(fu), 0, columns - 2);
+        var iy = Math.Clamp((int)Math.Floor(fv), 0, rows - 2);
+        var sx = fu - ix;
+        var sy = fv - iy;
+
+        // Interpolate along columns for the 4 surrounding rows, then along rows.
+        Span<double> px = stackalloc double[8];
+        Span<double> py = stackalloc double[8];
+        for (var r = -1; r <= 2; r++)
+        {
+            var row = Math.Clamp(iy + r, 0, rows - 1);
+            var x = CatmullRom(
+                vertices[row * columns + Math.Clamp(ix - 1, 0, columns - 1)].X,
+                vertices[row * columns + ix].X,
+                vertices[row * columns + Math.Min(ix + 1, columns - 1)].X,
+                vertices[row * columns + Math.Min(ix + 2, columns - 1)].X, sx);
+            var y = CatmullRom(
+                vertices[row * columns + Math.Clamp(ix - 1, 0, columns - 1)].Y,
+                vertices[row * columns + ix].Y,
+                vertices[row * columns + Math.Min(ix + 1, columns - 1)].Y,
+                vertices[row * columns + Math.Min(ix + 2, columns - 1)].Y, sx);
+            px[r + 1] = x;
+            py[r + 1] = y;
+        }
+        return new AdvancedPoint
+        {
+            X = CatmullRom(px[0], px[1], px[2], px[3], sy),
+            Y = CatmullRom(py[0], py[1], py[2], py[3], sy)
+        };
+    }
+
+    private static double CatmullRom(double p0, double p1, double p2, double p3, double t)
+        => 0.5 * ((2.0 * p1) + (-p0 + p2) * t + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t * t
+                  + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t * t * t);
 
     private static void EmitUvLookupMeshVertex(OpenGL gl, IReadOnlyList<AdvancedPoint> quad,
         AdvancedPoint uv, AdvancedRect rect)

@@ -189,6 +189,88 @@ public sealed class AdvancedOutputModule : IModule
         BakeRevision++;
     }
 
+    public void SetMeshSmooth(AdvancedSliceData slice, bool smooth)
+    {
+        if (slice?.OutputMesh == null || slice.OutputMesh.Smooth == smooth) return;
+        slice.OutputMesh.Smooth = smooth;
+        _project.MarkDirty("advanced-output-mesh-smooth");
+        BakeRevision++;
+    }
+
+    /// <summary>Translates every mesh vertex by (du, dv), clamped so the grid stays inside 0..1.</summary>
+    public bool TranslateMesh(AdvancedSliceData slice, double du, double dv)
+    {
+        var vertices = ValidMeshVertices(slice);
+        if (vertices == null || (Math.Abs(du) < 1e-9 && Math.Abs(dv) < 1e-9)) return false;
+        var (minX, minY, maxX, maxY) = MeshBounds(vertices);
+        du = Math.Clamp(du, -minX, 1.0 - maxX);
+        dv = Math.Clamp(dv, -minY, 1.0 - maxY);
+        if (Math.Abs(du) < 1e-9 && Math.Abs(dv) < 1e-9) return false;
+        foreach (var vertex in vertices)
+        {
+            vertex.X = Math.Clamp(vertex.X + du, 0.0, 1.0);
+            vertex.Y = Math.Clamp(vertex.Y + dv, 0.0, 1.0);
+        }
+        _project.MarkDirty("advanced-output-mesh-translate");
+        BakeRevision++;
+        return true;
+    }
+
+    /// <summary>
+    /// Scales mesh vertices along one axis around <paramref name="anchor"/>.
+    /// factor &lt;= 0 is rejected; the result is clamped back into 0..1.
+    /// </summary>
+    public bool ScaleMesh(AdvancedSliceData slice, bool xAxis, double anchor, double factor)
+    {
+        var vertices = ValidMeshVertices(slice);
+        if (vertices == null || !double.IsFinite(factor) || factor <= 0.001) return false;
+        var span = 0.0;
+        foreach (var vertex in vertices)
+        {
+            var v = xAxis ? vertex.X : vertex.Y;
+            span = Math.Max(span, Math.Abs(v - anchor));
+        }
+        if (span < 1e-6) return false;
+        var applied = false;
+        foreach (var vertex in vertices)
+        {
+            if (xAxis)
+            {
+                var nx = Math.Clamp(anchor + (vertex.X - anchor) * factor, 0.0, 1.0);
+                applied |= Math.Abs(nx - vertex.X) > 1e-12;
+                vertex.X = nx;
+            }
+            else
+            {
+                var ny = Math.Clamp(anchor + (vertex.Y - anchor) * factor, 0.0, 1.0);
+                applied |= Math.Abs(ny - vertex.Y) > 1e-12;
+                vertex.Y = ny;
+            }
+        }
+        if (!applied) return false;
+        _project.MarkDirty("advanced-output-mesh-scale");
+        BakeRevision++;
+        return true;
+    }
+
+    private static List<AdvancedPoint>? ValidMeshVertices(AdvancedSliceData? slice)
+    {
+        var mesh = slice?.OutputMesh;
+        if (mesh == null || mesh.Columns < 2 || mesh.Rows < 2 ||
+            mesh.Vertices is not { Count: >= 4 } || mesh.Vertices.Count < mesh.Columns * mesh.Rows)
+            return null;
+        return mesh.Vertices;
+    }
+
+    private static (double MinX, double MinY, double MaxX, double MaxY) MeshBounds(List<AdvancedPoint> vertices)
+    {
+        var minX = vertices.Min(v => v.X);
+        var minY = vertices.Min(v => v.Y);
+        var maxX = vertices.Max(v => v.X);
+        var maxY = vertices.Max(v => v.Y);
+        return (minX, minY, maxX, maxY);
+    }
+
     public void SetSliceVisible(AdvancedSliceData slice, bool visible)
     {
         if (slice == null) return;
