@@ -351,8 +351,15 @@ public sealed class PianoModule : IModule
                         if (pass == 1 && idx == active) continue;
                         foreach (var layer in doc.Scenes[idx].Layers)
                         {
+                            // Stage camera may be a webcam OR a kinect visual
+                            // layer — resolving the layer's own URI reuses the
+                            // MediaModule cache entry (same IMediaSource, no
+                            // second bridge process, single-owner safe).
+                            // PianoModule reads PixelsBgra (peek), so sharing
+                            // the source with the renderer steals no frames.
                             if (!string.IsNullOrWhiteSpace(layer.MediaUri)
-                                && layer.MediaUri.StartsWith("webcam:", StringComparison.OrdinalIgnoreCase))
+                                && (layer.MediaUri.StartsWith("webcam:", StringComparison.OrdinalIgnoreCase)
+                                    || layer.MediaUri.StartsWith("kinect:", StringComparison.OrdinalIgnoreCase)))
                                 return layer.MediaUri;
                         }
                     }
