@@ -14,9 +14,27 @@ Todos os comandos a partir de `Vj_S0le_0/bin/Debug/net9.0-windows10.0.22621/`
 
 Hardware necessário: projetor/TV 1080p ligada como 3ª saída (ou 2ª tela).
 
+**PARCIALMENTE VALIDADO 2026-12-09 — TV como 2ª tela (DISPLAY5)**:
+
+- [x] Saída limpa dedicada no display 2: `ProgramOutWindow` borderless
+  fullscreen/topmost/sem cursor/taskbar (`--program-out --out-screen=1
+  --out-res=1080p`), só a composição final — confirmado visualmente
+  pelo artista. UI permanece intacta na tela 1 (arquitetura Resolume/
+  MadMapper: console screen + program out dedicado).
+- [x] Composição renderiza em resolução de programa fixa (native/HD/
+  QHD/UHD), independente do tamanho da janela de UI — corrige o
+  "não encaixa" reportado.
+- [ ] Falta: projetor físico real (TV ≠ superfície de projeção — mapping
+  de quads não se aplica a TV 1:1), flicker/tearing em 60Hz, medição
+  de latência PresentMon/fotodiodo.
+
+Checklist original (quando houver projetor):
+
 1. `Vj_S0le_0.exe --screen 1 --fullscreen --no-dialog`
-   - [ ] Imagem limpa no projetor, sem HUD/bordas, 60Hz sem flicker
-   - [ ] Trocar de cena com `1`-`9`: crossfade suave, sem tearing
+   - [x] Imagem limpa no display 2, sem HUD/bordas — *via program-out
+     dedicado (mais correto que fullscreen de janela única)*
+   - [ ] Trocar de cena com `1`-`9`: crossfade suave, sem tearing —
+     *validar no projetor*
 2. Mapping físico: `M` abre editor → posicionar 4 cantos do quad sobre a
    área de projeção real → salvar projeto → reabrir e conferir cantos.
    - [ ] Tolerância visual ±10px entre preview e projeção
