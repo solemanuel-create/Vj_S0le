@@ -1480,6 +1480,8 @@ void main()
         SetShaderUniform(gl, "u_kinect_motion", ks.Motion);
         SetShaderUniform(gl, "u_kinect_presence", ks.Presence);
         SetShaderUniform(gl, "u_kinect_peak", ks.Peak);
+        SetShaderUniform(gl, "u_kinect_cx", ks.CenterX);
+        SetShaderUniform(gl, "u_kinect_cy", ks.CenterY);
         SetShaderUniform(gl, "TIME", time);
         SetShaderIntUniform(gl, "PASSINDEX", 0);
         SetShaderUniform(gl, "iTime", time);
@@ -1596,6 +1598,7 @@ void main()
             "u_audio_level", "u_audio_peak", "u_audio_centroid", "u_onset", "u_beat",
             "u_audio_rms", "u_pitch_hz", "u_pitch_conf",
             "u_kinect_level", "u_kinect_motion", "u_kinect_presence", "u_kinect_peak",
+            "u_kinect_cx", "u_kinect_cy",
             "TIME", "RENDERSIZE", "DATE", "PASSINDEX",
             "iTime", "iFrame", "iDate", "iResolution"
         };
@@ -1800,6 +1803,8 @@ void main()
         SetU("u_kinect_motion", ks.Motion);
         SetU("u_kinect_presence", ks.Presence);
         SetU("u_kinect_peak", ks.Peak);
+        SetU("u_kinect_cx", ks.CenterX);
+        SetU("u_kinect_cy", ks.CenterY);
         if (u.TryGetValue("u_resolution", out var resLoc) && resLoc >= 0)
             gl.Uniform2(resLoc, (float)width, (float)height);
         if (hasPrev && u.TryGetValue("u_prev", out var prevLoc) && prevLoc >= 0)
@@ -1890,6 +1895,7 @@ void main()
                 "u_audio_level", "u_audio_peak", "u_audio_centroid", "u_onset",
                 "u_audio_rms", "u_pitch_hz", "u_pitch_conf",
                 "u_kinect_level", "u_kinect_motion", "u_kinect_presence", "u_kinect_peak",
+                "u_kinect_cx", "u_kinect_cy",
                 "u_seed", "u_scale", "u_speed", "u_trail", "u_prev"
             };
             for (var i = 0; i < AudioModule.LogBandCount; i++)

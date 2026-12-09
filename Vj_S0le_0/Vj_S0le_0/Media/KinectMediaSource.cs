@@ -48,12 +48,19 @@ public sealed class KinectMediaSource : IMediaSource
     public readonly struct FrameStats
     {
         public readonly float Level, Motion, Presence, Peak;
+        /// <summary>Centroide dos pixels acesos, -1..1 (esq/dir, cima/baixo
+        /// no espaco da imagem) — "body center" para shaders (uBodyCenter).</summary>
+        public readonly float CenterX, CenterY;
         public readonly long Tick;
-        public FrameStats(float level, float motion, float presence, float peak, long tick)
-        { Level = level; Motion = motion; Presence = presence; Peak = peak; Tick = tick; }
+        public FrameStats(float level, float motion, float presence, float peak,
+            float centerX, float centerY, long tick)
+        { Level = level; Motion = motion; Presence = presence; Peak = peak;
+          CenterX = centerX; CenterY = centerY; Tick = tick; }
     }
 
     private FrameStats _stats;
+    private float _smoothCx, _smoothCy;
+    private bool _centerPrimed;
     private byte[] _grid = new byte[StatsGridW * StatsGridH];
     private byte[] _prevGrid = new byte[StatsGridW * StatsGridH];
     private readonly int[] _hist = new int[256];
@@ -361,10 +368,13 @@ public sealed class KinectMediaSource : IMediaSource
     private FrameStats ComputeStats(byte[] buf, int w, int h)
     {
         if (w <= 0 || h <= 0 || buf.Length < w * h * 4)
-            return new FrameStats(0, 0, 0, 0, _frameCount);
+            return new FrameStats(0, 0, 0, 0, 0, 0, _frameCount);
 
         Array.Clear(_hist, 0, _hist.Length);
         long sum = 0, lit = 0, motionSum = 0;
+        // Centroide ponderado dos pixels acima do limiar de presenca —
+        // aproximacao barata do "body center" sem esqueleto.
+        double cxSum = 0, cySum = 0, cWeight = 0;
         var cellW = Math.Max(1, w / StatsGridW);
         var cellH = Math.Max(1, h / StatsGridH);
         var samples = 0;
@@ -381,7 +391,14 @@ public sealed class KinectMediaSource : IMediaSource
                 var luma = (buf[i] + buf[i + 1] + buf[i + 2]) / 3;
                 _grid[grow + gx] = (byte)luma;
                 sum += luma;
-                if (luma > 24) lit++;
+                if (luma > 24)
+                {
+                    lit++;
+                    var weight = (luma - 24) / 231.0; // 0..1 acima do piso
+                    cxSum += (gx / (double)(StatsGridW - 1) * 2.0 - 1.0) * weight;
+                    cySum += (gy / (double)(StatsGridH - 1) * 2.0 - 1.0) * weight;
+                    cWeight += weight;
+                }
                 _hist[luma]++;
                 samples++;
             }
@@ -410,11 +427,27 @@ public sealed class KinectMediaSource : IMediaSource
         (_prevGrid, _grid) = (_grid, _prevGrid);
         _gridPrimed = true;
 
+        // Centroide suavizado (~5 frames) — sem isso o centro "tremula"
+        // com o ruido do frame a frame.
+        float ncx = 0, ncy = 0;
+        if (cWeight > 1e-6)
+        {
+            ncx = (float)Math.Clamp(cxSum / cWeight, -1, 1);
+            ncy = (float)Math.Clamp(cySum / cWeight, -1, 1);
+        }
+        if (!_centerPrimed) { _smoothCx = ncx; _smoothCy = ncy; _centerPrimed = true; }
+        else
+        {
+            _smoothCx += (ncx - _smoothCx) * 0.2f;
+            _smoothCy += (ncy - _smoothCy) * 0.2f;
+        }
+
         return new FrameStats(
             (float)Math.Clamp(level, 0, 1),
             (float)Math.Clamp(motionSum / 255.0 * 4.0, 0, 1), // x4 gain: subtle motion still registers
             (float)Math.Clamp(presence, 0, 1),
             peakLuma / 255f,
+            _smoothCx, _smoothCy,
             _frameCount);
     }
 

@@ -458,3 +458,34 @@ no load).
 
 **Trade-off:** reactivity=0 zera a resposta mas continua computando FFT —
 aceitavel (custo ja e baixo); desligar de verdade e o toggle AUDIO.
+
+---
+
+## ADR — Modo generativo `precolombian` como principal + toques coerentes nos demais (2026-12-09)
+
+**Contexto:** spec do usuario pediu motivos pre-colombinos reconheciveis
+(chakana, linhas Nasca, espiral quadrada, zigzag, campo axadrezado, formas
+entopticas, iconografia Moche/Nasca/Maya/Inca, paleta de ocre/terracota/
+turquesa) e o usuario decidiu: "aprimorar esse como principal e os outros
+tambem coerentemente". O modo `precolombian` ja existia (frets/espiral/
+estrela abstratos).
+
+**Decisao:**
+1. Rewrite completo do `PrecolombianSource` (GenerativeModule.cs) com
+   funcoes de motivo procedurais baseadas nas referencias da tabela acima:
+   `chakana()`, `nascaZigzag()`, `squareSpiral()`, `wariChecker()`,
+   `entoptic()`, `serpent()`; medallion de 8 celulas em anel; domain warp
+   por audio (u_audio_low/body motion) e centrado no corpo via
+   `u_kinect_cx/cy`.
+2. `KinectMediaSource.FrameStats` ganhou `CenterX/CenterY` (centroide do
+   grid 80x60) -> uniforms `u_kinect_cx/cy` em DrawShader e
+   SetGenerativeUniforms; bloco `CommonUniforms` atualizado.
+3. Toques coerentes nos outros modos: `signals` usa o centro do corpo,
+   `geometry` usa pitch na rotacao, `noise` usa centroide no matiz.
+4. Aliases de nome ampliados: precol/andean/inca/tiwanaku/moche/chakana/
+   nasca/wari/maya/ritual -> precolombian.
+
+**Trade-off:** o shader ficou mais denso (~240 linhas GLSL) mas continua
+GLSL 120 puro e compila em todos os drivers testados. O medallion de 8
+celulas e o "layout" fixo — presets por motivo ficam para um schema de
+variantes futuro (mesma limitacao consciente do parameter mapping).

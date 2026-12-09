@@ -959,3 +959,22 @@ Deltas conscientes: parameter mapping arbitrario por shader (precisaria de
 schema novo — o contrato fixo ja cobre o caso de uso), gate-mode por efeito,
 build/drop detection, pitch por YIN (autocorrelacao basta para uniforms),
 captura loopback WASAPI de saida.
+
+### Curadoria visual — motivos pre-colombinos (2026-12-09, modo `precolombian`)
+
+Pesquisa de referentes VISUAIS feita antes do rewrite do shader generativo
+(regra de ouro aplicada a decisao de design nao trivial). Fontes:
+
+| Fonte | O que foi observado | Como foi aplicado |
+|---|---|---|
+| [Museo Chileno de Arte Precolombino — Chakana](https://www.precolombino.cl/) | Chakana = cruz andina de bracos com **3 degraus por lado**, simetria quadripartita, circulo central (sol); nao e um losango liso — os degraus sao horizontais e escalonados. | `chakana(uv)` procedural: perfil de borda por degraus + ponta, mascara por quadrante. |
+| [Smarthistory — Nasca lines](https://smarthistory.org/) | Linhas de Nasca sao **traços continuos finos** em escala paisagistica, bordas de pedras; espiral de Nasca = **duas familias de semicírculos concentricos deslocadas**. | `nascaZigzag(uv)` = tracos finos de linha; motivo "spiral" usa familias de arcos deslocados. |
+| [Bridges — labyrinths/spirals research](https://archive.bridgesmathart.org/) | Espiral quadrada (square spiral) como motivo universal pre-colombino/Andino; repeticao modular por celula. | `squareSpiral(uv)` = espiral quadrada por celula com rotacao por indice. |
+| [Klüver/Lewis-Williams — form constants](https://www.researchgate.net/)(Bressloff et al., striate cortex) | Arte entoptica classifica-se em **4 classes**: reticulas/favos (honeycomb), teias (cobweb), tuneis/funis (tunnel/funnel), espirais — base neurologica das visoes xamanicas andinas. | `entoptic(uv)` implementa as 4 classes selecionadas por hash da celula; tunel centrado no centroide corporal (`u_kinect_cx/cy`). |
+| Wari (Bolivia) campo axadrezado | Motivo textil/geoglifo de tabuleiro xadrez repetido — preenchimento modular. | `wariChecker(uv)` = campo axadrezado por celula. |
+| Iconografia Moche/Nasca/Maya/Inca | Felinos, aves, serpentes, antropomorfos estilizados — leitura em silhueta e traco, nao fotorrealismo. | `serpent()` = serpente estilizada Moche revelada por presenca; `andean()` = paleta (umber, ocre, terracota, vermelho profundo, turquesa, azul-maia, preto/branco). |
+
+**Conclusao:** a paleta saiu de gradientes genericos para a rampa de pigmentos
+de museu (ocres/terracota/turquesa/azul-maia sobre fundo umber) e os motivos
+passaram de abstratos para geometria documentada — releitura respeitosa,
+nao caricatura (criterio de aceitacao do spec).

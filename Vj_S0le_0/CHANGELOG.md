@@ -10,6 +10,9 @@ Historico de mudancas no formato Keep a Changelog.
 - **Mídia local mp3/wav:** `AudioFileDecoder` (WAV via RIFF próprio; mp3/wma/m4a via Media Foundation SourceReader → PCM s16) + `LocalAudioPlayer` (playlist, play/pause, loop, volume) alimentam o mesmo funil de análise do microfone. UI: botões **FILE**/**PLAY** no strip // AUDIO.
 - **Presets de reatividade:** combo no // AUDIO — limpa, distorcida, ambiente, percussivo, suave (ajustam smoothing/auto-gain, `audio.preset` persistido).
 - **FPS cap real:** `settings.target_fps` agora pula frames excedentes no loop de render.
+- **Modo generativo `precolombian` reescrito como principal:** funções de motivo procedurais baseadas em referência de museu — `chakana()` (cruz andina com 3 degraus/lado + círculo central, simetria quadripartita), `nascaZigzag()` (traços finos contínuos), `squareSpiral()` (espiral quadrada por célula), `wariChecker()` (campo axadrezado), `entoptic()` (4 classes de Klüver/Lewis-Williams: favos, teias, túneis, espirais), `serpent()` (serpente estilizada Moche revelada por presença). Paleta `andean()`: umber + ocre/terracota/vermelho/turquesa/azul-maia. Medallion de 8 células em anel; domain warp por áudio+movimento; tunel entóptico centrado no corpo via novos uniforms `u_kinect_cx/cy` (centroide corporal do Kinect).
+- **Toques coerentes nos demais modos:** `signals` usa o centro do corpo (`u_kinect_cx/cy`), `geometry` usa pitch na rotação, `noise` usa centroide espectral no matiz. Aliases de nome: precol/andean/inca/tiwanaku/moche/chakana/nasca/wari/maya/ritual → `precolombian`.
+- `KinectMediaSource.FrameStats` ganhou `CenterX/CenterY` (centroide do grid 80×60 de pixels acesos) → `u_kinect_cx/cy` em `DrawShader` e `SetGenerativeUniforms`; `CommonUniforms` GLSL atualizado.
 
 ## [0.14.1-phase1-gate] - 2026-12-07
 
