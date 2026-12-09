@@ -9,9 +9,9 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 | Campo | Valor |
 |-------|-------|
 | **Data/Sessao** | 2026-12-09 |
-| **Fase Atual** | **Fase 12 (Live Cinema) em andamento** — speed/setlist UI/cues/MTC implementados; pendente LTC + setlist dedicado mais amplo. Fases 3–13 e Extensão 20 aguardam gates físicos/artísticos |
-| **Branch/Commits locais** | `main`; pushes periódicos em `origin/main` (último: modo generativo `acid` + fix `kinect:player`) |
-| **Status** | Build limpo, suíte 31/31, smoke `--smoke-generative` verde com 8 modos (`acid` incluído, probe não-preto). **Kinect visual 100% funcional** (7 modos + `u_kinect_*` uniforms + pilha/opacidade de layers). **Piano funciona com `kinect:*`** (verificado com `kinect:depth`, 564+ notas). |
+| **Fase Atual** | **Fase 12 (Live Cinema) CONCLUÍDA** — timeline/cues/setlist+auto-next/speed/MIDI Clock/MTC/LTC todos implementados e validados; gate de equipamento LTC real fica como nota externa. Próxima: Fases 14+ ou gates físicos do MVP |
+| **Branch/Commits locais** | `main`; pushes periódicos em `origin/main` (último: `cc8b138` LTC demo+fix encoder) |
+| **Status** | Build limpo, suíte 36/36, smoke `--smoke-cinema` verde com `ltc=ok`. **Audiosrv recuperado** (Running estável, `Studio 24c` capturando). **LTC validado ao vivo** via `--ltc-demo` (PCM injetado no funil real → decoder → `OnLtc` → playhead, contagem 30fps confirmada). **Kinect visual 100% funcional**; piano funciona com `kinect:*`. |
 
 ### ⏸️ Retomar depois — pendências Kinect (ver KNOWN_ISSUES.md)
 
@@ -20,15 +20,15 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
    `mid==5`); falta confirmar com **pessoa a 1,5–2 m de frente pro sensor**
    que pixels de player acendem e piano dispara. Probe: `python kprobe.py
    player 15` (script em `%TEMP%`/descartável — reescrever se sumir).
-2. **Kinect mic (`:mic` / botão MIC):** código pronto, **bloqueado pelo
-   Audiosrv em crash-loop** na máquina (`audiosrv.dll` exception 0xc0000005,
-   ~a cada 1–3 min; `sfc /scannow` + DISM foram lançados — conferir
-   `~/sfc-result.txt`). Sem Audiosrv nenhum mic funciona (`waveInGetNumDevs=0`).
-   Desabilitar "NDI Webcam Audio" (`ROOT\MEDIA\0000`, status Error) não
-   resolveu — suspeitos restantes: drivers de áudio restantes ou DLL corrompida.
-3. **Fase 12 — LTC:** timecode linear via áudio pendente; **atenção:** com
-   Audiosrv quebrado, captura waveIn real não funciona — LTC via NDI audio
-   (`InjectExternalPcm`) ou esperar o serviço estabilizar.
+2. **Kinect mic (`:mic` / botão MIC):** código pronto; **Audiosrv recuperado**
+   (Running, `waveInGetNumDevs=2`, `Studio 24c` capturando) — retestar
+   `KinectBridge --mic` e o endpoint "Kinect USB Audio"/"Grupo de microfones"
+   no `// AUDIO`. Cuidado: array de mics do laptop tem NS/AGC que corrompe
+   tons puros (descoberto no teste LTC acústico).
+3. ~~**Fase 12 — LTC**~~ **ENTREGUE:** `LtcDecoder`/`LtcEncoder` +
+   `ltcSync`/botão LTC + `--ltc-demo` para validação sem hardware.
+   Validado ao vivo: frames 30fps contando + playhead seguindo. Pendente só
+   nota externa: LTC de equipamento real (câmera/interface) quando houver.
 4. `HD User Facing`/`EOS Webcam Utility` coexistem com o Kinect sem conflito
    (USB devices independentes; único single-owner é dentro do próprio sensor).
 

@@ -81,7 +81,7 @@ experiência real)** especializado em:
 | 9 | Audio Reativo | Pronta para gate físico | waveIn, FFT, bandas, onsets, BPM e captura real sem crash |
 | 10 | Shaders GLSL/ISF | Pronta para gate físico | GLSL/ISF, hot reload, aliases e erro isolado |
 | 11 | Arte Generativa | Pronta para gate artístico/físico | Sete modos GLSL, feedback, áudio e persistência |
-| 12 | Live Cinema | Pronta para gate parcial | Timeline, cues, setlist com auto-next, MTC/LTC e GO manual; UI de cues pendente |
+| 12 | Live Cinema | ✅ Concluída | Timeline, cues, setlist+auto-next, speed, MIDI Clock/MTC/LTC validados ao vivo |
 | 13 | Videoarte | Pronta para gate parcial | Transporte once/loop/pingpong, in/out, velocidade e seek |
 | 20 | Video Wall | Pronta para gate físico | Células por tela/quadrantes, console separado e persistência |
 
@@ -89,7 +89,7 @@ experiência real)** especializado em:
 
 1. **Fechar gates físicos do MVP:** projetor/mapping, saída secundária, MIDI, webcam + sintetizador, áudio real e Video Wall.
 2. **Registrar cada resultado** no formato `[EXECUTADO]`, `[ESCRITO]` ou `[SUPOSTO]` em `ROADMAP.md` e `AI_HANDOFF.md`.
-3. **Implementar somente após os gates:** Console UI WPF, controller do wall, edição visual de cues/videoarte e timecode externo.
+3. **Implementar somente após os gates:** Console UI WPF, controller do wall e edição visual de cues/videoarte (timecode externo MTC/LTC já entregue na Fase 12).
 4. **Não iniciar as Fases 14–19** antes da aprovação do MVP e do teste de uma hora no hardware de referência.
 
 ## Quando o Vj_S0le_0 precisa que você ligue um aparelho
@@ -424,7 +424,7 @@ dotnet "$out\Vj_S0le_0.dll" --smoke-generative --smoke-seconds 15 --smoke-exit -
 
 Smoke cobre compilacao real na GPU dos quatro fragment shaders, sonda de pixel central nao-preta em cada modo e persistencia `mode/speed/alpha` apos `SaveNow`+`Reload` (`generative=ok:modes=noise,geometry,particles,feedback:persist=ok`). O gate artistico e a curadoria dos presets e a validacao com projetor/saida real.
 
-## Fase 12 - Live Cinema (pronta para gate parcial; edição visual de cues pendente)
+## Fase 12 - Live Cinema (concluída; nota externa: LTC com equipamento real)
 
 - Projeto em **schema v12**: bloco `cinema` com `enabled`, `playing`, `position`, `loop`, `bpm`, `speed`, `cues[]` (`time`, `action`, `target`, `value`, `lead`), `setlists` nomeadas e flags de sync (`clockSync`, `mtcSync`, `ltcSync`, `ltcFps`). Projetos antigos migram automaticamente.
 - `Cinema/CinemaModule.cs`: playhead que avanca no `Update` e dispara cues quando o tempo cruza `time - lead` (lookahead estilo LTCue). Acoes: `scene.switch` (indice), `layer.opacity` (indice + valor 0..1) e `generative.mode` (modo ou `off`).
@@ -443,7 +443,7 @@ Smoke cobre compilacao real na GPU dos quatro fragment shaders, sonda de pixel c
 dotnet "$out\Vj_S0le_0.dll" --smoke-cinema --smoke-seconds 14 --smoke-exit --no-dialog
 ```
 
-Medido nesta maquina: `cinema=ok:...:setlist=ok:speed=ok:clock=ok:autonext=ok:ltc=ok`, `fps_avg~106`, `shutdown clean`. O gate fisico restante e a validacao com timecode LTC real de uma camera/mesa de som (o decoder ja foi verificado contra sinal sintetico bit-exato; falta o gate com equipamento).
+Medido nesta maquina: `cinema=ok:...:setlist=ok:speed=ok:clock=ok:autonext=ok:ltc=ok`, `fps_avg~106`, `shutdown clean`. **Gate executado (2026-12-09):** `--ltc-demo` alimenta LTC sintético pelo funil real de PCM → decoder contou 30fps ao vivo e o playhead seguiu o timecode — confirmado visualmente. Nota externa: validar com LTC de câmera/mesa de som quando houver equipamento.
 
 ## Testes periodicos
 

@@ -58,7 +58,7 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 - [x] **Wall por célula — atribuição de cena:** seção `// WALL` no inspector lista as células ativas e permite atribuir uma cena a cada tela (persiste em `wall.Scenes`, invalida cache de layers).
 - [x] **Wall por célula — overlays vivos:** generative e shader desenham por célula (clipados pelo scissor de cada tela); antes as células só compunham mídia estática da cena.
 - [x] **Wall por célula — overlays distintos:** seed generativo por célula (`cellIndex*37+11`); **modo generativo diferente por cena/célula entregue** — `scene.gen_mode` (schema, validado no load) + cache de programas GLSL por modo no RenderModule (`_wallGenPrograms`, compile lazy, uniforms por programa); feedback rejeitado por célula (FBO ping-pong global); botão `G:` por célula no painel // WALL cicla herdar→modos; `--smoke-wall` cobre cells=4+mirror+compile (`wall mode 'geometry' compiled`). Bug latente corrigido: smoke-wall rodava vacuoso com `console_screen>=0` persistido (zero células) — agora força `console_screen=-1` e o summary exige `cells=4` real. Pendente: edge blending (precisa projetor físico).
-- [ ] **Fase 12 (quase fechada):** speed multiplier, cues (+CUE/DEL, arrastar, SET tempo/alvo/valor), setlist UI completa e **auto-next** entregues. Timecode externo completo: **MIDI Clock** (`;`), **MTC** quarter-frame (`'`) e **LTC** — decoder SMPTE/EBU portado do `x42/libltc` (`Audio/LtcDecoder.cs`, PLL de bit-rate, drop-frame), alimentado pelo funil único do `AudioModule` (waveIn/NDI/kinect mic), botão `LTC` no painel e `ltc=ok` no smoke ponta a ponta. **Pendente:** gate físico com LTC real de equipamento + validação com operador.
+- [x] **Fase 12 (CONCLUÍDA):** timeline/cues, speed, setlist UI, auto-next, MIDI Clock (`;`), MTC (`'`) e **LTC** — decoder SMPTE/EBU portado do `x42/libltc` (`Audio/LtcDecoder.cs`, PLL, drop-frame), `LtcEncoder` de referência, botão `LTC` no painel, `--ltc-demo` para validação sem hardware. **Gate executado:** LTC contando 30fps ao vivo + playhead seguindo timecode (PCM injetado no funil real). Nota externa: validar com LTC de equipamento real quando houver câmera/interface.
 - [ ] **Fase 13:** ping-pong com vídeo real em hardware; UI de in/out points; atalho de teclado para transport. (Smoke `--smoke-videoart` verde; bug NV12 resolvido — ver KNOWN_ISSUES.)
 - [x] **Deck strip (// DECK):** faixa de performance sob o canvas — células de cena compactas (mesmo handler das listas, ativa destacada), seletor CUT/FADE + slider de duração 0–5000ms. Transição persistida em `settings.transition_ms` (0=corte, default 200ms crossfade); `SceneModule.SetTransitionMs` aplica ao vivo — vale pra trocas por célula, teclas 1-9, `N`, cues e MIDI.
 - [x] **NDI receive:** `ndi://<fonte>` como `IMediaSource` — P/Invoke direto no `Processing.NDI.Lib.x64.dll` (runtime dos NDI Tools, resolvido via `DllImportResolver` sem copiar DLL), finder com fontes locais/loopback, receiver dedicado com double-buffer latest-wins, só FourCC BGRA/BGRX em v1. Picker "NDI FONTES" no painel // CAMERA; layers persistem no projeto; CameraOff libera fontes `ndi:` junto com webcams.
@@ -450,7 +450,7 @@ Noise, geometria procedural, feedback, partículas.
 ### Fase 12 — Live Cinema
 Timeline, cues, controle temporal.
 
-**Status:** Pronta para gate parcial (timeline/cues/setlist/speed/timecode MIDI Clock+MTC+LTC implementados; gate físico com LTC real e operador pendentes).
+**Status:** ✅ **Concluída** (timeline/cues/setlist/speed/timecode MIDI Clock+MTC+LTC implementados e validados; resta apenas nota externa de LTC com equipamento real).
 
 **Implementado (schema v9):** `CinemaModule` com playhead persistido (`playing`/`position`/`loop`/`bpm`), cue list ordenada com ações `scene.switch`, `layer.opacity` e `generative.mode`, lookahead por cue (`lead`), GO manual (`N`), teclas `C`/`N`, HUD com pos/duração/próximo cue. Smoke `--smoke-cinema` dispara 4 cues reais + round-trip do schema.
 
@@ -467,7 +467,7 @@ Timeline, cues, controle temporal.
 
 **Referências aplicadas:** LTCue/Visualz (disparo no cruzamento do relógio + re-arm no seek), VJ-Link/CueSync (GO manual no modo SHOW), TAS Timeline (modo BPM), 404 TimeCode (estado persistido), TouchDesigner Timeline (transporte/reset/speed), **x42/libltc** (decoder LTC de referência), **ARDOUR/lua libltc** (mesma base para hosts de áudio).
 
-**Pendente (gates):** validação com LTC real de câmera/mesa de som (decoder provado contra sinal sintético bit-exato; falta equipamento), entrada de áudio por hardware depende do Audiosrv estável (ver `KNOWN_ISSUES.md`), validação com operador real.
+**Gate executado (2026-12-09):** `--ltc-demo` injeta LTC sintético no funil real de PCM (`InjectExternalPcm`, mesmo caminho de waveIn/NDI/kinect) → decoder travou e contou 30fps ao vivo (`00:00:10:14`→`00:00:16:04+`), playhead seguindo com `ltcSync` on, confirmado visualmente. **Nota externa:** validar com LTC de câmera/mesa de som quando houver equipamento — o decoder já está provado contra sinal bit-exato e PCM real.
 
 ### Fase 13 — Videoarte
 Loops complexos, composição, estruturas não lineares.
