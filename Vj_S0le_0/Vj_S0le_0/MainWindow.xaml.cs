@@ -59,6 +59,7 @@ public partial class MainWindow : System.Windows.Window
     private string? _smokeGenerativeStatus;
     private bool _generativeArg;
     private bool _cinemaArg;
+    private bool _ltcDemo;
     private bool _smokeVideoArt;
     private bool _smokeVideoArtDone;
     private string? _smokeVideoArtStatus;
@@ -1614,6 +1615,8 @@ public partial class MainWindow : System.Windows.Window
                 _smokeVideoArt = true;
             else if (a.Equals("--cinema", StringComparison.OrdinalIgnoreCase))
                 _cinemaArg = true;
+            else if (a.Equals("--ltc-demo", StringComparison.OrdinalIgnoreCase))
+                _ltcDemo = true;
             else if (a.Equals("--shader", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
                 _shaderArg = args[++i];
             else if (a.StartsWith("--shader=", StringComparison.OrdinalIgnoreCase))
@@ -4950,6 +4953,31 @@ void main()
         fill.Height = level * 28.0;
     }
 
+    // --ltc-demo: injecta LTC sintetico (LtcEncoder) no funil de PCM do
+    // AudioModule — valida decoder+cinema sem hardware de timecode.
+    private float[]? _ltcDemoPcm;
+    private int _ltcDemoPos;
+
+    private void FeedLtcDemo(double dt)
+    {
+        if (!_ltcDemo || _audio == null) return;
+        if (_ltcDemoPcm == null)
+        {
+            // PCM sintetico = mesmo caminho do smoke: Active via _smokeActive,
+            // sem captura waveIn — senao ruido do mic corrompe o sinal LTC.
+            _audio.EnableForSmoke();
+            var rate = _audio.SampleRate;
+            _ltcDemoPcm = Vj_S0le_0.Audio.LtcEncoder.Render(rate, 30, 0, 0, 0, 0, 30 * 30);
+            _logger?.Info($"[LTC] demo feed started rate={rate} frames={_ltcDemoPcm.Length}");
+        }
+        var need = Math.Max(64, (int)(_audio.SampleRate * dt) + 32);
+        if (_ltcDemoPos + need > _ltcDemoPcm.Length) _ltcDemoPos = 0;
+        var chunk = new float[need];
+        Array.Copy(_ltcDemoPcm, _ltcDemoPos, chunk, 0, need);
+        _ltcDemoPos += need;
+        _audio.InjectExternalPcm(chunk, _audio.SampleRate);
+    }
+
     private void GlControl_OpenGLDraw(object sender, OpenGLRoutedEventArgs args)
     {
         if (!_initialized || _modules == null) return;
@@ -4960,6 +4988,7 @@ void main()
 
         SyncWallCells();
         SyncKinectVisualState();
+        FeedLtcDemo(dt);
         _modules.UpdateAll(dt);
         var renderSw = System.Diagnostics.Stopwatch.StartNew();
         _modules.RenderAll();

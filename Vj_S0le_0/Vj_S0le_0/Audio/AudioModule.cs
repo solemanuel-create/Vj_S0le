@@ -73,6 +73,7 @@ public sealed class AudioModule : IModule
     // all reach it. Emits LtcFrameReady per decoded 80-bit word.
     private readonly LtcDecoder _ltc = new();
     private long _ltcEmittedSample = -1;
+    private double _ltcLoggedSeconds = -1;
     public event Action<LtcSample>? LtcFrameReady;
     public LtcSample? LastLtc => _ltc.LastFrame;
 
@@ -161,6 +162,11 @@ public sealed class AudioModule : IModule
             {
                 _ltcEmittedSample = _ltc.LastFrameSample;
                 try { LtcFrameReady?.Invoke(_ltc.LastFrame); } catch { }
+                if (_ltc.LastFrame.TimelineSeconds != _ltcLoggedSeconds)
+                {
+                    _ltcLoggedSeconds = _ltc.LastFrame.TimelineSeconds;
+                    _logger.Debug($"[Audio] LTC {_ltc.LastFrame}");
+                }
             }
         }
 

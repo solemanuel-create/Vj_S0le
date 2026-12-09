@@ -23,9 +23,16 @@ public static class LtcEncoder
         var pcm = new float[len];
 
         var transitions = new List<double>(totalBits + totalBits / 2);
+        var fpsPerHour = 3600 * fps;
+        var fpsPerMinute = 60 * fps;
+        var startFrame = ((hours * 60 + minutes) * 60 + seconds) * fps + frames;
         for (var f = 0; f < frameCount; f++)
         {
-            var word = BuildWord(hours, minutes, seconds, frames + f, fps);
+            // carry frames->seconds->minutes->hours: BCD digits sao 4/3/2 bits,
+            // valores >=10 corromperiam flags vizinhos (dfbit/BGF).
+            var tc = startFrame + f;
+            var word = BuildWord(tc / fpsPerHour, (tc / fpsPerMinute) % 60,
+                (tc / fps) % 60, tc % fps, fps);
             for (var b = 0; b < 80; b++)
             {
                 var cellStart = (f * 80 + b) * bitPeriod;
