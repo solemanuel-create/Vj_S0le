@@ -276,6 +276,12 @@ Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
 - Video NV12 (1114x598 via `--media-file`), 15s: `latency=p50_ms=0,89:p95_ms=2,24:samples=1659`, `mf_ms ~0,9/0,8`, `shutdown clean`.
 - Ressalva: mede submit->`glFinish`; nao inclui composicao/present/scanout, logo o Gate 4 fisico (< 50ms de exibicao) continua aberto.
 
+**[EXECUTADO]** Fase 4 - revalidacao software-side 2026-12-09 (pos transform v2, commit `07d156f`):
+- `--smoke-output --screen 5 --smoke-seconds 12` -> fallback para primária ok, `output=ok:screens=2:...;fallback=\\.\DISPLAY1`, clean.
+- `--screen 1 --fullscreen --smoke-latency --smoke-seconds 15` na DISPLAY5 -> GPU pipeline `p50=0,97ms / p95=14,02ms`, `render_ms_avg=3,00`, `fps_avg=29,0`, clean. Melhor que a medicao de 2026-12-08 (p95=23,8 sob contencao).
+- `--program-out --out-screen=1` na DISPLAY5 com rotacao+mirror+crop ativos -> feed transformado confirmado por captura de tela; fix do FBO do program-out no caminho UV Remap verificado.
+- Pendente continua sendo fisico: projetor real, hot-unplug com cabo, PresentMon/fotodiodo.
+
 **[EXECUTADO]** Fase 5 - cenas/presets/banco (`--smoke-scenes`, build isolada):
 - `--smoke-scenes --smoke-seconds 12` -> `scenes=ok:scenes=2:switch_ms=43,7:preset=ok:bank=1`, `fps_avg=111,65`, `shutdown clean` (medicao pre-crossfade).
 - Regressao de latencia apos o refactor de texturas: `latency=p50_ms=0,90:p95_ms=2,27` (motor), sem degradacao.

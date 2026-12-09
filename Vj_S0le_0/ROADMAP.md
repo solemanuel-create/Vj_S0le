@@ -250,7 +250,7 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 **Gate de Fase 4:**
 - [ ] Teste com projetor 1920x1080@60Hz (fisico)
 - [x] No crash em hot-unplug (simulado por indice inexistente; falta puxar o cabo)
-- [ ] Latência de exibição < 50ms — instrumentado: pipeline GPU `--smoke-latency` fullscreen p95=23,8ms + `render_ms_avg`=7,9ms (2026-12-08, máquina sob contenção com instância live). Estimativa conservadora render_max+2 frames de scanout fica dentro do budget na maioria dos cenários; confirmação final exige PresentMon/fotodiodo no projetor (físico)
+- [ ] Latência de exibição < 50ms — instrumentado e revalidado 2026-12-09 pós transform v2: pipeline GPU `--smoke-latency` fullscreen na DISPLAY5 p95=14,0ms + `render_ms_avg`=3,0ms (melhor que a medição de 2026-12-08: p95=23,8ms sob contenção). Estimativa conservadora render_max+2 frames de scanout fica dentro do budget na maioria dos cenários; confirmação final exige PresentMon/fotodiodo no projetor (físico)
 
 **Próxima:** Fase 5
 

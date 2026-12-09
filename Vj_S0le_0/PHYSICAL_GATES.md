@@ -126,6 +126,14 @@ Hardware: +2 monitores/projetores (hoje só 2 telas: DISPLAY1 + DISPLAY5).
 
 ---
 
+## Verificado em 2026-12-09 (software-side, revalidação pós transform v2)
+
+| Item | Resultado |
+|---|---|
+| Fullscreen + latência | `--screen 1 --fullscreen --smoke-latency` 15s em DISPLAY5: GPU pipeline **p50=0,97ms / p95=14,02ms** (submit→glFinish, exclui present/scanout); `render_ms_avg=3,00` / `render_ms_max=40,19`; fps_avg=29,0 / fps_min=17,6 |
+| Saída/fallback smoke | `--smoke-output --screen 5` (inexistente): `[Output] Screen 5 unavailable; falling back to primary` → DISPLAY1; `output=ok:screens=2:...;fallback=\\.\DISPLAY1` no SMOKE-SUMMARY |
+| Program-out + transform v2 | `--program-out --out-screen=1` na DISPLAY5 com rotação+mirror+crop ativos no projeto: feed transformado confirmado por captura de tela (commit `07d156f`) |
+
 ## Verificado em 2026-12-08 (software-side, sem projetor)
 
 | Item | Resultado |
