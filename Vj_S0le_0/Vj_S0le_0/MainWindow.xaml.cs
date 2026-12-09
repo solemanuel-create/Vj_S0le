@@ -1955,6 +1955,7 @@ public partial class MainWindow : System.Windows.Window
         _cinema = new CinemaModule(_project, _scenes, _generative, _logger);
         _midi.ClockPulse += () => _cinema?.OnMidiClock();
         _midi.MtcFrame += sec => _cinema?.OnMtc(sec);
+        if (_audio != null) _audio.LtcFrameReady += f => _cinema?.OnLtc(f);
         if (_cinemaArg && !_smokeCinema)
         {
             _project.Current.Cinema.Enabled = true;
@@ -3861,6 +3862,7 @@ void main()
             var speedOk = false;
             var clockOk = false;
             var autoNextOk = false;
+            var ltcOk = false;
             try
             {
                 var live = _project.Current.Cinema;
@@ -3911,6 +3913,39 @@ void main()
                     live.Enabled = false;
                 }
                 catch { }
+
+                // LTC end-to-end: synthetic SMPTE audio -> AudioModule decoder
+                // -> LtcFrameReady -> CinemaModule.OnLtc -> playhead snap.
+                try
+                {
+                    if (_audio != null)
+                    {
+                        _audio.EnableForSmoke();
+                        // 30 frames from ff=0 keeps every BCD digit valid
+                        // (tens-of-frames is only 2 bits — no carry logic).
+                        var pcm = Vj_S0le_0.Audio.LtcEncoder.Render(
+                            _audio.SampleRate, 30, 0, 0, 30, 0, 30);
+                        var chunk = 8192;
+                        for (var off = 0; off + chunk <= pcm.Length; off += chunk)
+                        {
+                            var part = new float[chunk];
+                            Array.Copy(pcm, off, part, 0, chunk);
+                            _audio.InjectSamplesForSmoke(part);
+                            _audio.Update(chunk / (double)_audio.SampleRate);
+                        }
+                        live.LtcSync = true;
+                        live.LtcFps = 30;
+                        var lastLtc = _audio.LastLtc;
+                        if (lastLtc != null) _cinema.OnLtc(lastLtc);
+                        ltcOk = lastLtc != null
+                            && lastLtc.TimelineSeconds > 30.0 && lastLtc.TimelineSeconds < 31.0
+                            && _cinema.LastLtcSeconds > 29.5
+                            && Math.Abs(live.Position - Math.Min(lastLtc.TimelineSeconds, _cinema.Duration)) < 0.01;
+                        live.LtcSync = false;
+                        _audio.DisableForSmoke();
+                    }
+                }
+                catch { }
             }
             catch { }
 
@@ -3920,13 +3955,13 @@ void main()
             _project.SaveNow("cinema-smoke-restore");
             _cinema.Stop();
 
-            var ok = firedOk && genOk && posOk && persisted && setlistOk && speedOk && clockOk && autoNextOk;
+            var ok = firedOk && genOk && posOk && persisted && setlistOk && speedOk && clockOk && autoNextOk && ltcOk;
             _smokeCinemaStatus = $"{(ok ? "ok" : "fail")}:pos={_cinema.Position:F1}s"
                 + $":fired={_cinema.FiredCount}:last={_cinema.LastFired}"
                 + $":scene={_scenes.ActiveSceneIndex}:gen={(_generative?.Enabled == true)}"
                 + $":persist={(persisted ? "ok" : "fail")}"
                 + $":setlist={(setlistOk ? "ok" : "fail")}:speed={(speedOk ? "ok" : "fail")}:clock={(clockOk ? "ok" : "fail")}"
-                + $":autonext={(autoNextOk ? "ok" : "fail")}";
+                + $":autonext={(autoNextOk ? "ok" : "fail")}:ltc={(ltcOk ? "ok" : "fail")}";
             _logger?.Info($"[SMOKE] cinema {_smokeCinemaStatus}");
         }
         catch (Exception ex)
@@ -7382,7 +7417,9 @@ void main()
         var cues = c.Settings.Cues;
         var setName = string.IsNullOrWhiteSpace(c.Settings.ActiveSetlist) ? "live" : c.Settings.ActiveSetlist;
         var mtc = c.LastMtcSeconds >= 0 ? $" @{c.LastMtcSeconds:F1}s" : "";
-        var sync = (c.Settings.ClockSync ? " CLK" : "") + (c.Settings.MtcSync ? $" MTC{mtc}" : "");
+        var ltc = c.LastLtcSeconds >= 0 ? $" LTC {c.LastLtcText}" : "";
+        var sync = (c.Settings.ClockSync ? " CLK" : "") + (c.Settings.MtcSync ? $" MTC{mtc}" : "")
+            + (c.Settings.LtcSync ? $" LTC{ltc}" : "");
         CinemaInfoText.Text = cues.Count == 0
             ? $"sem cues{sync}"
             : $"{cues.Count} cues | {setName} | {c.Settings.Speed:0.##}x{sync}";
@@ -7475,13 +7512,14 @@ void main()
         foreach (var cue in c.Settings.Cues)
         {
             var x = TimeToX(cue.Time);
-            var brush = cue.Action switch
+            var key = cue.Action switch
             {
-                "scene.switch" => (Brush)FindResource("Acc"),
-                "layer.opacity" => (Brush)FindResource("Green"),
-                "generative.mode" => (Brush)FindResource("Muted"),
-                _ => (Brush)FindResource("Faint")
+                "scene.switch" => "Acc",
+                "layer.opacity" => "Green",
+                "generative.mode" => "Muted",
+                _ => "Faint"
             };
+            var brush = (Brush)(TryFindResource(key) as Brush ?? Brushes.DimGray);
             var selected = cue.Id == _cinemaSelectedCueId;
             var marker = new Border
             {
@@ -7503,7 +7541,7 @@ void main()
             {
                 Width = 1,
                 Height = h,
-                Background = (Brush)FindResource("White")
+                Background = (Brush)(TryFindResource("White") as Brush ?? Brushes.White)
             };
             Canvas.SetLeft(playhead, TimeToX(c.Position) - 0.5);
             canvas.Children.Add(playhead);
@@ -7712,6 +7750,14 @@ void main()
     {
         var fired = _cinema?.FireNextCue();
         if (fired == null) StatusText.Text = "Status: cinema sem cue pendente";
+    }
+
+    private void CinemaLtcBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_cinema == null) return;
+        _cinema.ToggleLtcSync();
+        StatusText.Text = $"Status: cinema LTC {(_cinema.Settings.LtcSync ? "sync ON (SMPTE audio)" : "off")}";
+        RefreshCinemaPanel();
     }
 
     private void CinemaSetlistCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)

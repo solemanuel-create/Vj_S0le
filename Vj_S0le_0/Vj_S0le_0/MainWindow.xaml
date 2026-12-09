@@ -772,6 +772,10 @@
                                     <Button x:Name="CinemaGoBtn" Style="{StaticResource SegBtn}" Padding="8,2" Click="NextCueBtn_Click" ToolTip="GO proximo cue [N]">
                                         <TextBlock Text="GO" FontWeight="Bold"/>
                                     </Button>
+                                    <Button Style="{StaticResource SegBtn}" Padding="6,2" Margin="4,0,0,0" Click="CinemaLtcBtn_Click"
+                                            ToolTip="LTC sync: playhead segue o timecode SMPTE decodificado do audio (NDI/waveIn/kinect mic)">
+                                        <TextBlock x:Name="CinemaLtcText" Text="LTC" FontSize="8"/>
+                                    </Button>
                                     <Border Style="{StaticResource Kbd}" Margin="8,0,0,0" VerticalAlignment="Center">
                                         <TextBlock Text="C = play/pause" Style="{StaticResource Mono}" FontSize="9"
                                                    Foreground="{StaticResource Muted}"/>

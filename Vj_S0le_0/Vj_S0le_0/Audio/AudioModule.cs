@@ -68,6 +68,14 @@ public sealed class AudioModule : IModule
     private bool _smokeActive;
     private bool _smokeSource;
 
+    // LTC (SMPTE timecode as audio) tap: fed from the same _pending funnel
+    // as the FFT path, so waveIn / NDI inject / kinect mic / smoke inject
+    // all reach it. Emits LtcFrameReady per decoded 80-bit word.
+    private readonly LtcDecoder _ltc = new();
+    private long _ltcEmittedSample = -1;
+    public event Action<LtcSample>? LtcFrameReady;
+    public LtcSample? LastLtc => _ltc.LastFrame;
+
     public string Name => "Audio";
     public ModuleHealth Health { get; private set; } = ModuleHealth.Healthy;
     public string? LastError { get; private set; }
@@ -111,6 +119,7 @@ public sealed class AudioModule : IModule
             }
 
             EnsureFft();
+            _ltc.Reset(_sampleRate);
             if (Settings.Enabled) OpenDevice();
             _logger.Info($"[Audio] Ready ({(Settings.Enabled ? "enabled" : "disabled")}) rate={_sampleRate} fft={_fftSize} dev={DeviceState}");
         }
@@ -147,6 +156,12 @@ public sealed class AudioModule : IModule
         {
             AppendAnalysis(block, count);
             Analyze();
+            _ltc.Feed(block);
+            if (_ltc.LastFrameSample != _ltcEmittedSample && _ltc.LastFrame != null)
+            {
+                _ltcEmittedSample = _ltc.LastFrameSample;
+                try { LtcFrameReady?.Invoke(_ltc.LastFrame); } catch { }
+            }
         }
 
         var k = (float)Math.Clamp(Settings.Smoothing, 0.0, 0.95);
@@ -294,6 +309,7 @@ public sealed class AudioModule : IModule
                 ? 48000
                 : (caps.Formats & AudioInterop.Format44M16) != 0 ? 44100 : 48000;
             DeviceName = caps.Name;
+            _ltc.Reset(_sampleRate);
             _proc ??= OnWaveIn;
 
             var format = new AudioInterop.WaveFormatEx

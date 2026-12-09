@@ -574,9 +574,13 @@ Referências de cue lists, timecode chase e transporte usadas para desenhar o `C
 | [Millumin](https://millumin.com/v5/) | Sequencer + Timeline misturando cues e animação; confirma que cue list e timeline podem coexistir no mesmo documento de projeto. |
 | [Cuely](https://cuely.link/docs/) | Cue sheet editável com colunas (tempo, nome, token, fade, off) — referência de UX para a futura grade de cues na UI. |
 | [TouchDesigner Timeline](https://derivative.ca/UserGuide/Timeline) | Transporte padrão (reset/pause/reverse/play/step), timecode vs beats e speed multiplier — speed ainda pendente no Vj_S0le_0. |
+| [x42/libltc — `src/decoder.c`](https://github.com/x42/libltc) | Decoder LTC de referência (biphase-Manchester, sync word, BCD com paridade ímpar, drop-frame DF0/DF1, PLL de bit-rate). Portado para `Audio/LtcDecoder.cs` — fonte primária do algoritmo. |
+| [x42/libltc — `src/encoder.c`](https://github.com/x42/libltc) | Codificação do quadro LTC (quadro de 80 bits com sync word, BCD+paridade ímpar, DF0/DF1, tons F1/F2 por bit) usada como referência do `Audio/LtcEncoder.cs` de teste. |
+| [ARDOUR — `libs/ltc` / lua `LTC.lua`](https://github.com/Ardour/ardour) | Mesmo decoder libltc embutido em DAW — confirma que a abordagem C→C# é o padrão de hosts de áudio; LTC entra como mais um consumidor do buffer de áudio master. |
 
 **Notas para o Vj_S0le_0:**
-- O clock atual é o `Update(dt)` do módulo — suficiente para cues em segundos; o gate é timecode externo (MTC/LTC) e BPM real do `AudioModule`.
+- O clock interno continua sendo o `Update(dt)` do módulo; as três fontes externas (MIDI Clock, MTC, LTC) convergem em `OnMidiClock`/`OnMtc`/`OnLtc` — mesmo padrão de re-arm ao seek do LTCue.
+- O LTC é alimentado pelo funil único de PCM do `AudioModule` (`_pending` → `AppendAnalysis`): qualquer fonte de áudio (waveIn, NDI, `kinect:*:mic`, smoke) já entrega o sinal — não existe caminho paralelo.
 - `FireTime(cue) = cue.Time - cue.Lead` é o único ponto de verdade temporal; HUD e `NextCue` usam o mesmo cálculo.
 - Ações de cue são deliberadamente poucas (`scene.switch`, `layer.opacity`, `generative.mode`) para cobrir o show sem acoplar a timeline a módulos de saída.
 

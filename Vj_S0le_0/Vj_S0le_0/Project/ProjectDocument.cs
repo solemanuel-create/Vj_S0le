@@ -645,6 +645,17 @@ public sealed class CinemaSettings
     [JsonPropertyName("mtc_sync")]
     public bool MtcSync { get; set; }
 
+    /// <summary>
+    /// When true the playhead follows decoded SMPTE LTC arriving on the
+    /// audio bus (AudioModule.LtcFrameReady — waveIn/NDI/kinect mic/smoke).
+    /// </summary>
+    [JsonPropertyName("ltc_sync")]
+    public bool LtcSync { get; set; }
+
+    /// <summary>LTC frame rate override (24/25/30); 0 = decoder heuristic.</summary>
+    [JsonPropertyName("ltc_fps")]
+    public double LtcFps { get; set; }
+
     /// <summary>Named cue lists ("songs") the operator can switch between live.</summary>
     [JsonPropertyName("setlists")]
     public List<CinemaSetlistData> Setlists { get; set; } = new();

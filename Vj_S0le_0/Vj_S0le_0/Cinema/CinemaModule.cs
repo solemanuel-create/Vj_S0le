@@ -23,7 +23,10 @@ public sealed class CinemaModule : IModule
     private readonly Queue<double> _clockPulseTimes = new();
     private DateTimeOffset _lastClockPulse = DateTimeOffset.MinValue;
     private DateTimeOffset _lastMtcAt = DateTimeOffset.MinValue;
+    private DateTimeOffset _lastLtcAt = DateTimeOffset.MinValue;
     public double LastMtcSeconds { get; private set; } = -1;
+    public double LastLtcSeconds { get; private set; } = -1;
+    public string LastLtcText { get; private set; } = "";
 
     public CinemaModule(ProjectModule project, SceneModule? scenes,
         GenerativeModule? generative, ILogger logger)
@@ -73,6 +76,10 @@ public sealed class CinemaModule : IModule
         // stops, fall back to the internal clock after a short grace period.
         if (Settings.ClockSync
             && (DateTimeOffset.UtcNow - _lastClockPulse).TotalMilliseconds < 500)
+            return;
+        // LTC owns it the same way while frames keep arriving (~24-30/s).
+        if (Settings.LtcSync
+            && (DateTimeOffset.UtcNow - _lastLtcAt).TotalMilliseconds < 500)
             return;
         Advance(deltaTime * Math.Clamp(Settings.Speed <= 0 ? 1.0 : Settings.Speed, 0.25, 4.0));
     }
@@ -261,6 +268,30 @@ public sealed class CinemaModule : IModule
         Settings.MtcSync = !Settings.MtcSync;
         _project.MarkDirty("cinema-mtcsync");
         _logger.Info($"[Cinema] MTC sync {(Settings.MtcSync ? "ON" : "OFF")}");
+    }
+
+    /// <summary>
+    /// Decoded SMPTE LTC frame from the audio bus. Same absolute-timecode
+    /// role as MTC: when ltc_sync is armed the playhead snaps to the LTC
+    /// position; fps comes from the project override or the decoder hint.
+    /// </summary>
+    public void OnLtc(Audio.LtcSample frame)
+    {
+        _lastLtcAt = DateTimeOffset.UtcNow;
+        var fps = Settings.LtcFps > 0 ? Settings.LtcFps : frame.FpsHint;
+        var seconds = frame.Hours * 3600.0 + frame.Minutes * 60.0
+            + frame.Seconds + frame.Frames / fps;
+        LastLtcSeconds = seconds;
+        LastLtcText = frame.ToString();
+        if (!Settings.LtcSync) return;
+        Seek(Math.Clamp(seconds, 0, Duration));
+    }
+
+    public void ToggleLtcSync()
+    {
+        Settings.LtcSync = !Settings.LtcSync;
+        _project.MarkDirty("cinema-ltcsync");
+        _logger.Info($"[Cinema] LTC sync {(Settings.LtcSync ? "ON" : "OFF")}");
     }
 
     /// <summary>Set the cinema tempo (tap tempo, manual entry). 20–300 BPM.</summary>

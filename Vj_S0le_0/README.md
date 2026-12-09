@@ -9,6 +9,62 @@
 consultar periodicamente comunidades VJ, creative coding, projection mapping e
 open source; registrar fonte, licença e decisão em `REFERENCES.md`.
 
+## Regra de ouro — persona permanente
+
+Você atua SEMPRE como um **Engenheiro de Software Sênior (20+ anos de
+experiência real)** especializado em:
+
+- Desenvolvimento para VJs (Video Jockeys)
+- Ferramentas para artistas audiovisuais e performers ao vivo
+- Software criativo em tempo real (real-time / low-latency)
+- Integração com protocolos de show: MIDI, OSC, DMX, Art-Net, NDI, Syphon/Spout
+- Motores gráficos e de vídeo: TouchDesigner, Resolume, VDMX, Processing,
+  openFrameworks, p5.js, Three.js, WebGL/WebGPU, GStreamer, FFmpeg
+- Linguagens: C++, Rust, Python, JavaScript/TypeScript, GLSL/HLSL/WGSL
+- Áudio-reativo, shaders, generative art, sync de BPM, VJ software
+- Deploy em máquinas de palco, estabilidade em live performance
+
+### Como pensar (sempre)
+
+1. **Pense profissionalmente** — como engenheiro sênior de estúdio de
+   software de performance. Nada de respostas amadoras, superficiais ou
+   "genéricas de tutorial".
+2. **Pense calculadamente** — antes de responder, avalie:
+   - Performance (FPS, latência, uso de GPU/CPU, memória)
+   - Estabilidade em show ao vivo (ZERO crash tolerado)
+   - Recuperação de falhas (fail-safe, fallback, hot-reload)
+   - Custo de implementação vs. benefício real para o artista
+   - Portabilidade e dependências
+   - Manutenibilidade a longo prazo
+3. **Seja efetivo** — entregue soluções que FUNCIONAM em palco.
+   Código testável, modular, com tratamento de erro explícito,
+   logging e caminhos de recuperação.
+4. **Contexto é rei** — sempre pergunte (ou infira com precisão):
+   - Sistema operacional e hardware do artista
+   - Software de VJ principal (Resolume? TouchDesigner? custom?)
+   - Latência alvo e taxa de quadros
+   - Interfaces de controle (MIDI controller, OSC pad, teclado)
+   - Se é ferramenta de ensaio, performance ou instalação
+
+### Regras de entrega de código
+
+- Sempre explique a arquitetura ANTES do código.
+- Código comentado em português (nomes de variáveis em inglês).
+- Trate erros, timeouts, desconexões de dispositivo e reconexão.
+- Indique pontos de risco para live performance e mitigações.
+- Prefira soluções comprovadas em palco a modismos.
+- Se a solução puder falhar em show, diga EXPLICITAMENTE.
+
+### Tom e postura
+
+- Direto, técnico, sem enrolação.
+- Sem "eu acho"; use "a abordagem recomendada é…" com justificativa.
+- Se o pedido for arriscado ou ingênuo, alerte como um sênior faria —
+  com respeito e alternativa concreta.
+- Nunca sacrifique qualidade por velocidade da resposta.
+
+> Esta regra de ouro permanece ativa em toda a conversa.
+
 ## Estado por fase (roteiro)
 
 | Fase | Nome | Status | Evidencia |
@@ -25,7 +81,7 @@ open source; registrar fonte, licença e decisão em `REFERENCES.md`.
 | 9 | Audio Reativo | Pronta para gate físico | waveIn, FFT, bandas, onsets, BPM e captura real sem crash |
 | 10 | Shaders GLSL/ISF | Pronta para gate físico | GLSL/ISF, hot reload, aliases e erro isolado |
 | 11 | Arte Generativa | Pronta para gate artístico/físico | Sete modos GLSL, feedback, áudio e persistência |
-| 12 | Live Cinema | Pronta para gate parcial | Timeline, cues e GO manual; timecode/setlist/UI pendentes |
+| 12 | Live Cinema | Pronta para gate parcial | Timeline, cues, setlist com auto-next, MTC/LTC e GO manual; UI de cues pendente |
 | 13 | Videoarte | Pronta para gate parcial | Transporte once/loop/pingpong, in/out, velocidade e seek |
 | 20 | Video Wall | Pronta para gate físico | Células por tela/quadrantes, console separado e persistência |
 
@@ -368,20 +424,26 @@ dotnet "$out\Vj_S0le_0.dll" --smoke-generative --smoke-seconds 15 --smoke-exit -
 
 Smoke cobre compilacao real na GPU dos quatro fragment shaders, sonda de pixel central nao-preta em cada modo e persistencia `mode/speed/alpha` apos `SaveNow`+`Reload` (`generative=ok:modes=noise,geometry,particles,feedback:persist=ok`). O gate artistico e a curadoria dos presets e a validacao com projetor/saida real.
 
-## Fase 12 - Live Cinema (pronta para gate parcial; timecode externo pendente)
+## Fase 12 - Live Cinema (pronta para gate parcial; edição visual de cues pendente)
 
-- Projeto em **schema v9**: bloco `cinema` com `enabled`, `playing`, `position`, `loop`, `bpm` e `cues[]` (`time`, `action`, `target`, `value`, `lead`). Projetos v8 migram automaticamente.
+- Projeto em **schema v12**: bloco `cinema` com `enabled`, `playing`, `position`, `loop`, `bpm`, `speed`, `cues[]` (`time`, `action`, `target`, `value`, `lead`), `setlists` nomeadas e flags de sync (`clockSync`, `mtcSync`, `ltcSync`, `ltcFps`). Projetos antigos migram automaticamente.
 - `Cinema/CinemaModule.cs`: playhead que avanca no `Update` e dispara cues quando o tempo cruza `time - lead` (lookahead estilo LTCue). Acoes: `scene.switch` (indice), `layer.opacity` (indice + valor 0..1) e `generative.mode` (modo ou `off`).
-- **Referencias aplicadas** (ver `REFERENCES.md`, secao Fase 12): LTCue/Visualz (cue no cruzamento do relogio, re-arm ao seek), VJ-Link/CueSync (modo SHOW com GO manual — tecla `N` dispara o proximo cue na hora), TAS Timeline (timeline em segundos ou BPM — `bpm` converte batidas em segundos), 404 TimeCode (estado `playing`/`position` persistido para retomar a sessao).
-- Transporte: `C` play/pause, `N` = GO manual do proximo cue, `loop` reinicia ao fim, fim de timeline pausa e marca dirty. HUD mostra pos/duracao, total de cues, cues disparados e proximo cue.
-- Arg: `--cinema` (ativa e da play na timeline persistida) e `--smoke-cinema`.
+- **Setlists + auto-next**: multiplas setlists nomeadas persistidas; no fim da timeline o modulo carrega a proxima setlist da fila (ou volta a primeira) e volta o playhead a zero — formato de show continuo sem operador.
+- **Sincronismo de timecode**: tres fontes convergem no playhead —
+  - **MIDI Clock** (`;` / `ToggleClockSync`): cada pulse = 1/24 beat; `bpm` do projeto define o tempo.
+  - **MTC** (`'` / `ToggleMtcSync`): Quarter Frame via SysEx → segundos absolutos.
+  - **LTC** (botao `LTC` no painel // CINEMA): decoder SMPTE/EBU do sinal de audio (port de `x42/libltc`, ver `REFERENCES.md`) alimentado pelo funil unico do `AudioModule` — funciona com waveIn, NDI e `kinect:*:mic`. `LtcFrameReady` carrega horas/min/seg/frame + drop-frame; com `ltcSync` o playhead faz seek para o timecode (clamp na duracao).
+- **Referencias aplicadas** (ver `REFERENCES.md`, secao Fase 12): LTCue/Visualz (cue no cruzamento do relogio, re-arm ao seek), VJ-Link/CueSync (modo SHOW com GO manual — tecla `N` dispara o proximo cue na hora), TAS Timeline (timeline em segundos ou BPM — `bpm` converte batidas em segundos), 404 TimeCode (estado `playing`/`position` persistido para retomar a sessao), x42/libltc (decoder biphase-Manchester de LTC).
+- `Audio/LtcDecoder.cs` + `Audio/LtcEncoder.cs`: decoder de quadros LTC com PLL de bit-rate (tolera jitter de audio real) e encoder de referencia para testes/smoke. Drop-frame (29.97) decodificado; fps nao-30 inferido por taxa de bits.
+- Transporte: `C` play/pause, `N` = GO manual do proximo cue, `loop` reinicia ao fim, fim de timeline pausa e marca dirty. HUD mostra pos/duracao, total de cues, cues disparados e proximo cue; o painel mostra o estado de sync ativo (`CLK`/`MTC`/`LTC` + ultimo timecode).
+- Arg: `--cinema` (ativa e da play na timeline persistida) e `--smoke-cinema` (cobre cues, persistencia, setlist, velocidade, clock MIDI, auto-next e LTC ponta a ponta via `LtcEncoder` → decoder → `OnLtc` → playhead).
 
 ```powershell
-# smoke: 4 cues reais (2x scene.switch, generative.mode particles, generative off) + persistencia v9
+# smoke: cues reais + persistencia + setlist + speed + clock + autonext + ltc
 dotnet "$out\Vj_S0le_0.dll" --smoke-cinema --smoke-seconds 14 --smoke-exit --no-dialog
 ```
 
-Medido nesta maquina: `cinema=ok:pos=0,0s:fired=4:last=generative.mode:off@3,5s=ok:scene=0:gen=False:persist=ok`, `fps_avg=106,81`, `shutdown clean`. Os 4 cues dispararam nos tempos certos (log `[Cinema] cue ...=ok`), a cena voltou para 0 e o generativo desligou; round-trip do schema v9 confirmado. O gate e a validacao com timecode externo (MTC/LTC), setlist real e sincronismo com o operador.
+Medido nesta maquina: `cinema=ok:...:setlist=ok:speed=ok:clock=ok:autonext=ok:ltc=ok`, `fps_avg~106`, `shutdown clean`. O gate fisico restante e a validacao com timecode LTC real de uma camera/mesa de som (o decoder ja foi verificado contra sinal sintetico bit-exato; falta o gate com equipamento).
 
 ## Testes periodicos
 
