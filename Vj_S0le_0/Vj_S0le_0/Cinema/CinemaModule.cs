@@ -22,6 +22,8 @@ public sealed class CinemaModule : IModule
     private readonly ILogger _logger;
     private readonly Queue<double> _clockPulseTimes = new();
     private DateTimeOffset _lastClockPulse = DateTimeOffset.MinValue;
+    private DateTimeOffset _lastMtcAt = DateTimeOffset.MinValue;
+    public double LastMtcSeconds { get; private set; } = -1;
 
     public CinemaModule(ProjectModule project, SceneModule? scenes,
         GenerativeModule? generative, ILogger logger)
@@ -213,6 +215,8 @@ public sealed class CinemaModule : IModule
         var now = DateTimeOffset.UtcNow;
         _lastClockPulse = now;
         if (!Settings.ClockSync || !Playing) return;
+        // MTC is absolute timecode; when active it owns the playhead.
+        if (Settings.MtcSync && (now - _lastMtcAt).TotalSeconds < 2.0) return;
 
         _clockPulseTimes.Enqueue(now.TimeOfDay.TotalSeconds);
         while (_clockPulseTimes.Count > 48) _clockPulseTimes.Dequeue();
@@ -230,6 +234,22 @@ public sealed class CinemaModule : IModule
         // Sanity clamp: MIDI clock runs 30..300 BPM -> pulse 2.5..25ms.
         avg = Math.Clamp(avg, 0.002, 0.05);
         Advance(avg);
+    }
+
+    /// <summary>Absolute MTC position (seconds). When mtcSync is armed, snaps playhead.</summary>
+    public void OnMtc(double seconds)
+    {
+        _lastMtcAt = DateTimeOffset.UtcNow;
+        LastMtcSeconds = seconds;
+        if (!Settings.MtcSync) return;
+        Seek(Math.Clamp(seconds, 0, Duration));
+    }
+
+    public void ToggleMtcSync()
+    {
+        Settings.MtcSync = !Settings.MtcSync;
+        _project.MarkDirty("cinema-mtcsync");
+        _logger.Info($"[Cinema] MTC sync {(Settings.MtcSync ? "ON" : "OFF")}");
     }
 
     /// <summary>Set the cinema tempo (tap tempo, manual entry). 20–300 BPM.</summary>
@@ -316,6 +336,20 @@ public sealed class CinemaModule : IModule
         idx = (idx + direction + Settings.Setlists.Count) % Settings.Setlists.Count;
         var name = Settings.Setlists[idx].Name;
         return LoadSetlist(name) ? name : null;
+    }
+
+    /// <summary>Remove a named setlist. If it was active, clears active name (cues stay live).</summary>
+    public bool DeleteSetlist(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return false;
+        var removed = Settings.Setlists.RemoveAll(s =>
+            string.Equals(s.Name, name.Trim(), StringComparison.OrdinalIgnoreCase)) > 0;
+        if (!removed) return false;
+        if (string.Equals(Settings.ActiveSetlist, name.Trim(), StringComparison.OrdinalIgnoreCase))
+            Settings.ActiveSetlist = "";
+        _project.MarkDirty("cinema-setlist-delete");
+        _logger.Info($"[Cinema] setlist '{name}' deleted");
+        return true;
     }
 
     private void FireCuesIn(double from, double to)

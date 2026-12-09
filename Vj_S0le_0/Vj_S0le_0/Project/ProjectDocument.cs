@@ -641,6 +641,10 @@ public sealed class CinemaSettings
     [JsonPropertyName("clock_sync")]
     public bool ClockSync { get; set; }
 
+    /// <summary>When true the playhead follows incoming MTC quarter frames (absolute time).</summary>
+    [JsonPropertyName("mtc_sync")]
+    public bool MtcSync { get; set; }
+
     /// <summary>Named cue lists ("songs") the operator can switch between live.</summary>
     [JsonPropertyName("setlists")]
     public List<CinemaSetlistData> Setlists { get; set; } = new();

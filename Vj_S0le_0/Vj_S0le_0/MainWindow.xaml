@@ -784,22 +784,35 @@
                             <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
                                 <Button Style="{StaticResource SegBtn}" Padding="6,2" Click="CinemaSetlistBtn_Click" Tag="setlist-prev"
                                         ToolTip="Setlist anterior [PageUp]">
-                                    <TextBlock Text="◀ SET" FontSize="8"/>
+                                    <TextBlock Text="&lt; SET" FontSize="8"/>
                                 </Button>
                                 <Button Style="{StaticResource SegBtn}" Padding="6,2" Margin="4,0,0,0" Click="CinemaSetlistBtn_Click" Tag="setlist-next"
-                                        ToolTip="Próxima setlist [PageDown] — carrega cues e volta ao início">
-                                    <TextBlock Text="SET ▶" FontSize="8"/>
+                                        ToolTip="Proxima setlist [PageDown] - carrega cues e volta ao inicio">
+                                    <TextBlock Text="SET &gt;" FontSize="8"/>
                                 </Button>
+                                <ComboBox x:Name="CinemaSetlistCombo" Width="92" Height="20" Margin="6,0,0,0"
+                                          Background="#0B1220" Foreground="{StaticResource Text}" BorderBrush="{StaticResource Hairline}"
+                                          FontFamily="Consolas" FontSize="9"
+                                          SelectionChanged="CinemaSetlistCombo_SelectionChanged"
+                                          ToolTip="Setlists salvas (selecionar carrega)"/>
+                                <TextBox x:Name="CinemaSetlistNameBox" Text="" Width="68" Height="20" Margin="4,0,0,0"
+                                         Background="#0B1220" Foreground="{StaticResource Text}" BorderBrush="{StaticResource Hairline}"
+                                         FontFamily="Consolas" FontSize="9" Padding="2,0" VerticalContentAlignment="Center"
+                                         ToolTip="Nome da setlist (vazio = song-N / ativa)"/>
                                 <Button Style="{StaticResource SegBtn}" Padding="6,2" Margin="4,0,0,0" Click="CinemaSetlistBtn_Click" Tag="setlist-save"
-                                        ToolTip="Salvar cues atuais como setlist (song-N)">
+                                        ToolTip="Salvar cues atuais na setlist nomeada">
                                     <TextBlock Text="SAVE" FontSize="8"/>
+                                </Button>
+                                <Button Style="{StaticResource SegBtn}" Padding="6,2" Margin="3,0,0,0" Click="CinemaSetlistBtn_Click" Tag="setlist-delete"
+                                        ToolTip="Remover setlist ativa">
+                                    <TextBlock Text="DEL" FontSize="8"/>
                                 </Button>
                                 <TextBlock x:Name="CinemaSetlistText" Text="" Style="{StaticResource Mono}" FontSize="8"
                                            Foreground="{StaticResource Faint}" VerticalAlignment="Center" Margin="8,0,0,0"/>
                             </StackPanel>
                             <Border Style="{StaticResource Kbd}" Margin="0,5,0,0" Padding="6,2">
-                                <TextBlock Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Muted}">
-                                    <Run Text=","/><Run Text="."/> speed · <Run Text=";"/> clock MIDI · PageUp/PageDown setlist
+                                                                <TextBlock Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Muted}">
+                                    <Run Text=","/><Run Text="."/> speed  ; clock MIDI  ' MTC  PageUp/PageDown setlist
                                 </TextBlock>
                             </Border>
                             <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
@@ -815,16 +828,24 @@
                                         ToolTip="Cue de modo generativo — alvo = nome do modo ou 'off'">
                                     <TextBlock Text="GEN" FontSize="8"/>
                                 </Button>
-                                <TextBox x:Name="CueTargetBox" Text="1" Width="34" Height="20" Margin="6,0,0,0"
+                                                                <TextBox x:Name="CueTimeBox" Text="0.0" Width="38" Height="20" Margin="6,0,0,0"
                                          Background="#0B1220" Foreground="{StaticResource Text}" BorderBrush="{StaticResource Hairline}"
                                          FontFamily="Consolas" FontSize="9" Padding="2,0" VerticalContentAlignment="Center"
-                                         ToolTip="Alvo do cue (scene/layer = índice, generative = modo)"/>
+                                         ToolTip="Tempo do cue selecionado (segundos)"/>
+                                <TextBox x:Name="CueTargetBox" Text="1" Width="34" Height="20" Margin="3,0,0,0"
+                                         Background="#0B1220" Foreground="{StaticResource Text}" BorderBrush="{StaticResource Hairline}"
+                                         FontFamily="Consolas" FontSize="9" Padding="2,0" VerticalContentAlignment="Center"
+                                         ToolTip="Alvo do cue (scene/layer = indice, generative = modo)"/>
                                 <TextBox x:Name="CueValueBox" Text="1.0" Width="30" Height="20" Margin="3,0,0,0"
                                          Background="#0B1220" Foreground="{StaticResource Text}" BorderBrush="{StaticResource Hairline}"
                                          FontFamily="Consolas" FontSize="9" Padding="2,0" VerticalContentAlignment="Center"
-                                         ToolTip="Valor (s? layer.opacity: 0..1)"/>
-                                <Button Style="{StaticResource SegBtn}" Padding="6,2" Margin="6,0,0,0" Click="AddCueBtn_Click"
-                                        ToolTip="Adicionar cue na posi??o atual do playhead">
+                                         ToolTip="Valor (so layer.opacity: 0..1)"/>
+                                <Button Style="{StaticResource SegBtn}" Padding="6,2" Margin="6,0,0,0" Click="ApplyCueEditBtn_Click"
+                                        ToolTip="Aplicar tempo/alvo/valor no cue selecionado">
+                                    <TextBlock Text="SET" FontSize="8"/>
+                                </Button>
+                                <Button Style="{StaticResource SegBtn}" Padding="6,2" Margin="3,0,0,0" Click="AddCueBtn_Click"
+                                        ToolTip="Adicionar cue na posicao atual do playhead">
                                     <TextBlock Text="+CUE" FontSize="8"/>
                                 </Button>
                                 <Button Style="{StaticResource SegBtn}" Padding="6,2" Margin="3,0,0,0" Click="DeleteCueBtn_Click"

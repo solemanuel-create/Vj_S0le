@@ -70,13 +70,19 @@ public sealed class MidiModule : IModule
     public long DispatchedCount;
     public long MappingsApplied;
 
-    /// <summary>Fires on every MIDI Clock pulse (status 0xF8) — external timecode for the cinema timeline.</summary>
+        /// <summary>Fires on every MIDI Clock pulse (status 0xF8) - external timecode for the cinema timeline.</summary>
     public event Action? ClockPulse;
+    /// <summary>Fires when a full MTC frame is assembled (8 quarter frames). Value = position in seconds.</summary>
+    public event Action<double>? MtcFrame;
+    public double LastMtcSeconds { get; private set; }
+    public string LastMtcText { get; private set; } = "";
+    private readonly byte[] _mtcNibbles = new byte[8];
+    private int _mtcNibbleMask;
+    private int _mtcLastQuarter = -1;
     public string LastMessageText { get; private set; } = "";
     public double LastDispatchLatencyMs { get; private set; }
     public double AverageDispatchLatencyMs => _latencyCount > 0 ? _latencySumMs / _latencyCount : 0;
-
-    public MidiLearnTarget Learn { get; private set; } = MidiLearnTarget.None;
+public MidiLearnTarget Learn { get; private set; } = MidiLearnTarget.None;
     public string LearnAction => _learnAction;
     public int LearnTarget => _learnTarget;
     public string LearnHint => Learn switch
@@ -362,6 +368,12 @@ public sealed class MidiModule : IModule
                 ClockPulse?.Invoke();
                 return;
             }
+            // MTC Quarter Frame (0xF1, 0nnndddd) - 8 messages assemble one SMPTE frame.
+            if (message.Status == 0xF1)
+            {
+                HandleMtcQuarterFrame(message.Data1);
+                return;
+            }
             if (Learn != MidiLearnTarget.None)
             {
                 CaptureLearn(message);
@@ -380,6 +392,30 @@ public sealed class MidiModule : IModule
             LastError = ex.Message;
             _logger.Error("[MIDI] Dispatch failed", ex);
         }
+    }
+
+    private void HandleMtcQuarterFrame(byte data)
+    {
+        var piece = (data >> 4) & 0x07;
+        var nibble = (byte)(data & 0x0F);
+        // A full frame is 8 pieces in order 0..7. Reset on out-of-order start.
+        if (piece == 0 && _mtcLastQuarter != 7 && _mtcLastQuarter != -1)
+            _mtcNibbleMask = 0;
+        _mtcNibbles[piece] = nibble;
+        _mtcNibbleMask |= 1 << piece;
+        _mtcLastQuarter = piece;
+        if (_mtcNibbleMask != 0xFF || piece != 7) return;
+        _mtcNibbleMask = 0;
+
+        var frame = _mtcNibbles[0] | ((_mtcNibbles[1] & 0x01) << 4);
+        var second = _mtcNibbles[2] | ((_mtcNibbles[3] & 0x03) << 4);
+        var minute = _mtcNibbles[4] | ((_mtcNibbles[5] & 0x03) << 4);
+        var hour = _mtcNibbles[6] | ((_mtcNibbles[7] & 0x01) << 4);
+        var rateCode = (_mtcNibbles[7] >> 1) & 0x03;
+        var fps = rateCode switch { 0 => 24.0, 1 => 25.0, 2 => 29.97, _ => 30.0 };
+        LastMtcSeconds = hour * 3600.0 + minute * 60.0 + second + frame / fps;
+        LastMtcText = $"{hour:00}:{minute:00}:{second:00}:{frame:00}@{fps:0.##}";
+        MtcFrame?.Invoke(LastMtcSeconds);
     }
 
     private static bool Matches(MidiMappingData mapping, MidiMessage message)

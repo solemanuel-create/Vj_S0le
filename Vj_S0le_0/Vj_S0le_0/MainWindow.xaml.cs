@@ -521,6 +521,13 @@ public partial class MainWindow : System.Windows.Window
                 StatusText.Text = $"Status: cinema clock {( _cinema.Settings.ClockSync ? "sync ON (MIDI clock)" : "internal")}";
                 e.Handled = true; return;
             }
+
+            if (e.Key == System.Windows.Input.Key.Oem7)
+            {
+                _cinema.ToggleMtcSync();
+                StatusText.Text = $"Status: cinema MTC {( _cinema.Settings.MtcSync ? "sync ON (MTC)" : "off")}";
+                e.Handled = true; return;
+            }
         }
 
         if (_piano is { Enabled: true } piano && !ctrl && !e.IsRepeat)
@@ -1935,6 +1942,7 @@ public partial class MainWindow : System.Windows.Window
         _generative = new GenerativeModule(_project, _logger, forceEnable: _generativeArg || _smokeGenerative);
         _cinema = new CinemaModule(_project, _scenes, _generative, _logger);
         _midi.ClockPulse += () => _cinema?.OnMidiClock();
+        _midi.MtcFrame += sec => _cinema?.OnMtc(sec);
         if (_cinemaArg && !_smokeCinema)
         {
             _project.Current.Cinema.Enabled = true;
@@ -7037,13 +7045,31 @@ void main()
         if (c == null) return;
         var cues = c.Settings.Cues;
         var setName = string.IsNullOrWhiteSpace(c.Settings.ActiveSetlist) ? "live" : c.Settings.ActiveSetlist;
+        var sync = (c.Settings.ClockSync ? " CLK" : "") + (c.Settings.MtcSync ? " MTC" : "");
         CinemaInfoText.Text = cues.Count == 0
-            ? "sem cues"
-            : $"{cues.Count} cues · {setName} · {c.Settings.Speed:0.##}x{(c.Settings.ClockSync ? " · CLK" : "")}";
+            ? $"sem cues{sync}"
+            : $"{cues.Count} cues | {setName} | {c.Settings.Speed:0.##}x{sync}";
         if (CinemaSetlistText != null)
             CinemaSetlistText.Text = c.Settings.Setlists.Count > 0
                 ? $"{c.Settings.Setlists.Count} setlists"
                 : "";
+        if (CinemaSetlistCombo != null)
+        {
+            _uiSync = true;
+            var names = c.Settings.Setlists.Select(s => s.Name).ToList();
+            var existing = CinemaSetlistCombo.Items.Cast<object>().Select(x => x?.ToString() ?? "").ToList();
+            if (!names.SequenceEqual(existing))
+            {
+                CinemaSetlistCombo.Items.Clear();
+                foreach (var n in names) CinemaSetlistCombo.Items.Add(n);
+            }
+            var active = c.Settings.ActiveSetlist ?? "";
+            CinemaSetlistCombo.SelectedItem = names.FirstOrDefault(n => string.Equals(n, active, StringComparison.OrdinalIgnoreCase));
+            _uiSync = false;
+        }
+        if (CinemaSetlistNameBox != null && !CinemaSetlistNameBox.IsKeyboardFocusWithin
+            && !string.IsNullOrWhiteSpace(c.Settings.ActiveSetlist))
+            CinemaSetlistNameBox.Text = c.Settings.ActiveSetlist;
         var next = c.NextCue();
         CinemaNextText.Text = next != null
             ? $"{next.Action}:{next.Target} @{CinemaModule.FireTime(next):F1}s"
@@ -7067,7 +7093,21 @@ void main()
         CueActSceneBtn.Style = _cueAction == "scene.switch" ? on : off;
         CueActLayerBtn.Style = _cueAction == "layer.opacity" ? on : off;
         CueActGenBtn.Style = _cueAction == "generative.mode" ? on : off;
+        SyncSelectedCueEditor();
         RefreshCinemaTimeline();
+    }
+
+    private void SyncSelectedCueEditor()
+    {
+        if (_cinema == null) return;
+        var cue = _cinemaSelectedCueId == null ? null : _cinema.FindCue(_cinemaSelectedCueId);
+        if (cue == null) return;
+        if (CueTimeBox != null && !CueTimeBox.IsKeyboardFocusWithin)
+            CueTimeBox.Text = cue.Time.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+        if (CueTargetBox != null && !CueTargetBox.IsKeyboardFocusWithin)
+            CueTargetBox.Text = cue.Target ?? "";
+        if (CueValueBox != null && !CueValueBox.IsKeyboardFocusWithin)
+            CueValueBox.Text = cue.Value?.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) ?? "";
     }
 
     // Visual cue editor: markers on a 0..Duration strip. Drag retimes a cue
@@ -7330,6 +7370,18 @@ void main()
         if (fired == null) StatusText.Text = "Status: cinema sem cue pendente";
     }
 
+    private void CinemaSetlistCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_uiSync || _cinema == null) return;
+        if (CinemaSetlistCombo?.SelectedItem is not string name || string.IsNullOrWhiteSpace(name)) return;
+        if (string.Equals(name, _cinema.Settings.ActiveSetlist, StringComparison.OrdinalIgnoreCase)) return;
+        if (_cinema.LoadSetlist(name))
+        {
+            StatusText.Text = $"Status: setlist -> {name} ({_cinema.Settings.Cues.Count} cues)";
+            RefreshCinemaPanel();
+        }
+    }
+
     private void CinemaSetlistBtn_Click(object sender, RoutedEventArgs e)
     {
         if (_cinema == null || sender is not Button { Tag: string tag }) return;
@@ -7344,12 +7396,31 @@ void main()
                     : "Status: sem setlists salvas";
                 break;
             case "setlist-save":
-                var setName = string.IsNullOrWhiteSpace(_cinema.Settings.ActiveSetlist)
-                    ? $"song-{_cinema.Settings.Setlists.Count + 1}"
-                    : _cinema.Settings.ActiveSetlist;
+            {
+                var typed = CinemaSetlistNameBox?.Text?.Trim();
+                var setName = !string.IsNullOrWhiteSpace(typed)
+                    ? typed
+                    : (!string.IsNullOrWhiteSpace(_cinema.Settings.ActiveSetlist)
+                        ? _cinema.Settings.ActiveSetlist
+                        : $"song-{_cinema.Settings.Setlists.Count + 1}");
                 _cinema.SaveSetlist(setName);
+                if (CinemaSetlistNameBox != null) CinemaSetlistNameBox.Text = setName;
                 StatusText.Text = $"Status: setlist '{setName}' salva ({_cinema.Settings.Cues.Count} cues)";
                 break;
+            }
+            case "setlist-delete":
+            {
+                var target = !string.IsNullOrWhiteSpace(CinemaSetlistNameBox?.Text)
+                    ? CinemaSetlistNameBox!.Text.Trim()
+                    : _cinema.Settings.ActiveSetlist;
+                if (string.IsNullOrWhiteSpace(target)) { StatusText.Text = "Status: sem setlist ativa para remover"; break; }
+                var removed = _cinema.DeleteSetlist(target);
+                StatusText.Text = removed
+                    ? $"Status: setlist '{target}' removida"
+                    : $"Status: setlist '{target}' nao encontrada";
+                if (removed && CinemaSetlistNameBox != null) CinemaSetlistNameBox.Text = _cinema.Settings.ActiveSetlist ?? "";
+                break;
+            }
         }
         RefreshCinemaPanel();
     }
@@ -7389,6 +7460,37 @@ void main()
             StatusText.Text = "Status: cue removido";
             RefreshCinemaPanel();
         }
+    }
+
+    private void ApplyCueEditBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_cinema == null) return;
+        var id = _cinemaSelectedCueId ?? _cinema.NextCue()?.Id;
+        if (id == null) { StatusText.Text = "Status: selecione um cue para editar"; return; }
+        var cue = _cinema.FindCue(id);
+        if (cue == null) { StatusText.Text = "Status: cue nao encontrado"; return; }
+
+        if (double.TryParse(CueTimeBox?.Text,
+            System.Globalization.NumberStyles.Float,
+            System.Globalization.CultureInfo.InvariantCulture, out var tCue))
+            cue.Time = Math.Clamp(tCue, 0, _cinema.Duration);
+
+        var target = CueTargetBox?.Text?.Trim();
+        if (!string.IsNullOrEmpty(target)) cue.Target = target;
+
+        cue.Action = _cueAction;
+        if (_cueAction == "layer.opacity"
+            && double.TryParse(CueValueBox?.Text,
+                System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out var v))
+            cue.Value = Math.Clamp(v, 0, 1);
+        else if (_cueAction != "layer.opacity")
+            cue.Value = null;
+
+        _cinemaSelectedCueId = cue.Id;
+        _cinema.ResortCues();
+        StatusText.Text = $"Status: cue editado {cue.Action}:{cue.Target} @{cue.Time:F1}s";
+        RefreshCinemaPanel();
     }
 
     private void WallBtn_Click(object sender, RoutedEventArgs e) => ToggleWall();
