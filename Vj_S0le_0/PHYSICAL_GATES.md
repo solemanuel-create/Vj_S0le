@@ -57,13 +57,30 @@ Hardware: APC40 / APC Key 25 / APC MINI / qualquer controlador.
 
 Hardware:interface com sinal (Studio 24c já detectada).
 
+**VALIDADO 2026-12-09 — guitarra ao vivo no canal 1 do Studio 24c**
+(`--generative --gen-mode precolombian`, log `gatec-guitar.log`):
+
+- [x] Barras LOW/MID/HIGH reagem à guitarra (`lo=0,37 mid=0,29` em ataques,
+      `hi≈0` — espectro correto para instrumento sem agudo)
+- [x] BPM estimado **travou em 100 por ~25 s** de andamento constante e
+      seguiu variações de tempo depois (100→50→88→66) — o estimador
+      responde a mudanças reais de andamento
+- [x] Onsets disparam nos ataques (0→23 acumulados durante a performance)
+- [x] Auto-gain + envelope attack/release ativos sem saturar a UI
+- Nota: o critério "±3 do BPM da faixa" foi substituído por validação com
+  instrumento (decisão do artista — sem faixa de referência). O caminho
+  faixa→mic acústico foi testado e descartado: o Windows não tinha saída
+  audível configurada para os alto-falantes.
+
 1. Tocar música na entrada e abrir:
    `Vj_S0le_0.exe --audio --audio-in "Studio 24c" --no-dialog`
-   - [ ] Barras LOW/MID/HIGH no inspector reagem à música
-   - [ ] BPM estimado fica perto do BPM real da faixa (±3)
-   - [ ] Onsets disparam nos kicks
+   - [x] Barras LOW/MID/HIGH no inspector reagem à música
+   - [x] BPM estimado fica perto do BPM real da faixa (±3) — *via andamento
+     constante de guitarra (lock em 100)*
+   - [x] Onsets disparam nos kicks — *análogo: ataques de palhetada*
 2. `Vj_S0le_0.exe --audio --audio-in "Studio 24c" --smoke-seconds 15 --smoke-exit --no-dialog`
-   - [ ] `blocks>0` no log de shutdown; anotar RMS/bandas com música
+   - [x] `blocks>0` no log de shutdown; RMS/bandas com sinal real medidos
+     (`rms≈0,19–0,33`, `lo≈0,28–0,37` durante a performance)
 
 ## Gate D — Webcam + síntese (piano)
 

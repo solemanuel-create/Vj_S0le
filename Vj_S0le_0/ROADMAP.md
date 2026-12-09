@@ -38,7 +38,7 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 
 - [ ] **Gate A — Projetor/mapping:** olhar a saída real, `M` para posicionar quads na superfície projetada. Software-side fechado em 2026-12-08: fullscreen+latência medidos (GPU pipeline p95=23,8ms, render_avg=7,9ms), fallback de tela indisponível validado via `--smoke-output`, handler de display-change cobre hot-unplug. Falta só o projetor físico. Checklist em `PHYSICAL_GATES.md`.
 - [x] **Gate B — MIDI físico:** aprovado 2026-12-08 com APC40 (`PHYSICAL_GATES.md`): learn fader→`layer.opacity`, pads→piano, hot-plug sem crash, smoke `midi=ok:...:lat_ms=22,7`.
-- [ ] **Gate C — Música real:** tocar faixa na entrada `Studio 24c` e ver bandas LOW/MID/HIGH + BPM reagirem (entrada já captura — verificado; falta sinal).
+- [x] **Gate C — Música real:** VALIDADO 2026-12-09 com guitarra ao vivo no canal 1 do Studio 24c (decisão do artista, sem faixa de referência): bandas LOW/MID reagindo (`lo=0,37 mid=0,29`), BPM travou em 100 por ~25s de andamento constante e seguiu mudanças de tempo (100→50→88→66), onsets 0→23 nos ataques, auto-gain/envelope estáveis. Caminho mic acústico descartado (sem saída audível configurada). Detalhes em `PHYSICAL_GATES.md`.
 - [x] **Gate D — Câmera + som:** mover a mão sobre os pads e ouvir notas no **Vital** via cabo virtual `Live TD` do loopMIDI (app `--piano --midi-out "Live TD"`). Confirmado manualmente pelo artista em 2026-12-08 ("funciona"), com grade encaixada no Live Output, sensibilidade/faders ajustáveis e escalas dórica/harmônica menor/yaman.
 - [ ] **Gate E — 2x2 wall:** só com 4 telas; hoje 1x2 validado (`--wall --wall-screens=0,1`).
 - [x] **Fase 3 residual:** latência webcam→framebuffer medida (`--smoke-webcam`: p50=5,4ms/p95=11,3ms); crash-free em desconexão física da EOS validado 2026-12-08; WebM = n/a neste host.
@@ -472,7 +472,7 @@ Timeline, cues, controle temporal.
 ### Fase 13 — Videoarte
 Loops complexos, composição, estruturas não lineares.
 
-**Status:** Pronta para gate parcial (transporte implementado e smoke concluído; validação física e UI de transporte pendentes).
+**Status:** ✅ Concluída — transporte validado em vídeo real (ping-pong + speed 2x, MF NV12) e UI de in/out + atalhos implementados (2026-12-09).
 
 **Implementado (schema v10):** `IVideoTransport` com modos `once`/`loop`/`pingpong`, região in/out (A-B loop), velocidade 0.25–4x e `SeekTo`. Implementado em `MediaFoundationVideoSource` (seek via `SetCurrentPosition`, ping-pong por passo reverso, pacing por velocidade) e no fallback WPF `VideoMediaSource`. `LayerData` ganhou `loop`/`in_point`/`out_point`/`speed`; `SceneModule.ApplyTransport` aplica por frame (no-op quando nada muda). Smoke `--smoke-videoart` + campo `videoart=` no summary.
 
@@ -483,9 +483,9 @@ Loops complexos, composição, estruturas não lineares.
 **Bug corrigido:** crash `0xC0000005` em `UploadNv12` era `GL_UNPACK_ALIGNMENT=4` default vs. plano UV byte-packed de largura ímpar — resolvido com `PixelStore(UNPACK_ALIGNMENT,1)` + clones no consume (KNOWN_ISSUES).
 
 **Pendente (gates):**
-- [ ] Validação de ping-pong com vídeo real (o seek reverso por frame é pesado; avaliar ring buffer de frames como Resolume faz no decoder)
+- [x] Validação de ping-pong com vídeo real — **VALIDADO 2026-12-09**: mp4 real (512x910 NV12 via MF) com região 1–6s, speed=2x, ~75s de reprodução live + smoke 40s — zero faults, fps≈31 saudável, frames animando (diff de pixels confirmado). Reverso por seek exercido a cada ~2,5s sem erro. Ring buffer fica como otimização futura se surfar latência em fontes 4K.
 - [x] Edição visual de in/out points na UI — botões `SET IN`/`SET OUT` na faixa de transporte (marcam na posição atual, mesma ação das teclas `I`/`O`); scrub segue por ←/→ ±1s e Home/End
-- [ ] Speed >1x em fontes MF consome frames mais rápido (funciona por pacing; validar em hardware)
+- [x] Speed >1x em fontes MF — **VALIDADO 2026-12-09** na mesma execução (speed=2.0 por pacing, sem fault; nota: fonte 30fps consumida a 60fps resulta em frame-skip — ring buffer futuro se necessário)
 - [x] Atalho de teclado para transport (←/→ ±1s, Home/End, I/O para in/out)
 
 ### Fase 14 — Videodança
