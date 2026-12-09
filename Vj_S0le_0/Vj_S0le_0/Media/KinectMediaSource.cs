@@ -31,6 +31,34 @@ public sealed class KinectMediaSource : IMediaSource
     private long _frameCount;
     private DateTimeOffset _lastFrameAt = DateTimeOffset.MinValue;
 
+    /// <summary>
+    /// Per-frame signal stats computed on the reader thread (sampled 80x60
+    /// grid). Exposed to the generative/shader programs as u_kinect_* uniforms
+    /// so every mode gets coherent reactivity: level=scene energy,
+    /// motion=frame-to-frame change, presence=lit-pixel coverage,
+    /// peak=95th-percentile luma. Semantics differ per mode — depth heat maps
+    /// make "presence" the blob coverage and "level" the heat energy, player
+    /// index makes "presence" the tracked-subject pixels, infrared makes
+    /// "level" the reflectivity, color makes them brightness/movement.
+    /// </summary>
+    public readonly struct FrameStats
+    {
+        public readonly float Level, Motion, Presence, Peak;
+        public readonly long Tick;
+        public FrameStats(float level, float motion, float presence, float peak, long tick)
+        { Level = level; Motion = motion; Presence = presence; Peak = peak; Tick = tick; }
+    }
+
+    private FrameStats _stats;
+    private byte[] _grid = new byte[StatsGridW * StatsGridH];
+    private byte[] _prevGrid = new byte[StatsGridW * StatsGridH];
+    private readonly int[] _hist = new int[256];
+    private bool _gridPrimed;
+    private const int StatsGridW = 80;
+    private const int StatsGridH = 60;
+
+    public FrameStats Stats { get { lock (_frameGate) return _stats; } }
+
     public KinectMediaSource(string id, string uri, ILogger logger)
     {
         Id = id;
@@ -179,6 +207,7 @@ public sealed class KinectMediaSource : IMediaSource
                 // BGRA frames must carry A=255: the renderer blends with
                 // SRC_ALPHA and an X=0 alpha byte would draw fully transparent.
                 for (int i = 3; i + 3 < len; i += 4) buf[i] = 255;
+                var stats = ComputeStats(buf, w, h);
                 lock (_frameGate)
                 {
                     _latest = buf;
@@ -187,6 +216,7 @@ public sealed class KinectMediaSource : IMediaSource
                     _newFrame = true;
                     _frameCount++;
                     _lastFrameAt = DateTimeOffset.UtcNow;
+                    _stats = stats;
                     State = MediaSourceState.Ready;
                     LastError = null;
                 }
@@ -269,6 +299,72 @@ public sealed class KinectMediaSource : IMediaSource
 
     private DateTimeOffset _nextRetryAt = DateTimeOffset.MinValue;
 
+    /// <summary>
+    /// Samples the frame on an 80x60 grid (cell-center pixels) and derives the
+    /// four normalized signals. Runs on the reader thread — ~4.8k reads/frame,
+    /// negligible next to the 1.2 MB pipe copy. Motion diffs against the
+    /// previous frame's grid; first frame reports motion=0.
+    /// </summary>
+    private FrameStats ComputeStats(byte[] buf, int w, int h)
+    {
+        if (w <= 0 || h <= 0 || buf.Length < w * h * 4)
+            return new FrameStats(0, 0, 0, 0, _frameCount);
+
+        Array.Clear(_hist, 0, _hist.Length);
+        long sum = 0, lit = 0, motionSum = 0;
+        var cellW = Math.Max(1, w / StatsGridW);
+        var cellH = Math.Max(1, h / StatsGridH);
+        var samples = 0;
+
+        for (var gy = 0; gy < StatsGridH; gy++)
+        {
+            var py = Math.Min(h - 1, gy * cellH + cellH / 2);
+            var row = py * w * 4;
+            var grow = gy * StatsGridW;
+            for (var gx = 0; gx < StatsGridW; gx++)
+            {
+                var px = Math.Min(w - 1, gx * cellW + cellW / 2);
+                var i = row + px * 4;
+                var luma = (buf[i] + buf[i + 1] + buf[i + 2]) / 3;
+                _grid[grow + gx] = (byte)luma;
+                sum += luma;
+                if (luma > 24) lit++;
+                _hist[luma]++;
+                samples++;
+            }
+        }
+
+        var level = sum / (255.0 * Math.Max(1, samples));
+        var presence = lit / (double)Math.Max(1, samples);
+
+        // Highlight ceiling: the luma exceeded by only ~5% of pixels.
+        var peakLuma = 0;
+        var acc = 0;
+        var top5 = samples * 0.05;
+        for (var v = 255; v >= 0; v--)
+        {
+            acc += _hist[v];
+            if (acc >= top5) { peakLuma = v; break; }
+        }
+
+        if (_gridPrimed)
+        {
+            long m = 0;
+            for (var i = 0; i < _grid.Length; i++)
+                m += Math.Abs(_grid[i] - _prevGrid[i]);
+            motionSum = m / Math.Max(1, _grid.Length);
+        }
+        (_prevGrid, _grid) = (_grid, _prevGrid);
+        _gridPrimed = true;
+
+        return new FrameStats(
+            (float)Math.Clamp(level, 0, 1),
+            (float)Math.Clamp(motionSum / 255.0 * 4.0, 0, 1), // x4 gain: subtle motion still registers
+            (float)Math.Clamp(presence, 0, 1),
+            peakLuma / 255f,
+            _frameCount);
+    }
+
     public void Update(double deltaTime)
     {
         // If process died, surface it — then keep retrying while the source is
@@ -347,11 +443,13 @@ public sealed class KinectMediaSource : IMediaSource
                         buf[i + 0] = bcol; buf[i + 1] = g; buf[i + 2] = r; buf[i + 3] = 255;
                     }
                 }
+                var stats = ComputeStats(buf, w, h);
                 lock (_frameGate)
                 {
                     _latest = (byte[])buf.Clone();
                     _w = w; _h = h; _newFrame = true; _frameCount++;
                     _lastFrameAt = DateTimeOffset.UtcNow;
+                    _stats = stats;
                     State = MediaSourceState.Ready;
                     LastError = null;
                 }

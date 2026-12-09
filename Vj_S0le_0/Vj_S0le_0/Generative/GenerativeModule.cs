@@ -195,7 +195,17 @@ uniform float u_scale;
 uniform float u_speed;
 uniform float u_trail;
 uniform sampler2D u_prev;
+uniform float u_kinect_level;
+uniform float u_kinect_motion;
+uniform float u_kinect_presence;
+uniform float u_kinect_peak;
 varying vec2 vUV;
+// Kinect signal folded into the reactive drive — 0 when no kinect:* layer is
+// live, so non-Kinect setups are untouched. level≈scene energy,
+// motion≈frame-to-frame change (the beat of the body), presence≈subject
+// coverage, peak≈highlight ceiling.
+float k_energy() { return u_kinect_level * 0.75 + u_kinect_presence * 0.25; }
+float k_beat() { return clamp(u_kinect_motion * 2.5 + u_kinect_peak * 0.4, 0.0, 1.0); }
 ";
 
     private const string NoiseSource = @"#version 120
@@ -234,8 +244,9 @@ void main()
                   fbm(p + 3.0 * q + vec2(8.3, 2.8) - t * 0.06));
     float n = fbm(p + 2.5 * r);
     vec3 col = 0.5 + 0.5 * cos(6.2831853 * (n * 1.6 + vec3(0.0, 0.33, 0.67) + u_seed * 0.013 + t * 0.02));
-    col *= 0.75 + u_audio_low * 0.5 + u_audio_mid * 0.25 + u_audio_high * 0.15;
+    col *= 0.75 + u_audio_low * 0.5 + u_audio_mid * 0.25 + u_audio_high * 0.15 + k_energy() * 0.30;
     col += u_audio_high * 0.08 * vec3(0.4, 0.7, 1.0);
+    col += u_kinect_motion * 0.10 * vec3(0.4, 0.7, 1.0) + u_kinect_peak * 0.05 * vec3(1.0, 0.6, 0.3);
     gl_FragColor = vec4(clamp(col, 0.0, 1.0), u_alpha);
 }";
 
@@ -289,7 +300,8 @@ void main()
     float tri = sdTri(c * 1.35);
     m = max(m, smoothstep(0.012, 0.0, abs(tri)) * 0.9);
 
-    float pulse = 0.22 + 0.10 * sin(t * 1.7) + u_audio_low * 0.18 + u_audio_mid * 0.08;
+    float pulse = 0.22 + 0.10 * sin(t * 1.7) + u_audio_low * 0.18 + u_audio_mid * 0.08
+        + u_kinect_presence * 0.15 + u_kinect_motion * 0.10;
     float ring = sdCircle(p, pulse);
     m = max(m, smoothstep(0.010, 0.0, abs(ring)));
     m = max(m, smoothstep(0.006, 0.0, abs(sdCircle(p, pulse * 0.55))) * 0.7);
@@ -302,6 +314,7 @@ void main()
     vec3 col = 0.5 + 0.5 * cos(6.2831853 * (m * 1.4 + vec3(0.0, 0.33, 0.67) + u_seed * 0.021));
     col = mix(col * 0.25, col, clamp(m * 1.6, 0.0, 1.0));
     col += u_audio_high * 0.06 * vec3(1.0, 0.5, 0.9);
+    col += u_kinect_peak * 0.05 * vec3(1.0, 0.5, 0.9);
     gl_FragColor = vec4(clamp(col, 0.0, 1.0), u_alpha);
 }";
 
@@ -330,12 +343,12 @@ void main()
         vec2 cell = floor(uv * vec2(28.0, 16.0) * u_scale) + fi * 7.31;
         float h = hash(cell + u_seed);
         float h2 = hash(cell + u_seed + vec2(13.7, 7.1));
-        float ang = h * 6.2831853 + t * (0.25 + 0.55 * h2) + u_audio_mid * 2.0;
+        float ang = h * 6.2831853 + t * (0.25 + 0.55 * h2) + (u_audio_mid + u_kinect_motion * 0.8) * 2.0;
         float rad = 0.18 + 0.30 * h2;
         vec2 pos = 0.5 + 0.42 * vec2(cos(ang), sin(ang)) * rad;
         vec2 f = fract(uv * vec2(28.0, 16.0) * u_scale + fi * 0.37) - 0.5;
         float d = length(f - (pos - 0.5));
-        float size = 0.045 + 0.075 * h + u_audio_high * 0.04;
+        float size = 0.045 + 0.075 * h + (u_audio_high + u_kinect_level * 0.5) * 0.04;
         float dot = smoothstep(size, size * 0.25, d);
         vec3 c = 0.5 + 0.5 * cos(6.2831853 * (h2 + vec3(0.0, 0.33, 0.67) + t * 0.03));
         acc += c * dot;
@@ -368,7 +381,7 @@ void main()
     vec2 p = (uv - 0.5) * u_scale * 2.0;
 
     vec2 dir = uv - 0.5;
-    float ang = 0.035 * sin(t * 0.7) + u_audio_mid * 0.10;
+    float ang = 0.035 * sin(t * 0.7) + (u_audio_mid + u_kinect_motion) * 0.10;
     float ca = cos(ang);
     float sa = sin(ang);
     vec2 ruv = 0.5 + vec2(ca * dir.x - sa * dir.y, sa * dir.x + ca * dir.y) * 1.0015;
@@ -379,6 +392,7 @@ void main()
     vec3 inject = 0.5 + 0.5 * cos(6.2831853 * (n * 1.5 + ring * 0.7 + vec3(0.0, 0.33, 0.67) + t * 0.015));
     inject += u_audio_low * 0.18 * vec3(1.0, 0.45, 0.25);
     inject += u_audio_high * 0.10 * vec3(0.35, 0.65, 1.0);
+    inject += u_kinect_level * 0.10 * vec3(0.35, 0.65, 1.0) + u_kinect_motion * 0.06 * vec3(1.0, 0.45, 0.25);
 
     float decay = clamp(u_trail, 0.80, 0.985);
     vec3 col = prev.rgb * decay + clamp(inject, 0.0, 1.0) * (1.0 - decay);
@@ -451,18 +465,20 @@ void main()
     float cross = arm * smoothstep(0.55, 0.15, r);
 
     float m = fret * 0.85 + spiral * 0.75 + star * 0.30 + cross * 0.9;
-    float glow = 0.55 + 0.25 * sin(t * 1.3) + u_audio_low * 0.35 + u_audio_mid * 0.15 + u_beat * 0.5;
+    float glow = 0.55 + 0.25 * sin(t * 1.3) + u_audio_low * 0.35 + u_audio_mid * 0.15 + u_beat * 0.5
+        + k_energy() * 0.30 + u_kinect_motion * 0.15;
 
     // Per-register color: each fret band picks a palette slot, animated slowly.
     float slot = fract(stepId * 0.173 + floor(t * 0.35) * 0.31 + u_seed * 0.07);
     vec3 col = andean(slot) * glow;
     col = mix(col * 0.22, col, clamp(m * 1.7, 0.0, 1.0));
     col += u_audio_high * 0.12 * andean(slot + 0.62);
+    col += u_kinect_peak * 0.08 * andean(slot + 0.31);
 
     // Full-range bands: each fret register resonates with its frequency band
     // (low registers = bass strings, high = treble) — guitar/mic coherent.
     float bandE = u_bands[int(mod(stepId, 12.0))];
-    col *= 0.75 + bandE * 1.8;
+    col *= 0.75 + bandE * 1.8 + u_kinect_motion * 0.4 + u_kinect_presence * 0.2;
     col += bandE * 0.35 * andean(slot + 0.5);
     gl_FragColor = vec4(clamp(col, 0.0, 1.0), u_alpha);
 }";
@@ -510,7 +526,8 @@ void main()
     float ink = smoothstep(0.62, 0.92, contour);
     float fiber = smoothstep(0.45, 0.85, noise(p * vec2(38.0, 16.0) + t * 0.025));
     float wash = 0.5 + 0.5 * sin(length(q) * 5.0 - t * 0.55 + paper * 2.0);
-    float beat = u_beat * 0.35 + u_audio_low * 0.20 + u_audio_high * 0.08;
+    float beat = u_beat * 0.35 + u_audio_low * 0.20 + u_audio_high * 0.08
+        + u_kinect_motion * 0.45 + u_kinect_presence * 0.15;
 
     float dropA = smoothstep(0.045 + beat * 0.05, 0.0,
         abs(length(q - vec2(0.34 * sin(t * 0.23), 0.22 * cos(t * 0.19))) - (0.06 + u_audio_low * 0.08)));
@@ -532,7 +549,8 @@ void main()
 float zoneEnergy(float index)
 {
     float band = u_bands[int(mod(index * 2.0, 12.0))];
-    return clamp(0.18 + band * 1.8 + u_audio_low * 0.20 + u_beat * 0.35, 0.0, 1.0);
+    return clamp(0.18 + band * 1.8 + u_audio_low * 0.20 + u_beat * 0.35
+        + u_kinect_motion * 0.25 + u_kinect_presence * 0.15, 0.0, 1.0);
 }
 void main()
 {
@@ -541,7 +559,7 @@ void main()
     vec2 p = (uv - 0.5) * aspect * u_scale * 2.0;
     float t = u_time * u_speed + u_seed * 0.127;
     float energy = clamp(0.25 + u_audio_low * 0.40 + u_audio_mid * 0.28
-        + u_audio_high * 0.18 + u_beat * 0.45, 0.0, 1.0);
+        + u_audio_high * 0.18 + u_beat * 0.45 + k_energy() * 0.45 + u_kinect_motion * 0.30, 0.0, 1.0);
     vec2 center = vec2(0.06 * sin(t * 0.7 + u_audio_mid * 2.0),
                        0.04 * cos(t * 0.53 + u_audio_high * 2.0));
     vec2 body = p - center;
@@ -567,6 +585,7 @@ void main()
     col += grid * 0.025 * (0.5 + zone);
     col += silhouette * vec3(0.12, 0.20, 0.24) * (0.7 + energy);
     col += u_audio_mid * 0.08 * vec3(0.1, 0.3, 0.5);
+    col += u_kinect_peak * 0.05 * vec3(0.5, 0.8, 0.9);
     gl_FragColor = vec4(clamp(col, 0.0, 1.0), u_alpha);
 }";
 }

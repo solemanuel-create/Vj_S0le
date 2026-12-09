@@ -304,6 +304,35 @@ void main()
     private readonly OpenGLControl _control;
     private readonly ILogger _logger;
     private MediaModule? _media;
+
+    // Kinect reactivity: latest FrameStats of the freshest kinect:* source,
+    // cached by tick and zeroed after 500 ms without new frames so shaders
+    // never stick on a dead bridge's last values.
+    private KinectMediaSource.FrameStats _kinectStats;
+    private long _kinectStatsTick = -1;
+    private long _kinectStatsChangedMs;
+
+    private KinectMediaSource.FrameStats CurrentKinectStats()
+    {
+        if (_media == null) return default;
+        KinectMediaSource.FrameStats best = default;
+        var bestTick = -1L;
+        foreach (var s in _media.Sources.Values)
+        {
+            if (s is not KinectMediaSource k) continue;
+            var st = k.Stats;
+            if (st.Tick > bestTick) { bestTick = st.Tick; best = st; }
+        }
+        if (bestTick < 0) { _kinectStatsTick = -1; return default; }
+        var now = Environment.TickCount64;
+        if (bestTick != _kinectStatsTick)
+        {
+            _kinectStatsTick = bestTick;
+            _kinectStats = best;
+            _kinectStatsChangedMs = now;
+        }
+        return now - _kinectStatsChangedMs > 500 ? default : _kinectStats;
+    }
     private SceneModule? _scenes;
 
     /// <summary>How a layer's source fills the output (see <see cref="GetSourceFraming"/>).</summary>
@@ -1434,6 +1463,11 @@ void main()
         SetShaderUniform(gl, "u_audio_low", glow);
         SetShaderUniform(gl, "u_audio_mid", gmid);
         SetShaderUniform(gl, "u_audio_high", ghigh);
+        var ks = CurrentKinectStats();
+        SetShaderUniform(gl, "u_kinect_level", ks.Level);
+        SetShaderUniform(gl, "u_kinect_motion", ks.Motion);
+        SetShaderUniform(gl, "u_kinect_presence", ks.Presence);
+        SetShaderUniform(gl, "u_kinect_peak", ks.Peak);
         SetShaderUniform(gl, "TIME", time);
         SetShaderIntUniform(gl, "PASSINDEX", 0);
         SetShaderUniform(gl, "iTime", time);
@@ -1735,6 +1769,11 @@ void main()
         SetU("u_scale", (float)Math.Clamp(settings.Scale, 0.1, 16.0));
         SetU("u_speed", (float)Math.Clamp(settings.Speed, 0.05, 8.0));
         SetU("u_trail", (float)Math.Clamp(settings.Trail, 0.80, 0.985));
+        var ks = CurrentKinectStats();
+        SetU("u_kinect_level", ks.Level);
+        SetU("u_kinect_motion", ks.Motion);
+        SetU("u_kinect_presence", ks.Presence);
+        SetU("u_kinect_peak", ks.Peak);
         if (u.TryGetValue("u_resolution", out var resLoc) && resLoc >= 0)
             gl.Uniform2(resLoc, (float)width, (float)height);
         if (hasPrev && u.TryGetValue("u_prev", out var prevLoc) && prevLoc >= 0)

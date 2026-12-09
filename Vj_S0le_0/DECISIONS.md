@@ -392,3 +392,16 @@ Quando uma decisão arquitetural importante surge:
 - `KinectMediaSource.Update`: bridge morto sai de `Ready`/`Loading` para `Faulted` e **retenta `Open()` a cada 4 s** enquanto a fonte não for `Close()`d — self-heal quando o sensor libera (verificado ao vivo: kill no bridge → imagem volta em ~4 s). Retry e `Close()` serializam por `_lifeGate` para não órfanar processo numa corrida.
 
 **Trade-offs:** retry infinito enquanto a layer existir — escolhido de propósito: o sensor é single-owner e a condição é transitória por natureza; cada tentativa custa um processo minúsculo que vive ~3 s no retry do `NuiInitialize`. Alternativa (UI de erro + retry manual) rejeitada: o usuário VJ não deve precisar diagnosticar processo órfão no meio do set.
+
+## ADR — Kinect reativo: stats por frame → uniforms u_kinect_* (2026-12-09)
+
+**Contexto:** usuário pediu "dialogar/interagir/reagir com os shaders coerentemente com cada modo" do Kinect. Modos entregam só textura BGRA — sem sinal escalar o shader não sabe se há pessoa, movimento ou proximidade.
+
+**Decisão:**
+- `KinectMediaSource.ComputeStats`: grade 80×60 amostrada por frame no reader thread → `level` (luma média), `motion` (diff vs frame anterior ×4 gain), `presence` (fração luma>24), `peak` (percentil ~95 via histograma). ~4.8k leituras/frame — custo nulo vs. pipe de 1.2 MB.
+- `RenderModule.CurrentKinectStats`: pega a `KinectMediaSource` mais fresca de `_media.Sources`, cacheia por tick, zera após 500 ms sem frames novos (bridge morto não deixa shader "grudado").
+- Uniforms `u_kinect_level/motion/presence/peak` injetados em `SetGenerativeUniforms` (todos os modos, incl. feedback e wall por célula) e `DrawShader` (shaders .fs/.isf custom).
+- Modos generativos embutidos: termos kinect adicionados nos mesmos pontos dos audio-uniforms — motion→pulso/rotação/beat, presence+level→energia, peak→acento de cor. Helpers GLSL `k_energy()`/`k_beat()` no header comum. Tudo zero sem sensor → visual idêntico para quem não usa Kinect.
+- `kinect:test` (padrão sintético) também computa stats — `--smoke-kinect-source` exercita o caminho reativo.
+
+**Trade-offs:** stats são por frame BGRA colorizado — para `depth` o "level" é energia do heat map, não distância mm (distância real exigiria canal raw no protocolo KFB1 — possível evolução). Um sensor = um conjunto de uniforms: duas layers kinect simultâneas não existem (SDK single-owner), então "a mais fresca" é sempre a ativa.

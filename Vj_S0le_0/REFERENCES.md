@@ -804,3 +804,21 @@ de cor v1 interpretado como alpha sob `GL_BLEND`/`SRC_ALPHA` → textura
 
 Decisão aplicada em `KinectBridge/main.cpp` (`getColorFrame`) + defesa em
 `KinectMediaSource.ReadLoop`; ADR correspondente em DECISIONS.md.
+
+## Varredura — reatividade sensor→shader (uniforms normalizados) — 2026-12-09
+
+Feature: stats por frame do Kinect expostos como `u_kinect_level/motion/
+presence/peak` para generativo e shaders custom. Referentes consultados:
+
+| Fonte | O que foi observado |
+|---|---|
+| [Guipper (guipper/Guipper)](https://github.com/guipper/Guipper) | Padrão da comunidade para reatividade em shader generativo: **uniforms normalizadas** (bandas, onsets, spectrum bins) injetadas globalmente — o shader decide como consumir. Mesmo contrato que `u_audio_*`/`u_bands[12]` já usa aqui. |
+| [TouchDesigner forum — Kinect depth em shader](https://forum.derivative.ca/t/kinect-clamp-detection-range/11366) | depth→uniform escalar (`uDepthThreshold`) e threshold/culling em GLSL; sensores entregam canais normalizados, não texturas cruas, para drives. |
+| [KinectPyEffects (ic23)](https://github.com/ic23/KinectPyEffects) | depth→estatísticas (presence/coverage) em pipeline GPU; valida "presence = fração de pixels acesos" como sinal útil de sujeito. |
+| [CirqueInvisible (yonatttan)](https://github.com/yonatttan/CirqueInvisible) | depth→silhueta/trilhas/point-cloud: motion temporal como driver de efeitos — origem do `u_kinect_motion` (diff frame-a-frame). |
+
+Decisão: 4 canais normalizados por frame (grade 80×60 no reader thread,
+~4.8k amostras — custo desprezível), semântica por modo documentada no
+README; modos generativos embutidos reagem nos mesmos pontos dos
+audio-uniforms, shaders custom recebem os mesmos nomes. Zero quando não
+há layer kinect — setups sem sensor ficam intactos. ADR em DECISIONS.md.
