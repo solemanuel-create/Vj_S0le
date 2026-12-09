@@ -405,3 +405,39 @@ Quando uma decisão arquitetural importante surge:
 - `kinect:test` (padrão sintético) também computa stats — `--smoke-kinect-source` exercita o caminho reativo.
 
 **Trade-offs:** stats são por frame BGRA colorizado — para `depth` o "level" é energia do heat map, não distância mm (distância real exigiria canal raw no protocolo KFB1 — possível evolução). Um sensor = um conjunto de uniforms: duas layers kinect simultâneas não existem (SDK single-owner), então "a mais fresca" é sempre a ativa.
+
+## ADR — Reatividade de áudio estendida + mídia local (2026-12-09)
+
+**Contexto:** spec do usuário pedia pipeline de análise estilo Web Audio API
+(RMS/peak/bandas/onsets/centroid/pitch/beat), auto-gain, noise gate,
+calibração, uniforms padronizados, presets e reprodução local mp3/wav.
+Portado para a arquitetura WPF/OpenGL nativa — sem reescrever o pipeline.
+
+**Decisão:**
+- `AudioModule` ganhou a camada de análise: `_peak`, `_centroid` (espectral),
+  `_envelope` (attack/release do RMS), `_onsetPulse` (decai ~9/s),
+  `_agcGain` (auto-gain 0.25x..6x mirando RMS 0.18), `Calibrate()` (noise
+  gate: 1.5s de piso → `gate_threshold` com histerese 0.7x..1.3x) e
+  `EstimatePitch()` (autocorrelação normalizada 60..1200 Hz a cada 4 blocos).
+- Novos uniforms `u_audio_level/peak/centroid/rms`, `u_onset`, `u_beat`,
+  `u_pitch_hz`, `u_pitch_conf` em shader custom e generativo (mesmo
+  `SetU`/cache de antes — zero custo quando o shader não declara).
+- `AudioFileDecoder`: WAV PCM via parser RIFF próprio (mono/stéreo→mono) e
+  **todo o resto via Media Foundation SourceReader** → PCM s16 mono com
+  resample nativo do MF. GUIDs de mfapi.h fixados no interop existente.
+- `LocalAudioPlayer`: playlist em memória + play/pause/prev/next/seek/
+  volume/loop; `Feed(dt)` injeta chunks por `InjectExternalPcm` — o arquivo
+  passa pelo MESMO funil de análise do waveIn (bandas/onsets/BPM/LTC/pitch
+  idênticos). Overloads `ReadOnlySpan<float>` eliminam alloc por frame.
+- UI não-intrusiva: strip `// AUDIO` ganhou FILE/PLAY/CAL + combo de presets
+  (limpa/distorcida/ambiente/percussivo/suave → `audio.preset` +
+  smoothing/auto_gain persistidos no projeto).
+- FPS cap: `settings.target_fps` (já existia no schema, sem uso) agora
+  pula frames excedentes em `GlControl_OpenGLDraw` — dt segue correto.
+
+**Trade-offs:** decode é completo em memória (faixa de 5 min ≈ 60 MB float)
+— ok para uso em show, mas playlists gigantes devem ser evitadas. Pitch é
+heurística de autocorrelação (não YIN) — bom o suficiente para uniforms,
+não para afinação. O mapeamento "por shader" do spec virou o contrato fixo
+de uniforms + presets globais; mapeamento arbitrário por parâtrica de shader
+ficou fora de escopo (exigiria schema novo de reatividade por shader).

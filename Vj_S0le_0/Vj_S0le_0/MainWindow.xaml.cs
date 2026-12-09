@@ -60,6 +60,7 @@ public partial class MainWindow : System.Windows.Window
     private bool _generativeArg;
     private bool _cinemaArg;
     private bool _ltcDemo;
+    private string? _pcmFileArg;
     private bool _smokeVideoArt;
     private bool _smokeVideoArtDone;
     private string? _smokeVideoArtStatus;
@@ -1617,6 +1618,10 @@ public partial class MainWindow : System.Windows.Window
                 _cinemaArg = true;
             else if (a.Equals("--ltc-demo", StringComparison.OrdinalIgnoreCase))
                 _ltcDemo = true;
+            else if (a.Equals("--pcm-file", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+                _pcmFileArg = args[++i];
+            else if (a.StartsWith("--pcm-file=", StringComparison.OrdinalIgnoreCase))
+                _pcmFileArg = a.Split('=', 2)[1];
             else if (a.Equals("--shader", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
                 _shaderArg = args[++i];
             else if (a.StartsWith("--shader=", StringComparison.OrdinalIgnoreCase))
@@ -1973,7 +1978,7 @@ public partial class MainWindow : System.Windows.Window
         _render.SetMappingModule(_mapping);
         _render.SetAdvancedOutputModule(_advancedOutput);
         _render.SetPianoModule(_piano);
-        _render.SetAudioModule(_audio);
+        _render.SetAudioModule(_audio!);
         _render.SetShaderModule(_shader);
         _render.SetGenerativeModule(_generative);
         _ndiSender = new Media.NdiSender(_logger);
@@ -1991,7 +1996,7 @@ public partial class MainWindow : System.Windows.Window
         _modules.Add(_render);
         _modules.Add(_scenes);
         _modules.Add(_midi);
-        _modules.Add(_audio);
+        _modules.Add(_audio!);
         _modules.Add(_shader);
         _modules.Add(_generative);
         _modules.Add(_cinema);
@@ -4978,9 +4983,96 @@ void main()
         _audio.InjectExternalPcm(chunk, _audio.SampleRate);
     }
 
+    // Player local (mp3/wav): decode completo via AudioFileDecoder e feed
+    // chunked pelo funil do AudioModule — shaders reagem como se fosse mic.
+    private readonly LocalAudioPlayer _player = new();
+    private bool _playerArgBooted;
+
+    private void FeedLocalAudio(double dt)
+    {
+        if (_audio == null) return;
+        if (!_playerArgBooted)
+        {
+            _playerArgBooted = true;
+            if (!string.IsNullOrEmpty(_pcmFileArg))
+            {
+                var err = _player.AddFile(_pcmFileArg);
+                if (err == null) { _player.Play(); _logger?.Info($"[PCM] file feed '{_pcmFileArg}'"); }
+                else _logger?.Warn($"[PCM] cannot load '{_pcmFileArg}': {err}");
+            }
+        }
+        _player.Feed(dt, _audio);
+        if (AudioTrackText != null)
+            AudioTrackText.Text = _player.StatusText;
+    }
+
+    private void AudioFile_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Abrir audio local (analise reativa)",
+            Filter = "Audio (*.mp3;*.wav;*.wma;*.m4a;*.aac;*.ogg)|*.mp3;*.wav;*.wma;*.m4a;*.aac;*.ogg|Todos (*.*)|*.*",
+            CheckFileExists = true,
+            Multiselect = true
+        };
+        if (dlg.ShowDialog(this) != true) return;
+        var lastErr = "";
+        var added = 0;
+        foreach (var f in dlg.FileNames)
+        {
+            var err = _player.AddFile(f);
+            if (err == null) added++;
+            else { lastErr = $"{Path.GetFileName(f)}: {err}"; _logger?.Warn($"[PCM] {lastErr}"); }
+        }
+        if (added > 0)
+        {
+            _player.Play();
+            StatusText.Text = $"Status: audio local '{_player.Current?.Name}'";
+        }
+        else if (lastErr.Length > 0)
+            StatusText.Text = $"Status: audio invalido — {lastErr}";
+    }
+
+    private void AudioPlay_Click(object sender, RoutedEventArgs e)
+    {
+        if (_player.Current == null)
+        {
+            AudioFile_Click(sender, e);
+            return;
+        }
+        _player.PlayPause();
+        StatusText.Text = $"Status: {_player.StatusText}";
+    }
+
+    private void AudioCal_Click(object sender, RoutedEventArgs e)
+    {
+        _audio?.Calibrate();
+        StatusText.Text = "Status: calibrando noise gate — 1.5s de silencio";
+    }
+
+    private void AudioPreset_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_audio == null || AudioPresetCombo.SelectedItem is not ComboBoxItem item) return;
+        var name = item.Tag as string ?? item.Content?.ToString() ?? "";
+        if (name.Length > 0) _audio.ApplyPreset(name);
+    }
+
+    private long _lastFrameTimestamp = -1;
+
     private void GlControl_OpenGLDraw(object sender, OpenGLRoutedEventArgs args)
     {
         if (!_initialized || _modules == null) return;
+
+        // FPS cap (settings.target_fps): pula frames excedentes — o timer
+        // mede tempo real, entao dt/análise seguem corretos no frame que roda.
+        var targetFps = _project?.Current.Settings.TargetFps ?? 0;
+        if (targetFps > 0)
+        {
+            var now = Environment.TickCount64;
+            var minInterval = 1000.0 / targetFps;
+            if (_lastFrameTimestamp >= 0 && now - _lastFrameTimestamp < minInterval) return;
+            _lastFrameTimestamp = now;
+        }
 
         var report = _timer.Tick();
         var dt = _timer.DeltaTime;
@@ -4989,6 +5081,7 @@ void main()
         SyncWallCells();
         SyncKinectVisualState();
         FeedLtcDemo(dt);
+        FeedLocalAudio(dt);
         _modules.UpdateAll(dt);
         var renderSw = System.Diagnostics.Stopwatch.StartNew();
         _modules.RenderAll();

@@ -2,6 +2,15 @@
 
 Historico de mudancas no formato Keep a Changelog.
 
+## [Unreleased]
+
+### Added
+- **Reatividade de áudio estendida:** `AudioModule` agora expõe envelope attack/release (`u_audio_level`), `u_audio_peak`, `u_audio_rms`, `u_audio_centroid` (centroide espectral), `u_onset` (pulso de onset), `u_pitch_hz`/`u_pitch_conf` (autocorrelação 60 Hz–1.2 kHz) — disponíveis para shaders custom (.fs/.isf) e todos os modos generativos.
+- **Auto-gain + noise gate + calibração:** `audio.auto_gain` normaliza RMS para ~0.18 (ganho 0.25x–6x); `audio.gate_threshold` atenua bandas abaixo do piso com histerese; botão **CAL** no strip // AUDIO mede 1.5 s de silêncio e fixa o piso (persistido no projeto).
+- **Mídia local mp3/wav:** `AudioFileDecoder` (WAV via RIFF próprio; mp3/wma/m4a via Media Foundation SourceReader → PCM s16) + `LocalAudioPlayer` (playlist, play/pause, loop, volume) alimentam o mesmo funil de análise do microfone. UI: botões **FILE**/**PLAY** no strip // AUDIO.
+- **Presets de reatividade:** combo no // AUDIO — limpa, distorcida, ambiente, percussivo, suave (ajustam smoothing/auto-gain, `audio.preset` persistido).
+- **FPS cap real:** `settings.target_fps` agora pula frames excedentes no loop de render.
+
 ## [0.14.1-phase1-gate] - 2026-12-07
 
 ### Added

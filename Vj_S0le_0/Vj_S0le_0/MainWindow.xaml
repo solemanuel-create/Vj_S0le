@@ -753,6 +753,33 @@
                         <TextBlock Text="// AUDIO" Style="{StaticResource Lbl}" VerticalAlignment="Center"/>
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                             <StackPanel Orientation="Horizontal" Margin="0,0,10,0">
+                                <Button Style="{StaticResource SegBtn}" Padding="6,2" Margin="0,0,4,0"
+                                        Click="AudioFile_Click" ToolTip="Abrir mp3/wav local — alimenta a análise reativa como se fosse microfone">
+                                    <TextBlock Text="FILE" FontSize="8" FontWeight="Bold"/>
+                                </Button>
+                                <Button Style="{StaticResource SegBtn}" Padding="6,2" Margin="0,0,4,0"
+                                        Click="AudioPlay_Click" ToolTip="Play/pause da mídia local (sem mídia = abre arquivo)">
+                                    <TextBlock Text="PLAY" FontSize="8" FontWeight="Bold"/>
+                                </Button>
+                                <Button Style="{StaticResource SegBtn}" Padding="6,2" Margin="0,0,4,0"
+                                        Click="AudioCal_Click" ToolTip="Calibrar noise gate: 1.5s de silêncio antes de tocar">
+                                    <TextBlock Text="CAL" FontSize="8" FontWeight="Bold"/>
+                                </Button>
+                                <ComboBox x:Name="AudioPresetCombo" Width="92" FontSize="8" Margin="0,0,6,0"
+                                          VerticalAlignment="Center" SelectionChanged="AudioPreset_SelectionChanged"
+                                          ToolTip="Preset de reatividade (smoothing/auto-gain)">
+                                    <ComboBoxItem Content="preset: manual" Tag="" IsSelected="True"/>
+                                    <ComboBoxItem Content="limpa" Tag="limpa"/>
+                                    <ComboBoxItem Content="distorcida" Tag="distorcida"/>
+                                    <ComboBoxItem Content="ambiente" Tag="ambiente"/>
+                                    <ComboBoxItem Content="percussivo" Tag="percussivo"/>
+                                    <ComboBoxItem Content="suave" Tag="suave"/>
+                                </ComboBox>
+                                <TextBlock x:Name="AudioTrackText" Text="" Style="{StaticResource Mono}" FontSize="8"
+                                           Foreground="{StaticResource Muted}" VerticalAlignment="Center"
+                                           MaxWidth="150" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,10,0">
                                 <StackPanel>
                                     <Border Width="12" Height="30" Background="#FF0E0E11" BorderBrush="{StaticResource Hairline}" BorderThickness="1">
                                         <Border x:Name="MeterLowFill" VerticalAlignment="Bottom" Height="0"

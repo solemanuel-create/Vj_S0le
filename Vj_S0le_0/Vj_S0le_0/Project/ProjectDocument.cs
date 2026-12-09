@@ -558,6 +558,21 @@ public sealed class AudioSettings
     [JsonPropertyName("smoothing")]
     public double Smoothing { get; set; } = 0.6;
 
+    /// <summary>Auto-gain: normaliza RMS para ~0.18 antes da analise
+    /// ( ganho 0.25x..6x, ataque lento — evita pump em material dinamico ).</summary>
+    [JsonPropertyName("auto_gain")]
+    public bool AutoGain { get; set; } = true;
+
+    /// <summary>Piso do noise gate em RMS (0 = desligado). Definido por
+    /// Calibrate() — histerese linear 0.7x..1.3x atenua as bandas.</summary>
+    [JsonPropertyName("gate_threshold")]
+    public double GateThreshold { get; set; }
+
+    /// <summary>Nome do ultimo preset aplicado ("" = manual). So informativo —
+    /// os valores concretos (smoothing/auto_gain/gate) ja estao persistidos.</summary>
+    [JsonPropertyName("preset")]
+    public string Preset { get; set; } = "";
+
     [JsonPropertyName("fft_size")]
     public int FftSize { get; set; } = 2048;
 

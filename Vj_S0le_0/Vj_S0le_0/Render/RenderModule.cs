@@ -1463,6 +1463,17 @@ void main()
         SetShaderUniform(gl, "u_audio_low", glow);
         SetShaderUniform(gl, "u_audio_mid", gmid);
         SetShaderUniform(gl, "u_audio_high", ghigh);
+        if (_audio != null)
+        {
+            SetShaderUniform(gl, "u_audio_level", Math.Clamp(_audio.Envelope, 0f, 1f));
+            SetShaderUniform(gl, "u_audio_peak", Math.Clamp(_audio.Peak, 0f, 1f));
+            SetShaderUniform(gl, "u_audio_centroid", _audio.Centroid);
+            SetShaderUniform(gl, "u_onset", _audio.OnsetPulse);
+            SetShaderUniform(gl, "u_beat", _beatPulse);
+            SetShaderUniform(gl, "u_audio_rms", Math.Clamp(_audio.RawRms, 0f, 1f));
+            SetShaderUniform(gl, "u_pitch_hz", _audio.PitchHz);
+            SetShaderUniform(gl, "u_pitch_conf", _audio.PitchConfidence);
+        }
         var ks = CurrentKinectStats();
         SetShaderUniform(gl, "u_kinect_level", ks.Level);
         SetShaderUniform(gl, "u_kinect_motion", ks.Motion);
@@ -1581,6 +1592,9 @@ void main()
         {
             "u_time", "u_delta", "u_frame", "u_date", "u_resolution", "u_alpha",
             "u_audio_low", "u_audio_mid", "u_audio_high",
+            "u_audio_level", "u_audio_peak", "u_audio_centroid", "u_onset", "u_beat",
+            "u_audio_rms", "u_pitch_hz", "u_pitch_conf",
+            "u_kinect_level", "u_kinect_motion", "u_kinect_presence", "u_kinect_peak",
             "TIME", "RENDERSIZE", "DATE", "PASSINDEX",
             "iTime", "iFrame", "iDate", "iResolution"
         };
@@ -1762,6 +1776,16 @@ void main()
         SetU("u_audio_mid", mid);
         SetU("u_audio_high", high);
         SetU("u_beat", _beatPulse);
+        if (_audio != null)
+        {
+            SetU("u_audio_level", Math.Clamp(_audio.Envelope, 0f, 1f));
+            SetU("u_audio_peak", Math.Clamp(_audio.Peak, 0f, 1f));
+            SetU("u_audio_centroid", _audio.Centroid);
+            SetU("u_onset", _audio.OnsetPulse);
+            SetU("u_audio_rms", Math.Clamp(_audio.RawRms, 0f, 1f));
+            SetU("u_pitch_hz", _audio.PitchHz);
+            SetU("u_pitch_conf", _audio.PitchConfidence);
+        }
         var logBands = _audio?.LogBands;
         for (var i = 0; i < AudioModule.LogBandCount; i++)
             SetU($"u_bands[{i}]", logBands != null && i < logBands.Length ? logBands[i] : 0f);
@@ -1861,6 +1885,9 @@ void main()
             {
                 "u_time", "u_delta", "u_alpha", "u_resolution",
                 "u_audio_low", "u_audio_mid", "u_audio_high", "u_beat",
+                "u_audio_level", "u_audio_peak", "u_audio_centroid", "u_onset",
+                "u_audio_rms", "u_pitch_hz", "u_pitch_conf",
+                "u_kinect_level", "u_kinect_motion", "u_kinect_presence", "u_kinect_peak",
                 "u_seed", "u_scale", "u_speed", "u_trail", "u_prev"
             };
             for (var i = 0; i < AudioModule.LogBandCount; i++)

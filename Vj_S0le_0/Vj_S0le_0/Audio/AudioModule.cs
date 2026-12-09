@@ -64,6 +64,23 @@ public sealed class AudioModule : IModule
     private readonly Queue<double> _intervals = new();
     private double _bpm;
     private double _clockMs;
+    private double _levelLogMs;
+    // Analise estendida: pico, centroide espectral, envelope attack/release,
+    // pulso de onset, auto-gain e noise gate calibravel.
+    private float _peak;
+    private float _centroid;
+    private float _envelope;
+    private float _onsetPulse;
+    private bool _onsetThisBlock;
+    private float _agcGain = 1f;
+    private const float AgcTargetRms = 0.18f;
+    private float _pitchHz;
+    private float _pitchConf;
+    private int _pitchSkip;
+    private bool _calibrating;
+    private double _calibClockStart;
+    private double _calibSum;
+    private int _calibCount;
 
     private bool _smokeActive;
     private bool _smokeSource;
@@ -89,6 +106,21 @@ public sealed class AudioModule : IModule
     public int SampleRate => _sampleRate;
     public int FftSize => _fftSize;
     public float Rms => _rms;
+    /// <summary>Peak |sample| do bloco atual (pos-gain).</summary>
+    public float Peak => _peak;
+    /// <summary>Centroide espectral normalizado 0..1 (brilho percebido).</summary>
+    public float Centroid => _centroid;
+    /// <summary>Envelope RMS com attack rapido / release lento (0..1).</summary>
+    public float Envelope => _envelope;
+    /// <summary>Pulso 1.0 no onset decaindo ~8/s — p/ shaders tipo "burst".</summary>
+    public float OnsetPulse => _onsetPulse;
+    /// <summary>Pitch estimado por autocorrelacao (60..1200 Hz), 0 quando incerto.</summary>
+    public float PitchHz => _pitchHz;
+    /// <summary>Confianca do pitch 0..1 (claridade do pico de autocorrelacao).</summary>
+    public float PitchConfidence => _pitchConf;
+    /// <summary>RMS bruto do bloco (pre-envelope) p/ u_audio_rms.</summary>
+    public float RawRms => _rms;
+    public float AgcGain => _agcGain;
     public float[] Spectrum => _spectrum;
     public float LowBand => _bands[0];
     public float MidBand => _bands[1];
@@ -155,8 +187,27 @@ public sealed class AudioModule : IModule
 
         if (block != null)
         {
+            // Auto-gain: normaliza o nivel antes da analise (PCM nao e
+            // reproduzido, entao ganho aqui so afeta metricas/uniforms).
+            if (Settings.AutoGain)
+            {
+                var cur = Math.Max(_rms, 1e-4f);
+                var want = Math.Clamp(AgcTargetRms / cur, 0.25f, 6f);
+                _agcGain += (want - _agcGain) * 0.03f;
+            }
+            if (Math.Abs(_agcGain - 1f) > 1e-4f)
+                for (var i = 0; i < count; i++) block[i] *= _agcGain;
+
             AppendAnalysis(block, count);
             Analyze();
+
+            // Envelope attack/release: attack ~instantaneo (coef 0.5/bloco
+            // ~12ms), release ~2s — base do gate e do u_audio_level.
+            var envK = _rms > _envelope ? 0.5f : 0.012f;
+            _envelope += (_rms - _envelope) * envK;
+            _onsetPulse *= MathF.Exp(-(float)Math.Max(0, deltaTime) * 9f);
+            if (_onsetThisBlock) { _onsetPulse = 1f; _onsetThisBlock = false; }
+            TickCalibration(deltaTime);
             _ltc.Feed(block);
             if (_ltc.LastFrameSample != _ltcEmittedSample && _ltc.LastFrame != null)
             {
@@ -173,6 +224,24 @@ public sealed class AudioModule : IModule
         var k = (float)Math.Clamp(Settings.Smoothing, 0.0, 0.95);
         for (var i = 0; i < _bands.Length; i++)
             _bands[i] = k * _bands[i] + (1f - k) * _rawBands[i];
+
+        // Noise gate: atenua bandas quando o envelope esta abaixo do piso
+        // calibrado — histerese linear entre 0.7x e 1.3x do threshold.
+        var gate = (float)Settings.GateThreshold;
+        if (gate > 0f && _envelope < gate * 1.4f)
+        {
+            var g = Math.Clamp((_envelope - gate * 0.7f) / (gate * 0.6f), 0f, 1f);
+            for (var i = 0; i < _bands.Length; i++) _bands[i] *= g;
+        }
+
+        // Diagnostico de nivel a cada ~5s (Debug): rms/bandas/onsets ajudam a
+        // distinguir "sem sinal" de "sinal fraco" sem abrir o overlay.
+        _levelLogMs += Math.Max(0, deltaTime) * 1000.0;
+        if (_levelLogMs >= 5000)
+        {
+            _levelLogMs = 0;
+            _logger.Debug($"[Audio] level rms={_rms:F3} lo={_bands[0]:F3} mid={_bands[1]:F3} hi={_bands[2]:F3} onsets={OnsetCount} bpm={_bpm:F0}");
+        }
         for (var i = 0; i < LogBandCount; i++)
             _logBands[i] = k * _logBands[i] + (1f - k) * _rawLogBands[i];
     }
@@ -220,18 +289,28 @@ public sealed class AudioModule : IModule
     /// for band/onset analysis, not for playback.
     /// </summary>
     public void InjectExternalPcm(float[] samples, int srcRate)
+        => InjectExternalPcm((ReadOnlySpan<float>)samples, srcRate);
+
+    /// <summary>Span overload — caminho quente do LocalAudioPlayer (zero alloc).</summary>
+    public void InjectExternalPcm(ReadOnlySpan<float> samples, int srcRate)
     {
         if (samples.Length == 0) return;
         if (srcRate > 0 && srcRate != _sampleRate && _sampleRate > 0)
-            samples = ResampleLinear(samples, srcRate, _sampleRate);
+        {
+            var need = (int)Math.Round(samples.Length * (double)_sampleRate / srcRate) + 2;
+            if (_extResample.Length < need) _extResample = new float[need];
+            var n = ResampleLinearInto(samples, srcRate, _sampleRate, _extResample);
+            InjectSamplesForSmoke(_extResample.AsSpan(0, n));
+            return;
+        }
         InjectSamplesForSmoke(samples);
     }
+    private float[] _extResample = new float[8192];
 
-    private static float[] ResampleLinear(float[] src, int srcRate, int dstRate)
+    private static int ResampleLinearInto(ReadOnlySpan<float> src, int srcRate, int dstRate, float[] dst)
     {
         var ratio = (double)srcRate / dstRate;
-        var outLen = Math.Max(1, (int)Math.Round(src.Length / ratio));
-        var dst = new float[outLen];
+        var outLen = Math.Min(dst.Length, Math.Max(1, (int)Math.Round(src.Length / ratio)));
         for (var i = 0; i < outLen; i++)
         {
             var pos = i * ratio;
@@ -240,10 +319,13 @@ public sealed class AudioModule : IModule
             var frac = (float)(pos - i0);
             dst[i] = src[i0] * (1f - frac) + src[i1] * frac;
         }
-        return dst;
+        return outLen;
     }
 
     public void InjectSamplesForSmoke(float[] samples)
+        => InjectSamplesForSmoke((ReadOnlySpan<float>)samples);
+
+    public void InjectSamplesForSmoke(ReadOnlySpan<float> samples)
     {
         if (samples.Length == 0) return;
         lock (_sync)
@@ -252,7 +334,7 @@ public sealed class AudioModule : IModule
             var take = Math.Min(samples.Length, space);
             if (take > 0)
             {
-                Array.Copy(samples, 0, _pending, _pendingCount, take);
+                samples.Slice(0, take).CopyTo(_pending.AsSpan(_pendingCount));
                 _pendingCount += take;
             }
         }
@@ -498,13 +580,17 @@ public sealed class AudioModule : IModule
     {
         var n = _fftSize;
         var sumSq = 0f;
+        var peak = 0f;
         for (var i = 0; i < n; i++)
         {
             var s = _analysis[i];
             sumSq += s * s;
+            var a = MathF.Abs(s);
+            if (a > peak) peak = a;
             _windowed[i] = s * _window[i];
         }
         _rms = MathF.Sqrt(sumSq / n);
+        _peak = peak;
 
         for (var i = 0; i < n; i++)
         {
@@ -537,11 +623,20 @@ public sealed class AudioModule : IModule
         }
 
         const float norm = 4f;
+        double centroidNum = 0, centroidDen = 0;
+        var binHz = (double)_sampleRate / n;
+        var nyquist = _sampleRate * 0.5;
         for (var k = 0; k < n / 2; k++)
         {
             var mag = norm * MathF.Sqrt(_re[k] * _re[k] + _im[k] * _im[k]) / n;
-            _spectrum[k] = Math.Clamp(mag, 0f, 1f);
+            var m = Math.Clamp(mag, 0f, 1f);
+            _spectrum[k] = m;
+            centroidNum += k * binHz * m;
+            centroidDen += m;
         }
+        _centroid = centroidDen > 1e-5
+            ? (float)Math.Clamp(centroidNum / centroidDen / nyquist, 0.0, 1.0)
+            : 0f;
 
         _rawBands[0] = BandLevel(20, 250);
         _rawBands[1] = BandLevel(250, 2000);
@@ -580,6 +675,99 @@ public sealed class AudioModule : IModule
             }
             _lastOnsetMs = _clockMs;
             OnsetCount++;
+            _onsetThisBlock = true;
+        }
+
+        // Pitch por autocorrelacao normalizada — a cada 4 blocos para nao
+        // competir com o FFT (~800k MACs por passada, ~5ms a 48k/fft2048).
+        // Janela = primeiros 1024 samples de _analysis (pos-AGC).
+        if (++_pitchSkip >= 4)
+        {
+            _pitchSkip = 0;
+            EstimatePitch();
+        }
+    }
+
+    private void EstimatePitch()
+    {
+        const int win = 1024;
+        var n = Math.Min(win, _fftSize);
+        var minLag = Math.Max(2, _sampleRate / 1200);
+        var maxLag = Math.Min(n / 2, _sampleRate / 60);
+        if (maxLag <= minLag) { _pitchHz = 0; _pitchConf = 0; return; }
+
+        // Energia do sinal — se muito baixo, nao ha pitch confiavel.
+        double energy = 0;
+        for (var i = 0; i < n; i++) energy += _analysis[i] * _analysis[i];
+        if (energy < 1e-3) { _pitchHz = 0; _pitchConf = 0; return; }
+
+        var bestLag = 0; var bestCorr = 0.0;
+        for (var lag = minLag; lag <= maxLag; lag++)
+        {
+            double corr = 0;
+            for (var i = 0; i + lag < n; i++) corr += _analysis[i] * _analysis[i + lag];
+            corr /= energy; // correlacao normalizada ~1.0 para sinal periodico
+            if (corr > bestCorr) { bestCorr = corr; bestLag = lag; }
+        }
+        if (bestLag == 0 || bestCorr < 0.30) { _pitchHz = 0; _pitchConf = 0; return; }
+        _pitchConf = (float)Math.Clamp((bestCorr - 0.30) / 0.70, 0.0, 1.0);
+        _pitchHz = (float)(_sampleRate / (double)bestLag);
+    }
+
+    /// <summary>
+    /// Presets de reatividade (ajuste fino de smoothing/auto-gain por fonte).
+    /// Nomes estaveis — a UI e o --audio-preset argument usam estas chaves.
+    /// </summary>
+    public static readonly (string Name, double Smoothing, bool AutoGain)[] Presets =
+    {
+        ("limpa",      0.55, true),   // guitarra limpa: resposta media, sem bombear
+        ("distorcida", 0.35, true),   // alta densidade espectral: bandas mais secas
+        ("ambiente",   0.85, true),   // pads/texturas: suaviza p/ nao piscar
+        ("percussivo", 0.30, true),   // bateria: ataque quase direto
+        ("suave",      0.90, true),   // chave/voz suave: quase sem flicker
+    };
+
+    /// <summary>Aplica preset pelo nome; retorna false se desconhecido.</summary>
+    public bool ApplyPreset(string name)
+    {
+        foreach (var p in Presets)
+            if (string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase))
+            {
+                Settings.Smoothing = p.Smoothing;
+                Settings.AutoGain = p.AutoGain;
+                Settings.Preset = p.Name;
+                _project.MarkDirty("audio-preset");
+                _logger.Info($"[Audio] preset '{p.Name}' smoothing={p.Smoothing} autoGain={p.AutoGain}");
+                return true;
+            }
+        return false;
+    }
+
+    /// <summary>
+    /// Calibracao do noise gate: escuta ~1.5s de "silencio" (nao toque nada)
+    /// e fixa o piso como GateThreshold = media*3. Chamar com a fonte quieta.
+    /// </summary>
+    public void Calibrate()
+    {
+        _calibrating = true;
+        _calibClockStart = _clockMs;
+        _calibSum = 0;
+        _calibCount = 0;
+        _logger.Info("[Audio] calibrating noise gate (1.5s de silencio)...");
+    }
+
+    private void TickCalibration(double deltaTime)
+    {
+        if (!_calibrating) return;
+        _calibSum += _rms;
+        _calibCount++;
+        if (_clockMs - _calibClockStart >= 1500 && _calibCount > 0)
+        {
+            var floor = _calibSum / _calibCount;
+            Settings.GateThreshold = Math.Clamp(floor * 3.0, 0.004, 0.35);
+            _calibrating = false;
+            _project.MarkDirty("audio-gate-calibrate");
+            _logger.Info($"[Audio] gate calibrated floor={floor:F4} threshold={Settings.GateThreshold:F4}");
         }
     }
 

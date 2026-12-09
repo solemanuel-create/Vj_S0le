@@ -927,3 +927,11 @@ mesma semântica "next" dos referentes — sem crossfade/shuffle por ora
 | [QLab — Cue sequences (auto-follow)](https://qlab.app/docs/v5/fundamentals/cue-sequences/) | auto-follow dispara o próximo cue quando o anterior **completa** — mesmo gatilho do nosso fim-de-timeline. |
 | [Resolume — Autopilot](https://resolume.com/support/autopilot) | Avanço automático para próximo clip com direção/duração configuráveis; "next" é o caso trivial que implementamos (random/bag ficam como evolução futura). |
 | [Resolume forum — autopilot improvements 7.22](https://www.resolume.com/forum/viewtopic.php?t=27125) | Autopilot por coluna/camada com timing em segundos ou beats — valida que avanço por fim-de-faixa é o modelo mental do operador VJ. |
+
+## 🔊 Reatividade de áudio estendida + mídia local
+
+| Fonte | O que foi observado |
+|---|---|
+| [mfapi.h (Wine mirror / Microsoft Learn)](https://github.com/K0bin/wine/blob/master/include/mfapi.h) + [MF_MT_AUDIO_* docs](https://learn.microsoft.com/en-us/windows/win32/medfound/mf-mt-audio-samples-per-second-attribute) | GUIDs exatos de `MFMediaType_Audio`, `MFAudioFormat_PCM`, `MF_MT_AUDIO_NUM_CHANNELS/SAMPLES_PER_SECOND/BITS_PER_SAMPLE` — base do decode MP3→PCM via `MFCreateSourceReaderFromURL` + `SetCurrentMediaType` (PCM s16 mono 48k, MF insere decoder+resampler). |
+| [microsoft/psi — Guids.cs](https://github.com/microsoft/psi/blob/master/Sources/Audio/Microsoft.Psi.Audio.Windows/ComInterop/Guids.cs) | Confirmação independente dos mesmos GUIDs MF_MT_AUDIO_* — segunda fonte antes de fixar constantes. |
+| Prática Web Audio API (spec do usuário) | Conceitos portados: pipeline único de análise → uniforms normalizados 0..1; attack/release no envelope; noise gate com histerese; auto-gain com alvo fixo e limites; pitch por autocorrelação com confidence gate. |
