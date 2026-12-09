@@ -157,7 +157,8 @@ public sealed class MediaModule : IModule
     {
         if (string.IsNullOrWhiteSpace(uri)) return false;
         if (!uri.StartsWith("webcam:", StringComparison.OrdinalIgnoreCase) &&
-            !uri.StartsWith("ndi:", StringComparison.OrdinalIgnoreCase))
+            !uri.StartsWith("ndi:", StringComparison.OrdinalIgnoreCase) &&
+            !uri.StartsWith("kinect:", StringComparison.OrdinalIgnoreCase))
             uri = ProjectStore.ResolveMediaPath(uri);
         var key = Normalize(uri);
         IMediaSource? src = null;

@@ -4778,6 +4778,28 @@ void main()
 
     private int _meterTick;
 
+    /// <summary>
+    /// Kinect v1 SDK is single-owner: whenever a resolved scene layer uses a
+    /// kinect:* visual stream, the skeleton bridge must stay suspended — and
+    /// vice-versa. Runs every ~15 frames so project loads, scene switches and
+    /// crossfades all converge without hooking every Reapply call site.
+    /// </summary>
+    private int _kinectSyncTick;
+
+    private void SyncKinectVisualState()
+    {
+        if (_kinect == null || _scenes == null || (_kinectSyncTick++ & 15) != 0) return;
+        var hasVisual = false;
+        foreach (var layer in _scenes.Layers)
+            if (layer.Data?.MediaUri?.StartsWith("kinect:", StringComparison.OrdinalIgnoreCase) == true)
+            { hasVisual = true; break; }
+        if (!hasVisual)
+            foreach (var layer in _scenes.OutgoingLayers)
+                if (layer.Data?.MediaUri?.StartsWith("kinect:", StringComparison.OrdinalIgnoreCase) == true)
+                { hasVisual = true; break; }
+        if (hasVisual) _kinect.SuspendForVisual(); else _kinect.ResumeAfterVisual();
+    }
+
     private void UpdateAudioMeters()
     {
         if ((_meterTick++ & 3) != 0) return; // ~15-20 Hz is plenty for meters
@@ -4805,6 +4827,7 @@ void main()
         _frameCount++;
 
         SyncWallCells();
+        SyncKinectVisualState();
         _modules.UpdateAll(dt);
         var renderSw = System.Diagnostics.Stopwatch.StartNew();
         _modules.RenderAll();

@@ -179,7 +179,16 @@ static int runStream(const std::string& modeStr) {
     if (needDepth) flags |= NUI_INITIALIZE_FLAG_USES_DEPTH_AND_PLAYER_INDEX;
     if (needIr)    flags |= NUI_INITIALIZE_FLAG_USES_COLOR; // IR uses color camera in IR mode on v1
 
-    HRESULT hr = NuiInitialize(flags);
+    // Mode switches kill the previous bridge and start this one immediately;
+    // the SDK releases the sensor a beat after Process.Kill, so retry while
+    // the device is still owned (E_NUI_DEVICE_IN_USE = 0x83010009).
+    HRESULT hr = E_FAIL;
+    for (int attempt = 0; attempt < 30; attempt++) {
+        hr = NuiInitialize(flags);
+        if (SUCCEEDED(hr)) break;
+        if (hr != (HRESULT)0x83010009) break; // not "device in use" -> real error
+        Sleep(100);
+    }
     if (FAILED(hr)) { fprintf(stderr, "{\"error\":\"NuiInitialize: %s\"}\n", hrText(hr)); return 3; }
 
     HANDLE colorStream = nullptr;
