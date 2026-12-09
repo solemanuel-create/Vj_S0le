@@ -517,3 +517,34 @@ divergiam. Pedido do VJ: rotacao, espelhamento e crop no output inteiro
 **Trade-off:** o readback do program-out continua por frame (PBO ping-pong,
 ~8 MB em 1080p) — aceito; DXGI share fica como otimizacao futura ja
 registrada. Crop limitado a 0.45/lado para nunca gerar janela vazia.
+
+## ADR — Máscara poligonal real no UV remap + editor de vértices (2026-12-09)
+
+**Contexto:** `AdvancedMaskData.Polygon` existia no schema e o inspector
+tinha o botão MASK, mas o bake UV avaliava apenas o **bounding rect** do
+polígono (`MaskBounds`) — qualquer forma não-retangular renderizava como
+seu retângulo envolvente. O comentário no código admitia: "the polygon
+editor can reshape it later".
+
+**Decisão:**
+1. **GPU:** `maskMode=3` (map shader) / `maskMode=2` (UV bake) avaliam o
+   polígono por even-odd ray-casting + distância mínima à aresta para o
+   feather, tudo em GLSL 120 com `maskPoly[32]`/`maskPolyCount` uniforms.
+   A máscara passa a ser avaliada no espaço paramétrico do quad
+   (`maskUv = q.xy/q.z`, antes do `inputRect`) — antes o rect era avaliado
+   no espaço da textura fonte, o que divergia quando `input_rect` ≠ full.
+   Legado (`DrawSurface`, maskMode 0/1/2) inalterado: `maskPolyCount=0`.
+2. **Limite:** 32 vértices por máscara (uniform array); sanitize trunca
+   coordenadas a 0..1 mas preserva a contagem — o renderer usa os 32
+   primeiros.
+3. **UI:** wireframe magenta tracejado + handles arrastáveis por vértice
+   no overlay Advanced Output (funciona com e sem mesh warp); inspetor
+   ganha `+` (ponto médio da aresta mais longa), `−` (remove vértice
+   selecionado/último arrastado, mínimo 3) e slider MASK FEATHER.
+4. **Fallback:** polígono <3 pontos ou máscara desligada → comportamento
+   anterior (rect dos bounds / sem máscara).
+
+**Trade-off:** even-odd não trata auto-interseção com winding nem
+concavidade exótica melhor que qualquer rasterizador par; sem Béziers
+(curvas ficam para iteração futura, como no NawsMapper pen tool).
+Auto-intersect polygons renderizam pela regra even-odd — previsível.

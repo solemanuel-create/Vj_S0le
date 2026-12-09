@@ -164,6 +164,53 @@ public sealed class AdvancedOutputModule : IModule
         BakeRevision++;
     }
 
+    public void SetSliceMaskFeather(AdvancedSliceData slice, double feather)
+    {
+        if (slice?.Mask == null) return;
+        slice.Mask.Feather = Math.Clamp(feather, 0.0, 1.0);
+        _project.MarkDirty("advanced-output-slice-mask-feather");
+        BakeRevision++;
+    }
+
+    /// <summary>Moves mask polygon vertex <paramref name="index"/> (slice space 0..1).</summary>
+    public bool SetSliceMaskPoint(AdvancedSliceData slice, int index, double x, double y)
+    {
+        var polygon = slice?.Mask?.Polygon;
+        if (polygon == null || index < 0 || index >= polygon.Count) return false;
+        polygon[index].X = Math.Clamp(x, 0.0, 1.0);
+        polygon[index].Y = Math.Clamp(y, 0.0, 1.0);
+        _project.MarkDirty("advanced-output-slice-mask-point");
+        BakeRevision++;
+        return true;
+    }
+
+    /// <summary>Inserts a mask vertex at <paramref name="index"/> (append when == Count).</summary>
+    public bool InsertSliceMaskPoint(AdvancedSliceData slice, int index, double x, double y)
+    {
+        var mask = slice?.Mask;
+        if (mask == null || mask.Polygon == null) return false;
+        index = Math.Clamp(index, 0, mask.Polygon.Count);
+        mask.Polygon.Insert(index, new AdvancedPoint
+        {
+            X = Math.Clamp(x, 0.0, 1.0),
+            Y = Math.Clamp(y, 0.0, 1.0)
+        });
+        _project.MarkDirty("advanced-output-slice-mask-point");
+        BakeRevision++;
+        return true;
+    }
+
+    /// <summary>Drops a mask vertex; polygons keep at least 3 points.</summary>
+    public bool RemoveSliceMaskPoint(AdvancedSliceData slice, int index)
+    {
+        var polygon = slice?.Mask?.Polygon;
+        if (polygon == null || polygon.Count <= 3 || index < 0 || index >= polygon.Count) return false;
+        polygon.RemoveAt(index);
+        _project.MarkDirty("advanced-output-slice-mask-point");
+        BakeRevision++;
+        return true;
+    }
+
     public void SetMeshGrid(AdvancedSliceData slice, int columns, int rows)
     {
         if (slice == null) return;
@@ -333,6 +380,14 @@ public sealed class AdvancedOutputModule : IModule
                 slice.OutputQuad = NormalizeQuad(slice.OutputQuad);
                 slice.OutputMesh ??= new AdvancedMeshData();
                 slice.Mask ??= new AdvancedMaskData();
+                slice.Mask.Polygon ??= new List<AdvancedPoint>();
+                slice.Mask.Feather = Math.Clamp(slice.Mask.Feather, 0.0, 1.0);
+                foreach (var point in slice.Mask.Polygon)
+                {
+                    if (point == null) continue;
+                    point.X = Math.Clamp(point.X, 0.0, 1.0);
+                    point.Y = Math.Clamp(point.Y, 0.0, 1.0);
+                }
                 slice.ColorCorrection ??= new AdvancedColorCorrection();
                 slice.Opacity = Math.Clamp(slice.Opacity, 0, 1);
                 slice.InputRect.X = Math.Clamp(slice.InputRect.X, 0, 1);

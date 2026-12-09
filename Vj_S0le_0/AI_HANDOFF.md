@@ -282,6 +282,14 @@ Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
 - `--program-out --out-screen=1` na DISPLAY5 com rotacao+mirror+crop ativos -> feed transformado confirmado por captura de tela; fix do FBO do program-out no caminho UV Remap verificado.
 - Pendente continua sendo fisico: projetor real, hot-unplug com cabo, PresentMon/fotodiodo.
 
+**[EXECUTADO]** Bloco P1 — mascaras poligonais reais (2026-12-09):
+- `AdvancedMaskData.Polygon` sai do bounding-rect: shaders `maskMode=3` (map) e `maskMode=2` (UV bake) avaliam even-odd + feather por distancia a aresta em GLSL 120, `maskPoly[32]`/`maskPolyCount` uniforms (max 32 vertices).
+- Mascara agora e avaliada no espaco parametrico do quad (`maskUv`, antes do `inputRect`) — corrige divergencia quando `input_rect` != full frame. Legado `DrawSurface` intacto (`maskPolyCount=0`).
+- `AdvancedOutputModule`: `SetSliceMaskPoint/InsertSliceMaskPoint/RemoveSliceMaskPoint/SetSliceMaskFeather` (min 3 vertices, clamp 0..1, `BakeRevision++`). `ProjectStore` sanitiza polygon+feather no load; teste `Load_SanitizesMaskPolygon` adicionado (37 testes).
+- UI: wireframe magenta tracejado + handles arrastaveis por vertice no overlay (com e sem mesh); inspector ganha `+` (ponto medio da aresta mais longa), `-` (vertice selecionado/ultimo arrastado) e slider MASK FEATHER.
+- Validacao runtime: JSON patch com triangulo em todas as slices + `--program-out` → 62% dos pixels alterados vs baseline, areas fora da mascara ficam no fundo escuro [14,18,24]. Shader compila limpo ("UV lookup/remap pipeline ready").
+- Pesquisa registrada em REFERENCES.md adendo 3 (MadMapper masking, NawsMapper pen tool, Khronos polygon masking) + ADR em DECISIONS.md.
+
 **[EXECUTADO]** Fase 5 - cenas/presets/banco (`--smoke-scenes`, build isolada):
 - `--smoke-scenes --smoke-seconds 12` -> `scenes=ok:scenes=2:switch_ms=43,7:preset=ok:bank=1`, `fps_avg=111,65`, `shutdown clean` (medicao pre-crossfade).
 - Regressao de latencia apos o refactor de texturas: `latency=p50_ms=0,90:p95_ms=2,27` (motor), sem degradacao.
@@ -501,7 +509,7 @@ dotnet run --project Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release -- --smoke-
 1. **[EXECUTADO — primeiro incremento]** Mapping Workspace: seletor `LIVE/MAP`, nomenclatura `Scenes/Columns` e `Layers/Inspector`, matriz inicial `Columns × Layers`, seleção contextual de `Layer/Surface/Slice`, rota persistente `Layer → Surface → Slice`, inspetor editável de opacidade/visibilidade/máscara, `Grid Mesh` conectado ao UV Remap e edição visual de vértices com fallback para quad.
 2. **[EXECUTADO — dual monitor técnico]** Monitores `PREVIEW` privado e `COMPOSITION` master ficam abaixo de `// SCENES / COLUMNS`, na coluna esquerda do workspace `LIVE`, sem sobrepor o Live Output; o caminho UV Remap usa FBO/textura de composição separados do FBO mestre, com fallback explícito e cleanup no shutdown.
 3. **[EXECUTADO — frames nos monitores]** Cards WPF exibem o FBO mestre no `PREVIEW` e o FBO de composição no `COMPOSITION`, com escala `S/M/L`; a captura atual é limitada a 4 Hz para proteger o FPS do Live Output.
-4. Continuar o Bloco P1 — substituir o readback limitado por PBO/ponte gráfica assíncrona, adicionar fontes visuais independentes, máscaras poligonais e validação com projetor.
+4. Continuar o Bloco P1 — restam fontes visuais independentes e validação com projetor (PBO async ✅, máscaras poligonais ✅ 2026-12-09).
 3. Executar os gates físicos na ordem: saída/projetor e mapping; MIDI; webcam + sintetizador; áudio real; shaders/arte; Video Wall.
 4. Registrar cada execução em `ROADMAP.md` e neste arquivo com `[EXECUTADO]`, `[ESCRITO]` ou `[SUPOSTO]`.
 5. Advanced Output agora tem editor WPF de quad com handles, Input/Output, zoom e pan, além de `UvLookupMapFbo` RGBA32F + shader Remap opt-in (`R`/`--uv-remap`) e FBO de composição de saída separado; permanecem como P1 as abas visuais, mesh Bezier, exposição das texturas aos monitores, máscaras poligonais e múltiplas saídas.

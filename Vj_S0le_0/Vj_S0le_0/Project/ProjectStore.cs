@@ -464,6 +464,16 @@ public sealed class ProjectStore
                     point.X = ClampV("advanced_output.output_quad.x", point.X, 0.0, 1.0, 0.0);
                     point.Y = ClampV("advanced_output.output_quad.y", point.Y, 0.0, 1.0, 0.0);
                 }
+                if (slice.Mask?.Polygon is { } maskPoly)
+                {
+                    slice.Mask.Feather = ClampV("advanced_output.mask.feather", slice.Mask.Feather, 0.0, 1.0, 0.02);
+                    foreach (var point in maskPoly)
+                    {
+                        if (point is null) continue;
+                        point.X = ClampV("advanced_output.mask.polygon.x", point.X, 0.0, 1.0, 0.0);
+                        point.Y = ClampV("advanced_output.mask.polygon.y", point.Y, 0.0, 1.0, 0.0);
+                    }
+                }
                 if (slice.OutputMesh is { } mesh)
                 {
                     mesh.Columns = (int)ClampV("advanced_output.mesh.columns", mesh.Columns, 2, 32, 2);

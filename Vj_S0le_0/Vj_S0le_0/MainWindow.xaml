@@ -1238,7 +1238,17 @@
                                                 Click="MappingInspectorBtn_Click" Tag="output-mode"><TextBlock Text="OUTPUT" FontSize="8"/></Button>
                                         <Button x:Name="MeshSmoothBtn" Style="{StaticResource SegBtn}" Padding="6,2"
                                                 Click="MappingInspectorBtn_Click" Tag="mesh-smooth"><TextBlock Text="SMOOTH" FontSize="8"/></Button>
+                                        <Button x:Name="MaskAddBtn" Style="{StaticResource SegBtn}" Padding="6,2"
+                                                Click="MappingInspectorBtn_Click" Tag="mask-add" ToolTip="Adiciona vértice no maior lado da máscara"><TextBlock Text="+" FontSize="8"/></Button>
+                                        <Button x:Name="MaskDelBtn" Style="{StaticResource SegBtn}" Padding="6,2"
+                                                Click="MappingInspectorBtn_Click" Tag="mask-del" ToolTip="Remove o vértice de máscara selecionado (último arrastado)"><TextBlock Text="−" FontSize="8"/></Button>
                                     </StackPanel>
+                                    <DockPanel Margin="0,6,0,2">
+                                        <TextBlock Text="MASK FEATHER" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/>
+                                        <TextBlock x:Name="MaskFeatherText" Text="--" Style="{StaticResource Mono}" FontSize="8" HorizontalAlignment="Right"/>
+                                    </DockPanel>
+                                    <Slider x:Name="MaskFeatherSlider" Style="{StaticResource ThinSlider}" Minimum="0" Maximum="0.5"
+                                            ValueChanged="MappingInspectorSlider_ValueChanged" Tag="mask-feather"/>
                                     <DockPanel Margin="0,6,0,2">
                                         <TextBlock Text="GRID MESH" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/>
                                         <TextBlock x:Name="GridMeshText" Text="-- × --" Style="{StaticResource Mono}" FontSize="8" HorizontalAlignment="Right"/>
@@ -1492,6 +1502,8 @@
                 MouseRightButtonUp="AdvancedOutputOverlay_MouseRightButtonUp">
             <Canvas x:Name="AdvancedClip" ClipToBounds="True">
                 <Polygon x:Name="AdvancedOutputWireframe" Stroke="#FF40E0D0" StrokeThickness="2" IsHitTestVisible="False"/>
+                <Polygon x:Name="AdvancedOutputMaskWire" Stroke="#FFFF40D0" StrokeThickness="1.5"
+                         StrokeDashArray="4,3" IsHitTestVisible="False"/>
                 <Canvas x:Name="AdvancedOutputHandles"/>
                 <Border Background="#CC000000" BorderBrush="#FF40E0D0" BorderThickness="1" CornerRadius="4" Padding="8" Margin="10"
                         HorizontalAlignment="Right" VerticalAlignment="Top">

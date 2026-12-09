@@ -122,6 +122,7 @@ public partial class MainWindow : System.Windows.Window
     private readonly System.Collections.Generic.List<System.Windows.Shapes.Ellipse> _mappingHandles = new();
     private readonly System.Collections.Generic.List<System.Windows.Shapes.Ellipse> _advancedOutputHandles = new();
     private readonly System.Collections.Generic.List<System.Windows.Shapes.Ellipse> _advancedMeshHandles = new();
+    private readonly System.Collections.Generic.List<System.Windows.Shapes.Ellipse> _advancedMaskHandles = new();
     private readonly System.Collections.Generic.List<System.Windows.Shapes.Rectangle> _advancedBBoxHandles = new();
     private bool _mappingOverlayBuilt;
     private bool _advancedOutputOverlayBuilt;
@@ -131,6 +132,8 @@ public partial class MainWindow : System.Windows.Window
     private int _dragCorner = -1;
     private int _advancedDragPoint = -1;
     private int _advancedDragMeshPoint = -1;
+    private int _advancedDragMaskPoint = -1;
+    private int _selectedMaskPoint = -1;
     private string? _advancedDragBBox;
     private AdvancedSliceData? _advancedDragSlice;
     private System.Windows.Point _advancedBBoxGrabUV;
@@ -1101,6 +1104,7 @@ public partial class MainWindow : System.Windows.Window
             // not write to a slice that is no longer selected.
             _advancedDragPoint = -1;
             _advancedDragMeshPoint = -1;
+            _advancedDragMaskPoint = -1;
             _advancedDragBBox = null;
             _advancedDragSlice = null;
             _advancedMeshSnapshot = null;
@@ -1140,6 +1144,14 @@ public partial class MainWindow : System.Windows.Window
             e.Handled = true;
             return;
         }
+        if (sender is System.Windows.Shapes.Ellipse { Tag: MaskHandleTag maskHandle })
+        {
+            _advancedDragMaskPoint = maskHandle.Index;
+            _selectedMaskPoint = maskHandle.Index;
+            AdvancedOutputOverlay.CaptureMouse();
+            e.Handled = true;
+            return;
+        }
         if (sender is System.Windows.Shapes.Ellipse { Tag: int point })
         {
             _advancedDragPoint = point;
@@ -1163,7 +1175,8 @@ public partial class MainWindow : System.Windows.Window
             HandleAdvancedBBoxDrag(e);
             return;
         }
-        if (_advancedOutput == null || (_advancedDragPoint < 0 && _advancedDragMeshPoint < 0)) return;
+        if (_advancedOutput == null ||
+            (_advancedDragPoint < 0 && _advancedDragMeshPoint < 0 && _advancedDragMaskPoint < 0)) return;
         var slice = _advancedOutput.SelectedSlice;
         var w = AdvancedOutputOverlay.ActualWidth;
         var h = AdvancedOutputOverlay.ActualHeight;
@@ -1171,6 +1184,19 @@ public partial class MainWindow : System.Windows.Window
         var pos = e.GetPosition(AdvancedOutputOverlay);
         var x = Math.Clamp((pos.X - _advancedPan.X) / w / _advancedZoom, 0, 1);
         var y = Math.Clamp((pos.Y - _advancedPan.Y) / h / _advancedZoom, 0, 1);
+        if (_advancedDragMaskPoint >= 0 && slice.Mask?.Polygon is { Count: > 0 } maskPoly &&
+            slice.OutputQuad.Count == 4)
+        {
+            var mLeft = slice.OutputQuad.Min(point => point.X);
+            var mRight = slice.OutputQuad.Max(point => point.X);
+            var mTop = slice.OutputQuad.Min(point => point.Y);
+            var mBottom = slice.OutputQuad.Max(point => point.Y);
+            var mu = Math.Abs(mRight - mLeft) < 1e-6 ? 0.0 : (x - mLeft) / (mRight - mLeft);
+            var mv = Math.Abs(mBottom - mTop) < 1e-6 ? 0.0 : (y - mTop) / (mBottom - mTop);
+            _advancedOutput.SetSliceMaskPoint(slice, _advancedDragMaskPoint, mu, mv);
+            RefreshAdvancedOutputOverlay();
+            return;
+        }
         if (_advancedDragMeshPoint >= 0 && slice.OutputMesh is { } mesh && slice.OutputQuad.Count == 4)
         {
             var left = slice.OutputQuad.Min(point => point.X);
@@ -1209,9 +1235,11 @@ public partial class MainWindow : System.Windows.Window
 
     private void AdvancedOutputOverlay_MouseLeftButtonUp(object sender, System.Windows.Input.MouseButtonEventArgs e)
     {
-        if (_advancedDragPoint < 0 && _advancedDragMeshPoint < 0 && _advancedDragBBox == null) return;
+        if (_advancedDragPoint < 0 && _advancedDragMeshPoint < 0 &&
+            _advancedDragMaskPoint < 0 && _advancedDragBBox == null) return;
         _advancedDragPoint = -1;
         _advancedDragMeshPoint = -1;
+        _advancedDragMaskPoint = -1;
         _advancedDragBBox = null;
         _advancedDragSlice = null;
         _advancedMeshSnapshot = null;
@@ -1362,12 +1390,16 @@ public partial class MainWindow : System.Windows.Window
         if (slice == null || w <= 0 || h <= 0)
         {
             AdvancedOutputWireframe.Points = new PointCollection();
+            AdvancedOutputMaskWire.Points = new PointCollection();
             foreach (var handle in _advancedOutputHandles) handle.Visibility = Visibility.Collapsed;
             foreach (var handle in _advancedMeshHandles) handle.Visibility = Visibility.Collapsed;
+            foreach (var handle in _advancedMaskHandles) handle.Visibility = Visibility.Collapsed;
             foreach (var handle in _advancedBBoxHandles) handle.Visibility = Visibility.Collapsed;
             AdvancedOutputHintText.Text = "Sem slice. Use o modelo JSON para criar uma ou pressione Tab novamente.";
             return;
         }
+
+        RefreshAdvancedMaskOverlay(slice);
 
         var mesh = slice.OutputMesh;
         var hasMesh = mesh?.Columns >= 2 && mesh.Rows >= 2 &&
@@ -1424,7 +1456,9 @@ public partial class MainWindow : System.Windows.Window
             AdvancedOutputHintText.Text =
                 $"Tela {_advancedOutput.SelectedScreenIndex + 1} | Slice {_advancedOutput.SelectedSliceIndex + 1} | " +
                 $"mesh={cols}×{rows}{(mesh.Smooth ? " smooth" : "")} | modo={_advancedOutput.EditorMode}\n" +
-                "Pontos = vértices | quadrados azuis: centro move, bordas escalam | roda = zoom | botão direito = pan";
+                "Pontos = vértices | quadrados azuis: centro move, bordas escalam | roda = zoom | botão direito = pan" +
+                (slice.Mask is { Enabled: true } && slice.Mask.Polygon is { Count: >= 3 }
+                    ? " | rosa = máscara" : "");
             return;
         }
 
@@ -1451,7 +1485,9 @@ public partial class MainWindow : System.Windows.Window
         AdvancedOutputHintText.Text =
             $"Tela {_advancedOutput.SelectedScreenIndex + 1} | Slice {_advancedOutput.SelectedSliceIndex + 1} | " +
             $"modo={_advancedOutput.EditorMode} | zoom={_advancedZoom:0.00}\n" +
-            "Arraste os vértices. Roda do mouse = zoom | botão direito = pan | Tab alterna modo";
+            "Arraste os vértices. Roda do mouse = zoom | botão direito = pan | Tab alterna modo" +
+            (slice.Mask is { Enabled: true } && slice.Mask.Polygon is { Count: >= 3 }
+                ? " | rosa = máscara" : "");
     }
 
     private sealed class MeshHandleTag
@@ -1459,9 +1495,67 @@ public partial class MainWindow : System.Windows.Window
         public int Index { get; init; }
     }
 
+    private sealed class MaskHandleTag
+    {
+        public int Index { get; init; }
+    }
+
     private sealed class BBoxHandleTag
     {
         public string Kind { get; init; } = "";
+    }
+
+    /// <summary>
+    /// Draws the slice mask polygon (magenta dashed) through the output quad and
+    /// positions one draggable handle per vertex. Only the first 32 vertices are
+    /// editable — the shaders truncate the uniform array at the same limit.
+    /// </summary>
+    private void RefreshAdvancedMaskOverlay(AdvancedSliceData slice)
+    {
+        var polygon = slice.Mask is { Enabled: true } ? slice.Mask.Polygon : null;
+        var editable = polygon is { Count: >= 3 }
+            ? Math.Min(polygon.Count, 32)
+            : 0;
+        var points = new PointCollection();
+        if (editable > 0)
+        {
+            for (var i = 0; i < editable; i++)
+                points.Add(MeshHandleScreenPoint(slice, polygon![i].X, polygon[i].Y));
+            points.Add(points[0]);
+        }
+        AdvancedOutputMaskWire.Points = points;
+        EnsureAdvancedMaskHandles(editable);
+        for (var i = 0; i < _advancedMaskHandles.Count; i++)
+        {
+            var visible = i < editable;
+            _advancedMaskHandles[i].Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+            if (!visible) continue;
+            var p = MeshHandleScreenPoint(slice, polygon![i].X, polygon[i].Y);
+            Canvas.SetLeft(_advancedMaskHandles[i], p.X - 5);
+            Canvas.SetTop(_advancedMaskHandles[i], p.Y - 5);
+        }
+    }
+
+    private void EnsureAdvancedMaskHandles(int count)
+    {
+        while (_advancedMaskHandles.Count < count)
+        {
+            var index = _advancedMaskHandles.Count;
+            var handle = new System.Windows.Shapes.Ellipse
+            {
+                Width = 9,
+                Height = 9,
+                Fill = new SolidColorBrush(Color.FromArgb(230, 255, 64, 208)),
+                Stroke = Brushes.Black,
+                StrokeThickness = 1,
+                Tag = new MaskHandleTag { Index = index },
+                Cursor = System.Windows.Input.Cursors.SizeAll,
+                Visibility = Visibility.Collapsed
+            };
+            handle.MouseLeftButtonDown += AdvancedOutputHandle_MouseLeftButtonDown;
+            _advancedMaskHandles.Add(handle);
+            AdvancedOutputHandles.Children.Add(handle);
+        }
     }
 
     private void EnsureAdvancedMeshHandles(int count)
@@ -6908,6 +7002,13 @@ void main()
             GridColumnsSlider.IsEnabled = hasSlice;
             GridRowsSlider.IsEnabled = hasSlice;
             MeshSmoothBtn.IsEnabled = hasSlice;
+            var maskOn = hasSlice && slice!.Mask?.Enabled == true && slice.Mask.Polygon is { Count: >= 3 };
+            var maskCount = slice?.Mask?.Polygon?.Count ?? 0;
+            MaskAddBtn.IsEnabled = maskOn;
+            MaskDelBtn.IsEnabled = maskOn && maskCount > 3;
+            MaskFeatherSlider.IsEnabled = hasSlice;
+            MaskFeatherSlider.Value = slice?.Mask?.Feather ?? 0.02;
+            MaskFeatherText.Text = hasSlice ? $"{slice!.Mask?.Feather ?? 0.02:0%}" : "--";
             SliceOpacitySlider.Value = slice?.Opacity ?? 0;
             SliceOpacityText.Text = hasSlice ? $"{slice!.Opacity:0%}" : "--";
             GridColumnsSlider.Value = slice?.OutputMesh?.Columns ?? 2;
@@ -6955,6 +7056,8 @@ void main()
             _mapping.SetOpacity(_mapping.SelectedIndex, e.NewValue);
         else if (target == "slice-opacity" && _advancedOutput?.SelectedSlice is { } slice)
             _advancedOutput.SetSliceOpacity(slice, e.NewValue);
+        else if (target == "mask-feather" && _advancedOutput?.SelectedSlice is { Mask: not null } maskSlice)
+            _advancedOutput.SetSliceMaskFeather(maskSlice, e.NewValue);
         else if (target is "grid-columns" or "grid-rows" && _advancedOutput?.SelectedSlice is { } meshSlice)
         {
             var columns = target == "grid-columns"
@@ -7068,6 +7171,34 @@ void main()
                 _advancedOutput.SetMeshSmooth(slice, !(slice.OutputMesh?.Smooth == true));
                 ToggleAdvancedOutputOverlay(true);
                 break;
+            case "mask-add" when slice?.Mask?.Polygon is { Count: >= 3 } poly && _advancedOutput != null:
+            {
+                // Insert the midpoint of the longest edge — deterministic and
+                // usually exactly where the operator wants more resolution.
+                var bestLen = -1.0;
+                var bestIndex = 0;
+                for (var i = 0; i < poly.Count; i++)
+                {
+                    var a = poly[i];
+                    var b = poly[(i + 1) % poly.Count];
+                    var len = (b.X - a.X) * (b.X - a.X) + (b.Y - a.Y) * (b.Y - a.Y);
+                    if (len > bestLen) { bestLen = len; bestIndex = i; }
+                }
+                var a2 = poly[bestIndex];
+                var b2 = poly[(bestIndex + 1) % poly.Count];
+                _advancedOutput.InsertSliceMaskPoint(slice, bestIndex + 1,
+                    (a2.X + b2.X) * 0.5, (a2.Y + b2.Y) * 0.5);
+                break;
+            }
+            case "mask-del" when slice?.Mask?.Polygon is { Count: > 3 } && _advancedOutput != null:
+            {
+                var index = _selectedMaskPoint >= 0 && _selectedMaskPoint < slice.Mask.Polygon.Count
+                    ? _selectedMaskPoint
+                    : slice.Mask.Polygon.Count - 1;
+                _advancedOutput.RemoveSliceMaskPoint(slice, index);
+                _selectedMaskPoint = -1;
+                break;
+            }
         }
         RefreshMappingContext();
     }

@@ -331,4 +331,44 @@ public class ProjectStoreTests : IDisposable
         Assert.InRange(slice.InputRect.X, 0, 1);
         Assert.InRange(slice.InputRect.Y, 0, 1);
     }
+
+    [Fact]
+    public void Load_SanitizesMaskPolygon()
+    {
+        var store = new ProjectStore(new NullLogger());
+        var path = Path.Combine(_dir, "mask-polygon.vjs0le.json");
+        var json = """
+        {
+          "schema_version": 12,
+          "advanced_output": {
+            "screens": [{
+              "slices": [{
+                "mask": {
+                  "enabled": true,
+                  "feather": 9,
+                  "polygon": [
+                    { "x": -1, "y": 0.5 },
+                    { "x": 0.5, "y": 2 },
+                    { "x": 1, "y": 1 }
+                  ]
+                }
+              }]
+            }]
+          }
+        }
+        """;
+        File.WriteAllText(path, json, new UTF8Encoding(false));
+
+        var loaded = store.Load(path);
+        var mask = Assert.Single(Assert.Single(loaded.AdvancedOutput.Screens).Slices).Mask;
+
+        Assert.True(mask.Enabled);
+        Assert.Equal(1.0, mask.Feather);
+        Assert.Equal(3, mask.Polygon.Count);
+        Assert.All(mask.Polygon, point =>
+        {
+            Assert.InRange(point.X, 0, 1);
+            Assert.InRange(point.Y, 0, 1);
+        });
+    }
 }

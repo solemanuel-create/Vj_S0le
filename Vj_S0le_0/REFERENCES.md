@@ -1026,3 +1026,22 @@ program-out, viewport por alvo) segue o padrao da industria. O bug
 encontrado na validacao era estado GL local (unidade de textura ativa /
 caminho fixed-function vs shader composto), nao conceitual — corrigido
 roteando o blit transformado pelo `_compositeProgram` quando disponivel.
+
+### Adendo 3 — Máscaras poligonais no UV remap (2026-12-09)
+
+Pesquisa antes de implementar máscaras poligonais reais (regra de ouro —
+o schema `AdvancedMaskData.Polygon` ja existia, mas o bake usava so o
+bounding rect):
+
+| Fonte | O que foi observado | Aplicacao |
+|---|---|---|
+| [MadMapper — Masking tutorial (PDF)](https://madmapper.com/files/04-Masking.pdf) | Mascara = path livre desenhado pelo artista; **Alt+click adiciona ponto, Delete remove ponto selecionado**, right-click alterna Bézier; stack de layer masks com invert. | Mesmo modelo de interacao: vertices arrastaveis no stage, `+`/`-` no inspector para adicionar/remover pontos. Béziers ficam fora de escopo (poligono linear). |
+| [NawsMapper (Rust/wgpu)](https://github.com/faradox/NawsMapper) | Formas livres: "click an edge to add one, drag points" — edicao direta de vertices/arestas no stage. | `mask-add` insere o ponto medio da **aresta mais longa** (deterministico); vertices magenta arrastaveis sobre o quad deformado. |
+| [Khronos Forums — Polygon Masking](https://community.khronos.org/t/polygon-masking/69096) | Padrao classico: rasterizar a mascara numa textura alpha e `discard` no fragment. | Preferimos avaliacao analitica no shader (even-odd + distancia a aresta para feather) — sem upload de textura por slice e sem FBO extra; cadeia UV bake ja e por frame. |
+| [MadMapper — MadSDF.glsl](https://docs.madmapper.com/madmapper/6/14.-technical-notes/glsl-shader-functions-reference) | Comunidade usa SDF para formas 2D nítidas; poligono arbitrario continuaria precisando de rasterizacao. | SDF nao se aplica a poligono arbitrario do artista; even-odd e a escolha direta. |
+
+**Conclusao:** interacao segue MadMapper/NawsMapper (vertices + add/del);
+render usa point-in-polygon analitico em GLSL 120 — mesmo truque do
+`glPolygonStipple` moderno, sem textura intermediaria. Limite de 32
+vertices por slice (uniform array) e documentado; poligonos maiores sao
+truncados no upload.

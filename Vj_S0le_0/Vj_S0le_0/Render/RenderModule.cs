@@ -118,28 +118,59 @@ uniform vec3 colorRgb;
 uniform vec4 maskRect;
 uniform float maskMode;
 uniform float feather;
+uniform int maskPolyCount;
+uniform vec2 maskPoly[32];
 varying vec2 vPos;
+
+// Even-odd point-in-polygon plus distance-to-edge for the feather. maskMode 3.
+float polyCoverage(vec2 p)
+{
+    bool inside = false;
+    float dist = 1e9;
+    for (int i = 0; i < 32; i++)
+    {
+        if (i >= maskPolyCount) break;
+        vec2 a = maskPoly[i];
+        vec2 b = maskPoly[i + 1 == maskPolyCount ? 0 : i + 1];
+        if ((a.y > p.y) != (b.y > p.y))
+        {
+            float xi = a.x + (p.y - a.y) * (b.x - a.x) / (b.y - a.y);
+            if (p.x < xi) inside = !inside;
+        }
+        vec2 ab = b - a;
+        vec2 ap = p - a;
+        float l2 = dot(ab, ab);
+        float t = l2 > 1e-12 ? clamp(dot(ap, ab) / l2, 0.0, 1.0) : 0.0;
+        dist = min(dist, length(ap - ab * t));
+    }
+    return inside ? smoothstep(0.0, max(feather, 0.0001), dist) : 0.0;
+}
+
 void main()
 {
     vec3 q = hInv * vec3(vPos, 1.0);
     if (abs(q.z) < 1e-7) discard;
     vec2 uv = q.xy / q.z;
     if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) discard;
+    vec2 maskUv = uv;
     uv = inputRect.xy + uv * inputRect.zw;
 
     float m = 1.0;
-    if (maskMode > 1.5)
+    if (maskMode > 2.5)
+    {
+        m = polyCoverage(maskUv);
+    }
+    else if (maskMode > 1.5)
     {
         vec2 cc = (maskRect.xy + maskRect.zw) * 0.5;
         vec2 r = max((maskRect.zw - maskRect.xy) * 0.5, vec2(0.0001));
-        float d = length((uv - cc) / r);
+        float d = length((maskUv - cc) / r);
         m = 1.0 - smoothstep(1.0 - feather, 1.0, d);
     }
-
     else if (maskMode > 0.5)
     {
-        float edge = min(min(uv.x - maskRect.x, maskRect.z - uv.x),
-                         min(uv.y - maskRect.y, maskRect.w - uv.y));
+        float edge = min(min(maskUv.x - maskRect.x, maskRect.z - maskUv.x),
+                         min(maskUv.y - maskRect.y, maskRect.w - maskUv.y));
         m = smoothstep(0.0, max(feather, 0.0001), edge);
     }
     if (m <= 0.0) discard;
@@ -179,11 +210,41 @@ uniform vec4 maskRect;
 uniform float maskMode;
 uniform float feather;
 uniform float sliceAlpha;
+uniform int maskPolyCount;
+uniform vec2 maskPoly[32];
+
+float polyCoverage(vec2 p)
+{
+    bool inside = false;
+    float dist = 1e9;
+    for (int i = 0; i < 32; i++)
+    {
+        if (i >= maskPolyCount) break;
+        vec2 a = maskPoly[i];
+        vec2 b = maskPoly[i + 1 == maskPolyCount ? 0 : i + 1];
+        if ((a.y > p.y) != (b.y > p.y))
+        {
+            float xi = a.x + (p.y - a.y) * (b.x - a.x) / (b.y - a.y);
+            if (p.x < xi) inside = !inside;
+        }
+        vec2 ab = b - a;
+        vec2 ap = p - a;
+        float l2 = dot(ab, ab);
+        float t = l2 > 1e-12 ? clamp(dot(ap, ab) / l2, 0.0, 1.0) : 0.0;
+        dist = min(dist, length(ap - ab * t));
+    }
+    return inside ? smoothstep(0.0, max(feather, 0.0001), dist) : 0.0;
+}
+
 void main()
 {
     vec2 suv = vColor.rg;
     float m = 1.0;
-    if (maskMode > 0.5)
+    if (maskMode > 1.5)
+    {
+        m = polyCoverage(suv);
+    }
+    else if (maskMode > 0.5)
     {
         float edge = min(min(suv.x - maskRect.x, maskRect.z - suv.x),
                          min(suv.y - maskRect.y, maskRect.w - suv.y));
@@ -246,8 +307,11 @@ void main()
             _uBakeMaskMode = gl.GetUniformLocation(_uvBakeProgram, "maskMode");
             _uBakeFeather = gl.GetUniformLocation(_uvBakeProgram, "feather");
             _uBakeSliceAlpha = gl.GetUniformLocation(_uvBakeProgram, "sliceAlpha");
+            _uBakePolyCount = gl.GetUniformLocation(_uvBakeProgram, "maskPolyCount");
+            for (var i = 0; i < MaskPolyMax; i++)
+                _uBakePoly[i] = gl.GetUniformLocation(_uvBakeProgram, $"maskPoly[{i}]");
             return _uBakeMask >= 0 && _uBakeMaskMode >= 0 &&
-                   _uBakeFeather >= 0 && _uBakeSliceAlpha >= 0;
+                   _uBakeFeather >= 0 && _uBakeSliceAlpha >= 0 && _uBakePolyCount >= 0;
         }
         finally
         {
@@ -430,6 +494,8 @@ void main()
     private int _uMapMask = -1;
     private int _uMapMaskMode = -1;
     private int _uMapFeather = -1;
+    private int _uMapPolyCount = -1;
+    private readonly int[] _uMapPoly = new int[MaskPolyMax];
     private bool _probeMappingRequested;
     private bool _recordSizeWarned;
     private bool _compositionFrameActive;
@@ -440,6 +506,8 @@ void main()
     private int _uBakeMaskMode = -1;
     private int _uBakeFeather = -1;
     private int _uBakeSliceAlpha = -1;
+    private int _uBakePolyCount = -1;
+    private readonly int[] _uBakePoly = new int[MaskPolyMax];
     private bool _uvBakeReady;
     private uint _remapProgram;
     private bool _remapReady;
@@ -3132,7 +3200,8 @@ void main()
                         : (Left: 0.0, Top: 0.0, Right: 1.0, Bottom: 1.0);
                     gl.Uniform4(_uBakeMask, (float)maskRect.Left, (float)maskRect.Top,
                         (float)maskRect.Right, (float)maskRect.Bottom);
-                    gl.Uniform1(_uBakeMaskMode, maskOn ? 1f : 0f);
+                    gl.Uniform1(_uBakeMaskMode, maskOn ? 2f : 0f);
+                    SetMaskPolygonUniforms(gl, _uBakePolyCount, _uBakePoly, maskOn ? mask!.Polygon : null);
                     gl.Uniform1(_uBakeFeather, (float)Math.Clamp(mask?.Feather ?? 0.0, 0.0, 1.0));
                     gl.Uniform1(_uBakeSliceAlpha, (float)Math.Clamp(slice.Opacity, 0.0, 1.0));
                     DrawUvLookupSlice(gl, slice, slice.InputRect);
@@ -3208,6 +3277,9 @@ void main()
         }
         gl.End();
     }
+
+    /// <summary>Max vertices a slice mask polygon can carry into the shaders.</summary>
+    private const int MaskPolyMax = 32;
 
     /// <summary>Micro-quads per mesh cell when Smooth (Catmull-Rom) is enabled — bake-time only.</summary>
     private const int MeshSmoothSubdivisions = 6;
@@ -3387,9 +3459,11 @@ void main()
             (float)slice.ColorCorrection.Green, (float)slice.ColorCorrection.Blue);
         var mask = slice.Mask ?? new AdvancedMaskData();
         var maskRect = MaskBounds(mask);
+        var maskPoly = mask.Enabled && mask.Polygon is { Count: >= 3 } ? mask.Polygon : null;
         gl.Uniform4(_uMapMask, (float)maskRect.Left, (float)maskRect.Top,
             (float)maskRect.Right, (float)maskRect.Bottom);
-        gl.Uniform1(_uMapMaskMode, mask.Enabled ? 1f : 0f);
+        gl.Uniform1(_uMapMaskMode, mask.Enabled ? (maskPoly != null ? 3f : 1f) : 0f);
+        SetMaskPolygonUniforms(gl, _uMapPolyCount, _uMapPoly, maskPoly);
         gl.Uniform1(_uMapFeather, (float)Math.Clamp(mask.Feather, 0.0, 1.0));
 
         gl.Begin(OpenGL.GL_QUADS);
@@ -3401,6 +3475,24 @@ void main()
         gl.ActiveTexture(OpenGL.GL_TEXTURE0);
         gl.BindTexture(OpenGL.GL_TEXTURE_2D, 0);
         gl.UseProgram(0);
+    }
+
+    /// <summary>
+    /// Uploads a slice mask polygon (slice-space 0..1) to the maskPoly uniform
+    /// array, truncated to <see cref="MaskPolyMax"/> points. Null or degenerate
+    /// polygons upload count 0 so the shader falls back to maskRect/maskMode.
+    /// </summary>
+    private static void SetMaskPolygonUniforms(OpenGL gl, int countLoc, int[] pointLocs,
+        IReadOnlyList<AdvancedPoint>? polygon)
+    {
+        var count = polygon is { Count: >= 3 } ? Math.Min(polygon.Count, MaskPolyMax) : 0;
+        gl.Uniform1(countLoc, count);
+        for (var i = 0; i < count; i++)
+        {
+            if (pointLocs[i] < 0) continue;
+            gl.Uniform2(pointLocs[i], (float)Math.Clamp(polygon![i].X, 0.0, 1.0),
+                (float)Math.Clamp(polygon[i].Y, 0.0, 1.0));
+        }
     }
 
     private static (double Left, double Top, double Right, double Bottom) MaskBounds(AdvancedMaskData mask)
@@ -3467,6 +3559,7 @@ void main()
         gl.Uniform4(_uMapMask, (float)data.MaskLeft, (float)data.MaskTop,
             (float)data.MaskRight, (float)data.MaskBottom);
         gl.Uniform1(_uMapMaskMode, MaskModeValue(data.MaskMode));
+        gl.Uniform1(_uMapPolyCount, 0);
         gl.Uniform1(_uMapFeather, (float)Math.Max(0.0, data.MaskFeather));
 
         gl.Begin(OpenGL.GL_QUADS);
@@ -4116,11 +4209,14 @@ void main()
             _uMapMask = gl.GetUniformLocation(program, "maskRect");
             _uMapMaskMode = gl.GetUniformLocation(program, "maskMode");
             _uMapFeather = gl.GetUniformLocation(program, "feather");
+            _uMapPolyCount = gl.GetUniformLocation(program, "maskPolyCount");
+            for (var i = 0; i < MaskPolyMax; i++)
+                _uMapPoly[i] = gl.GetUniformLocation(program, $"maskPoly[{i}]");
             return _uMapTex >= 0 && _uMapTexUV >= 0 && _uMapIsNv12 >= 0 &&
                    _uMapHInv >= 0 && _uMapAlpha >= 0 && _uMapInputRect >= 0 &&
                    _uMapBrightness >= 0 && _uMapContrast >= 0 && _uMapColorRgb >= 0 &&
                    _uMapMask >= 0 &&
-                   _uMapMaskMode >= 0 && _uMapFeather >= 0;
+                   _uMapMaskMode >= 0 && _uMapFeather >= 0 && _uMapPolyCount >= 0;
         }
         catch (Exception ex)
         {
