@@ -134,6 +134,9 @@ static bool getColorFrame(HANDLE stream, std::vector<uint8_t>& bgra, int& w, int
         else if (rect.size == 640*480*4) { w=640; h=480; }
         else { h = rect.size / (w*4); if (h<=0) h=480; }
         bgra.assign(rect.pBits, rect.pBits + (size_t)w*h*4);
+        // The SDK's 4th byte is unused X=0, not alpha. Downstream blends with
+        // SRC_ALPHA, so A=0 would render the frame fully transparent (black).
+        for (size_t i = 3; i < bgra.size(); i += 4) bgra[i] = 255;
         ok=true;
         f->pFrameTexture->UnlockRect(0);
     }

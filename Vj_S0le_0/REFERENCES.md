@@ -789,3 +789,18 @@ Fontes para o fix de órfãos (2026-12-09):
 - **MS Learn — Job Objects** (learn.microsoft.com/windows/win32/procthread/job-objects): mecanismo canônico do Windows — `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` mata a árvore quando o último handle do job fecha (morte do pai inclusa).
 - **comcomponent.com — Job Objects child lifetime** + **meziantou.net**: confirmam que `KILL_ON_JOB_CLOSE` é a opção para cleanup atado à vida do pai, incluindo crash; e que approaches gerenciados (`Kill(entireProcessTree)`) não cobrem pai morto antes.
 - **Decisão:** implementado o equivalente pelo lado do filho — `parentWatchdog()` no `main.cpp` resolve o PPID via `NtQueryInformationProcess(ProcessBasicInformation)` e faz `WaitForSingleObject(SYNCHRONIZE)` no pai; pai morreu (qualquer motivo) → `ExitProcess(0)`. Escolhido contra Job Object porque: zero P/Invoke no app, cobre TODOS os modos do bridge (stream + skeleton) sem registro, e funciona mesmo se o app for morto antes de qualquer init gerenciado. Trade-off aceito: se o bridge for lançado manualmente por um shell, morre junto com o shell (comportamento desejado).
+
+## Varredura — Kinect BGRA alpha / blend fixo (2026-12-09)
+
+Bug: `kinect:color` preto com pipeline saudável. Causa raiz: byte X=0 do frame
+de cor v1 interpretado como alpha sob `GL_BLEND`/`SRC_ALPHA` → textura
+100% transparente. Referências consultadas para confirmar a semântica:
+
+| Fonte | O que foi observado |
+|---|---|
+| [Kinect SDK v1 — NUI_IMAGE_FRAME / color format](https://learn.microsoft.com/en-us/previous-versions/windows/kinect-1.8/hh973095(v=ieb.10)) | Frame de cor é 32bpp; o 4º byte não é alpha definido pela aplicação — tratar como lixo/X, nunca assumir 255. |
+| [OpenGL 2.1 spec — Blending](https://registry.khronos.org/OpenGL/specs/gl/glspec21.pdf) | Em fixed-function, `GL_SRC_ALPHA` usa o alpha **final do fragmento** (textura × cor) — textura A=0 descarta a fonte independente do `glColor`. Por isso o fix é nos dados (forçar A=255), não no blend state. |
+| Prática OBS/ffmpeg/VLC | Fontes de vídeo sem alpha real sempre entregam A=255 opaco; "vídeo é opaco por definição" é o invariante que o protocolo KFB1 passa a garantir. |
+
+Decisão aplicada em `KinectBridge/main.cpp` (`getColorFrame`) + defesa em
+`KinectMediaSource.ReadLoop`; ADR correspondente em DECISIONS.md.

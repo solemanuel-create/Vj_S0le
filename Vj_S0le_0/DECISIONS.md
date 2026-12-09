@@ -378,3 +378,17 @@ Quando uma decisão arquitetural importante surge:
 **Decisão:** watchdog dentro do bridge — `NtQueryInformationProcess` resolve o PPID e `WaitForSingleObject(SYNCHRONIZE, INFINITE)`; pai morreu → `ExitProcess(0)`. Cobre stream e skeleton, zero mudança no app.
 
 **Trade-offs:** alternativa canônica = Job Object `KILL_ON_JOB_CLOSE` (ver REFERENCES); rejeitada por exigir P/Invoke de job no app e cobrir só processos explicitamente atribuídos. Edge aceito: bridge lançado manualmente morre com o shell pai.
+
+## ADR — Kinect BGRA alpha=0 + retry de bridge (2026-12-09)
+
+**Contexto:** `kinect:color` (e `pointcloud-color`) renderizavam tela preta com pipeline aparentemente saudável (texture uploaded, FPS normal, frames chegando). Diagnóstico com `--probe` + amostragem de pixels do `ConsumeFrame` isolou duas causas:
+
+1. **Alpha zero no frame de cor**: o byte X do frame de cor do Kinect v1 é 0 (não é alpha). O renderer fixa `GL_BLEND` com `SRC_ALPHA` — textura com A=0 compõe como totalmente transparente → preto. `kinect:test` (alpha=255) funcionava, provando que o problema era o conteúdo, não o caminho de render.
+2. **Bridge órfão / DEVICE_IN_USE sem recuperação**: `KinectMediaSource` ficava `Faulted`/`Ready`-congelado para sempre quando o bridge morria ou falhava o `NuiInitialize` (sensor ainda preso por processo remanescente).
+
+**Decisão:**
+- Bridge (`getColorFrame`): força `bgra[i+3]=255` por pixel — o protocolo KFB1 passa a garantir A=255 em todos os modos.
+- `KinectMediaSource.ReadLoop`: normaliza alpha no buffer recebido (defesa em profundidade, custo ~0,1 ms/frame).
+- `KinectMediaSource.Update`: bridge morto sai de `Ready`/`Loading` para `Faulted` e **retenta `Open()` a cada 4 s** enquanto a fonte não for `Close()`d — self-heal quando o sensor libera (verificado ao vivo: kill no bridge → imagem volta em ~4 s). Retry e `Close()` serializam por `_lifeGate` para não órfanar processo numa corrida.
+
+**Trade-offs:** retry infinito enquanto a layer existir — escolhido de propósito: o sensor é single-owner e a condição é transitória por natureza; cada tentativa custa um processo minúsculo que vive ~3 s no retry do `NuiInitialize`. Alternativa (UI de erro + retry manual) rejeitada: o usuário VJ não deve precisar diagnosticar processo órfão no meio do set.

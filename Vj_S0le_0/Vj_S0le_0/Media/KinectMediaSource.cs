@@ -20,6 +20,7 @@ public sealed class KinectMediaSource : IMediaSource
 {
     private readonly ILogger _logger;
     private readonly object _frameGate = new();
+    private readonly object _lifeGate = new();
     private readonly string _mode;
     private Process? _process;
     private Thread? _reader;
@@ -175,6 +176,9 @@ public sealed class KinectMediaSource : IMediaSource
                 }
                 var buf = new byte[len];
                 if (!ReadExact(s, buf, 0, len)) break;
+                // BGRA frames must carry A=255: the renderer blends with
+                // SRC_ALPHA and an X=0 alpha byte would draw fully transparent.
+                for (int i = 3; i + 3 < len; i += 4) buf[i] = 255;
                 lock (_frameGate)
                 {
                     _latest = buf;
@@ -263,14 +267,43 @@ public sealed class KinectMediaSource : IMediaSource
         catch { }
     }
 
+    private DateTimeOffset _nextRetryAt = DateTimeOffset.MinValue;
+
     public void Update(double deltaTime)
     {
-        // If process died, surface it.
+        // If process died, surface it — then keep retrying while the source is
+        // still wanted. The Kinect SDK v1 is single-owner: a leftover bridge
+        // (orphaned by a crash/taskkill before the parent watchdog existed)
+        // makes every NuiInitialize fail with DEVICE_IN_USE until it exits.
+        // Retrying here lets the layer self-heal the moment the sensor frees,
+        // instead of staying black until the user re-clicks the mode.
         var p = _process;
-        if (p != null && p.HasExited && State == MediaSourceState.Loading)
+        if (p == null) return;
+        bool exited;
+        try { exited = p.HasExited; } catch { exited = true; }
+        if (!exited) return;
+        // A dead bridge must surface as Faulted from ANY live state — the
+        // reader loop only flips Loading, so a Ready source would freeze on
+        // its last frame forever without this.
+        if (State is MediaSourceState.Ready or MediaSourceState.Loading)
         {
             State = MediaSourceState.Faulted;
-            if (string.IsNullOrEmpty(LastError)) LastError = $"bridge saiu ({p.ExitCode})";
+            if (string.IsNullOrEmpty(LastError)) LastError = "bridge saiu";
+        }
+        if (_stop || State != MediaSourceState.Faulted) return;
+        var now = DateTimeOffset.UtcNow;
+        if (now < _nextRetryAt) return;
+        _nextRetryAt = now.AddSeconds(4);
+        // _lifeGate serializes against Close(): without it a release landing
+        // between "_process = null" and Open()'s assignment would orphan a
+        // live bridge holding the single-owner sensor.
+        lock (_lifeGate)
+        {
+            if (_stop) return;
+            try { p.Dispose(); } catch { }
+            _process = null;
+            _logger.Info($"[KinectSrc] bridge retry mode={_mode} uri={Uri}");
+            Open();
         }
     }
 
@@ -332,11 +365,14 @@ public sealed class KinectMediaSource : IMediaSource
 
     public void Close()
     {
-        _stop = true;
-        try { if (_process is { HasExited: false }) _process.Kill(entireProcessTree: true); } catch { }
-        try { _process?.Dispose(); } catch { }
-        _process = null;
-        State = MediaSourceState.Unloaded;
+        lock (_lifeGate)
+        {
+            _stop = true;
+            try { if (_process is { HasExited: false }) _process.Kill(entireProcessTree: true); } catch { }
+            try { _process?.Dispose(); } catch { }
+            _process = null;
+            State = MediaSourceState.Unloaded;
+        }
     }
 
     public void Dispose() => Close();
