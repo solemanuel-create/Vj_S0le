@@ -471,6 +471,31 @@ public sealed class SceneModule : IModule
     }
 
     /// <summary>
+    /// Reorder a layer in the active scene's raw list. Render order follows
+    /// list order — the LAST layer draws on top — so positive delta moves the
+    /// layer toward the top of the stack. Addressed by resolved
+    /// <see cref="SceneLayer"/> for index-drift immunity. Caller marks dirty.
+    /// </summary>
+    public bool MoveLayer(SceneLayer layer, int delta)
+    {
+        lock (_gate)
+        {
+            var target = FindActiveLayerData(layer);
+            if (target == null || delta == 0) return false;
+            var scenes = _project.Current.Scenes;
+            if (ActiveSceneIndex < 0 || ActiveSceneIndex >= scenes.Count) return false;
+            var layers = scenes[ActiveSceneIndex].Layers;
+            var from = layers.IndexOf(target);
+            var to = Math.Clamp(from + delta, 0, layers.Count - 1);
+            if (from < 0 || to == from) return false;
+            layers.RemoveAt(from);
+            layers.Insert(to, target);
+            RebuildLayers(ActiveSceneIndex);
+            return true;
+        }
+    }
+
+    /// <summary>
     /// Live layer rectangle addressed by the resolved <see cref="SceneLayer"/>.
     /// Size is clamped first so position can never push the rect off-canvas.
     /// Caller decides when to mark the project dirty.

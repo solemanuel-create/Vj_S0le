@@ -781,4 +781,11 @@ O que foi aplicado: schema `output_mesh` já existia (grid de vértices em espa�
 
 - Sintoma: "nao aparece imagem" — `kinect:*` sources e skeleton falhavam com "outro programa esta segurando o Kinect".
 - Causa 1: `KinectBridge.exe` ausente do `bin/Debug` (só existia em Release e na pasta `KinectBridge/` do projeto — o rebuild copiou, `BridgePath()` cobre os dois caminhos).
-- Causa 2: `KinectBridge.exe` órfão (PID 4428) sobrevivia ao app e segurava o sensor — o watchdog só mata o bridge quando o pai sai *enquanto ele vive*; órfãos de sessões anteriores persistem. Mitigação aplicada: kill manual + rebuild; robustez futura = bridge verificar pai no arranque.
+- Causa 2: `KinectBridge.exe` órfão (PID 4428) sobrevivia ao app e segurava o sensor — o watchdog só mata o bridge quando o pai sai *enquanto ele vive*; órfãos de sessões anteriores persistem. Mitigação aplicada: kill manual + rebuild.
+- Causa 3 (mesma família, 2ª ocorrência): stream bridges (`--stream`) não tinham watchdog nenhum — órfão de `taskkill /F` no app segurou o sensor de novo (PID 23436).
+
+Fontes para o fix de órfãos (2026-12-09):
+
+- **MS Learn — Job Objects** (learn.microsoft.com/windows/win32/procthread/job-objects): mecanismo canônico do Windows — `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` mata a árvore quando o último handle do job fecha (morte do pai inclusa).
+- **comcomponent.com — Job Objects child lifetime** + **meziantou.net**: confirmam que `KILL_ON_JOB_CLOSE` é a opção para cleanup atado à vida do pai, incluindo crash; e que approaches gerenciados (`Kill(entireProcessTree)`) não cobrem pai morto antes.
+- **Decisão:** implementado o equivalente pelo lado do filho — `parentWatchdog()` no `main.cpp` resolve o PPID via `NtQueryInformationProcess(ProcessBasicInformation)` e faz `WaitForSingleObject(SYNCHRONIZE)` no pai; pai morreu (qualquer motivo) → `ExitProcess(0)`. Escolhido contra Job Object porque: zero P/Invoke no app, cobre TODOS os modos do bridge (stream + skeleton) sem registro, e funciona mesmo se o app for morto antes de qualquer init gerenciado. Trade-off aceito: se o bridge for lançado manualmente por um shell, morre junto com o shell (comportamento desejado).

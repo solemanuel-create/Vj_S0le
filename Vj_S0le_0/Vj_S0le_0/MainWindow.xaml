@@ -1401,7 +1401,7 @@
                             <Run Text="PANIC  "/><Run Text="Emergência: saída preta na hora + desliga shader/generativo/piano e pausa o cinema. Segundo clique devolve a imagem (FX seguem desligados até religar com G/S)."/><LineBreak/>
                             <Run Text="XFADE A/B  "/><Run Text="Crossfader manual entre duas cenas: escolha A e B nos combos, arraste o slider — 0 = só A, 100 = só B, meio = blend congelado. Vale na hora, não troca a cena ativa nem salva no projeto. OFF desengata."/><LineBreak/>
                             <Run Text="Gerenciar  "/><Run Text="Botão + no painel // SCENES cria cena (máx. 9); duplo-clique renomeia; botão direito → Excluir com confirmação."/><LineBreak/>
-                            <Run Text="LYR  "/><Run Text="Faders de opacidade das layers da cena ativa — um por layer, ao vivo. Clicar seleciona a layer no inspector; arrastar faz mix na hora (mesmo backend do learn MIDI)."/>
+                            <Run Text="LYR  "/><Run Text="Faders de opacidade das layers da cena ativa — um por layer, ao vivo (ordem: de baixo pra cima). Clicar seleciona a layer no inspector; arrastar faz mix na hora (mesmo backend do learn MIDI e da barrinha arrastável na lista de layers)."/>
                         </TextBlock>
 
                         <TextBlock Text="TELA PRINCIPAL" Style="{StaticResource Lbl}" Margin="0,4,0,2"/>
@@ -1414,9 +1414,11 @@
 
                         <TextBlock Text="LAYERS E INSPECTOR" Style="{StaticResource Lbl}" Margin="0,4,0,2"/>
                         <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="10" Margin="0,0,0,8">
-                            <Run Text="LAYER OPACITY  "/><Run Text="Opacidade de cada camada de vídeo/imagem da cena ativa (0–1)."/><LineBreak/>
+                            <Run Text="PILHA DE LAYERS  "/><Run Text="O motor desenha as layers de baixo pra cima — a última desenhada fica na frente (por cima). A lista inverte essa ordem pra você ver primeiro a camada que está na frente."/><LineBreak/>
+                            <Run Text="Z-ORDER (▲▼)  "/><Run Text="Setas em cada linha movem a layer na pilha: ▲ traz pra frente (desenha por cima), ▼ manda pra trás. Salva no projeto."/><LineBreak/>
+                            <Run Text="OPACIDADE  "/><Run Text="Três controles pro mesmo valor (0–1): (1) arraste a barrinha na linha da layer; (2) faders LYR no deck; (3) slider LAYER OPACITY do inspector. MIDI learn (tecla L) controla o mesmo parâmetro."/><LineBreak/>
                             <Run Text="TRANSPORTE (I/O, LOOP, SPEED)  "/><Run Text="Controle do clipe de vídeo selecionado: pontos de entrada/saída, região de loop e velocidade."/><LineBreak/>
-                            <Run Text="CÂMERA / NDI  "/><Run Text="Painel // CAMERA lista webcams e fontes NDI da rede; a fonte escolhida entra como layer na cena."/>
+                            <Run Text="CÂMERA / NDI / KINECT  "/><Run Text="Painéis // CAMERA e menu Kinect adicionam a fonte como layer na cena ativa — entra no topo da pilha (por cima das existentes)."/>
                         </TextBlock>
 
                         <TextBlock Text="CINEMA (timeline)" Style="{StaticResource Lbl}" Margin="0,4,0,2"/>

@@ -101,6 +101,8 @@ public partial class MainWindow : System.Windows.Window
     private string? _smokeKinectStatus;
     private bool _smokeKinectSource;
     private bool _smokeKinectSourceDone;
+    private bool _probeArg;
+    private DateTimeOffset _probeNextAt = DateTimeOffset.MinValue;
     private string? _startupKinectMode;
     private string? _smokePianoStatus;
     private bool _pianoArg;
@@ -150,6 +152,7 @@ public partial class MainWindow : System.Windows.Window
     private string _workspaceMode = "live";
      private string _monitorSize = "medium";
     private int _selectedLayerIndex;
+    private (SceneLayer Layer, double StartOpacity, double StartX, Border Track, Border Fill, TextBlock Val)? _layerOpDrag;
     private string? _cinemaDragCueId;
     private string? _cinemaSelectedCueId;
     private string _cueAction = "scene.switch";
@@ -1593,6 +1596,8 @@ public partial class MainWindow : System.Windows.Window
                 _smokeKinect = true;
             else if (a.Equals("--smoke-kinect-source", StringComparison.OrdinalIgnoreCase))
                 _smokeKinectSource = true;
+            else if (a.Equals("--probe", StringComparison.OrdinalIgnoreCase))
+                _probeArg = true;
             else if (a.Equals("--kinect", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
                 _startupKinectMode = args[++i].Trim().ToLowerInvariant();
             else if (a.Equals("--smoke-audio", StringComparison.OrdinalIgnoreCase))
@@ -4978,6 +4983,18 @@ void main()
                 prof = $" mf_ms {mf.LastReadMs:F2}/{mf.LastCopyMs:F2}";
             if (_render != null) prof += $" up_ms {_render.LastUploadMs:F2}";
             _logger?.Debug($"FPS {_lastFpsLog:F1} dt_ms {(dt * 1000.0):F2} frames {_frameCount} health {_render?.Health} proj {_project?.Health}/{_project?.IsDirty}{prof}");
+            if (_probeArg)
+            {
+                var now = DateTimeOffset.UtcNow;
+                if (now >= _probeNextAt)
+                {
+                    _probeNextAt = now.AddSeconds(2);
+                    _render?.RequestFrameProbe();
+                    var probe = _render?.LastFrameProbe;
+                    if (probe != null)
+                        _logger?.Info($"[PROBE] {probe}");
+                }
+            }
         }
     }
 
@@ -6972,17 +6989,23 @@ void main()
             (l.Data?.Name ?? l.Source.Uri) + ":" + l.Opacity.ToString("F2")));
         LayerSceneText.Text = active >= 0 && active < scenes.Count ? $"scene {active + 1:D2}" : "scene --";
         RefreshDeckFaders();
+        // While an opacity-bar drag is captured, rebuilding rows would kill the
+        // mouse capture — skip the rebuild; drag-end calls RefreshLayers.
+        if (_layerOpDrag != null) return;
         if (sig == _layerSig) return;
         _layerSig = sig;
         LayerListPanel.Children.Clear();
+        var resolved = _scenes.Layers;
         var i = 0;
-        foreach (var layer in _scenes.Layers)
+        // Display top-of-stack first: the LAST resolved layer draws on top,
+        // so iterating backwards shows the front layer at the top of the list.
+        for (var layerIndex = resolved.Count - 1; layerIndex >= 0; layerIndex--)
         {
+            var layer = resolved[layerIndex];
             var data = layer.Data;
             var uri = data?.MediaUri ?? layer.Source.Uri;
             var name = data?.Name ?? Path.GetFileName(uri);
             var tag = UriPrefix(uri);
-            var layerIndex = i;
             var selected = layerIndex == _selectedLayerIndex;
             var row = new Grid
             {
@@ -7000,7 +7023,8 @@ void main()
             };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(34) });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(52) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(58) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(14) });
             var tagBlock = new Border
             {
                 BorderBrush = (Brush)FindResource("Hairline"),
@@ -7024,37 +7048,118 @@ void main()
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 VerticalAlignment = System.Windows.VerticalAlignment.Center
             };
-            var opPanel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = System.Windows.VerticalAlignment.Center };
-            var opBar = new Border
+            const double opTrackW = 42;
+            var opFill = new Border
             {
+                HorizontalAlignment = System.Windows.HorizontalAlignment.Left,
+                Width = opTrackW * layer.Opacity,
                 Height = 3,
+                Background = (Brush)FindResource("AccDim"),
+                CornerRadius = new CornerRadius(1)
+            };
+            var opTrack = new Border
+            {
+                Width = opTrackW,
+                Height = 8,
                 Background = new SolidColorBrush(Color.FromRgb(0x24, 0x2E, 0x3D)),
                 CornerRadius = new CornerRadius(1),
                 VerticalAlignment = System.Windows.VerticalAlignment.Center,
                 Margin = new Thickness(0, 0, 5, 0),
-                Child = new Border
-                {
-                    HorizontalAlignment = System.Windows.HorizontalAlignment.Left,
-                    Width = 40 * layer.Opacity,
-                    Background = (Brush)FindResource("AccDim"),
-                    CornerRadius = new CornerRadius(1)
-                }
+                Cursor = System.Windows.Input.Cursors.SizeWE,
+                ToolTip = "Arraste para ajustar a opacidade desta layer",
+                Child = opFill
             };
             var opVal = new TextBlock
             {
                 Text = ((int)Math.Round(layer.Opacity * 100)).ToString(),
                 FontFamily = new FontFamily("Consolas"),
                 FontSize = 9,
-                Foreground = (Brush)FindResource("Muted")
+                Foreground = (Brush)FindResource("Muted"),
+                VerticalAlignment = System.Windows.VerticalAlignment.Center
             };
-            opPanel.Children.Add(opBar);
+            var dragLayer = layer;
+            var dragFill = opFill;
+            var dragVal = opVal;
+            opTrack.PreviewMouseLeftButtonDown += (_, e) =>
+            {
+                opTrack.CaptureMouse();
+                _layerOpDrag = (dragLayer, dragLayer.Opacity, e.GetPosition(opTrack).X,
+                    opTrack, dragFill, dragVal);
+                e.Handled = true;
+            };
+            opTrack.MouseMove += (_, e) =>
+            {
+                if (_layerOpDrag is not { } d || !ReferenceEquals(d.Track, opTrack)) return;
+                var dx = e.GetPosition(opTrack).X - d.StartX;
+                var op = Math.Clamp(d.StartOpacity + dx / opTrackW, 0.0, 1.0);
+                if (_scenes != null && _project != null && _scenes.SetLayerOpacity(d.Layer, op))
+                {
+                    _project.MarkDirty("layer-opacity");
+                    dragFill.Width = opTrackW * op;
+                    dragVal.Text = ((int)Math.Round(op * 100)).ToString();
+                }
+            };
+            opTrack.MouseLeftButtonUp += (_, _) =>
+            {
+                if (_layerOpDrag != null)
+                {
+                    _layerOpDrag = null;
+                    RefreshLayers();
+                }
+                opTrack.ReleaseMouseCapture();
+            };
+            var opPanel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = System.Windows.VerticalAlignment.Center };
+            opPanel.Children.Add(opTrack);
             opPanel.Children.Add(opVal);
+            var zPanel = new StackPanel { VerticalAlignment = System.Windows.VerticalAlignment.Center };
+            var zUp = new TextBlock
+            {
+                Text = "▲",
+                FontSize = 8,
+                Foreground = (Brush)FindResource("Faint"),
+                HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+                Cursor = System.Windows.Input.Cursors.Hand,
+                ToolTip = "Trazer pra frente (desenha por cima)"
+            };
+            var zDown = new TextBlock
+            {
+                Text = "▼",
+                FontSize = 8,
+                Foreground = (Brush)FindResource("Faint"),
+                HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+                Cursor = System.Windows.Input.Cursors.Hand,
+                ToolTip = "Mandar pra trás"
+            };
+            zUp.MouseLeftButtonDown += (_, e) =>
+            {
+                e.Handled = true;
+                if (_scenes != null && _project != null && _scenes.MoveLayer(layer, +1))
+                {
+                    _project.MarkDirty("layer-order");
+                    if (layer.Data?.Id != null) SelectLayerByDataId(layer.Data.Id);
+                    RefreshLayers();
+                }
+            };
+            zDown.MouseLeftButtonDown += (_, e) =>
+            {
+                e.Handled = true;
+                if (_scenes != null && _project != null && _scenes.MoveLayer(layer, -1))
+                {
+                    _project.MarkDirty("layer-order");
+                    if (layer.Data?.Id != null) SelectLayerByDataId(layer.Data.Id);
+                    RefreshLayers();
+                }
+            };
+            zPanel.Children.Add(zUp);
+            zPanel.Children.Add(zDown);
             Grid.SetColumn(tagBlock, 0);
             Grid.SetColumn(nameText, 1);
             Grid.SetColumn(opPanel, 2);
+            Grid.SetColumn(zPanel, 3);
             row.Children.Add(tagBlock);
             row.Children.Add(nameText);
             row.Children.Add(opPanel);
+            row.Children.Add(zPanel);
             LayerListPanel.Children.Add(row);
             i++;
         }

@@ -1,0 +1,94 @@
+using System;
+using System.IO;
+using System.Linq;
+using Vj_S0le_0.Media;
+using Vj_S0le_0.Project;
+using Vj_S0le_0.Scenes;
+using Xunit;
+
+namespace Vj_S0le_0.Tests;
+
+/// <summary>
+/// Regression coverage for SceneModule.MoveLayer — the z-order primitive
+/// behind the layer-list ▲▼ buttons. Fake URIs resolve to Missing sources
+/// but still produce resolved SceneLayers, which is all the reorder needs.
+/// </summary>
+public class SceneModuleTests : IDisposable
+{
+    private readonly string _dir;
+
+    public SceneModuleTests()
+    {
+        _dir = Path.Combine(Path.GetTempPath(), "vj-scenes-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(_dir);
+    }
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_dir, recursive: true); } catch { }
+    }
+
+    private (SceneModule Scenes, ProjectModule Project) Create()
+    {
+        var logger = new NullLogger();
+        var project = new ProjectModule(logger, Path.Combine(_dir, "t.vjs0le.json"));
+        project.Initialize();
+        var media = new MediaModule(logger);
+        var scenes = new SceneModule(project, media, logger);
+        scenes.Initialize();
+        return (scenes, project);
+    }
+
+    private static LayerData Layer(string name, string uri) => new()
+    {
+        Name = name,
+        MediaUri = uri,
+        Opacity = 1.0,
+        Visible = true,
+        RectW = 1,
+        RectH = 1
+    };
+
+    [Fact]
+    public void MoveLayer_ReordersResolvedList_BottomToTop()
+    {
+        var (scenes, project) = Create();
+        var scene = project.Current.Scenes[scenes.ActiveSceneIndex];
+        scene.Layers.Add(Layer("a", "img:a.png"));
+        scene.Layers.Add(Layer("b", "img:b.png"));
+        scene.Layers.Add(Layer("c", "img:c.png"));
+        scenes.Reapply();
+
+        // Render order = list order, last draws on top.
+        Assert.Equal(new[] { "a", "b", "c" },
+            scenes.Layers.Select(l => l.Data!.Name).ToArray());
+
+        // Move "a" (bottom) two steps forward -> becomes top.
+        var bottom = scenes.Layers[0];
+        Assert.True(scenes.MoveLayer(bottom, +2));
+        Assert.Equal(new[] { "b", "c", "a" },
+            scenes.Layers.Select(l => l.Data!.Name).ToArray());
+    }
+
+    [Fact]
+    public void MoveLayer_ClampsAtBounds_AndKeepsSelectionIdentity()
+    {
+        var (scenes, project) = Create();
+        var scene = project.Current.Scenes[scenes.ActiveSceneIndex];
+        scene.Layers.Add(Layer("a", "img:a.png"));
+        scene.Layers.Add(Layer("b", "img:b.png"));
+        scenes.Reapply();
+
+        var top = scenes.Layers[^1];
+        // Already top: +1 is a no-op returning false.
+        Assert.False(scenes.MoveLayer(top, +1));
+        Assert.Equal(new[] { "a", "b" },
+            scenes.Layers.Select(l => l.Data!.Name).ToArray());
+
+        // Move top layer back one -> order swaps, Data identity preserved.
+        Assert.True(scenes.MoveLayer(top, -1));
+        Assert.Equal(new[] { "b", "a" },
+            scenes.Layers.Select(l => l.Data!.Name).ToArray());
+        Assert.Same(scene.Layers[1], scenes.Layers[1].Data);
+    }
+}

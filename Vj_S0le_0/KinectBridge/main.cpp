@@ -409,7 +409,36 @@ static int runLegacy(bool doSnapshot, const char* snapPath) {
     return 0;
 }
 
+// Orphan guard: the app can be killed without running Close() (taskkill,
+// crash, debugger stop), which leaves this bridge holding the single-owner
+// Kinect sensor forever — the next launch then fails with
+// "outro programa esta segurando o Kinect". Watch the parent process and
+// exit when it dies, whatever the cause.
+static void parentWatchdog() {
+    typedef LONG (NTAPI *PNQIP)(HANDLE, UINT, PVOID, ULONG, PULONG);
+    HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
+    auto NtQIP = ntdll ? (PNQIP)GetProcAddress(ntdll, "NtQueryInformationProcess") : nullptr;
+    if (!NtQIP) return;
+    struct {
+        PVOID Reserved1; PVOID PebBaseAddress; PVOID Reserved2[2];
+        ULONG_PTR UniqueProcessId; ULONG_PTR InheritedFromUniqueProcessId;
+    } pbi{};
+    if (NtQIP(GetCurrentProcess(), 0 /*ProcessBasicInformation*/, &pbi, sizeof(pbi), nullptr) != 0) return;
+    HANDLE h = OpenProcess(SYNCHRONIZE, FALSE, (DWORD)pbi.InheritedFromUniqueProcessId);
+    if (!h) return;
+    WaitForSingleObject(h, INFINITE);
+    ExitProcess(0);
+}
+
+static DWORD WINAPI watchdogThread(LPVOID) { parentWatchdog(); return 0; }
+
+static void startParentWatchdog() {
+    HANDLE t = CreateThread(nullptr, 0, watchdogThread, nullptr, 0, nullptr);
+    if (t) CloseHandle(t);
+}
+
 int main(int argc, char** argv) {
+    startParentWatchdog();
     bool doSnapshot = false;
     const char* snapPath = "kinect-snapshot.ppm";
     std::string streamMode;

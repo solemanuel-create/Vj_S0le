@@ -357,3 +357,24 @@ Quando uma decisão arquitetural importante surge:
 - `ProjectStore` sanitiza mesh: colunas/rows clamp 2–32, vértices clamp 0–1, lista não-vazia com count errado é reconstruída em grid (vazia = modo quad, não é corrupção).
 
 **Trade-offs:** Catmull-Rom pode dar overshoot leve com vértices muito dispostos (aceito — é o comportamento padrão dos referentes); interpolação do input-UV acompanha o mesmo parâmetro suave, mantendo texto/mídia coerente com a deformação.
+
+## ADR — Layer list top-first + z-order + opacidade arrastável (2026-12-09)
+
+**Contexto:** usuário reportou "imagem abaixo de outro layer" — a pilha de layers não tinha UI de reordenação e a lista exibida em ordem de desenho (fundo→frente) invertia a intuição de "topo primeiro" dos editores de camadas.
+
+**Decisão:**
+- `SceneModule.MoveLayer(SceneLayer, delta)` — reordena por identidade (`LayerData`), delta>0 aproxima do topo (lista raw, último = desenhado por cima). Caller marca dirty (`layer-order`).
+- Lista de layers exibe **frente-primeiro** (iterava fundo→frente); seleção/inspector/índices internos continuam no espaço resolvido — só a ordem visual mudou.
+- Barra de opacidade da linha virou **arrastável** (track 42px, mesmo `SetLayerOpacity(SceneLayer)` do deck/inspector/MIDI); durante o drag o rebuild de linhas é suprimido (`_layerOpDrag`) pra não matar a captura do mouse — mesmo padrão `_uiSync` dos sliders.
+- Setas ▲▼ por linha: ▲ = `MoveLayer(+1)` (frente), ▼ = `MoveLayer(-1)`; seleção segue a layer via `SelectLayerByDataId`.
+- Guia de Ajuda (overlay) documenta pilha, z-order e os 3 controles de opacidade coerentes.
+
+**Trade-offs:** faders LYR do deck mantêm ordem fundo→cima (metáfora de mixer); a lista é pilha (frente primeiro) — documentado no guia. MoveLayer é O(n) em lista pequena (≤9 cenas × poucas layers).
+
+## ADR — KinectBridge parent-watchdog anti-órfão (2026-12-09)
+
+**Contexto:** `taskkill /F` no app (ou crash) deixava `KinectBridge.exe --stream` órfão segurando o sensor single-owner — próxima sessão falhava com "outro programa esta segurando o Kinect" (2ª ocorrência; a 1ª foi manual).
+
+**Decisão:** watchdog dentro do bridge — `NtQueryInformationProcess` resolve o PPID e `WaitForSingleObject(SYNCHRONIZE, INFINITE)`; pai morreu → `ExitProcess(0)`. Cobre stream e skeleton, zero mudança no app.
+
+**Trade-offs:** alternativa canônica = Job Object `KILL_ON_JOB_CLOSE` (ver REFERENCES); rejeitada por exigir P/Invoke de job no app e cobrir só processos explicitamente atribuídos. Edge aceito: bridge lançado manualmente morre com o shell pai.
