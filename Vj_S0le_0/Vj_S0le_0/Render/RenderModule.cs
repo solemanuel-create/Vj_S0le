@@ -1452,9 +1452,10 @@ void main()
         var delta = _shaderLastTime < 0f ? 0f : Math.Max(0f, time - _shaderLastTime);
         _shaderLastTime = time;
         _shaderFrame++;
-        var glow = _audio != null ? (float)Math.Clamp(_audio.LowBand, 0f, 1f) : 0f;
-        var gmid = _audio != null ? (float)Math.Clamp(_audio.MidBand, 0f, 1f) : 0f;
-        var ghigh = _audio != null ? (float)Math.Clamp(_audio.HighBand, 0f, 1f) : 0f;
+        var react = _audio?.ReactivityScale ?? 1f;
+        var glow = _audio != null ? (float)Math.Clamp(_audio.LowBand * react, 0f, 1f) : 0f;
+        var gmid = _audio != null ? (float)Math.Clamp(_audio.MidBand * react, 0f, 1f) : 0f;
+        var ghigh = _audio != null ? (float)Math.Clamp(_audio.HighBand * react, 0f, 1f) : 0f;
         var alpha = (float)Math.Clamp(shader.Settings.Alpha, 0.0, 1.0);
 
         SetShaderUniform(gl, "u_time", time);
@@ -1465,12 +1466,12 @@ void main()
         SetShaderUniform(gl, "u_audio_high", ghigh);
         if (_audio != null)
         {
-            SetShaderUniform(gl, "u_audio_level", Math.Clamp(_audio.Envelope, 0f, 1f));
-            SetShaderUniform(gl, "u_audio_peak", Math.Clamp(_audio.Peak, 0f, 1f));
+            SetShaderUniform(gl, "u_audio_level", Math.Clamp(_audio.Envelope * react, 0f, 1f));
+            SetShaderUniform(gl, "u_audio_peak", Math.Clamp(_audio.Peak * react, 0f, 1f));
             SetShaderUniform(gl, "u_audio_centroid", _audio.Centroid);
-            SetShaderUniform(gl, "u_onset", _audio.OnsetPulse);
-            SetShaderUniform(gl, "u_beat", _beatPulse);
-            SetShaderUniform(gl, "u_audio_rms", Math.Clamp(_audio.RawRms, 0f, 1f));
+            SetShaderUniform(gl, "u_onset", Math.Clamp(_audio.OnsetPulse * react, 0f, 1f));
+            SetShaderUniform(gl, "u_beat", Math.Clamp(_beatPulse * react, 0f, 1f));
+            SetShaderUniform(gl, "u_audio_rms", Math.Clamp(_audio.RawRms * react, 0f, 1f));
             SetShaderUniform(gl, "u_pitch_hz", _audio.PitchHz);
             SetShaderUniform(gl, "u_pitch_conf", _audio.PitchConfidence);
         }
@@ -1769,26 +1770,27 @@ void main()
         {
             if (u.TryGetValue(name, out var loc) && loc >= 0) gl.Uniform1(loc, value);
         }
+        var react = _audio?.ReactivityScale ?? 1f;
         SetU("u_time", time);
         SetU("u_delta", delta);
         SetU("u_alpha", alpha);
-        SetU("u_audio_low", low);
-        SetU("u_audio_mid", mid);
-        SetU("u_audio_high", high);
-        SetU("u_beat", _beatPulse);
+        SetU("u_audio_low", Math.Clamp(low * react, 0f, 1f));
+        SetU("u_audio_mid", Math.Clamp(mid * react, 0f, 1f));
+        SetU("u_audio_high", Math.Clamp(high * react, 0f, 1f));
+        SetU("u_beat", Math.Clamp(_beatPulse * react, 0f, 1f));
         if (_audio != null)
         {
-            SetU("u_audio_level", Math.Clamp(_audio.Envelope, 0f, 1f));
-            SetU("u_audio_peak", Math.Clamp(_audio.Peak, 0f, 1f));
+            SetU("u_audio_level", Math.Clamp(_audio.Envelope * react, 0f, 1f));
+            SetU("u_audio_peak", Math.Clamp(_audio.Peak * react, 0f, 1f));
             SetU("u_audio_centroid", _audio.Centroid);
-            SetU("u_onset", _audio.OnsetPulse);
-            SetU("u_audio_rms", Math.Clamp(_audio.RawRms, 0f, 1f));
+            SetU("u_onset", Math.Clamp(_audio.OnsetPulse * react, 0f, 1f));
+            SetU("u_audio_rms", Math.Clamp(_audio.RawRms * react, 0f, 1f));
             SetU("u_pitch_hz", _audio.PitchHz);
             SetU("u_pitch_conf", _audio.PitchConfidence);
         }
         var logBands = _audio?.LogBands;
         for (var i = 0; i < AudioModule.LogBandCount; i++)
-            SetU($"u_bands[{i}]", logBands != null && i < logBands.Length ? logBands[i] : 0f);
+            SetU($"u_bands[{i}]", logBands != null && i < logBands.Length ? Math.Clamp(logBands[i] * react, 0f, 1f) : 0f);
         SetU("u_seed", (float)(settings.Seed + seedOffset));
         SetU("u_scale", (float)Math.Clamp(settings.Scale, 0.1, 16.0));
         SetU("u_speed", (float)Math.Clamp(settings.Speed, 0.05, 8.0));

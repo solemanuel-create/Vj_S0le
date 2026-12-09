@@ -5050,9 +5050,38 @@ void main()
         StatusText.Text = "Status: calibrando noise gate — 1.5s de silencio";
     }
 
+    private bool _syncingAudioUi;
+
+    private void AudioReact_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_syncingAudioUi || _audio == null || AudioReactCombo.SelectedItem is not ComboBoxItem item) return;
+        if (double.TryParse(item.Tag as string, NumberStyles.Float, CultureInfo.InvariantCulture, out var v))
+            _audio.SetReactivity(v);
+    }
+
+    private void SyncAudioUi()
+    {
+        var s = _audio?.Settings;
+        if (s == null) return;
+        _syncingAudioUi = true;
+        try
+        {
+            if (AudioPresetCombo != null)
+                foreach (var item in AudioPresetCombo.Items.OfType<ComboBoxItem>())
+                    item.IsSelected = string.Equals(item.Tag as string, s.Preset, StringComparison.OrdinalIgnoreCase)
+                        || (s.Preset.Length == 0 && item.Tag as string == "");
+            if (AudioReactCombo != null)
+                foreach (var item in AudioReactCombo.Items.OfType<ComboBoxItem>())
+                    if (double.TryParse(item.Tag as string, NumberStyles.Float, CultureInfo.InvariantCulture, out var v)
+                        && Math.Abs(v - s.Reactivity) < 0.01)
+                        item.IsSelected = true;
+        }
+        finally { _syncingAudioUi = false; }
+    }
+
     private void AudioPreset_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_audio == null || AudioPresetCombo.SelectedItem is not ComboBoxItem item) return;
+        if (_syncingAudioUi || _audio == null || AudioPresetCombo.SelectedItem is not ComboBoxItem item) return;
         var name = item.Tag as string ?? item.Content?.ToString() ?? "";
         if (name.Length > 0) _audio.ApplyPreset(name);
     }
@@ -5565,6 +5594,7 @@ void main()
         ApplyOutputTransform();
         _generative?.SetEnabled(_project.Current.Generative.Enabled, markDirty: false);
         SyncOutputTransformUi();
+        SyncAudioUi();
         RefreshConsoleUi();
         UpdateProjectFingerprint();
     }

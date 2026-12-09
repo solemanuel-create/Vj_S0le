@@ -743,6 +743,19 @@ public sealed class AudioModule : IModule
         return false;
     }
 
+    /// <summary>Reatividade global 0..2 — escala as metricas entregues aos
+    /// uniforms (openVJ/NyrexVJ "Reactivity"): bandas, nivel, onset, beat.
+    /// Centroid/pitch sao posicionais e nao sao escalados.</summary>
+    public void SetReactivity(double value)
+    {
+        Settings.Reactivity = Math.Clamp(value, 0.0, 2.0);
+        _project.MarkDirty("audio-reactivity");
+    }
+
+    /// <summary>Fator de reatividade efetivo (1 quando audio desligado nao
+    /// importa — uniforms ja sao zero sem sinal).</summary>
+    public float ReactivityScale => (float)Math.Clamp(Settings.Reactivity, 0.0, 2.0);
+
     /// <summary>
     /// Calibracao do noise gate: escuta ~1.5s de "silencio" (nao toque nada)
     /// e fixa o piso como GateThreshold = media*3. Chamar com a fonte quieta.

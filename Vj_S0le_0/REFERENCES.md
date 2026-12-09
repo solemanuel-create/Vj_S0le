@@ -935,3 +935,27 @@ mesma semântica "next" dos referentes — sem crossfade/shuffle por ora
 | [mfapi.h (Wine mirror / Microsoft Learn)](https://github.com/K0bin/wine/blob/master/include/mfapi.h) + [MF_MT_AUDIO_* docs](https://learn.microsoft.com/en-us/windows/win32/medfound/mf-mt-audio-samples-per-second-attribute) | GUIDs exatos de `MFMediaType_Audio`, `MFAudioFormat_PCM`, `MF_MT_AUDIO_NUM_CHANNELS/SAMPLES_PER_SECOND/BITS_PER_SAMPLE` — base do decode MP3→PCM via `MFCreateSourceReaderFromURL` + `SetCurrentMediaType` (PCM s16 mono 48k, MF insere decoder+resampler). |
 | [microsoft/psi — Guids.cs](https://github.com/microsoft/psi/blob/master/Sources/Audio/Microsoft.Psi.Audio.Windows/ComInterop/Guids.cs) | Confirmação independente dos mesmos GUIDs MF_MT_AUDIO_* — segunda fonte antes de fixar constantes. |
 | Prática Web Audio API (spec do usuário) | Conceitos portados: pipeline único de análise → uniforms normalizados 0..1; attack/release no envelope; noise gate com histerese; auto-gain com alvo fixo e limites; pitch por autocorrelação com confidence gate. |
+
+### Curadoria VJ — reatividade de audio (pos-implementacao, 2026-12-09)
+
+Varredura feita DEPOIS do primeiro commit da feature (correcao da regra de ouro).
+Comparativo do que a comunidade faz vs. o que foi entregue:
+
+| Fonte | O que foi observado | Status no Vj_S0le_0 |
+|---|---|---|
+| [openwave-studio/openvj](https://github.com/openwave-studio/openvj) | Par direto (VJ layer-based, Rust/wgpu): FFT 2048, 4 bandas auto-gained com release ajustavel, **"Reactivity" global 0-200%** que escala tudo que segue audio, e **parameter mapping** (banda->parametro, depth, hits por banda, fases de tempo). | FFT/bandas/auto-gain alinhados. **Reactivity global implementado** (`audio.reactivity`, combo R no // AUDIO). Parameter mapping por shader = diferenca consciente (ver DECISIONS). |
+| [MarlonXDev/NyrexVJ](https://github.com/MarlonXDev/NyrexVJ) | Modulation slots banda->opacidade/escala/velocidade/hue; **Gate mode** (efeito so aparece com a banda alta); beat threshold ajustavel; "Sync BPM to audio". | Gate de ruido existe no AudioModule (threshold global, nao por efeito). Gate-mode por shader = futuro. |
+| [kevinraymond/fosfora](https://github.com/kevinraymond/fosfora) | 85 features @86Hz: beat/bar/key, percussive vs harmonic, drop prediction; reactivity 0-200%; modo `--signal` OSC como "cerebro de analise" para TouchDesigner/Resolume. | Temos subconjunto (bands/onsets/BPM/pitch/centroid). Drop prediction e per-band hits = roadmap. Ideia `--signal` OSC espelha nosso MIDI-out — validar se.shader-side mapping virar dor real. |
+| [swayamsgit/beat-to-shader](https://github.com/swayamsgit/beat-to-shader) | WebGL+WebAudio: spectral-flux onset, BPM estimate, **build/drop detection**, mood readout. | Onset por fluxo espectral + BPM implementados; build/drop detection = futuro. |
+| [syedjafri06193/Audio-Reactive-Shader-Playground](https://github.com/syedjafri06193/Audio-Reactive-Shader-Playground-proj) | Insights valiosos: **banda log e media (nao soma)** — soma faz treble dominar por construcao; **dois smoothing constants** (cor vs batida — um so nao serve aos dois); onset por fluxo normalizado por energia com threshold adaptativo; beat tracking com **confianca honesta**. | Ja tnhamos `u_bands[12]` log-espacado com media, onset pulse separado do smoothing de bandas, threshold adaptativo (`_fluxAvg*1.5`). Pitch confidence segue o mesmo principio. |
+| [anwaraliahmad/staccato](https://github.com/anwaraliahmad/staccato) | Uniform `onset` decai (como nosso `u_onset`), `spectrum(t)`/`echo(t)` helpers, `frequency[512]`. | Contrato de uniforms compativel; `u_bands[12]` cobre o papel de spectrum(). |
+| [sandner-art/Audio-Shader-Studio](https://github.com/sandner-art/Audio-Shader-Studio) | Tabela de uniforms Web Audio: `u_audioLevel/u_bassLevel/u_trebleLevel/u_spectralCentroid/u_beatDetected/u_onsetDetected/u_beatCount`. | Nomes diferem (snake_case do projeto) mas cobertura equivalente; `u_beat_count` nao implementado (marginal). |
+| [CaYatur/SoundVisualizer](https://github.com/cayatur/soundvisualizer) | Captura WASAPI loopback de saida do sistema + mix de multiplas fontes + painel de analise profundo. | Nossa captura e waveIn (entrada). **Loopback de saida (WASAPI) e gap real** para VJ que recebe audio do DJ software — documentado como limitacao. |
+| [paulrobello/audio-viz-1](https://github.com/paulrobello/audio-viz-1) | AnalyserNode 2048 + bandas + centroide + beat por fluxo; usuario cola shader GLSL com uniforms fixos. | Mesmo modelo de contrato fixo de uniforms — validado. |
+
+**Conclusao da curadoria:** a arquitetura (pipeline unico -> uniforms
+normalizados -> presets globais) esta alinhada com openVJ/NyrexVJ/fosfora.
+Deltas conscientes: parameter mapping arbitrario por shader (precisaria de
+schema novo — o contrato fixo ja cobre o caso de uso), gate-mode por efeito,
+build/drop detection, pitch por YIN (autocorrelacao basta para uniforms),
+captura loopback WASAPI de saida.

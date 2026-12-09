@@ -573,6 +573,12 @@ public sealed class AudioSettings
     [JsonPropertyName("preset")]
     public string Preset { get; set; } = "";
 
+    /// <summary>Reatividade global 0..2 (1 = normal) — escala TODOS os
+    /// uniforms de energia de audio de uma vez (padrao openVJ/NyrexVJ:
+    /// "Reactivity" global, nao por shader). 0 = audio nao move nada.</summary>
+    [JsonPropertyName("reactivity")]
+    public double Reactivity { get; set; } = 1.0;
+
     [JsonPropertyName("fft_size")]
     public int FftSize { get; set; } = 2048;
 

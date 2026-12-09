@@ -441,3 +441,20 @@ heurística de autocorrelação (não YIN) — bom o suficiente para uniforms,
 não para afinação. O mapeamento "por shader" do spec virou o contrato fixo
 de uniforms + presets globais; mapeamento arbitrário por parâtrica de shader
 ficou fora de escopo (exigiria schema novo de reatividade por shader).
+
+## ADR adendo — Reactivity global (2026-12-09, pos-curadoria VJ)
+
+**Contexto:** curadoria de referentes (openVJ, NyrexVJ, fosfora) mostrou que
+"Reactivity" global 0-200% e padrao de VJ software — um slider que escala
+tudo que segue audio de uma vez, em vez de ajuste por shader.
+
+**Decisao:** `audio.reactivity` (0..2, default 1.0, persistido) multiplica
+TODOS os uniforms de energia no RenderModule — bandas low/mid/high/logBands,
+level, peak, rms, onset, beat — em DrawShader e SetGenerativeUniforms.
+Centroid/pitch NAO sao escalados (sao posicionais, nao energeticos).
+UI: combo "R 50/100/150/200%" no strip // AUDIO, sincronizado em
+ApplyProjectToRuntime via SyncAudioUi (flag _syncingAudioUi evita MarkDirty
+no load).
+
+**Trade-off:** reactivity=0 zera a resposta mas continua computando FFT —
+aceitavel (custo ja e baixo); desligar de verdade e o toggle AUDIO.
