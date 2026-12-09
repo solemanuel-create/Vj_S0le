@@ -128,6 +128,33 @@ depende da resolução do issue do Audiosrv.
 
 ---
 
+### [ABERTO] Modo `kinect:player` — fix aplicado, falta validar com pessoa no campo
+
+**Problema:**  
+O modo Player Index renderizava **100% preto** (77–485 frames, luma=0).
+Causa: a segmentação de player index do SDK v1 só atribui índices quando
+`skeleton tracking` está habilitado — o `runStream` do bridge não chamava
+`NuiSkeletonTrackingEnable`. Fix aplicado: `NUI_INITIALIZE_FLAG_USES_SKELETON`
++ `NuiSkeletonTrackingEnable(nullptr, 0)` quando `mid==5` (player), sem custo
+para os outros modos. `rawdepth`/`depth` verificados ao vivo (luma ~104).
+
+**Impacto:**  
+Sem o fix o modo era inutilizável (tela preta). Com o fix, **o comportamento
+correto é preto quando ninguém está na frente do sensor** — player 0 mapeia
+para preto na paleta por design. Piano (motion-diff) só dispara com pessoa
+rastreada — semanticamente correto.
+
+**Workaround / validação pendente:**  
+Pendente: confirmar com **pessoa a 1,5–2 m de frente pro Kinect** que os
+pixels de players 1–6 acendem (probe `kprobe.py player` → luma > 0) e que o
+piano dispara notas. Skeleton legacy reportou `seen:0` nos testes (ninguém
+no campo de visão ou tracking não adquirindo — verificar `trackingState` se
+persistir com pessoa presente).
+
+**Status:** 🟡 MÉDIO — fix commitado, validação física pendente.
+
+---
+
 ### [CONHECIDO] Conflitos de driver Kinect v1 no Windows 11
 
 **Problema:**  

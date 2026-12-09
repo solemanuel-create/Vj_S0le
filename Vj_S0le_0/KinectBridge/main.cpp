@@ -329,6 +329,11 @@ static int runStream(const std::string& modeStr, bool wantMic) {
     if (needDepth) flags |= NUI_INITIALIZE_FLAG_USES_DEPTH_AND_PLAYER_INDEX;
     if (needIr)    flags |= NUI_INITIALIZE_FLAG_USES_COLOR; // IR uses color camera in IR mode on v1
     if (wantMic)   flags |= NUI_INITIALIZE_FLAG_USES_AUDIO;
+    // Player-index segmentation only assigns indexes when skeleton tracking
+    // is enabled — without it every depth pixel reports player 0 and the
+    // mode renders solid black (verified live: 77 frames, luma=0).
+    bool needPlayer = (mid == 5);
+    if (needPlayer) flags |= NUI_INITIALIZE_FLAG_USES_SKELETON;
 
     // Mode switches kill the previous bridge and start this one immediately;
     // the SDK releases the sensor a beat after Process.Kill, so retry while
@@ -356,6 +361,11 @@ static int runStream(const std::string& modeStr, bool wantMic) {
     if (needIr) {
         hr = NuiImageStreamOpen(NUI_IMAGE_TYPE_COLOR_INFRARED, NUI_IMAGE_RESOLUTION_640x480, 0, 2, nullptr, &colorStream);
         if (FAILED(hr)) { fprintf(stderr, "{\"error\":\"infrared stream: %s\"}\n", hrText(hr)); NuiShutdown(); return 4; }
+    }
+
+    if (needPlayer) {
+        hr = NuiSkeletonTrackingEnable(nullptr, 0);
+        if (FAILED(hr)) { fprintf(stderr, "{\"error\":\"skeleton: %s\"}\n", hrText(hr)); NuiShutdown(); return 4; }
     }
 
     _setmode(_fileno(stdout), _O_BINARY);

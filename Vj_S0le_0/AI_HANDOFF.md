@@ -8,10 +8,29 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 
 | Campo | Valor |
 |-------|-------|
-| **Data/Sessao** | 2026-12-07 |
-| **Fase Atual** | Fase 2 concluída no software; próximo bloco P1: Mapping Workspace; Fases 3–13 e Extensão 20 aguardam gates físicos/artísticos |
-| **Branch/Commits locais** | `main`; último commit `ac573dc` (`PROJECT: repair null sections before sanitizing, restore CI paths`), publicado em `origin/main` |
-| **Status** | Build Release sem erros e sem avisos; suíte xUnit 23/23; **CI do GitHub Actions verde** (run #33). **Fase 1 concluída**: smoke 10/10 `clean` com `handles_delta=0`, GPU `p50=0,38 ms`, 96 FPS na GTX 1650 e validação visual numa saída externa (controlador 2x2) e em canvas 4K. **Fase 2 concluída no software**. |
+| **Data/Sessao** | 2026-12-09 |
+| **Fase Atual** | **Fase 12 (Live Cinema) em andamento** — speed/setlist UI/cues/MTC implementados; pendente LTC + setlist dedicado mais amplo. Fases 3–13 e Extensão 20 aguardam gates físicos/artísticos |
+| **Branch/Commits locais** | `main`; pushes periódicos em `origin/main` (último: modo generativo `acid` + fix `kinect:player`) |
+| **Status** | Build limpo, suíte 31/31, smoke `--smoke-generative` verde com 8 modos (`acid` incluído, probe não-preto). **Kinect visual 100% funcional** (7 modos + `u_kinect_*` uniforms + pilha/opacidade de layers). **Piano funciona com `kinect:*`** (verificado com `kinect:depth`, 564+ notas). |
+
+### ⏸️ Retomar depois — pendências Kinect (ver KNOWN_ISSUES.md)
+
+1. **`kinect:player` — validação física pendente:** fix do bridge commitado
+   (`NUI_INITIALIZE_FLAG_USES_SKELETON` + `NuiSkeletonTrackingEnable` para
+   `mid==5`); falta confirmar com **pessoa a 1,5–2 m de frente pro sensor**
+   que pixels de player acendem e piano dispara. Probe: `python kprobe.py
+   player 15` (script em `%TEMP%`/descartável — reescrever se sumir).
+2. **Kinect mic (`:mic` / botão MIC):** código pronto, **bloqueado pelo
+   Audiosrv em crash-loop** na máquina (`audiosrv.dll` exception 0xc0000005,
+   ~a cada 1–3 min; `sfc /scannow` + DISM foram lançados — conferir
+   `~/sfc-result.txt`). Sem Audiosrv nenhum mic funciona (`waveInGetNumDevs=0`).
+   Desabilitar "NDI Webcam Audio" (`ROOT\MEDIA\0000`, status Error) não
+   resolveu — suspeitos restantes: drivers de áudio restantes ou DLL corrompida.
+3. **Fase 12 — LTC:** timecode linear via áudio pendente; **atenção:** com
+   Audiosrv quebrado, captura waveIn real não funciona — LTC via NDI audio
+   (`InjectExternalPcm`) ou esperar o serviço estabilizar.
+4. `HD User Facing`/`EOS Webcam Utility` coexistem com o Kinect sem conflito
+   (USB devices independentes; único single-owner é dentro do próprio sensor).
 
 ### Mapa canônico de prontidão
 

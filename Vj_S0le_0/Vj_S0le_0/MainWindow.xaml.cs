@@ -2813,6 +2813,7 @@ public partial class MainWindow : System.Windows.Window
             {
                 _scenes.Reapply();
                 SelectLayerByDataId(scene.Layers[existing].Id);
+                _piano?.RetargetCamera(uri);
                 if (KinectHint != null) KinectHint.Text = "ja na cena: " + label;
                 RefreshMappingContext();
                 RefreshLayers();
@@ -2855,6 +2856,9 @@ public partial class MainWindow : System.Windows.Window
             SelectLayerByDataId(scene.Layers[^1].Id);
             // Kinect v1 SDK is single-owner: skeleton bridge must release device.
             _kinect?.SuspendForVisual();
+            // Piano watches the same kinect mode the operator just picked —
+            // player index and rawdepth both feed the motion-diff pads.
+            _piano?.RetargetCamera(uri);
             if (_render != null)
                 _render.MediaMode = Vj_S0le_0.Render.MediaFillMode.Fit;
             _project.MarkDirty("kinect-add");
