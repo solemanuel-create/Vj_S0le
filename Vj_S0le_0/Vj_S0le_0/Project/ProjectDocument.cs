@@ -66,6 +66,9 @@ public sealed class ProjectDocument
     [JsonPropertyName("output_transform")]
     public OutputTransformSettings OutputTransform { get; set; } = new();
 
+    [JsonPropertyName("program_out")]
+    public ProgramOutSettings ProgramOut { get; set; } = new();
+
     [JsonPropertyName("advanced_output")]
     public AdvancedOutputSettings AdvancedOutput { get; set; } = new();
 
@@ -807,6 +810,31 @@ public sealed class OutputTransformSettings
     /// <summary>Vertical offset as a fraction of viewport height (-1..1).</summary>
     [JsonPropertyName("offset_y")]
     public double OffsetY { get; set; }
+}
+
+/// <summary>
+/// Dedicated clean-feed output window (Resolume/MadMapper-style program
+/// out): a borderless fullscreen window on a chosen display fed every frame
+/// by the composition FBO at a fixed program resolution — independent of
+/// the UI window size.
+/// </summary>
+public sealed class ProgramOutSettings
+{
+    [JsonPropertyName("enabled")]
+    public bool Enabled { get; set; }
+
+    /// <summary>Forms.Screen index of the target display; -1 = auto
+    /// (first screen that is not the primary/console).</summary>
+    [JsonPropertyName("screen")]
+    public int Screen { get; set; } = -1;
+
+    /// <summary>Program render resolution in pixels; 0x0 = native
+    /// resolution of the target display.</summary>
+    [JsonPropertyName("width")]
+    public int Width { get; set; }
+
+    [JsonPropertyName("height")]
+    public int Height { get; set; }
 }
 
 public sealed class MidiMappingData

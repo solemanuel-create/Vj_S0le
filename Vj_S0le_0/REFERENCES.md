@@ -978,3 +978,35 @@ Pesquisa de referentes VISUAIS feita antes do rewrite do shader generativo
 de museu (ocres/terracota/turquesa/azul-maia sobre fundo umber) e os motivos
 passaram de abstratos para geometria documentada — releitura respeitosa,
 nao caricatura (criterio de aceitacao do spec).
+
+### Curadoria — arquitetura de saida multi-tela (2026-12-09, Gate A)
+
+Pesquisa antes de mexer no modo console/output (regra de ouro). Fontes:
+
+| Fonte | O que foi observado | Coerencia com o Vj_S0le_0 |
+|---|---|---|
+| [Resolume — Output Setup](https://resolume.com/support/output-setup) | "Fullscreen" envia a saida para o display escolhido; a interface permanece no monitor principal. Setup exige extended desktop (nao mirror). | Nosso `--wall --wall-screens=0,1 --wall-console=0` reproduz exatamente isso: janela une as telas, chrome confinado ao console screen, programa limpo no outro display. |
+| [Resolume — Screens (Advanced Output)](https://resolume.com/support/en/screens) | Cada "screen" = uma saida fisica; video nunca e duplicado para o projetor "confuso" — 1 output = 1 frame. Syphon/Spout/NDI como saidas virtuais. | Equivalente: nossas `wall.Screens` + NDI sender ja cobrem saida virtual. |
+| [Resolume Forum — dual screen](https://resolume.com/forum/viewtopic.php?t=6459) | Caso classico do usuario: "quero mixar enquanto o video sai em fullscreen no outro monitor" — resposta oficial: Fullscreen -> Display 2, monitor principal fica sendo console. | Mesmo fluxo que implementamos; o erro comum e mandar fullscreen para a tela errada e perder a UI (temos fallback: `W` desliga wall). |
+| [MadMapper — Outputs tab](https://docs.madmapper.com/madmapper/6/6.-outputs) | Saida = destino final do pipeline; buffers off-screen para compositar antes do output; safety masks globais por output. | Nosso modelo: composition FBO -> viewport unico (console mode) ou celulas por tela; mask global seria equivalente ao `OutputTransform`/mapping. |
+| [MadMapper FAQ/forum](https://madmapper.com/madmapper/faq) | Multiplos projetores = multiplos outputs autonomos; erro comum: fullscreen cobrindo a tela da interface — a UI deve ficar na tela principal. | Reforca: console screen = tela do operador; demais telas = so programa. |
+
+**Conclusao:** a arquitetura "janela unica sobre a uniao das telas + chrome
+confinado ao console screen + programa limpo nos demais displays" e o
+padrao Resolume/MadMapper — ja implementada como `wall.ConsoleScreen`.
+**Gap identificado:** Resolume tem decks preview/program com TAKE
+(experimental -> program); nosso app nao tem staging — toda alteracao na
+composicao sai ao vivo imediatamente. Registrado como limitacao; um
+"preview scene" verdadeiro e feature de fase futura (ver ROADMAP).
+
+### Adendo — Program Out dedicado (2026-12-09)
+
+Complemento da curadoria multi-tela: alem do console-screen (janela unica),
+ softwares profissionais tambem oferecem **saida dedicada** — janela
+exclusiva de programa em fullscreen no display de destino:
+
+| Fonte | O que foi observado | Aplicacao |
+|---|---|---|
+| Resolume Output > Fullscreen > Display N | Saida dedicada por display; a janela de interface nunca e bloqueada pela saida. | `ProgramOutWindow`: borderless/topmost/sem cursor/taskbar no display escolhido; UI permanece na tela 1. |
+| Padrao "clean feed" de video mapping | Saida = somente composicao final, sem HUD; render em resolucao do output, nao da janela de UI. | Composition FBO passa a renderizar em `program_out.width/height` (native/HD/QHD/UHD) independente do tamanho da janela; present faz aspect-fit (letterbox) no preview. |
+| Limitacao conhecida | GPUs/GL contexts separados nao compartilham texturas trivialmente (SharpGL/WPF nao expoe share lists). | Feed via readback PBO ping-pong do framebuffer de composicao — mesmo caminho do NDI/monitores, mas por frame. Custo: ~8 MB/frame em 1080p; UHD sai mais pesado (otimizacao futura: frame-skip ou DXGI share). |

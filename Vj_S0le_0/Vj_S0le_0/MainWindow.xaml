@@ -1093,6 +1093,31 @@
                             <StackPanel x:Name="WallCellsPanel" Margin="8,5,8,2"/>
                             <Border Padding="12,8" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1">
                                 <DockPanel>
+                                    <TextBlock Text="// PROGRAM OUT" Style="{StaticResource Lbl}"/>
+                                    <TextBlock x:Name="ProgramOutInfoText" Text="off" Style="{StaticResource Mono}" FontSize="9"
+                                               Foreground="{StaticResource Faint}" HorizontalAlignment="Right"/>
+                                </DockPanel>
+                            </Border>
+                            <StackPanel Orientation="Horizontal" Margin="8,5,8,6">
+                                <Button x:Name="ProgramOutBtn" Style="{StaticResource SegBtn}" Padding="8,2" Margin="0,0,6,0"
+                                        Click="ProgramOutBtn_Click"
+                                        ToolTip="Saída limpa dedicada (Resolume-style): janela fullscreen sem UI/cursor no display escolhido, renderizada na resolução do programa — independente do tamanho da janela de controle">
+                                    <TextBlock x:Name="ProgramOutBtnText" Text="OUT" FontSize="8" FontWeight="Bold"/>
+                                </Button>
+                                <ComboBox x:Name="ProgramOutScreenCombo" Width="180" FontSize="8" Margin="0,0,6,0"
+                                          VerticalAlignment="Center" SelectionChanged="ProgramOutScreen_SelectionChanged"
+                                          ToolTip="Display de destino do program out"/>
+                                <ComboBox x:Name="ProgramOutResCombo" Width="88" FontSize="8" VerticalAlignment="Center"
+                                          SelectionChanged="ProgramOutRes_SelectionChanged"
+                                          ToolTip="Resolução de render do programa — Full HD / QHD / UHD; 'native' usa a resolução do display de destino">
+                                    <ComboBoxItem Content="native" Tag="0x0" IsSelected="True"/>
+                                    <ComboBoxItem Content="HD 1080p" Tag="1920x1080"/>
+                                    <ComboBoxItem Content="QHD 1440p" Tag="2560x1440"/>
+                                    <ComboBoxItem Content="UHD 4K" Tag="3840x2160"/>
+                                </ComboBox>
+                            </StackPanel>
+                            <Border Padding="12,8" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1">
+                                <DockPanel>
                                     <TextBlock Text="// LAYERS / INSPECTOR" Style="{StaticResource Lbl}"/>
                                     <TextBlock x:Name="LayerSceneText" Text="scene --" Style="{StaticResource Mono}" FontSize="9"
                                                Foreground="{StaticResource Faint}" HorizontalAlignment="Right"/>

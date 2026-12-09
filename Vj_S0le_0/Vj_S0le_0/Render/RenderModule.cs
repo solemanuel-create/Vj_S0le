@@ -490,7 +490,42 @@ void main()
     private int _monitorPboPendingW;
     private int _monitorPboPendingH;
 
+    // Program-out channel (Resolume-style dedicated output window): when a
+    // program resolution is set, the composition/master FBOs render at that
+    // resolution regardless of the UI window size, and every frame the
+    // composition is read back through dedicated PBOs for the output window.
+    // The readback buffer is reused — subscribers must copy before the next
+    // frame (WriteableBitmap.WritePixels already does).
+    private int _programW;
+    private int _programH;
+    private byte[]? _programBuffer;
+    private readonly uint[] _programPbos = new uint[2];
+    private int _programPboWrite;
+    private bool _programPboPending;
+    private bool _programPboFailed;
+    private int _programPboSize;
+
     public event Action<byte[], byte[], int, int>? MonitorFramesReady;
+
+    /// <summary>BGRA bottom-up frame of the composition at program resolution,
+    /// fired once per rendered frame while program output is enabled.</summary>
+    public event Action<byte[], int, int>? ProgramFramesReady;
+
+    /// <summary>Program output resolution in pixels; 0x0 = off (composition
+    /// renders at viewport size, legacy behavior).</summary>
+    public int ProgramOutWidth => _programW;
+    public int ProgramOutHeight => _programH;
+    public bool ProgramOutEnabled => _programW > 0 && _programH > 0;
+
+    /// <summary>Set the dedicated program output resolution (e.g. 1920x1080
+    /// or 3840x2160). Pass 0x0 to disable. Takes effect on the next frame;
+    /// FBOs reallocate lazily because they track the content viewport size.</summary>
+    public void SetProgramOutput(int width, int height)
+    {
+        _programW = Math.Clamp(width, 0, 8192);
+        _programH = Math.Clamp(height, 0, 8192);
+        if (_programW == 0 || _programH == 0) { _programW = _programH = 0; }
+    }
 
     /// <summary>Center-pixel sample taken while surfaces are mapped, for smoke evidence.</summary>
     public string? LastMappingProbe { get; private set; }
@@ -977,7 +1012,18 @@ void main()
             _screenW = ViewportWidth;
             _screenH = ViewportHeight;
             var ss = Math.Clamp(RenderScale, 1f, 4f);
-            if (ss > 1.01f && wallCells == null && _screenW > 0 && _screenH > 0)
+            // Dedicated program out (Resolume-style clean feed): content
+            // renders at the configured output resolution regardless of the
+            // UI window size — the composition FBO and the master preview
+            // target both track this size, and the backbuffer present scales
+            // it down with aspect fit.
+            var programOut = wallCells == null && ProgramOutEnabled;
+            if (programOut)
+            {
+                ViewportWidth = _programW;
+                ViewportHeight = _programH;
+            }
+            else if (ss > 1.01f && wallCells == null && _screenW > 0 && _screenH > 0)
             {
                 ViewportWidth = Math.Min(8192, (int)Math.Round(_screenW * ss));
                 ViewportHeight = Math.Min(8192, (int)Math.Round(_screenH * ss));
@@ -1030,6 +1076,11 @@ void main()
 
             if (compBound)
             {
+                // Mirror BEFORE restoring the viewport: the master target
+                // tracks ViewportWidth, so under program-out it allocates at
+                // program resolution and copies the composition 1:1 (the
+                // preview/monitor path then publishes program-res frames).
+                MirrorCompositionToMaster(gl);
                 ViewportWidth = _screenW;
                 ViewportHeight = _screenH;
                 gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, previousFbo);
@@ -1039,7 +1090,6 @@ void main()
                 gl.MatrixMode(OpenGL.GL_MODELVIEW);
                 gl.LoadIdentity();
                 DrawCompositionPresent(gl);
-                MirrorCompositionToMaster(gl);
                 // Operator-only overlays: drawn after the composition is
                 // presented/mirrored so they never leak into the recorded file
                 // or the PREVIEW/COMPOSITION monitors.
@@ -1056,7 +1106,20 @@ void main()
                 // is exactly the preview/live divergence this pass exists to
                 // prevent. Mirror once, after the live present, so both
                 // viewports come from the same composition texture.
+                // Under program-out the mirror must run at content
+                // (program) resolution so master matches composition 1:1.
+                if (programOut)
+                {
+                    ViewportWidth = _programW;
+                    ViewportHeight = _programH;
+                }
                 MirrorCompositionToMaster(gl);
+                if (programOut)
+                {
+                    ViewportWidth = _screenW;
+                    ViewportHeight = _screenH;
+                    gl.Viewport(0, 0, _screenW, _screenH);
+                }
                 DrawDiagnosticOverlays(gl);
             }
 
@@ -1074,6 +1137,7 @@ void main()
             if (_probeFrameRequested) ProbeFrame(gl);
             gl.Flush();
             CaptureMonitorFrames(gl);
+            CaptureProgramFrame(gl);
             if (MeasureLatency)
             {
                 gl.Finish();
@@ -1261,6 +1325,129 @@ void main()
             throw new InvalidOperationException("MapBuffer returned null for monitor PBO");
         try { System.Runtime.InteropServices.Marshal.Copy(ptr, dest, 0, size); }
         finally { gl.UnmapBuffer(OpenGL.GL_PIXEL_PACK_BUFFER); }
+    }
+
+    // ---- Program-out frame feed (dedicated output window) ----
+
+    /// <summary>Read the composition FBO every frame for the program-out
+    /// window. Uses the same PBO ping-pong as the monitor capture so the GPU
+    /// readback never stalls the render thread; publishes the PREVIOUS frame
+    /// (one frame of latency, invisible at show rates).</summary>
+    private void CaptureProgramFrame(OpenGL gl)
+    {
+        if (!ProgramOutEnabled) return;
+        var w = _compositionW;
+        var h = _compositionH;
+        if (w <= 0 || h <= 0) return;
+        var size = checked(w * h * 4);
+        if (_programBuffer == null || _programBuffer.Length != size)
+            _programBuffer = new byte[size];
+
+        // Panic blackout must reach the program-out window too — publish a
+        // black frame instead of freezing on the last composition image.
+        if (Blackout || !_compositionFrameActive || _compositionFbo[0] == 0)
+        {
+            Array.Clear(_programBuffer, 0, size);
+            ProgramFramesReady?.Invoke(_programBuffer, w, h);
+            return;
+        }
+
+        if (!_programPboFailed)
+        {
+            try
+            {
+                CaptureProgramFramePbo(gl, w, h, size);
+                return;
+            }
+            catch (Exception ex)
+            {
+                _programPboFailed = true;
+                _logger.Warn($"[Render] program-out PBO capture unavailable, using sync readback: {ex.Message}");
+                DeleteProgramPbos(gl);
+            }
+        }
+
+        var previous = new int[1];
+        gl.GetInteger(OpenGL.GL_FRAMEBUFFER_BINDING_EXT, previous);
+        try
+        {
+            gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, _compositionFbo[0]);
+            gl.ReadPixels(0, 0, w, h, OpenGL.GL_BGRA, OpenGL.GL_UNSIGNED_BYTE, _programBuffer);
+        }
+        catch (Exception ex)
+        {
+            _logger.Warn($"[Render] program-out frame capture skipped: {ex.Message}");
+            return;
+        }
+        finally
+        {
+            gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, (uint)previous[0]);
+        }
+        ProgramFramesReady?.Invoke(_programBuffer!, w, h);
+    }
+
+    private void CaptureProgramFramePbo(OpenGL gl, int w, int h, int size)
+    {
+        EnsureProgramPbos(gl, size);
+        var previousPack = new int[1];
+        gl.GetInteger(OpenGL.GL_PIXEL_PACK_BUFFER_BINDING, previousPack);
+        try
+        {
+            if (_programPboPending && _programBuffer != null)
+            {
+                var read = _programPboWrite ^ 1;
+                CopyMonitorPbo(gl, _programPbos[read], _programBuffer, size);
+                _programPboPending = false;
+                ProgramFramesReady?.Invoke(_programBuffer, w, h);
+            }
+
+            var write = _programPboWrite;
+            var previous = new int[1];
+            gl.GetInteger(OpenGL.GL_FRAMEBUFFER_BINDING_EXT, previous);
+            try
+            {
+                gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, _compositionFbo[0]);
+                gl.BindBuffer(OpenGL.GL_PIXEL_PACK_BUFFER, _programPbos[write]);
+                gl.ReadPixels(0, 0, w, h, OpenGL.GL_BGRA, OpenGL.GL_UNSIGNED_BYTE, IntPtr.Zero);
+            }
+            finally
+            {
+                gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, (uint)previous[0]);
+            }
+            _programPboWrite = write ^ 1;
+            _programPboPending = true;
+        }
+        finally
+        {
+            gl.BindBuffer(OpenGL.GL_PIXEL_PACK_BUFFER, (uint)previousPack[0]);
+        }
+    }
+
+    private void EnsureProgramPbos(OpenGL gl, int size)
+    {
+        if (_programPboSize == size && _programPbos[0] != 0 && _programPbos[1] != 0)
+            return;
+        DeleteProgramPbos(gl);
+        gl.GenBuffers(2, _programPbos);
+        foreach (var pbo in _programPbos)
+        {
+            gl.BindBuffer(OpenGL.GL_PIXEL_PACK_BUFFER, pbo);
+            gl.BufferData(OpenGL.GL_PIXEL_PACK_BUFFER, size, IntPtr.Zero, OpenGL.GL_STREAM_READ);
+        }
+        gl.BindBuffer(OpenGL.GL_PIXEL_PACK_BUFFER, 0);
+        _programPboSize = size;
+        _programPboPending = false;
+        _programPboWrite = 0;
+    }
+
+    private void DeleteProgramPbos(OpenGL gl)
+    {
+        if (_programPbos[0] != 0 || _programPbos[1] != 0)
+            gl.DeleteBuffers(2, _programPbos);
+        Array.Clear(_programPbos, 0, _programPbos.Length);
+        _programPboSize = 0;
+        _programPboPending = false;
+        _programPboWrite = 0;
     }
 
     /// <summary>
@@ -2431,6 +2618,13 @@ void main()
     {
         var t = OutputRect();
         var transformed = t.HasValue;
+        // Program-out aspect fit: the composition may render at a fixed
+        // output resolution whose aspect differs from the backbuffer (e.g.
+        // 16:9 program inside a narrow preview window). Letterbox instead of
+        // stretching; the dedicated output window shows the same frame at
+        // native resolution.
+        var fit = !transformed && _compositionFrameActive && _compositionW > 1 && _compositionH > 1
+            ? FitAspectRect(_screenW, _screenH, _compositionW, _compositionH) : null;
         if (transformed)
         {
             var r = t!.Value;
@@ -2438,11 +2632,16 @@ void main()
             gl.Scissor(r.X, r.Y, r.Width, r.Height);
             gl.Viewport(r.X, r.Y, r.Width, r.Height);
         }
+        else if (fit.HasValue)
+        {
+            var f = fit!.Value;
+            gl.Viewport(f.X, f.Y, f.W, f.H);
+        }
         DrawCompositionTexture(gl);
         DrawMasterDimmer(gl);
-        if (transformed)
+        if (transformed || fit.HasValue)
         {
-            gl.Disable(OpenGL.GL_SCISSOR_TEST);
+            if (transformed) gl.Disable(OpenGL.GL_SCISSOR_TEST);
             var vw = _screenW > 0 ? _screenW : ViewportWidth;
             var vh = _screenH > 0 ? _screenH : ViewportHeight;
             gl.Viewport(0, 0, vw, vh);
@@ -2451,6 +2650,20 @@ void main()
             gl.MatrixMode(OpenGL.GL_MODELVIEW);
             gl.LoadIdentity();
         }
+    }
+
+    /// <summary>Largest centered rect of the composition's aspect inside the
+    /// backbuffer; null when aspects already match (plain stretch is fine).</summary>
+    private static (int X, int Y, int W, int H)? FitAspectRect(int sw, int sh, int cw, int ch)
+    {
+        if (sw <= 0 || sh <= 0 || cw <= 0 || ch <= 0) return null;
+        var compAspect = (double)cw / ch;
+        var screenAspect = (double)sw / sh;
+        if (Math.Abs(compAspect - screenAspect) < 0.001) return null;
+        int w, h;
+        if (compAspect > screenAspect) { w = sw; h = (int)Math.Round(sw / compAspect); }
+        else { h = sh; w = (int)Math.Round(sh * compAspect); }
+        return ((sw - w) / 2, (sh - h) / 2, w, h);
     }
 
     private void DrawCompositionTexture(OpenGL gl)
@@ -3922,6 +4135,7 @@ void main()
                 _pianoFeedTex[0] = 0;
             }
             DeleteMonitorPbos(gl);
+            DeleteProgramPbos(gl);
             DeleteGenerativeFbos(gl);
             DeleteUvLookupMap(gl);
             DeleteMasterComposition(gl);

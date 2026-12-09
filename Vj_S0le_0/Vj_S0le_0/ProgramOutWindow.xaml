@@ -1,0 +1,10 @@
+<Window x:Class="Vj_S0le_0.ProgramOutWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Vj_S0le Program Out"
+        WindowStyle="None" ResizeMode="NoResize" Topmost="True"
+        ShowInTaskbar="False" ShowActivated="False" Focusable="False"
+        Background="Black" Cursor="None"
+        Closing="Window_Closing">
+    <Image x:Name="FrameImage" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+</Window>

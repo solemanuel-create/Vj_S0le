@@ -1543,6 +1543,9 @@ public partial class MainWindow : System.Windows.Window
     private float? _renderScaleArg;
     private List<int>? _wallScenesArg;
     private bool _wallMirrorArg;
+    private bool _programOutRequested;
+    private int? _outScreenArg;
+    private string? _outResArg;
     private bool _smokeWall;
     private bool _smokeWallDone;
     private string _smokeWallStatus = "na";
@@ -1707,6 +1710,14 @@ public partial class MainWindow : System.Windows.Window
             {
                 if (int.TryParse(a.Split('=', 2)[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var wc)) _wallConsoleArg = wc;
             }
+            else if (a.Equals("--program-out", StringComparison.OrdinalIgnoreCase))
+                _programOutRequested = true;
+            else if (a.StartsWith("--out-screen=", StringComparison.OrdinalIgnoreCase))
+            {
+                if (int.TryParse(a.Split('=', 2)[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var os)) _outScreenArg = os;
+            }
+            else if (a.StartsWith("--out-res=", StringComparison.OrdinalIgnoreCase))
+                _outResArg = a.Split('=', 2)[1].Trim().ToLowerInvariant();
             else if (a.StartsWith("--render-scale=", StringComparison.OrdinalIgnoreCase))
             {
                 if (float.TryParse(a.Split('=', 2)[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var rs))
@@ -1936,6 +1947,7 @@ public partial class MainWindow : System.Windows.Window
         _media = new MediaModule(_logger);
         _render = new RenderModule(GlControl, _logger);
          _render.MonitorFramesReady += OnMonitorFramesReady;
+        _render.ProgramFramesReady += OnProgramFramesReady;
         // glFinish-based: measures submit->GPU-complete, stalls the pipeline,
         // so it only runs for the dedicated latency smoke.
         _render.MeasureLatency = _smokeLatency;
@@ -4875,6 +4887,7 @@ void main()
                 else if (_fullscreenRequested) _output.Apply(0, fullscreen: true);
             }
             ApplyWallConfig();
+            ApplyProgramOutConfig();
             ApplyOutputTransform();
             GlText.Text = $"OpenGL: {_render.GlVersion}{(_render.GlVersionOk ? "" : " (!<4.5)")} | {_render.GlRenderer}";
             StatusText.Text = "Status: rodando";
@@ -5591,6 +5604,7 @@ void main()
         _scenes?.Reapply();
         _mapping?.Rebuild();
         ApplyWallConfig();
+        ApplyProgramOutConfig();
         ApplyOutputTransform();
         _generative?.SetEnabled(_project.Current.Generative.Enabled, markDirty: false);
         SyncOutputTransformUi();
@@ -6039,6 +6053,7 @@ void main()
         RefreshLayerMatrix();
         RefreshMappingContext();
         RefreshWallPanel();
+        RefreshProgramOutPanel();
         RefreshTransport();
         RefreshGenerativePanel();
         RefreshCinemaPanel();
@@ -8061,6 +8076,228 @@ void main()
         RefreshCinemaPanel();
     }
 
+    // ================= PROGRAM OUT (clean feed dedicado) =================
+
+    private ProgramOutWindow? _programOutWindow;
+    private bool _syncingProgramOut;
+    private string _programOutScreenSig = "";
+
+    private void OnProgramFramesReady(byte[] bgra, int w, int h)
+        => _programOutWindow?.SetFrame(bgra, w, h);
+
+    private static (int W, int H) ResolveProgramRes(string? resArg)
+        => resArg switch
+        {
+            "1080p" or "hd" => (1920, 1080),
+            "1440p" or "qhd" => (2560, 1440),
+            "4k" or "uhd" => (3840, 2160),
+            _ => (0, 0),
+        };
+
+    /// <summary>Effective program render size: stored 0x0 ("native") resolves
+    /// to the target display's own resolution.</summary>
+    private (int W, int H) EffectiveProgramRes(int storedW, int storedH, int screenIndex)
+    {
+        if (storedW > 0 && storedH > 0) return (storedW, storedH);
+        try
+        {
+            var screens = System.Windows.Forms.Screen.AllScreens;
+            var idx = screenIndex >= 0 && screenIndex < screens.Length ? screenIndex : 0;
+            var b = screens[idx].Bounds;
+            return (b.Width, b.Height);
+        }
+        catch { return (1920, 1080); }
+    }
+
+    private void ApplyProgramOutRenderSize()
+    {
+        var po = _project?.Current.ProgramOut;
+        if (po == null || _render == null) return;
+        var (w, h) = EffectiveProgramRes(po.Width, po.Height, po.Screen);
+        _render.SetProgramOutput(w, h);
+    }
+
+    /// <summary>Open (or re-target) the dedicated clean-feed window and push
+    /// the program resolution into the renderer.</summary>
+    private void OpenProgramOut(int screenIndex, int width, int height)
+    {
+        if (_render == null) return;
+        System.Windows.Forms.Screen[] screens;
+        try { screens = System.Windows.Forms.Screen.AllScreens; }
+        catch { StatusText.Text = "Status: program-out sem displays"; return; }
+        if (screens.Length == 0) return;
+
+        var idx = screenIndex;
+        if (idx < 0 || idx >= screens.Length)
+        {
+            idx = Array.FindIndex(screens, s => !s.Primary);
+            if (idx < 0) idx = 0;
+        }
+        var screen = screens[idx];
+
+        if (_programOutWindow == null)
+        {
+            _programOutWindow = new ProgramOutWindow();
+            _programOutWindow.ClosedExternally += OnProgramOutClosedExternally;
+        }
+        _programOutWindow.ShowFullscreenOn(screen);
+
+        var po = _project?.Current.ProgramOut;
+        if (po != null) { po.Screen = idx; po.Width = width; po.Height = height; }
+        ApplyProgramOutRenderSize();
+        _project?.MarkDirty("program-out");
+        _logger?.Info($"[Output] program-out on {screen.DeviceName} {screen.Bounds.Width}x{screen.Bounds.Height} res={width}x{height}");
+        StatusText.Text = $"Status: PROGRAM OUT → {screen.DeviceName} ({width}x{height})";
+        RefreshProgramOutPanel();
+    }
+
+    private void OnProgramOutClosedExternally()
+    {
+        // The window refused to close (e.Cancel) — treat as owner close.
+        CloseProgramOut();
+    }
+
+    private void CloseProgramOut()
+    {
+        _render?.SetProgramOutput(0, 0);
+        if (_programOutWindow != null)
+        {
+            _programOutWindow.CloseFromOwner();
+            _programOutWindow = null;
+        }
+        if (_project != null)
+        {
+            _project.Current.ProgramOut.Enabled = false;
+            _project.MarkDirty("program-out");
+        }
+        RefreshProgramOutPanel();
+    }
+
+    /// <summary>Apply persisted program_out settings (startup + project load)
+    /// and --program-out/--out-screen/--out-res args.</summary>
+    private void ApplyProgramOutConfig()
+    {
+        var po = _project?.Current.ProgramOut;
+        if (po == null || _render == null) return;
+        if (_programOutRequested)
+        {
+            po.Enabled = true;
+            if (_outScreenArg is { } os) po.Screen = os;
+            var (rw, rh) = ResolveProgramRes(_outResArg);
+            if (rw > 0) { po.Width = rw; po.Height = rh; }
+        }
+        if (!po.Enabled)
+        {
+            if (_programOutWindow != null) CloseProgramOut();
+            else _render.SetProgramOutput(0, 0);
+            return;
+        }
+        OpenProgramOut(po.Screen, po.Width, po.Height);
+    }
+
+    private void ProgramOutBtn_Click(object sender, RoutedEventArgs e)
+    {
+        var po = _project?.Current.ProgramOut;
+        if (po == null) return;
+        if (_programOutWindow != null) { CloseProgramOut(); return; }
+        po.Enabled = true;
+        if (po.Screen < 0)
+        {
+            // default target: first non-primary display
+            try
+            {
+                var screens = System.Windows.Forms.Screen.AllScreens;
+                po.Screen = Array.FindIndex(screens, s => !s.Primary) is { } i && i >= 0 ? i : 0;
+            }
+            catch { po.Screen = 0; }
+        }
+        OpenProgramOut(po.Screen, po.Width, po.Height);
+    }
+
+    private void ProgramOutScreen_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_syncingProgramOut || _project?.Current.ProgramOut is not { } po) return;
+        if (ProgramOutScreenCombo.SelectedItem is not ComboBoxItem { Tag: int idx }) return;
+        po.Screen = idx;
+        _project.MarkDirty("program-out-screen");
+        if (_programOutWindow != null) OpenProgramOut(idx, po.Width, po.Height);
+        RefreshProgramOutPanel();
+    }
+
+    private void ProgramOutRes_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_syncingProgramOut || _project?.Current.ProgramOut is not { } po) return;
+        if (ProgramOutResCombo.SelectedItem is not ComboBoxItem { Tag: string tag }) return;
+        var parts = tag.Split('x');
+        if (parts.Length != 2
+            || !int.TryParse(parts[0], out var w) || !int.TryParse(parts[1], out var h)) return;
+        po.Width = w;
+        po.Height = h;
+        _project.MarkDirty("program-out-res");
+        if (_programOutWindow != null) ApplyProgramOutRenderSize();
+        RefreshProgramOutPanel();
+    }
+
+    /// <summary>// PROGRAM OUT inspector row: screen list, resolution and
+    /// live status. Runs inside the UI timer like the other panels.</summary>
+    private void RefreshProgramOutPanel()
+    {
+        if (ProgramOutInfoText == null || ProgramOutScreenCombo == null) return;
+        var po = _project?.Current.ProgramOut;
+        var active = _programOutWindow != null;
+        ProgramOutBtnText.Text = active ? "OUT ●" : "OUT";
+        ProgramOutBtn.Style = (Style)FindResource(active ? "SegBtnOn" : "SegBtn");
+
+        System.Windows.Forms.Screen[] screens;
+        try { screens = System.Windows.Forms.Screen.AllScreens; }
+        catch { screens = Array.Empty<System.Windows.Forms.Screen>(); }
+        var sig = screens.Length + "|" + string.Join(";", screens.Select(s => s.DeviceName + s.Bounds + s.Primary));
+        if (sig != _programOutScreenSig)
+        {
+            _programOutScreenSig = sig;
+            _syncingProgramOut = true;
+            try
+            {
+                ProgramOutScreenCombo.Items.Clear();
+                for (var i = 0; i < screens.Length; i++)
+                {
+                    var s = screens[i];
+                    ProgramOutScreenCombo.Items.Add(new ComboBoxItem
+                    {
+                        Content = $"{i + 1}: {s.DeviceName} {s.Bounds.Width}x{s.Bounds.Height}{(s.Primary ? " (console)" : "")}",
+                        Tag = i
+                    });
+                }
+            }
+            finally { _syncingProgramOut = false; }
+        }
+
+        _syncingProgramOut = true;
+        try
+        {
+            var sel = po?.Screen ?? -1;
+            var found = false;
+            for (var i = 0; i < ProgramOutScreenCombo.Items.Count; i++)
+                if (ProgramOutScreenCombo.Items[i] is ComboBoxItem { Tag: int t } && t == sel)
+                { ProgramOutScreenCombo.SelectedIndex = i; found = true; break; }
+            if (!found && ProgramOutScreenCombo.Items.Count > 0) ProgramOutScreenCombo.SelectedIndex = 0;
+
+            var tag = po is { Width: > 0, Height: > 0 } ? $"{po.Width}x{po.Height}" : "0x0";
+            for (var i = 0; i < ProgramOutResCombo.Items.Count; i++)
+                if (ProgramOutResCombo.Items[i] is ComboBoxItem { Tag: string rt } && rt == tag)
+                { ProgramOutResCombo.SelectedIndex = i; break; }
+        }
+        finally { _syncingProgramOut = false; }
+
+        if (active && po != null)
+        {
+            var (w, h) = EffectiveProgramRes(po.Width, po.Height, po.Screen);
+            var name = screens.Length > po.Screen && po.Screen >= 0 ? screens[po.Screen].DeviceName : "?";
+            ProgramOutInfoText.Text = $"{name} · {w}x{h}";
+        }
+        else ProgramOutInfoText.Text = "off";
+    }
+
     private void WallBtn_Click(object sender, RoutedEventArgs e) => ToggleWall();
 
     private void GoLiveBtn_Click(object sender, RoutedEventArgs e)
@@ -8404,6 +8641,10 @@ void main()
         try
         {
             StopRenderLoop();
+            // The program-out window cancels external closes by design —
+            // close it through the owner path before the app tears down.
+            _programOutWindow?.CloseFromOwner();
+            _programOutWindow = null;
             _smokeTimer.Stop();
             _recorder?.Stop();
             _ndiSender?.Dispose();

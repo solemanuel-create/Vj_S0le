@@ -50,7 +50,7 @@ public sealed class OutputModule : IModule
     [System.Runtime.InteropServices.DllImport("shcore.dll")]
     private static extern int GetDpiForMonitor(IntPtr hmonitor, int dpiType, out uint dpiX, out uint dpiY);
 
-    private static double ScaleAt(int px, int py)
+    internal static double DpiScaleAt(int px, int py)
     {
         try
         {
@@ -129,7 +129,7 @@ public sealed class OutputModule : IModule
         {
             var screen = screens[index];
             var area = fullscreen ? screen.Bounds : screen.WorkingArea;
-            var s = ScaleAt(area.Left + area.Width / 2, area.Top + area.Height / 2);
+            var s = DpiScaleAt(area.Left + area.Width / 2, area.Top + area.Height / 2);
             _window.WindowStartupLocation = WindowStartupLocation.Manual;
             _window.WindowState = WindowState.Normal;
 
@@ -208,10 +208,10 @@ public sealed class OutputModule : IModule
             return;
         }
 
-        var wallScale = ScaleAt(union.Left, union.Top);
+        var wallScale = DpiScaleAt(union.Left, union.Top);
         var mixedDpi = wanted.Any(idx =>
             idx >= 0 && idx < screens.Length &&
-            Math.Abs(ScaleAt(screens[idx].Bounds.Left + 1, screens[idx].Bounds.Top + 1) - wallScale) > 0.01);
+            Math.Abs(DpiScaleAt(screens[idx].Bounds.Left + 1, screens[idx].Bounds.Top + 1) - wallScale) > 0.01);
         if (mixedDpi)
             _logger.Warn($"[Output] wall spans mixed-DPI screens — WPF renders the window at a single scale ({wallScale:F2}); cells on other-DPI screens may misalign");
 
