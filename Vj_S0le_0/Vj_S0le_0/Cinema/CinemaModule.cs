@@ -352,6 +352,49 @@ public sealed class CinemaModule : IModule
         return true;
     }
 
+    /// <summary>Rename a setlist. Also updates ActiveSetlist when renaming the active one.</summary>
+    public bool RenameSetlist(string from, string to)
+    {
+        if (string.IsNullOrWhiteSpace(from) || string.IsNullOrWhiteSpace(to)) return false;
+        from = from.Trim(); to = to.Trim();
+        var entry = Settings.Setlists.Find(s => string.Equals(s.Name, from, StringComparison.OrdinalIgnoreCase));
+        if (entry == null) return false;
+        if (Settings.Setlists.Any(s => !ReferenceEquals(s, entry) && string.Equals(s.Name, to, StringComparison.OrdinalIgnoreCase)))
+            return false;
+        entry.Name = to;
+        if (string.Equals(Settings.ActiveSetlist, from, StringComparison.OrdinalIgnoreCase))
+            Settings.ActiveSetlist = to;
+        _project.MarkDirty("cinema-setlist-rename");
+        _logger.Info($"[Cinema] setlist '{from}' -> '{to}'");
+        return true;
+    }
+
+    /// <summary>Duplicate a setlist's cues into a new named setlist (does not load it).</summary>
+    public CinemaSetlistData? DuplicateSetlist(string source, string newName)
+    {
+        if (string.IsNullOrWhiteSpace(source) || string.IsNullOrWhiteSpace(newName)) return null;
+        var src = Settings.Setlists.Find(s => string.Equals(s.Name, source.Trim(), StringComparison.OrdinalIgnoreCase));
+        if (src == null) return null;
+        newName = newName.Trim();
+        if (Settings.Setlists.Any(s => string.Equals(s.Name, newName, StringComparison.OrdinalIgnoreCase)))
+            return null;
+        var copy = new CinemaSetlistData
+        {
+            Name = newName,
+            Bpm = src.Bpm,
+            Cues = src.Cues.Select(c => new CinemaCueData
+            {
+                Id = Guid.NewGuid().ToString("N"),
+                Time = c.Time, Action = c.Action, Target = c.Target,
+                Value = c.Value, Lead = c.Lead
+            }).ToList()
+        };
+        Settings.Setlists.Add(copy);
+        _project.MarkDirty("cinema-setlist-dup");
+        _logger.Info($"[Cinema] setlist '{source}' duplicated -> '{newName}' cues={copy.Cues.Count}");
+        return copy;
+    }
+
     private void FireCuesIn(double from, double to)
     {
         if (to <= from) return;

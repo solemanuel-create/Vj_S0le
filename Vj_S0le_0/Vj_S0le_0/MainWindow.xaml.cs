@@ -7045,14 +7045,22 @@ void main()
         if (c == null) return;
         var cues = c.Settings.Cues;
         var setName = string.IsNullOrWhiteSpace(c.Settings.ActiveSetlist) ? "live" : c.Settings.ActiveSetlist;
-        var sync = (c.Settings.ClockSync ? " CLK" : "") + (c.Settings.MtcSync ? " MTC" : "");
+        var mtc = c.LastMtcSeconds >= 0 ? $" @{c.LastMtcSeconds:F1}s" : "";
+        var sync = (c.Settings.ClockSync ? " CLK" : "") + (c.Settings.MtcSync ? $" MTC{mtc}" : "");
         CinemaInfoText.Text = cues.Count == 0
             ? $"sem cues{sync}"
             : $"{cues.Count} cues | {setName} | {c.Settings.Speed:0.##}x{sync}";
         if (CinemaSetlistText != null)
-            CinemaSetlistText.Text = c.Settings.Setlists.Count > 0
-                ? $"{c.Settings.Setlists.Count} setlists"
-                : "";
+        {
+            if (c.Settings.Setlists.Count > 0)
+            {
+                var active = c.Settings.ActiveSetlist ?? "";
+                var activeEntry = c.Settings.Setlists.FirstOrDefault(s => string.Equals(s.Name, active, StringComparison.OrdinalIgnoreCase));
+                var detail = activeEntry != null ? $" '{activeEntry.Name}' ({activeEntry.Cues.Count} cues)" : "";
+                CinemaSetlistText.Text = $"{c.Settings.Setlists.Count} setlists{detail}";
+            }
+            else CinemaSetlistText.Text = "";
+        }
         if (CinemaSetlistCombo != null)
         {
             _uiSync = true;
@@ -7419,6 +7427,28 @@ void main()
                     ? $"Status: setlist '{target}' removida"
                     : $"Status: setlist '{target}' nao encontrada";
                 if (removed && CinemaSetlistNameBox != null) CinemaSetlistNameBox.Text = _cinema.Settings.ActiveSetlist ?? "";
+                break;
+            }
+            case "setlist-rename":
+            {
+                var from = _cinema.Settings.ActiveSetlist;
+                var to = CinemaSetlistNameBox?.Text?.Trim();
+                if (string.IsNullOrWhiteSpace(from)) { StatusText.Text = "Status: sem setlist ativa para renomear"; break; }
+                if (string.IsNullOrWhiteSpace(to)) { StatusText.Text = "Status: informe o novo nome da setlist"; break; }
+                var ok = _cinema.RenameSetlist(from, to);
+                StatusText.Text = ok ? $"Status: setlist '{from}' -> '{to}'" : $"Status: nao foi possivel renomear '{from}'";
+                break;
+            }
+            case "setlist-dup":
+            {
+                var src = _cinema.Settings.ActiveSetlist;
+                var to = CinemaSetlistNameBox?.Text?.Trim();
+                if (string.IsNullOrWhiteSpace(src)) { StatusText.Text = "Status: sem setlist ativa para duplicar"; break; }
+                if (string.IsNullOrWhiteSpace(to) || string.Equals(to, src, StringComparison.OrdinalIgnoreCase))
+                    to = src + "-copy";
+                var dup = _cinema.DuplicateSetlist(src, to);
+                if (dup != null && CinemaSetlistNameBox != null) CinemaSetlistNameBox.Text = dup.Name;
+                StatusText.Text = dup != null ? $"Status: setlist '{src}' duplicada -> '{dup.Name}'" : "Status: nao foi possivel duplicar (nome ja existe?)";
                 break;
             }
         }

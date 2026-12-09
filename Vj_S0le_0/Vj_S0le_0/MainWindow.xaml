@@ -807,6 +807,14 @@
                                         ToolTip="Remover setlist ativa">
                                     <TextBlock Text="DEL" FontSize="8"/>
                                 </Button>
+                                <Button Style="{StaticResource SegBtn}" Padding="6,2" Margin="3,0,0,0" Click="CinemaSetlistBtn_Click" Tag="setlist-rename"
+                                        ToolTip="Renomear setlist ativa para o nome da caixa">
+                                    <TextBlock Text="REN" FontSize="8"/>
+                                </Button>
+                                <Button Style="{StaticResource SegBtn}" Padding="6,2" Margin="3,0,0,0" Click="CinemaSetlistBtn_Click" Tag="setlist-dup"
+                                        ToolTip="Duplicar setlist ativa para o nome da caixa">
+                                    <TextBlock Text="DUP" FontSize="8"/>
+                                </Button>
                                 <TextBlock x:Name="CinemaSetlistText" Text="" Style="{StaticResource Mono}" FontSize="8"
                                            Foreground="{StaticResource Faint}" VerticalAlignment="Center" Margin="8,0,0,0"/>
                             </StackPanel>
