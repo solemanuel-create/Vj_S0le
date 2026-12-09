@@ -653,6 +653,15 @@ public sealed class CinemaSettings
     [JsonPropertyName("active_setlist")]
     public string ActiveSetlist { get; set; } = "";
 
+    /// <summary>
+    /// When true and a setlist is active, reaching the end of the timeline
+    /// auto-loads the next setlist and keeps playing (QLab Playlist Group /
+    /// Resolume Autopilot "next" semantics — the operator queues the whole
+    /// show, not just one song).
+    /// </summary>
+    [JsonPropertyName("auto_next")]
+    public bool AutoNext { get; set; }
+
     [JsonPropertyName("cues")]
     public List<CinemaCueData> Cues { get; set; } = new();
 }

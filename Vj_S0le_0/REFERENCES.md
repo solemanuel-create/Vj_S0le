@@ -909,3 +909,17 @@ cosine ácida, com `u_kinect_motion`/`presence`/`peak`/`k_beat()` modulando
 intensidade do warp, energia e deriva de matiz — coerente com o contrato
 reativo já entregue aos outros 7 modos. Aliases: `fluid`, `liquid`, `warp`,
 `goop`, `oil`, `slick`.
+
+## 🎬 Cinema — setlist auto-next (Fase 12)
+
+Pesquisa de referentes para o auto-avanço de setlist ao fim da timeline.
+Decisão: implementar como toggle opt-in (`cinema.auto_next` + botão `AUTO`),
+mesma semântica "next" dos referentes — sem crossfade/shuffle por ora
+(posição de playhead reinicia em 0 na próxima música).
+
+| Fonte | O que foi observado |
+|---|---|
+| [QLab 5 — Playlist Group cues](https://qlab.app/docs/v5/fundamentals/group-cues/) | Filhos de uma playlist tocam **sequencialmente, um por vez** — o padrão "próxima música" de show; nosso setlist = playlist group, `StepSetlist(+1)` = próximo filho. |
+| [QLab — Cue sequences (auto-follow)](https://qlab.app/docs/v5/fundamentals/cue-sequences/) | auto-follow dispara o próximo cue quando o anterior **completa** — mesmo gatilho do nosso fim-de-timeline. |
+| [Resolume — Autopilot](https://resolume.com/support/autopilot) | Avanço automático para próximo clip com direção/duração configuráveis; "next" é o caso trivial que implementamos (random/bag ficam como evolução futura). |
+| [Resolume forum — autopilot improvements 7.22](https://www.resolume.com/forum/viewtopic.php?t=27125) | Autopilot por coluna/camada com timing em segundos ou beats — valida que avanço por fim-de-faixa é o modelo mental do operador VJ. |

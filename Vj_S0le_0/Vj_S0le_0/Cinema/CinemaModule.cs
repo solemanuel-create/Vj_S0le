@@ -94,6 +94,17 @@ public sealed class CinemaModule : IModule
             else
             {
                 FireCuesIn(prev, duration);
+                // Auto-next (QLab Playlist / Resolume Autopilot semantics):
+                // end of timeline with an active setlist loads the next song
+                // and keeps the transport running instead of stopping.
+                if (Settings.AutoNext
+                    && !string.IsNullOrWhiteSpace(Settings.ActiveSetlist)
+                    && Settings.Setlists.Count > 0
+                    && StepSetlist(1) != null)
+                {
+                    _logger.Info($"[Cinema] auto-next -> '{Settings.ActiveSetlist}' pos=0s");
+                    return;
+                }
                 Settings.Position = duration;
                 Settings.Playing = false;
                 _project.MarkDirty("cinema-end");
@@ -274,6 +285,14 @@ public sealed class CinemaModule : IModule
             if (Math.Abs(steps[i] - current) < 0.01) { idx = i; break; }
         idx = Math.Clamp(idx + direction, 0, steps.Length - 1);
         SetSpeed(steps[idx]);
+    }
+
+    /// <summary>Toggle auto-advance to the next setlist at end of timeline.</summary>
+    public void ToggleAutoNext()
+    {
+        Settings.AutoNext = !Settings.AutoNext;
+        _project.MarkDirty("cinema-autonext");
+        _logger.Info($"[Cinema] auto-next {(Settings.AutoNext ? "ON" : "OFF")}");
     }
 
     public void ToggleClockSync()

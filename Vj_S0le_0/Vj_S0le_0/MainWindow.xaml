@@ -828,6 +828,10 @@
                                         ToolTip="Duplicar setlist ativa para o nome da caixa">
                                     <TextBlock Text="DUP" FontSize="8"/>
                                 </Button>
+                                <Button Style="{StaticResource SegBtn}" Padding="6,2" Margin="3,0,0,0" Click="CinemaSetlistBtn_Click" Tag="setlist-auto"
+                                        ToolTip="Auto-avanco: ao fim da timeline carrega a proxima setlist e continua tocando (estilo playlist QLab)">
+                                    <TextBlock Text="AUTO" FontSize="8"/>
+                                </Button>
                                 <TextBlock x:Name="CinemaSetlistText" Text="" Style="{StaticResource Mono}" FontSize="8"
                                            Foreground="{StaticResource Faint}" VerticalAlignment="Center" Margin="8,0,0,0"/>
                             </StackPanel>

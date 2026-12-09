@@ -3860,6 +3860,7 @@ void main()
             var setlistOk = false;
             var speedOk = false;
             var clockOk = false;
+            var autoNextOk = false;
             try
             {
                 var live = _project.Current.Cinema;
@@ -3890,6 +3891,26 @@ void main()
                 live.ClockSync = false;
                 live.Playing = false;
                 live.Enabled = false;
+
+                // Auto-next: end of timeline with an active setlist must load
+                // the next one and keep playing (QLab playlist semantics).
+                try
+                {
+                    live.AutoNext = true;
+                    _cinema.SaveSetlist("smoke-song-2");
+                    _cinema.LoadSetlist("smoke-song");
+                    live.Position = _cinema.Duration - 0.02;
+                    live.Playing = true;
+                    live.Enabled = true;
+                    _cinema.Update(0.1);
+                    autoNextOk = string.Equals(live.ActiveSetlist, "smoke-song-2", StringComparison.OrdinalIgnoreCase)
+                        && live.Position == 0
+                        && live.Playing;
+                    live.AutoNext = false;
+                    live.Playing = false;
+                    live.Enabled = false;
+                }
+                catch { }
             }
             catch { }
 
@@ -3899,12 +3920,13 @@ void main()
             _project.SaveNow("cinema-smoke-restore");
             _cinema.Stop();
 
-            var ok = firedOk && genOk && posOk && persisted && setlistOk && speedOk && clockOk;
+            var ok = firedOk && genOk && posOk && persisted && setlistOk && speedOk && clockOk && autoNextOk;
             _smokeCinemaStatus = $"{(ok ? "ok" : "fail")}:pos={_cinema.Position:F1}s"
                 + $":fired={_cinema.FiredCount}:last={_cinema.LastFired}"
                 + $":scene={_scenes.ActiveSceneIndex}:gen={(_generative?.Enabled == true)}"
                 + $":persist={(persisted ? "ok" : "fail")}"
-                + $":setlist={(setlistOk ? "ok" : "fail")}:speed={(speedOk ? "ok" : "fail")}:clock={(clockOk ? "ok" : "fail")}";
+                + $":setlist={(setlistOk ? "ok" : "fail")}:speed={(speedOk ? "ok" : "fail")}:clock={(clockOk ? "ok" : "fail")}"
+                + $":autonext={(autoNextOk ? "ok" : "fail")}";
             _logger?.Info($"[SMOKE] cinema {_smokeCinemaStatus}");
         }
         catch (Exception ex)
@@ -7371,7 +7393,7 @@ void main()
                 var active = c.Settings.ActiveSetlist ?? "";
                 var activeEntry = c.Settings.Setlists.FirstOrDefault(s => string.Equals(s.Name, active, StringComparison.OrdinalIgnoreCase));
                 var detail = activeEntry != null ? $" '{activeEntry.Name}' ({activeEntry.Cues.Count} cues)" : "";
-                CinemaSetlistText.Text = $"{c.Settings.Setlists.Count} setlists{detail}";
+                CinemaSetlistText.Text = $"{c.Settings.Setlists.Count} setlists{detail}{(c.Settings.AutoNext ? " AUTO" : "")}";
             }
             else CinemaSetlistText.Text = "";
         }
@@ -7765,6 +7787,10 @@ void main()
                 StatusText.Text = dup != null ? $"Status: setlist '{src}' duplicada -> '{dup.Name}'" : "Status: nao foi possivel duplicar (nome ja existe?)";
                 break;
             }
+            case "setlist-auto":
+                _cinema.ToggleAutoNext();
+                StatusText.Text = $"Status: auto-avanco setlist {(_cinema.Settings.AutoNext ? "ON" : "OFF")}";
+                break;
         }
         RefreshCinemaPanel();
     }
