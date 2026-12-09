@@ -884,3 +884,28 @@ real = `Audiosrv` em crash-loop na máquina de desenvolvimento (documentado
 em KNOWN_ISSUES.md com cadeia causal completa). Fallback waveIn = selecionar
 "Kinect USB Audio" no picker `// AUDIO` quando o serviço estabilizar —
 nenhuma linha extra necessária (`FindDeviceIndex` já faz substring match).
+
+## 🫧 Modo generativo `acid` (liquid/fluid, Fase generativa)
+
+Pesquisa de referentes para o modo "liquid fluid acid" — domain warping +
+paleta ácida. Decisão: implementar como **modo generativo built-in** (mesmo
+contrato `u_*`/`u_kinect_*`/`u_audio_*`, GLSL 1.20, zero dependência nova),
+não como fluid sim Euleriana — o custo/benefício de Navier-Stokes em FBO
+ping-pong não compensa vs. o domain warp encadeado que já entrega o visual
+"líquido" no shader de fragmento único.
+
+| Fonte | O que foi observado |
+|---|---|
+| [Inigo Quilez — domain warping](https://www.iquilezles.org/www/articles/warp/warp.htm) e [shadertoy 4dwGzs](https://www.shadertoy.com/view/4dwGzs) | Receita canônica: `q=fbm(p+t)`, `r=fbm(p+warp*q)`, `f=fbm(p+warp*r)` — warp encadeado 2× gera o "líquido" sem simulação. |
+| [shader.gallery — Slick](https://shader.gallery/slick/) | Variante oil-slick: mesmos warps + banda senoidal de iridescência (`sin(6.28*(f*1.6+len(r)))`) — adotada como caustic ridge. |
+| [merrypranxter — PRISMACORE_001](https://shaderkit.com/s/pHWo1Q) | Paleta ácida (pink/roxo/verde-ácido/ciano), chromatic aberration por warp path — referência de cores. |
+| [PavelDoGreat/WebGL-Fluid-Simulation](https://github.com/PavelDoGreat/WebGL-Fluid-Simulation) | Navier-Stokes GPU real ( Stam stable fluids, multi-pass FBO) — **rejeitado**: exige ping-pong de velocidade/densidade/pressão, ordens de magnitude mais caro que o modo `feedback` atual; domain warp dá 90% do visual por 5% do custo. |
+| [hongtaooMA/kinect_fluid3](https://github.com/hongtaooMA/kinect_fluid3) | Processing+KinectV2+PixelFlow: instalação "espelho mágico" — fluido projetado onde o corpo está; confirma que **reatividade por presença/movimento** é o padrão, não simulação de fluido real. |
+| [sophiadigitalart/KinectFluid](https://github.com/sophiadigitalart/KinectFluid) | Cinder+CinderFx fluid desenhado pelo esqueleto via OSC — mesma conclusão: skeleton→parâmetros do sim, não fluido físico. |
+| [ElementMo/InteractiveFlowField](https://github.com/ElementMo/InteractiveFlowField) | Flow field + KinectV2 em Processing — emissor segue posição do corpo (mesma ideia: `u_kinect_presence`/motion dirigem o campo). |
+
+Decisão: modo `acid` = domain warp encadeado + caustic ridges + paleta
+cosine ácida, com `u_kinect_motion`/`presence`/`peak`/`k_beat()` modulando
+intensidade do warp, energia e deriva de matiz — coerente com o contrato
+reativo já entregue aos outros 7 modos. Aliases: `fluid`, `liquid`, `warp`,
+`goop`, `oil`, `slick`.

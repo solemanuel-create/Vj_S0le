@@ -122,7 +122,7 @@ O launcher `Vj_S0le_0/vj-test.bat` reune os cenarios de validacao — duplo cliq
 | 3 Camera + Piano | `--piano --midi-out "LoopBe Internal MIDI"` | webcam (default) + notas MIDI via loopback |
 | 4 VITAL synth | piano + LoopBe in/out | VITAL standalone recebe as notas (MIDI input = LoopBe) |
 | 5 Ableton Live | `--piano --midi-out "LoopBe Internal MIDI"` | Live: Preferences > MIDI Ports, LoopBe como INPUT TRACK |
-| 6 Generativo | `--generative --audio` | shader audio-reativo (`G` cicla 7 modos, incluindo `rotoscope` e `signals`) |
+| 6 Generativo | `--generative --audio` | shader audio-reativo (`G` cicla 8 modos, incluindo `rotoscope`, `signals` e `acid` — domain-warp "liquid" reativo ao Kinect) |
 | 7 Wall 1x2 | `--wall --wall-screens=0,1 --wall-console=0` | console na tela 1, saida limpa na tela 2 |
 | 8 Smokes | bateria `--smoke-*` | regressao automatica |
 

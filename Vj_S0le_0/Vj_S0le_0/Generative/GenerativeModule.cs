@@ -13,7 +13,7 @@ public sealed class GenerativeModule : IModule
 {
     public static readonly string[] Modes =
     {
-        "noise", "geometry", "particles", "feedback", "precolombian", "rotoscope", "signals"
+        "noise", "geometry", "particles", "feedback", "precolombian", "rotoscope", "signals", "acid"
     };
 
     private readonly ProjectModule _project;
@@ -164,6 +164,7 @@ public sealed class GenerativeModule : IModule
             "precol" or "andean" or "inca" or "tiwanaku" or "moche" or "chakana" => "precolombian",
             "aquarela" or "watercolor" or "rotoscop" or "rotroscop" or "rotoscope-art" => "rotoscope",
             "circle" or "circle-000" or "ctrl-v-0" or "silhouette" or "signal" => "signals",
+            "fluid" or "liquid" or "warp" or "goop" or "domain-warp" or "domainwarp" or "oil" or "slick" => "acid",
             _ => m
         };
     }
@@ -177,6 +178,7 @@ public sealed class GenerativeModule : IModule
         "precolombian" => PrecolombianSource,
         "rotoscope" => RotoscopeSource,
         "signals" => SignalsSource,
+        "acid" => AcidSource,
         _ => null
     };
 
@@ -586,6 +588,82 @@ void main()
     col += silhouette * vec3(0.12, 0.20, 0.24) * (0.7 + energy);
     col += u_audio_mid * 0.08 * vec3(0.1, 0.3, 0.5);
     col += u_kinect_peak * 0.05 * vec3(0.5, 0.8, 0.9);
+    gl_FragColor = vec4(clamp(col, 0.0, 1.0), u_alpha);
+}";
+
+    // Acid/liquid mode: chained Inigo-Quilez domain warps folded twice
+    // through themselves (the "liquid" look used by Slick/PRISMACORE-style
+    // shadertoys), re-skinned with a hot-pink/electric-cyan/acid-lime/violet
+    // cosine palette and caustic ridges. Kinect motion stirs the warp —
+    // the body becomes the stirrer, audio adds energy and hue drift.
+    private const string AcidSource = @"#version 120
+" + CommonUniforms + @"
+float hash(vec2 p)
+{
+    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+}
+float noise(vec2 p)
+{
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
+               mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+float fbm(vec2 p)
+{
+    float v = 0.0;
+    float a = 0.5;
+    for (int i = 0; i < 5; i++)
+    {
+        v += a * noise(p);
+        p = p * 2.03 + vec2(17.3, 9.1);
+        a *= 0.5;
+    }
+    return v;
+}
+vec3 acidPal(float t)
+{
+    // hot pink -> electric cyan -> acid lime -> deep violet -> hot pink
+    return 0.5 + 0.5 * cos(6.2831853 * (t + vec3(0.95, 0.55, 0.10)));
+}
+void main()
+{
+    vec2 uv = gl_FragCoord.xy / u_resolution;
+    vec2 aspect = vec2(u_resolution.x / u_resolution.y, 1.0);
+    vec2 p = (uv - 0.5) * aspect * u_scale * 2.0;
+    float t = u_time * u_speed + u_seed * 0.113;
+
+    // kinect/audio drive: motion stirs the fluid, energy lifts the palette,
+    // peaks add chroma bloom. All zero without kinect/audio sources.
+    float stir = 0.5 + 0.5 * u_kinect_motion + 0.25 * u_audio_mid + 0.15 * u_beat;
+    float energy = k_energy() + u_audio_low * 0.6 + u_audio_high * 0.3;
+
+    // chained domain warp — two fbm feedback layers, warp amount modulated
+    // by k_beat() so the body visibly folds the liquid surface.
+    float warp = 1.2 + k_beat() * 1.6 + u_kinect_presence * 0.6;
+    vec2 q = vec2(fbm(p + vec2(0.0, t * 0.10)), fbm(p + vec2(5.2, 1.3) - t * 0.08));
+    vec2 r = vec2(fbm(p + warp * q + vec2(1.7, 9.2) + t * 0.05),
+                  fbm(p + warp * q + vec2(8.3, 2.8) - t * 0.04));
+    float f = fbm(p + warp * r * stir);
+
+    // caustic ridges — the oil-on-water sheen that sells the liquid look
+    float ridge = abs(fract(f * 3.0 + length(r) * 0.8 + t * 0.15) * 2.0 - 1.0);
+    ridge = pow(1.0 - ridge, 2.2);
+
+    // palette drift: field value + flow direction + hue wobble on motion
+    float hue = f + length(r) * 0.45 + t * 0.03 + u_kinect_motion * 0.35;
+    vec3 col = acidPal(hue);
+    col = mix(col * 0.30, col, ridge);          // valleys sink, ridges glow
+    col += acidPal(hue + 0.04 + u_kinect_peak * 0.08) * ridge * 0.55;
+    col *= 0.55 + 0.75 * clamp(energy, 0.0, 1.4);
+    col += u_kinect_peak * 0.10 * vec3(1.0, 0.85, 0.4);
+    col += u_audio_high * 0.10 * vec3(0.3, 0.6, 1.0);
+
+    // gentle vignette so the acid reads as a pool, not a flat wash
+    float vig = 1.0 - smoothstep(0.6, 1.4, length(p) * 0.8);
+    col *= 0.45 + 0.55 * vig;
+
     gl_FragColor = vec4(clamp(col, 0.0, 1.0), u_alpha);
 }";
 }
