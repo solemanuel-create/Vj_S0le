@@ -529,7 +529,7 @@ _(Registro de melhorias/otimizações propostas por qualquer IA — implementar 
 - Sugestão de processo: prefixo `[IA-nome]` nos commits (regra Multi-IA já ativa em `AGENTS.md`) — verificar se o histórico anterior deve ser reescrito ou se a regra vale só daqui pra frente.
 - Nova sugestão: hands do `webcam_motion` são quadrantes de energia — se um dia houver MediaPipe/rostro, mapear `hand_l/r` para confiança de landmarks em vez dos quadrantes, mantendo o mesmo contrato de uniforms.
 - ~~Sugestão: background estático pro webcam_motion~~ **SUPERADO** — o `BlobTrackerCore` já tem fundo aprendido EMA (melhor que background fixo: absorve mudanças de cena e deriva de luz).
-- ~~Sugestão: arbitragem USB webcam×kinect~~ **IMPLEMENTADA (2026-12-10)** — MediaModule.Resolve: webcam:*×kinect:* exclusivos (último pedido vence); KinectModule cede USB ao skeleton com retomada automática; DeviceClaimed pré-Open; botao REC + tools/kinect-recover.ps1 (drivers VID_045E, UAC). Pendente reteste físico.
+- ~~Sugestão: arbitragem USB webcam×kinect~~ **IMPLEMENTADA (2026-12-10)** — MediaModule.Resolve: webcam:*×kinect:* exclusivos (último pedido vence); KinectModule cede USB ao skeleton com retomada automática; DeviceClaimed pré-Open; botao REC + tools/kinect-recover.ps1 (drivers VID_045E, UAC). **VALIDADO fisicamente**: smoke 45s webcam+kinect mesma cena — convergiu p/ kinect:player, 45s sem NOTPOWERED.
 
 ## ⚔️ Conflitos
 
