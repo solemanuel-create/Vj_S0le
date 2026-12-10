@@ -10,13 +10,13 @@ namespace Vj_S0le_0.Project;
 
 public sealed class ProjectDocument
 {
-    public const int CurrentSchemaVersion = 18;
+    public const int CurrentSchemaVersion = 19;
 
     [JsonPropertyName("schema_version")]
     public int SchemaVersion { get; set; } = CurrentSchemaVersion;
 
     [JsonPropertyName("app_version")]
-    public string AppVersion { get; set; } = "0.18.0-installations";
+    public string AppVersion { get; set; } = "0.19.0-installations";
 
     [JsonPropertyName("created_at")]
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
@@ -392,6 +392,14 @@ public sealed class LayerData
     /// <summary>Playback speed multiplier, clamped 0.25..4.</summary>
     [JsonPropertyName("speed")]
     public double Speed { get; set; } = 1.0;
+
+    /// <summary>
+    /// Video layers: feed the file's audio track into the composition mix
+    /// (VideoAudioBus) — follows the transport position, feeds the reactive
+    /// analysis and the WASAPI output. False for silent clips.
+    /// </summary>
+    [JsonPropertyName("audio_enabled")]
+    public bool AudioEnabled { get; set; }
 
     /// <summary>
     /// Layer rectangle in normalized output space (0..1, origin top-left).

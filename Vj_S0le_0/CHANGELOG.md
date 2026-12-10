@@ -5,6 +5,14 @@ Historico de mudancas no formato Keep a Changelog.
 ## [Unreleased]
 
 ### Added
+- **Fase 22 — Video local com áudio / clip A/V (schema v19; validação ao vivo pendente):**
+  - **`VideoAudioBus`** (`Media/`): áudio das trilhas de vídeo locais segue o playhead do clipe — decode PCM único por arquivo (async) e janela cortada por frame em `PositionSeconds` do transporte; seek/loop/in-out/ping-pong/speed sincronizam de graça. `fileRate` estimado por layer (posição/Δt suavizado); clip "once" parado → silêncio. Mix único → WASAPI out + `InjectExternalPcm` (shaders reativos leem o mesmo sinal).
+  - **`VideoAudioCore.MixInto`** (puro): PCM indexado por posição absoluta com interpolação; fileRate negativo = ping-pong ao contrário.
+  - **`AudioFileDecoder`**: stream de áudio escolhido por major-type (mp4 antes falhava — stream 0 é vídeo); vídeo sem trilha → "sem faixa de audio".
+  - **UI**: seção `VIDEO LOCAL` no inspector (file picker multiselect, dedup, slot cascade, `audio_enabled` ON por padrão) + botão **AUDIO** no transport bar. Schema v19 `LayerData.AudioEnabled`.
+  - **Testes:** 7 novos (`VideoAudioCoreTests`); suíte **96/96**.
+  - **Pendente:** validação ao vivo, toggle por layer na lista, syncoffset manual, deck/playlist de pastas.
+
 - **Fase 21 — Instrumento Audiovisual (silhueta → sinais; hardware/validação ao vivo pendente):**
   - **`SignalBusCore`** (`Tracking/`): barramento de sinais portado 1:1 do `CvSignals`/`CvEnvelope` do Circle-000 (Ctrl-v-0) — energia, densidade, velocidade do centróide, coerência entre zonas 3×2, ambiente + envelopes exponenciais (ataque 0,06s/decay 0,45s; zonas 0,9s). Duas entradas: itens centróide+área (webcam/skeleton) e níveis de zona prontos (kinect_depth).
   - **Fontes:** `webcam_motion` alimenta via blobs do BlobTrackerCore; `kinect_depth` ganhou `ZoneLevel` (fração de retorno por zona 3×2); `kinect_skeleton` usa item único de área 0,15 no torso.

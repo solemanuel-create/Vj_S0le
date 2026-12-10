@@ -8,10 +8,10 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 
 | Campo | Valor |
 |-------|-------|
-| **Data/Sessao** | 2026-12-10 (noite — **Fase 21 Em implementação**: barramento de sinais da silhueta) |
-| **Fase Atual** | **Fase 21 (Instrumento Audiovisual) — Em implementação (software)** — `SignalBusCore` (port 1:1 do CvSignals/CvEnvelope do Circle-000) alimentado por webcam_motion/kinect_depth/kinect_skeleton; envelopes únicos → uniforms `u_sig_*`, MIDI CC24-34, OSC `/vj/signal/*`. Fases 16-19 também Em implementação (software). |
+| **Data/Sessao** | 2026-12-10 (noite — **Fase 22 Em implementação**: video local com áudio) + validação ao vivo da Fase 21 com HD User Facing |
+| **Fase Atual** | **Fase 22 (Video local com áudio) — Em implementação (software)** — `VideoAudioBus` (modelo TD Audio Movie CHOP: PCM cortado em `PositionSeconds`), `AudioFileDecoder` com seleção de stream por major-type, UI `VIDEO LOCAL` + botão AUDIO no transport, schema v19. Fases 16-19 e 21 também Em implementação (software). |
 | **Branch/Commits locais** | `main`; commits `[IA-devin]` desta sessão em push |
-| **Status** | Build limpo, suíte **89/89** (7 testes SignalBusCore). Smoke tracking `webcam=ok` com bus; generative 9/9. Pendente: validação ao vivo, ASIO/síntese (P2), zona→nota no piano. |
+| **Status** | Build limpo, suíte **96/96** (7 testes VideoAudioCore). Pendente: validação ao vivo do clipe A/V, toggle por layer na lista, syncoffset, deck/playlist; validação Kinect/EOS webcam seguem na fila do usuário. |
 
 ### ⏸️ Retomar depois — pendências Kinect (ver KNOWN_ISSUES.md)
 
@@ -44,7 +44,8 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - **Em implementação (software; hardware pendente):** Fase 17 — Profundidade (`kinect_depth` no tracking + estudo RealSense documentado). Pendentes: `kinect:player`/`rawdepth` com pessoa real, device RealSense físico se adquirido.
 - **Em implementação (software; hardware pendente):** Fase 18 — Point Cloud (modo generativo `pointcloud`). Pendentes: `kinect:rgbd` no bridge, textura `u_depth` p/ shaders, point cloud de frames depth reais.
 - **Em implementação (software; validação externa pendente):** Fase 19 — Interoperabilidade (ponte OSC `/vj/*` bidirecional, schema v18, UI // OSC). Pendentes: validação com TouchDesigner/Ableton/Resolume, signals de piano/mapping/wall, Spout/Syphon.
-- **Em implementação (software; validação ao vivo pendente):** Fase 21 — Instrumento Audiovisual (`SignalBusCore` port do Ctrl-v-0 → uniforms/MIDI/OSC). Pendentes: validação com pessoa real, ASIO/síntese interna (P2), zona→nota no PianoModule.
+- **Em implementação (software; validação ao vivo pendente):** Fase 21 — Instrumento Audiovisual (`SignalBusCore` port do Ctrl-v-0 → uniforms/MIDI/OSC). **HD User Facing validada ao vivo (2026-12-10)**: 53.848 datagramas OSC/90s, `/vj/signal/*` reativos (energy 0,74, zones diferenciadas, speed 1,0). Pendentes: validação Kinect (`kinect_depth`/`skeleton`) e EOS Webcam Utility, ASIO/síntese interna (P2), zona→nota no PianoModule.
+- **Em implementação (software; validação ao vivo pendente):** Fase 22 — Video local com áudio (`VideoAudioBus` + file picker + `audio_enabled` schema v19). Pendentes: validar com vídeo real, toggle por layer, syncoffset, deck/playlist.
 - **Planejadas:** — (19 e 21 iniciadas); **usuário autorizou iniciar ANTES dos gates do MVP** (2026-12-10 — "fase 16,17,18,19" + "pode iniciar" + "continuar fase 17 deixar pendente validações de hardware" + "continuar").
 - **Gates físicos prioritários:** Gate A (medição PresentMon/fotodiodo/quads), Gate E (wall 2x2 com 4 telas), Kinect físico (seated/near-range + mic), câmera + sintetizador, áudio real, LTC de equipamento real.
 - **Extensões generativas:** `rotoscope` (aquarela/linhas/gotas, referência Rotroscop-Art) e `signals` (silhueta abstrata/zones 3x2, referência Circle-000).
@@ -359,3 +360,4 @@ Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
 - **Fase 19 — próximos passos OSC:** (1) validar endereços `/vj/*` com TouchDesigner real (OSC In CHOP → DAT) e mapear convenções AbletonOSC se o usuário preferir `/live/*`; (2) emitir signals de piano/mapping/wall na saída; (3) bundles com timetag real quando o consumidor exigir ordenação temporal.
 - **Fase 19 — Spout/Syphon:** só se um parceiro de estúdio exigir frame-shared texture de baixa latência — NDI já cobre o caso comum; bridge Spout Windows é viável via `spout2` C API se necessário.
 - **Geral:** smoke `--smoke-osc` headless (UDP loopback já coberto nos testes; smoke só faria sentido com flag de enable automático do projeto).
+- **Fase 22 — pendentes naturais:** (1) toggle de `audio_enabled` por layer na lista de layers (transport bar só controla o 1º clip de vídeo); (2) parâmetro `syncoffset` manual se surgir latência (TD tem o mesmo); (3) deck/playlist de pasta (Resolume-style) em vez de file picker; (4) vídeo com áudio → análise **por clip** (Resolume clip-FFT) se o mix global não bastar.

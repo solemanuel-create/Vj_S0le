@@ -245,9 +245,11 @@ public sealed class ProjectStore
             // (disabled, no outputs/patches/pixel maps), so nothing to backfill.
             // v17 -> v18: osc defaults through the deserializer
             // (disabled, 127.0.0.1:9000 out / :9001 in @30Hz), so nothing to backfill.
+            // v18 -> v19: layer audio_enabled defaults false through the
+            // deserializer (silent clips stay silent), so nothing to backfill.
             doc.SchemaVersion++;
         }
-        doc.AppVersion = "0.18.0-installations";
+        doc.AppVersion = "0.19.0-installations";
         return doc;
     }
 

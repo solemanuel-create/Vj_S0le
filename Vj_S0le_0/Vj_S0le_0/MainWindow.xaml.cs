@@ -3021,6 +3021,83 @@ public partial class MainWindow : System.Windows.Window
         }
     }
 
+    // ---- VIDEO LOCAL (arquivos de pasta) ----
+
+    private static readonly HashSet<string> VideoExts = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".mp4", ".mov", ".avi", ".webm", ".mkv", ".m4v", ".wmv", ".ts", ".mpg", ".mpeg"
+    };
+
+    private static bool IsVideoFileUri(string? uri) =>
+        uri != null && VideoExts.Contains(Path.GetExtension(uri));
+
+    private void VideoPick_Click(object sender, RoutedEventArgs e)
+    {
+        if (_project == null || _scenes == null)
+        {
+            VideoHint.Text = "projeto ainda carregando";
+            return;
+        }
+        var dlg = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Abrir vídeo(s) locais",
+            Filter = "Vídeo (*.mp4;*.mov;*.avi;*.webm;*.mkv;*.m4v;*.wmv;*.ts)|*.mp4;*.mov;*.avi;*.webm;*.mkv;*.m4v;*.wmv;*.ts|Todos (*.*)|*.*",
+            CheckFileExists = true,
+            Multiselect = true
+        };
+        if (dlg.ShowDialog(this) != true) return;
+        try
+        {
+            _scenes.EnsureScenes(1);
+            var scene = _project.Current.Scenes[_scenes.ActiveSceneIndex];
+            var added = 0;
+            foreach (var path in dlg.FileNames)
+            {
+                var full = Path.GetFullPath(path);
+                var dup = scene.Layers.Any(l =>
+                    string.Equals(ProjectStore.ResolveMediaPath(l.MediaUri), full, StringComparison.OrdinalIgnoreCase));
+                if (dup) continue;
+                var slot = scene.Layers.Count(l => l.MediaUri != null &&
+                    (l.MediaUri.StartsWith("webcam:", StringComparison.OrdinalIgnoreCase) ||
+                     l.MediaUri.StartsWith("ndi:", StringComparison.OrdinalIgnoreCase) ||
+                     IsVideoFileUri(l.MediaUri)));
+                var (rx, ry, rw, rh) = CameraSlotRect(slot);
+                scene.Layers.Add(new LayerData
+                {
+                    Name = Path.GetFileNameWithoutExtension(full),
+                    MediaUri = full,
+                    Opacity = 1.0,
+                    Visible = true,
+                    Loop = "loop",
+                    Speed = 1.0,
+                    RectX = rx,
+                    RectY = ry,
+                    RectW = rw,
+                    RectH = rh,
+                    AudioEnabled = true
+                });
+                added++;
+            }
+            if (added == 0)
+            {
+                VideoHint.Text = "nada novo — arquivo(s) já estão na cena";
+                return;
+            }
+            _scenes.Reapply();
+            SelectLayerByDataId(scene.Layers[^1].Id);
+            _project.MarkDirty("video-add");
+            _logger?.Info($"[Video] added {added} file(s) -> scene '{scene.Name}'");
+            VideoHint.Text = $"{added} vídeo(s) na cena — áudio ON (botão AUDIO do transport desliga)";
+            RefreshMappingContext();
+            RefreshLayers();
+        }
+        catch (Exception ex)
+        {
+            _logger?.Warn($"[Video] add failed: {ex.Message}");
+            VideoHint.Text = "falha: " + ex.Message;
+        }
+    }
+
     private void DevNdiOut_Click(object sender, RoutedEventArgs e)
     {
         if (_ndiSender == null) return;
@@ -5534,6 +5611,33 @@ void main()
     private readonly LocalAudioPlayer _player = new();
     private bool _playerArgBooted;
 
+    // Audio das trilhas de video locais (camadas com audio_enabled): decode
+    // PCM uma vez por arquivo e mix por frame seguindo o PositionSeconds do
+    // transporte — seek/loop/in-out/ping-pong ficam em sync de graca.
+    private Media.VideoAudioBus? _videoAudioBus;
+    private Media.VideoAudioBus VideoAudioBus => _videoAudioBus ??= new Media.VideoAudioBus(_logger);
+
+    private void FeedVideoAudio(double dt)
+    {
+        if (_audio == null || _scenes == null) return;
+        List<Media.VideoAudioBus.FeedItem>? items = null;
+        foreach (var sl in _scenes.Layers.Concat(_scenes.OutgoingLayers))
+        {
+            if (sl.Data?.AudioEnabled != true || sl.Data.MediaUri.Length == 0) continue;
+            if (sl.Source is not Media.IVideoTransport tv) continue;
+            var uri = sl.Data.MediaUri;
+            VideoAudioBus.Ensure(uri);
+            (items ??= new List<Media.VideoAudioBus.FeedItem>()).Add(new Media.VideoAudioBus.FeedItem
+            {
+                Key = sl.Data.Id,
+                MediaUri = uri,
+                Transport = tv
+            });
+        }
+        if (items == null) return;
+        VideoAudioBus.Feed(dt, _audio, _audioOut, items);
+    }
+
     private void FeedLocalAudio(double dt)
     {
         if (_audio == null) return;
@@ -5549,6 +5653,7 @@ void main()
         if (_player.Output == null)
             ApplyAudioOutputSettings();
         _player.Feed(dt, _audio);
+        FeedVideoAudio(dt);
         if (AudioTrackText != null)
             AudioTrackText.Text = _player.StatusText;
     }
@@ -9343,6 +9448,11 @@ void main()
         {
             VtStateText.Text = "sem video";
             VtLabel.Text = "L? · MEDIA";
+            if (VtAudioBtn != null)
+            {
+                VtAudioBtn.IsEnabled = false;
+                VtAudioBtn.Style = (Style)VtAudioBtn.FindResource("SegBtn");
+            }
             return;
         }
         var (di, data, sl) = found.Value;
@@ -9354,6 +9464,15 @@ void main()
         var pos = sl.Source is IVideoTransport t ? t.PositionSeconds : 0;
         VtPosText.Text = FmtTc(pos);
         SetSegMode(VtOnceBtn, VtLoopBtn, VtPingBtn, data.Loop);
+        if (VtAudioBtn != null)
+        {
+            VtAudioBtn.IsEnabled = true;
+            VtAudioBtn.Style = (Style)VtAudioBtn.FindResource(data.AudioEnabled ? "SegBtnOn" : "SegBtn");
+            var audioStatus = data.AudioEnabled ? VideoAudioBus.StatusOf(data.MediaUri) : "";
+            VtAudioBtn.ToolTip = data.AudioEnabled
+                ? $"áudio do clipe ON — {audioStatus} (clique para desligar)"
+                : "áudio do clipe OFF — clique para ligar na mix";
+        }
         _uiSync = true;
         VtSpeedSlider.Value = Math.Clamp(data.Speed, 0.25, 4);
         VtSpeedText.Text = $"{data.Speed:F2}x";
@@ -10332,6 +10451,27 @@ void main()
 
     // SET IN/OUT buttons: same action as the I/O keys (mark the loop region at
     // the current playhead), for operators driving with the mouse.
+    // AUDIO do transport: liga/desliga a trilha do clipe na mix da composição
+    // (VideoAudioBus segue o PositionSeconds — seek/loop/in-out sincronizam).
+    private void VtAudioBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_scenes == null || _project == null) return;
+        var found = FindVideoLayer();
+        if (found == null)
+        {
+            StatusText.Text = "Status: sem vídeo para ligar áudio";
+            return;
+        }
+        var (_, data, _) = found.Value;
+        data.AudioEnabled = !data.AudioEnabled;
+        _project.MarkDirty("ui-layer-audio");
+        _layerSig = "";
+        RefreshTransport();
+        StatusText.Text = data.AudioEnabled
+            ? $"Status: áudio do clipe ON — {Path.GetFileName(data.MediaUri)}"
+            : "Status: áudio do clipe OFF";
+    }
+
     private void VtInOutBtn_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: string which } || _scenes == null || _project == null) return;

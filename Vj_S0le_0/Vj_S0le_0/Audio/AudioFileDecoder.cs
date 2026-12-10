@@ -17,6 +17,7 @@ namespace Vj_S0le_0.Audio;
 internal static class AudioFileDecoder
 {
     private static readonly Guid MFMediaType_Audio = new("73647561-0000-0010-8000-00aa00389b71");
+    private static readonly Guid MFMediaType_Video = new("73647576-0000-0010-8000-00aa00389b71");
     private static readonly Guid MFAudioFormat_PCM = new("00000001-0000-0010-8000-00aa00389b71");
     private static readonly Guid MF_MT_AUDIO_NUM_CHANNELS = new("37e48bf5-645e-4c5b-89de-ada9e29b696a");
     private static readonly Guid MF_MT_AUDIO_SAMPLES_PER_SECOND = new("5faeeae7-0290-4c31-9e8a-c534f68d9dba");
@@ -102,6 +103,29 @@ internal static class AudioFileDecoder
             Marshal.ReleaseComObject(attrs);
             if (hr < 0 || reader == null) { error = $"abrir midia: {MediaFoundationInterop.HResultMessage(hr)}"; return false; }
 
+            // Video containers put the video stream at index 0 — hardcoding 0
+            // used to fail every mp4 with "formato nao suportado". Scan the
+            // native types for the first audio stream instead (stream 0 of a
+            // pure audio file is audio anyway, so nothing changes there).
+            var streamIndex = 0u;
+            var sawVideo = false;
+            var foundAudio = false;
+            for (uint i = 0; i < 8; i++)
+            {
+                if (reader.GetStreamSelection(i, out var sel) < 0 || sel == 0) continue;
+                if (reader.GetNativeMediaType(i, 0, out var native) < 0 || native == null) continue;
+                try
+                {
+                    var majorOk = native.GetGUID(MediaFoundationInterop.MF_MT_MAJOR_TYPE, out var major) >= 0;
+                    var isAudio = majorOk && major == MFMediaType_Audio;
+                    var isVideo = majorOk && major == MFMediaType_Video;
+                    if (isAudio) { streamIndex = i; foundAudio = true; break; }
+                    if (isVideo) sawVideo = true;
+                }
+                finally { Marshal.ReleaseComObject(native); }
+            }
+            if (sawVideo && !foundAudio) { error = "sem faixa de audio"; return false; }
+
             // Pede PCM 16-bit mono 48kHz; MF insere o decoder+resampler.
             hr = MediaFoundationInterop.MFCreateMediaType(out outType);
             if (hr < 0 || outType == null) { error = "MFCreateMediaType"; return false; }
@@ -110,13 +134,13 @@ internal static class AudioFileDecoder
             outType.SetUINT32(MF_MT_AUDIO_NUM_CHANNELS, 1);
             outType.SetUINT32(MF_MT_AUDIO_SAMPLES_PER_SECOND, 48000);
             outType.SetUINT32(MF_MT_AUDIO_BITS_PER_SAMPLE, 16);
-            hr = reader.SetCurrentMediaType(0, IntPtr.Zero, outType);
+            hr = reader.SetCurrentMediaType(streamIndex, IntPtr.Zero, outType);
             if (hr < 0) { error = $"formato nao suportado: {MediaFoundationInterop.HResultMessage(hr)}"; return false; }
 
             // Confere o tipo realmente negociado — MF pode ajustar rate/channels.
             var channels = 1;
             var bits = 16;
-            hr = reader.GetCurrentMediaType(0, out var cur);
+            hr = reader.GetCurrentMediaType(streamIndex, out var cur);
             if (hr >= 0 && cur != null)
             {
                 try
@@ -137,7 +161,7 @@ internal static class AudioFileDecoder
             short[]? bulk = null;
             for (;;)
             {
-                hr = reader.ReadSample(0, 0, out _, out var flags, out _, out var sample);
+                hr = reader.ReadSample(streamIndex, 0, out _, out var flags, out _, out var sample);
                 if (hr < 0) { error = MediaFoundationInterop.HResultMessage(hr); return false; }
                 if ((flags & MediaFoundationInterop.MF_SOURCE_READERF_ENDOFSTREAM) != 0) break;
                 if (sample == null) continue;

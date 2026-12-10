@@ -1074,3 +1074,41 @@ sinais → imagem E som no mesmo instante via motor de envelope único.
 pelos testes — envelopes não convergiam); webcam mede blobs (área real),
 depth mede cobertura de zonas — densidades semanticamente próximas,
 não idênticas às do OpenCV original.
+
+## ADR — Fase 22: Video local com áudio (clip A/V)
+
+**Contexto:** o usuário pediu "subir vídeo de pastas locais — com áudio ou
+sem, para interagir com os shaders e fazer parte da composição". Playback
+de arquivo já existia (`MediaFoundationVideoSource`, NV12→GPU); faltavam a
+UI de entrada e o áudio da trilha.
+
+**Decisões:**
+
+1. **Áudio segue o playhead do vídeo (modelo TD Audio Movie CHOP):** o
+   `VideoAudioBus` decodifica a trilha uma vez p/ PCM mono (`AudioFileDecoder`
+   via MF SourceReader) e, por frame, corta uma janela em
+   `IVideoTransport.PositionSeconds`. Seek/loop/in-out/ping-pong/speed
+   sincronizam por construção — sem segundo relógio para derivar. Alternativa
+   rejeitada: segundo SourceReader pull-based no stream de áudio (mesma
+   complexidade do vídeo, com risco de drift entre os dois pull models).
+2. **`fileRate` estimado por layer** (Δposição/Δt suavizado, clamp ±8):
+   speed>1 consome PCM mais rápido (chipmunk honesto), ping-pong toca ao
+   contrário (fileRate negativo), clip "once" parado → silêncio após 250ms
+   (sem drone no fim do arquivo).
+3. **Mix único por frame** → `AudioOutputDevice.Write` + `InjectExternalPcm`:
+   vários clips com `audio_enabled` somam na mesma stream (modelo
+   "composition audio" do Resolume); análise reativa lê o mix — shaders
+   reagem ao áudio dos clipes sem canal separado.
+4. **`audio_enabled` por layer (schema v19, default false):** clips mudos
+   não decodificam nem pesam; o picker já marca ON porque a intenção ao
+   subir vídeo com trilha é compor com ela. Toggle no transport bar (só o
+   primeiro clip de vídeo — limitação conhecida, ver sugestões).
+5. **Decoder seleciona stream por major-type:** mp4 tem vídeo no stream 0;
+   hardcoded 0 falhava sempre. Varredura `GetNativeMediaType` acha o
+   primeiro stream de áudio; container só-vídeo → erro "sem faixa de audio".
+
+**Trade-offs:** decode completo em memória (mesma política do
+`LocalAudioPlayer` — minutos de vídeo = dezenas de MB, ok p/ show); janela
+de ~20-40ms por frame pode clicar na borda de loop (imperceptível na
+prática); offset de sincronia manual (parâmetro `syncoffset` do TD) fica
+como pendente se surgir latência.

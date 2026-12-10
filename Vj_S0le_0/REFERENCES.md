@@ -1352,3 +1352,11 @@ Spout (Windows) e Syphon (macOS) exigem bridges nativas e ficam pendentes.
 | Recurso | O que foi observado |
 |---|---|
 | [solemanuel-create/Circle-000 — `src/cvModel.h`](https://github.com/solemanuel-create/Circle-000/blob/master/src/cvModel.h) + `ofApp.cpp::updateSignals` | `CvSignals`/`CvEnvelope` portados 1:1 para `SignalBusCore`: energia (fração da máscara), densidade (área×3), velocidade do centróide (larguras de quadro/s×2), coerência entre zonas 3×2 (`1−CV/média×0,45`), ambiente (média móvel ~2s), `CvEnvelope` exponencial ataque 0,06s/decay 0,45s (zonas 0,9s). Leitura direta do código-fonte — fórmulas exatas, não aproximadas. |
+
+### Video local com áudio / clip A/V (Fase 22, 2026-12-10)
+
+| Recurso | O que foi observado |
+|---|---|
+| [TouchDesigner Docs — Audio Movie CHOP](https://docs.derivative.ca/Audio_Movie_CHOP) | O CHOP de áudio de filme **segue a posição do Movie File In TOP** (não tem transporte próprio): play/pause/seek/scrub do vídeo arrastam o áudio; parâmetro `Audio Sync Offset` compensa latência do Device Out. Inspirou o `VideoAudioBus`: janela de PCM cortada em `PositionSeconds` por frame — sync/seek/loop grátis, offset manual fica como pendente. |
+| [Resolume — Preparing Media](https://resolume.com/support/en/preparing-media) | Recomendam áudio e vídeo em arquivos separados (clip A/V junta os dois no clip); análise FFT por clip/layer/composition dirige parâmetros — nosso equivalente: `audio_enabled` por layer alimenta o `AudioModule` único (análise global dos shaders). |
+| [Resolume — Support/Clips](https://resolume.com/support/en/clips) | Clip = vídeo, imagem, áudio ou combinação; drag&drop de arquivos = o gesto que o file picker multiselect replica. |

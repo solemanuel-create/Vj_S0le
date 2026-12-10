@@ -618,6 +618,8 @@
                             <Button x:Name="VtOnceBtn" Style="{StaticResource SegBtn}" Click="VtModeBtn_Click" Tag="once"><Button.Content><TextBlock Text="ONCE"/></Button.Content></Button>
                             <Button x:Name="VtLoopBtn" Style="{StaticResource SegBtnOn}" Click="VtModeBtn_Click" Tag="loop"><Button.Content><TextBlock Text="LOOP"/></Button.Content></Button>
                             <Button x:Name="VtPingBtn" Style="{StaticResource SegBtn}" Click="VtModeBtn_Click" Tag="pingpong"><Button.Content><TextBlock Text="PING-PONG"/></Button.Content></Button>
+                            <Button x:Name="VtAudioBtn" Style="{StaticResource SegBtn}" Click="VtAudioBtn_Click" Margin="3,0,0,0"
+                                    ToolTip="Áudio do clipe: a trilha do arquivo segue o playhead do vídeo (seek/loop/in-out), toca na saída e alimenta os shaders reativos"><Button.Content><TextBlock Text="AUDIO"/></Button.Content></Button>
                         </StackPanel>
                         <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="14,0,0,0">
                             <TextBlock Text="IN" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/>
@@ -1081,6 +1083,12 @@
                                     <StackPanel x:Name="NdiListPanel"/>
                                 </ScrollViewer>
                                 <TextBlock x:Name="NdiHint" Text="" FontSize="8"
+                                           Foreground="{StaticResource Faint}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                                <TextBlock Text="VIDEO LOCAL" Style="{StaticResource Lbl}" Margin="0,10,0,0"/>
+                                <Button x:Name="VideoPickBtn" Content="＋  abrir vídeo(s) de pasta" Margin="0,4,0,0"
+                                        Style="{StaticResource PanelBtn}" Padding="6,3" Click="VideoPick_Click"
+                                        ToolTip="Abre arquivos de vídeo locais (mp4/mov/avi/webm/mkv...) como layers na cena ativa. O áudio da trilha entra na mix da composição e alimenta os shaders reativos — ative/desative pelo botão AUDIO do transport."/>
+                                <TextBlock x:Name="VideoHint" Text="" FontSize="8"
                                            Foreground="{StaticResource Faint}" Margin="0,4,0,0" TextWrapping="Wrap"/>
                                 <Expander Margin="0,10,0,0" IsExpanded="True" BorderBrush="{StaticResource Hairline}" BorderThickness="0" Foreground="{StaticResource Text}">
                                     <Expander.Header>

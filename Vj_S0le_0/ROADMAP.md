@@ -623,6 +623,24 @@ Inspirada no `solemanuel-create/Circle-000` (Ctrl-v-0, openFrameworks): um frame
 - [ ] Zona→nota no PianoModule (mapear zonas 3×2 para graus da escala) — candidato natural seguinte
 - [ ] Multi-fonte com troca por tecla já existe via `// TRACKING` source; baralho de retângulos com reseed (`r`/`a` do Ctrl-v-0) como preset generativo — avaliar
 
+### Fase 22 — Video local com áudio (clip A/V)
+Arquivos de vídeo de pastas locais entram como layers na cena (mesmo modelo do webcam/NDI), com a **trilha de áudio do próprio arquivo** na mix da composição — modelo TouchDesigner "Audio Movie CHOP segue Movie File In TOP": o áudio é decodificado uma vez p/ PCM e cada frame uma janela é cortada na posição do transporte, então seek/loop/in-out/ping-pong/speed ficam em sync de graça. O mesmo PCM alimenta a análise reativa (shaders) e a saída WASAPI.
+
+**Status:** 🚧 Em implementação (software; validação ao vivo pendente).
+
+**Implementado (2026-12-10):**
+- [x] **`VideoAudioBus`** (`Media/`): cache de PCM por arquivo (decode async via `AudioFileDecoder`), mix por frame dos clips com `audio_enabled` — estima `fileRate` por layer (posição/Δt suavizado) e corta janela em `PositionSeconds`; clip "once" parado vira silêncio (sem drone). Saída única mista → `AudioOutputDevice.Write` + `AudioModule.InjectExternalPcm`.
+- [x] **`VideoAudioCore.MixInto`** (puro): indexa PCM por posição absoluta do arquivo com interpolação linear — fileRate negativo (ping-pong) toca ao contrário, speed≠1 consome PCM proporcional.
+- [x] **`AudioFileDecoder`**: seleciona o stream de áudio por major-type (antes hardcoded stream 0 — todo mp4 falhava com "formato nao suportado"); vídeo sem trilha → erro limpo "sem faixa de audio".
+- [x] **UI**: seção `VIDEO LOCAL` no inspector ("＋ abrir vídeo(s) de pasta", multiselect, dedup, slot cascade) + botão **AUDIO** no transport bar liga/desliga `audio_enabled` do clip (tooltip mostra estado do decode). Schema **v19** (`LayerData.AudioEnabled`, migração sem backfill).
+- [x] **Testes**: 7 novos (`VideoAudioCoreTests` — posição, interpolação, speed 2×, ping-pong reverso, fora-de-range, rate zero, acumulação). Suíte **96/96**.
+
+**Pendente:**
+- [ ] Validação ao vivo com vídeo real (decode + sync de áudio + reação dos shaders)
+- [ ] Toggle de áudio por layer na lista de layers (hoje só o transport bar controla o primeiro clip de vídeo)
+- [ ] Offset de sincronia manual (parâmetro tipo `syncoffset` do TD) se surgir latência
+- [ ] Deck/playlist de pastas (Resolume-style) — hoje é file picker multiselect
+
 ### Extensão generativa — Rotoscopia/Aquarela
 Implementada como modo `rotoscope` no `GenerativeModule`, com linhas que "respiram", fibras de papel e **gotas reativas ao áudio** (grave = gota grande e calma, agudo = pequena e nervosa). Usa o contrato `u_bands[12]`/`u_beat` já existente.
 
