@@ -43,6 +43,25 @@ trabalho do projeto.
 resolve") sem consultar referentes. Se a correção funciona mas não se sabe *por
 que* a comunidade não faz assim, a correção ainda não está pronta.
 
+## 🥇 Regra de ouro — Multi-IA
+
+Este projeto pode ser trabalhado por mais de uma IA/agente. Regras de
+convivência:
+
+- **Antes de editar:** ler `README.md` + `ROADMAP.md` + `CHANGELOG.md` e
+  checar `git log`/`git status` — nunca trabalhar sobre estado obsoleto.
+- **Nunca contradizer** o roteiro ou o trabalho de outra IA. Se uma
+  contradição for inevitável, justificar tecnicamente e **registrar o
+  motivo** (em `DECISIONS.md` e/ou no commit).
+- **Toda mudança** → atualizar `CHANGELOG.md` e commitar com prefixo
+  `[IA-nome]` (ex.: `[IA-devin]`, `[IA-outro]`).
+- **Sempre propor** melhorias, otimizações e aprimoramentos — registrar
+  propostas na seção `## 💡 Sugestões` do `AI_HANDOFF.md`, mesmo as que
+  não forem implementadas agora.
+- **Dúvida = perguntar.** Não presumir decisões de produto/arquitetura.
+- **Conflito = registrar** na seção `## ⚔️ Conflitos` do `AI_HANDOFF.md`
+  e **aguardar o humano** antes de prosseguir.
+
 ## Verificação
 
 - Build: `dotnet build Vj_S0le_0/Vj_S0le_0.csproj -c Debug`

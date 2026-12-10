@@ -517,3 +517,19 @@ dotnet run --project Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release -- --smoke-
 8. Próximos itens de código pós-gates: controller do wall, edição visual de cues/videoarte, timecode externo, abas visuais/mesh Bezier do Advanced Output e múltiplas saídas.
 9. Não iniciar as Fases 15–19 antes da aprovação do MVP e do teste de uma hora no hardware de referência.
 10. Build Release confirmado: 0 erros/avisos; suíte **44/44** testes; `--smoke-tracking` sintético ok (`tracking=ok:...:status=synthetic`).
+
+---
+
+## 💡 Sugestões
+
+_(Registro de melhorias/otimizações propostas por qualquer IA — implementar só após avaliação humana ou quando fizer sentido no roteiro.)_
+
+- Fase 14.2: além dos uniforms `u_tracking_*`, avaliar expor os sinais de tracking como **moduladores genéricos** (ex.: envelope extra no `AudioModule`-like ou slot `u_motion_*` já existente) para não duplicar plumbing — verificar como `u_kinect_cx/cy` já fluem antes de criar caminho novo.
+- `webcam_motion`: avaliar reusar o pipeline de frame-diff já existente em algum módulo (verificar `WebcamSource`/`KinectMediaSource`) em vez de criar detector paralelo.
+- Sugestão de processo: prefixo `[IA-nome]` nos commits (regra Multi-IA já ativa em `AGENTS.md`) — verificar se o histórico anterior deve ser reescrito ou se a regra vale só daqui pra frente.
+
+## ⚔️ Conflitos
+
+_(Se uma IA precisar contradizer roteiro/trabalho de outra, registrar aqui com justificativa técnica e AGUARDAR o humano antes de prosseguir.)_
+
+- Nenhum conflito registrado.

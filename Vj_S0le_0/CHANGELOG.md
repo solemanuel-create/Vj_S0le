@@ -34,6 +34,9 @@ Historico de mudancas no formato Keep a Changelog.
 - **COMPOSITION monitor incoerente com a saída:** o card lia o `_compositionFbo` cru (sem output transform) enquanto o program-out e o present local mostram o frame transformado. O monitor agora lê o `_programPresentFbo` — o mesmo FBO do program-out, pixel-idêntico por construção; o present é renderizado todo frame para alimentar o monitor (fallback para o FBO cru se o present falhar; blackout limpa o target).
 - **Painéis sobrepostos ao LIVE OUTPUT:** o `GlControl` cobria a janela inteira (`RowSpan=3`) e os paineis renderizavam por cima do vídeo. O controle GL + viewfinder (`ChromeVf`) agora vivem dentro de `LiveOutputArea`, na coluna central do workspace — o viewport OpenGL fica confinado à área de vídeo e os overlays de mapping clipam corretamente (SharpGL dimensiona o viewport pelo RenderSize do próprio controle).
 
+### Changed
+- **Regra de ouro Multi-IA em `AGENTS.md`:** antes de editar, ler README+ROADMAP+CHANGELOG e checar git; nunca contradizer roteiro/trabalho de outra IA sem justificativa registrada; toda mudança atualiza CHANGELOG e commita com prefixo `[IA-nome]`; propostas de melhoria vão para `## 💡 Sugestões` e conflitos para `## ⚔️ Conflitos` no `AI_HANDOFF.md` (seções criadas) — dúvidas perguntam, conflitos aguardam o humano.
+
 ## [0.14.1-phase1-gate] - 2026-12-07
 
 ### Added
