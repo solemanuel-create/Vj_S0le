@@ -2,7 +2,7 @@
 
 **Plataforma audiovisual modular profissional para VJ, videoarte, videodanca, performance, instalacoes interativas, iluminacao cenica, Video Mapping e cinema ao vivo.**
 
-**Status atual (2026-12-10):** Fases 0-13 concluidas no software e com gates físicos validados (projetor/mapping, MIDI APC40, piano+câmera, áudio real, shaders no projetor — ver ROADMAP). Extensao 20 (Video Wall) e fundacao do Advanced Output implementadas. Fase 14 (Videodanca) iniciada: base de tracking opcional (schema v13, `TrackingModule`, fonte `webcam_motion` + uniforms `u_tracking_*` + MIDI CC, smoke sintético ok, suíte 45/45; gate físico Kinect/câmera pendente). Gates fisicos externos opcionais pendentes: Gate A medicao fisica (PresentMon/fotodiodo/quads) e Gate E 2x2 com 4 telas. Fases 15-19 planejadas. Consulte o [ROADMAP.md](ROADMAP.md) para o estado canonico.  
+**Status atual (2026-12-10):** Fases 0-14 concluídas no software e com gates físicos validados (projetor/mapping, MIDI APC40, piano+câmera, áudio real + saída monitorada WASAPI com EQ, shaders no projetor, tracking `webcam_motion` e `kinect_skeleton` validados fisicamente, soak de 1h aprovado — ver ROADMAP). Extensao 20 (Video Wall) e fundacao do Advanced Output implementadas. Fase 15 (Instalações Interativas) implementada: heartbeat `heartbeat.json`, watchdog headless com backoff, modo kiosk `--install` + registro no startup do Windows, `SchedulerModule` por relógio de parede (schema v16; suíte 58/58) — pendente stress-test do stall real e UI do scheduler. Gates fisicos externos opcionais pendentes: Gate A medicao fisica (PresentMon/fotodiodo/quads), Gate E 2x2 com 4 telas e checklist fisico do Gate D (pads/son do piano). Fases 16-19 planejadas. Consulte o [ROADMAP.md](ROADMAP.md) para o estado canonico.  
 **Stack:** C# / .NET 9.0 / WPF / SharpGL 3.1.1 / OpenGL 4.5+ / Windows 11 / GPL-3.0.
 
 **Regra de ouro:** antes de decisões de arquitetura, UX, protocolos ou performance,
@@ -110,15 +110,16 @@ Se alguma resposta for ?n?o?, reescreva a solu??o.
 | 11 | Arte Generativa | Concluida | 8 modos GLSL, DETAIL/COLOR/REACT/SYMMETRY, feedback/audio/Kinect, persistencia (smoke ok) |
 | 12 | Live Cinema | ✅ Concluída | Timeline, cues, setlist+auto-next, speed, MIDI Clock/MTC/LTC validados ao vivo |
 | 13 | Videoarte | ✅ Concluida | Transporte once/loop/pingpong, in/out, velocidade e seek (smoke videoart ok) |
-| 14 | Videodanca (base) | 🚧 Em andamento | Tracking opcional (kinect skeleton) + schema v13 + smoke sintético; gate físico pendente |
+| 14 | Videodanca | ✅ Concluída (base) | Tracking `webcam_motion` (blob tracker) + `kinect_skeleton` validados fisicamente; uniforms `u_tracking_*`, MIDI CC, smoke ok |
+| 15 | Instalacoes Interativas | 🚧 Implementada (software) | Heartbeat + watchdog headless + kiosk `--install` + startup Windows + scheduler por relógio (schema v16); pendente stress-test/UI |
 | 20 | Video Wall | Pronta para gate físico | Células por tela/quadrantes, console separado e persistência |
 
 ## Próximo roteiro executável
 
-1. **Fechar gates físicos restantes do MVP:** Gate A (medição PresentMon/fotodiodo/quads), Gate E (Video Wall 2x2 com 4 telas) e validações Kinect físicas (seated/near-range, mic, `kinect:player` com pessoa).
+1. **Fechar gates físicos restantes do MVP:** Gate A (medição PresentMon/fotodiodo/quads), Gate E (Video Wall 2x2 com 4 telas) e checklist físico do Gate D (pads/son do piano).
 2. **Registrar cada resultado** no formato `[EXECUTADO]`, `[ESCRITO]` ou `[SUPOSTO]` em `ROADMAP.md` e `AI_HANDOFF.md`.
-3. **Fase 14.2 (próximo código):** ligar os sinais do `TrackingModule` a uniforms/moduladores/UI e implementar a fonte `webcam_motion`; depois Console UI WPF, controller do wall e edição visual de cues/videoarte.
-4. **Não iniciar as Fases 15–19** antes da aprovação do MVP e do teste de uma hora no hardware de referência.
+3. **Fase 15 (continuação):** UI do scheduler no inspector, stress-test do watchdog com freeze real e validação do boot via `--install-register` em máquina limpa.
+4. **Fases 16–19** (Iluminação/DMX, Profundidade, Point Cloud, Interoperabilidade) seguem o roteiro do `ROADMAP.md` após os gates do MVP.
 
 ## Quando o Vj_S0le_0 precisa que você ligue um aparelho
 
@@ -163,7 +164,7 @@ Se o aparelho não estiver disponível, o teste fica registrado como **pendente 
 
 ## Fase 2 - Projetos (concluída no software)
 
-- **Formato:** JSON versionado (`schema_version=14`) com `System.Text.Json`.
+- **Formato:** JSON versionado (`schema_version=16`) com `System.Text.Json`.
 - **Persistencia:** escrita atomica (`.tmp` + replace/move), validacao de parse antes de aceitar.
 - **Autosave:** a cada 30s quando ha alteracao dirty (debounce de 1s).
 - **Backups:** copia rotativa em `projects/backups/` (max 5 por padrao).
@@ -517,17 +518,17 @@ dotnet "$out\Vj_S0le_0.dll" --smoke-cinema --smoke-seconds 14 --smoke-exit --no-
 
 Medido nesta maquina: `cinema=ok:...:setlist=ok:speed=ok:clock=ok:autonext=ok:ltc=ok`, `fps_avg~106`, `shutdown clean`. **Gate executado (2026-12-09):** `--ltc-demo` alimenta LTC sintético pelo funil real de PCM → decoder contou 30fps ao vivo e o playhead seguiu o timecode — confirmado visualmente. Nota externa: validar com LTC de câmera/mesa de som quando houver equipamento.
 
-## Fase 14 - Videodanca (base — schema v13)
+## Fase 14 - Videodanca (base — schema v16)
 
-- Projeto em **schema v14**: bloco `kinect.enabled` (interruptor mestre do dispositivo) + bloco `tracking` com `enabled`, `source` (`kinect_skeleton`|`webcam_motion`), `webcam` e `smoothing` (0–0,95). Projetos v12 migram automaticamente; default é desligado/neutro.
+- Projeto em **schema v16**: bloco `kinect.enabled` (interruptor mestre do dispositivo) + bloco `tracking` com `enabled`, `source` (`kinect_skeleton`|`webcam_motion`), `webcam` e `smoothing` (0–0,95); `audio.output_*`/`eq_*` (v15, saída monitorada); `scheduler.items[]` (v16). Projetos antigos migram automaticamente; default é desligado/neutro.
 - `Tracking/TrackingModule.cs`: módulo opcional que **reaproveita o `KinectBridge`/esqueleto v1** (sem pipeline novo). Sinais normalizados 0..1: `Presence`, `Motion`, `CenterX/Y` e `HandLeftUp`/`HandRightUp` (mão acima da referência do ombro/cabeça). Fonte `synthetic` existe só para smoke; desligado ou sem corpo = sinais neutros, nunca bloqueia o app.
 - `KinectSensorAccess` expõe `GetJointsSnapshot()` thread-safe (joints SDK v1: HipCenter=0 … HandRight=11).
 - **Fonte `webcam_motion` (Fase 14.2):** **núcleo de blobs estilo BlobTrack** (`BlobTrackerCore`) — quadro vira luminância numa grade 80x60 a ~15 Hz, cada pixel é comparado com um **fundo aprendido** (EMA que não aprende onde há diferença), BFS agrupa pixels vizinhos em manchas e uma associação gulosa mantém **IDs estáveis** entre quadros. Tudo em buffers reutilizados, sem OpenCV e sem device extra (mesma `IMediaSource` do palco). Presença/movimento/centroide vêm da máscara de blobs; "mãos" = energia nos quadrantes superiores E/D (aproximação sem esqueleto); `BlobCount` sai como `u_tracking_blobs`.
 - **Sinais consumidos:** uniforms `u_tracking_presence`, `u_tracking_motion`, `u_tracking_cx`, `u_tracking_cy`, `u_tracking_hand_l`, `u_tracking_hand_r`, `u_tracking_blobs` disponíveis para shaders custom (.fs/.isf), todos os modos generativos (helpers `t_drive()`/`t_presence()`; `particles`/`signals`/`acid` já reagem) e wall por célula. Neutro = 0 quando off.
 - **MIDI out opcional:** `tracking.midi_channel` (-1 = off; 0–15 = canal) emite CC20=presença, CC21=movimento, CC22=mãoE, CC23=mãoD a ~10 Hz — mapear no synth/VJ sem código.
 - **UI:** seção `// TRACKING` no inspector (após KINECT): ON/OFF, fonte (`kinect: body`/`webcam: motion`), canal MIDI, slider SMOOTH e status ao vivo dos sinais. A fonte webcam segue a câmera escolhida no painel (mesmo retarget do Piano).
-- Smoke: `--smoke-tracking` injeta esqueleto sintético **e** frames BGRA sintéticos para `webcam_motion` — medido `tracking=ok:...:status=synthetic:webcam=ok` sem hardware. **Validação física (2026-12-10):** smoke live 30s com `webcam:HD` real — 321 frames, blobs 2–6 em movimento real, fps_avg=31,3.
-- **Pendente:** gate físico com Kinect 1473 real para `kinect_skeleton`; rosto/mãos finas (MediaPipe — decisão separada); ponte OSC externa (Fase 19).
+- Smoke: `--smoke-tracking` injeta esqueleto sintético **e** frames BGRA sintéticos para `webcam_motion` — medido `tracking=ok:...:status=synthetic:webcam=ok` sem hardware. **Validação física (2026-12-10):** `webcam_motion` com `webcam:HD` real (321 frames, blobs 2–6, fps_avg=31,3) e **`kinect_skeleton` com Kinect real** (frames=1133 em ~42s ≈27fps de esqueleto rastreado; arbitragem USB com webcam validada — sensor cede o device automaticamente).
+- **Pendente:** rosto/mãos finas (MediaPipe — decisão separada); ponte OSC externa (Fase 19); upgrades futuros do blob core se necessário (ROI, trilhas com predição, absorção configurável).
 
 ## Testes periodicos
 

@@ -505,7 +505,7 @@ Tracking de corpo, rosto, mãos.
 - [x] MIDI out opcional: `midi_channel` emite CC20-23 (presença/movimento/mãoE/mãoD) a ~10 Hz.
 - [x] `RetargetCamera` segue a câmera do palco (mesmo hook do PianoModule).
 
-**Pendente:** gate físico com Kinect 1473 real (avisar antes de ligar; não usar junto com HD UserFacing por conflito de driver) para a fonte `kinect_skeleton`; rosto/mãos finas (câmera/MediaPipe, decisão separada — dependência nativa); eventual ponte OSC para software externo (Fase 19); upgrades futuros do blob core se necessário (ROI, trilhas com predição, absorção configurável).
+**Pendente:** rosto/mãos finas (câmera/MediaPipe, decisão separada — dependência nativa); eventual ponte OSC para software externo (Fase 19); upgrades futuros do blob core se necessário (ROI, trilhas com predição, absorção configurável). ~~Gate físico `kinect_skeleton`~~ **validado 2026-12-10** (frames=1133/42s ≈27fps com pessoa real; arbitragem USB webcam×Kinect ok).
 
 ### Fase 15 — Instalações Interativas
 Sensores, estados persistentes, watchdog, boot automático.
