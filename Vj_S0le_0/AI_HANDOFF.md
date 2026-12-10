@@ -8,10 +8,10 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 
 | Campo | Valor |
 |-------|-------|
-| **Data/Sessao** | 2026-12-10 (noite — **Fase 18 Em implementação**: modo generativo pointcloud) |
-| **Fase Atual** | **Fase 18 (Point Cloud) — Em implementação (software)** — modo generativo `pointcloud` (nuvem 3D em fragment shader, órbita por tracking/kinect, névoa volumétrica). RGBD real/`u_depth` pendentes de bridge+hardware. Fases 16 e 17 também Em implementação (software). |
+| **Data/Sessao** | 2026-12-10 (noite — **Fase 19 Em implementação**: ponte OSC) |
+| **Fase Atual** | **Fase 19 (Interoperabilidade) — Em implementação (software)** — `OscModule` UDP bidirecional (sinais `/vj/*` out + comandos in → scene/gen/cinema), codec `OscPacket` puro, schema v18, UI `// OSC`. Fases 16/17/18 também Em implementação (software). |
 | **Branch/Commits locais** | `main`; commits `[IA-devin]` desta sessão em push |
-| **Status** | Build limpo, suíte **73/73**. `--smoke-generative` ok com 9/9 modos (~31fps). Fases 15 concluída; 16/17/18 software implementado. |
+| **Status** | Build limpo, suíte **82/82** (9 testes OSC novos, incl. loopback UDP real). Bug do codec (`\0` terminador) pego pelos testes. Pendente: validação com TD/Ableton/Resolume, Spout/Syphon. |
 
 ### ⏸️ Retomar depois — pendências Kinect (ver KNOWN_ISSUES.md)
 
@@ -43,7 +43,8 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - **Em implementação (software base):** Fase 16 — Iluminação (LightingModule, Art-Net/sACN/serial, pixel maps → ESP32/WLED, UI // LIGHT, schema v17). Pendentes: fixture editor, MIDI learn p/ canais, DDP, validação com hardware real.
 - **Em implementação (software; hardware pendente):** Fase 17 — Profundidade (`kinect_depth` no tracking + estudo RealSense documentado). Pendentes: `kinect:player`/`rawdepth` com pessoa real, device RealSense físico se adquirido.
 - **Em implementação (software; hardware pendente):** Fase 18 — Point Cloud (modo generativo `pointcloud`). Pendentes: `kinect:rgbd` no bridge, textura `u_depth` p/ shaders, point cloud de frames depth reais.
-- **Planejadas:** Fase 19; **usuário autorizou iniciar ANTES dos gates do MVP** (2026-12-10 — "fase 16,17,18,19" + "pode iniciar" + "continuar fase 17 deixar pendente validações de hardware" + "continuar").
+- **Em implementação (software; hardware pendente):** Fase 19 — Interoperabilidade (ponte OSC `/vj/*` bidirecional, schema v18, UI // OSC). Pendentes: validação com TouchDesigner/Ableton/Resolume, signals de piano/mapping/wall, Spout/Syphon.
+- **Planejadas:** — (Fase 19 iniciada); **usuário autorizou iniciar ANTES dos gates do MVP** (2026-12-10 — "fase 16,17,18,19" + "pode iniciar" + "continuar fase 17 deixar pendente validações de hardware" + "continuar").
 - **Gates físicos prioritários:** Gate A (medição PresentMon/fotodiodo/quads), Gate E (wall 2x2 com 4 telas), Kinect físico (seated/near-range + mic), câmera + sintetizador, áudio real, LTC de equipamento real.
 - **Extensões generativas:** `rotoscope` (aquarela/linhas/gotas, referência Rotroscop-Art) e `signals` (silhueta abstrata/zones 3x2, referência Circle-000).
 

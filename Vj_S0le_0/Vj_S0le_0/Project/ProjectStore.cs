@@ -243,6 +243,8 @@ public sealed class ProjectStore
             // (disabled, empty items), so nothing to backfill.
             // v16 -> v17: lighting defaults through the deserializer
             // (disabled, no outputs/patches/pixel maps), so nothing to backfill.
+            // v17 -> v18: osc defaults through the deserializer
+            // (disabled, 127.0.0.1:9000 out / :9001 in @30Hz), so nothing to backfill.
             doc.SchemaVersion++;
         }
         doc.AppVersion = "0.18.0-installations";

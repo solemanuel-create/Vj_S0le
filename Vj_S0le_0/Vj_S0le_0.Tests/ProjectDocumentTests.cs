@@ -9,7 +9,7 @@ public class ProjectDocumentTests
     public void SchemaVersion_IsCurrent()
     {
         Assert.Equal(ProjectDocument.CurrentSchemaVersion, new ProjectDocument().SchemaVersion);
-        Assert.Equal(17, ProjectDocument.CurrentSchemaVersion);
+        Assert.Equal(18, ProjectDocument.CurrentSchemaVersion);
     }
 
     [Fact]

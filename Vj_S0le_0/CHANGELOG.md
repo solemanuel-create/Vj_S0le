@@ -5,6 +5,12 @@ Historico de mudancas no formato Keep a Changelog.
 ## [Unreleased]
 
 ### Added
+- **Fase 19 — Interoperabilidade (schema v18):**
+  - **Ponte OSC bidirecional** (`OscModule` + codec puro `OscPacket`): UDP OSC 1.0 com suporte a bundles. Envia sinais vivos `/vj/audio/*`, `/vj/tracking/*`, `/vj/scene/*`, `/vj/gen/*`, `/vj/cinema/*` em `osc.out_hz` (default 30Hz) p/ TouchDesigner/Ableton/Resolume/etc.; recebe comandos `/vj/scene/switch`, `/vj/gen/mode`, `/vj/gen/enabled`, `/vj/cinema/{play,pause,stop,toggle}` que roteiam p/ os módulos reais. Config: host/portas/hz + ON/OFF na UI `// OSC`; schema `OscSettings` (migração sem backfill).
+  - **Cobertura confirmada:** NDI (`NdiMediaSource`/`NdiSender`), MIDI e Art-Net/sACN já existiam — OSC é o protocolo que faltava p/ TD/Ableton/Blender.
+  - **Testes:** 9 novos (`OscPacketTests` 6 + `OscModuleTests` 3 com loopback UDP real). Bug pego pelos testes: `WritePadded` não emitia o `\0` terminador — endereços com comprimento múltiplo de 4 corrompiam o datagrama. Suíte **82/82**.
+  - **Pendente:** validação com TD/Ableton/Resolume, signals de piano/mapping/wall na saída, bundles com timetag real, Spout/Syphon (bridges nativas).
+
 - **Fase 18 — Point Cloud (software; RGBD/hardware pendente):**
   - **Modo generativo `pointcloud`** (9º modo): nuvem de pontos 3D real em fragment shader — partículas por célula com posição 3D via hash+deriva+sinais, câmera em órbita (pan segue tracking/kinect), projeção em perspectiva (perto=maior/quente, longe na névoa), enxame converge para o centro do corpo, névoa volumétrica fbm de fundo. Auto-registra na UI `// GENERATIVE` e no `--smoke-generative` (compile ok + probe, 9/9 modos ~31fps). Aliases: `pc`, `point-cloud`, `swarm`, `starfield` etc.
   - **Docs:** ADR em DECISIONS.md + fontes em REFERENCES.md (grid-based particles, point tunnel ISF, raymarch volumétrico adiado por custo).

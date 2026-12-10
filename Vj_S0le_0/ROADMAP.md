@@ -568,7 +568,21 @@ RGBD, volumetria, point clouds.
 ### Fase 19 — Interoperabilidade
 NDI, Syphon, Spout, Ableton, TouchDesigner, Unreal, Blender.
 
-**Status:** Planejada; não iniciada.
+**Status:** 🚧 Em implementação (ponte OSC implementada; validação com software externo pendente).
+
+**Cobertura existente (confirmada):** NDI já implementado (`NdiMediaSource`/`NdiSender`/`NdiInterop`), MIDI completo (Fase 8+), Art-Net/sACN/DMX (Fase 16).
+
+**Implementado (2026-12-10):**
+- [x] **Ponte OSC bidirecional** (`OscModule`, UDP, OSC 1.0 com bundles): codec puro `OscPacket.cs` (encode/decode f/i/I/s/b/T/F/N/c + `#bundle` achatado, decode tolerante a lixo). Saída `/vj/*` a `osc.out_hz` (default 30Hz): `/vj/audio/{level,low,mid,high,peak,onset,bpm,rms,centroid,pitch}`, `/vj/tracking/{presence,motion,cx,cy,hand_l,hand_r,blobs}`, `/vj/scene/{index,count,name}`, `/vj/gen/{enabled,mode}`, `/vj/cinema/playing` — modo/enabled/scene-name só na troca. Entrada: `/vj/scene/switch|goto` (f|i), `/vj/gen/mode` (s), `/vj/gen/enabled` (f|i), `/vj/cinema/{play,pause,stop,toggle}` (bang) — roteados via `CommandHandler` no shell p/ `SceneModule.SwitchTo`, `GenerativeModule.SelectMode/SetEnabled`, `CinemaModule` transporte.
+- [x] **Schema v18**: `OscSettings` (`enabled`, `out_enabled`, `out_host`, `out_port` 9000, `in_port` 9001, `out_hz` 30) — migração sem backfill (defaults do deserializer).
+- [x] **UI `// OSC`** no inspector: ON/OFF, host/porta de saída, porta de entrada (0=off, reinicia listener na troca), Hz, status tx/rx/último endereço.
+- [x] **Testes**: `OscPacketTests` (6 — round-trip, strings, bundles, lixo) + `OscModuleTests` (3 — tx UDP loopback decodificável, rx despacha p/ handler, disabled não envia). Suíte 82/82.
+
+**Pendente:**
+- [ ] Validação com TouchDesigner (OSC In CHOP), Ableton (AbletonOSC/TDAbleton) e Resolume — ajustes de convenção de endereço se necessário
+- [ ] Saída OSC de signals de piano/mapping/wall (hoje só audio/tracking/scene/gen/cinema)
+- [ ] Bundles com timetag real (hoje mensagens simples + decode de bundles recebidos)
+- [ ] Spout (Windows) e Syphon (macOS) — bridges nativas separadas; NDI já cobre o caso principal
 
 ### Extensão 20 — Video Wall / Multi-screen
 Saída em 3ª/4ª tela e muro de vídeo (ex.: 2x2).

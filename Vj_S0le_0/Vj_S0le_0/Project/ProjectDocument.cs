@@ -10,7 +10,7 @@ namespace Vj_S0le_0.Project;
 
 public sealed class ProjectDocument
 {
-    public const int CurrentSchemaVersion = 17;
+    public const int CurrentSchemaVersion = 18;
 
     [JsonPropertyName("schema_version")]
     public int SchemaVersion { get; set; } = CurrentSchemaVersion;
@@ -79,6 +79,10 @@ public sealed class ProjectDocument
     /// <summary>Iluminacao DMX/Art-Net/sACN (Fase 16).</summary>
     [JsonPropertyName("lighting")]
     public LightingSettings Lighting { get; set; } = new();
+
+    /// <summary>Ponte OSC p/ interoperabilidade (Fase 19).</summary>
+    [JsonPropertyName("osc")]
+    public OscSettings Osc { get; set; } = new();
 
     [JsonPropertyName("program_out")]
     public ProgramOutSettings ProgramOut { get; set; } = new();
@@ -1075,6 +1079,37 @@ public sealed class LightingSettings
 
     [JsonPropertyName("pixel_maps")]
     public List<LightingPixelMap> PixelMaps { get; set; } = new();
+}
+
+/// <summary>
+/// Ponte OSC (Fase 19): envia sinais vivos (audio/tracking/cena/gen/cinema)
+/// p/ software externo (TouchDesigner, Ableton, Resolume, Blender) e recebe
+/// comandos de controle. UDP — sem conexao; host/portas sao configuracao.
+/// </summary>
+public sealed class OscSettings
+{
+    [JsonPropertyName("enabled")]
+    public bool Enabled { get; set; }
+
+    /// <summary>Envia os sinais /vj/* para out_host:out_port.</summary>
+    [JsonPropertyName("out_enabled")]
+    public bool OutEnabled { get; set; } = true;
+
+    /// <summary>Host destino dos sinais (ex.: "127.0.0.1", IP da máquina TD).</summary>
+    [JsonPropertyName("out_host")]
+    public string OutHost { get; set; } = "127.0.0.1";
+
+    /// <summary>Porta UDP de saída (TD OSC In CHOP default comum: 10000).</summary>
+    [JsonPropertyName("out_port")]
+    public int OutPort { get; set; } = 9000;
+
+    /// <summary>Porta UDP de entrada p/ comandos (/vj/scene, /vj/gen/mode...). 0 = off.</summary>
+    [JsonPropertyName("in_port")]
+    public int InPort { get; set; } = 9001;
+
+    /// <summary>Taxa de envio dos sinais (1..60 Hz).</summary>
+    [JsonPropertyName("out_hz")]
+    public double OutHz { get; set; } = 30.0;
 }
 
 /// <summary>Destino de um universo DMX.</summary>

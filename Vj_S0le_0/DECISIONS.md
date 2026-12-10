@@ -1013,3 +1013,33 @@ generativo reativo — sem depender de câmera.
 **Trade-offs:** sem ordenação de profundidade (partículas são pontos
 aditivos — correto para o visual); partícula que projeta fora da célula
 some (twinkle intencional); névoa é 2D procedural, não volume real.
+
+## ADR — Fase 19: Interoperabilidade (ponte OSC)
+
+**Contexto:** a fase pede NDI, Syphon, Spout, Ableton, TouchDesigner,
+Unreal, Blender. NDI já existia (`NdiMediaSource`/`NdiSender`/`NdiInterop`),
+MIDI completo, Art-Net/sACN na Fase 16. O protocolo que faltava e que todos
+esses softwares falam é **OSC** (UDP, sem conexão, mensagens tipadas).
+
+**Decisões:**
+
+1. **OSC como ponte principal** — codec OSC 1.0 puro (`Osc/OscPacket.cs`,
+   sem sockets) + `OscModule` (UDP in/out). Cobre TouchDesigner (OSC In/Out
+   CHOP/DAT), Ableton (AbletonOSC/TDAbletonOSC), Resolume, Blender, Unreal
+   sem dependência nativa.
+2. **Endereços `/vj/<domínio>/<sinal>`** — convenção AbletonOSC
+   (`/live/...`): `/vj/audio/low`, `/vj/tracking/presence`,
+   `/vj/scene/index`, `/vj/gen/mode`, `/vj/cinema/playing`. Strings e
+   inteiros só na troca de estado (padrão send-on-change do OSC Out CHOP
+   do TD — reduz tráfego UDP).
+3. **Comandos de entrada via `CommandHandler`** — o módulo não conhece os
+   módulos de controle; o shell roteia `/vj/scene/switch`, `/vj/gen/mode`,
+   `/vj/gen/enabled`, `/vj/cinema/*` p/ `SwitchTo`/`SelectMode`/
+   `SetEnabled`/transporte. Mantém o módulo testável sem WPF.
+4. **Spout/Syphon adiados** — Spout exige SDK nativo Windows, Syphon é
+   macOS-only; NDI já cobre compartilhamento de textura. Reavaliar se um
+   parceiro exigir baixa latência de frame.
+
+**Trade-offs:** sem timestamp real nos bundles de saída (mensagens simples;
+decode de bundles recebidos suportado); endereços `/vj/*` são convenção
+nossa — mapeamento p/ TD/Ableton fica do lado do software externo.

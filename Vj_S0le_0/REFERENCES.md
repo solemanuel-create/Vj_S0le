@@ -1332,3 +1332,17 @@ bridge KFB1 como caminho de integração.
 `pointcloud` em fragment shader (partículas 3D por célula + órbita de
 câmera + névoa volumétrica barata); RGBD real (`kinect:rgbd`) e textura
 `u_depth` para shaders ficam pendentes de bridge/hardware.
+
+### Interoperabilidade / OSC (Fase 19, 2026-12-10)
+
+| Recurso | O que foi observado |
+|---|---|
+| [TouchDesigner Docs — OSC Out CHOP](https://docs.derivative.ca/OSC_Out_CHOP/) | OSC sobre UDP; bundles com timetag; send-on-change para reduzir tráfego — nosso `/vj/gen/mode`, `/vj/scene/name` e `/vj/gen/enabled` só emitem na troca, mesmo padrão. |
+| [AbletonOSC](https://abletonoss.github.io/abletonosc-doc/) | Convenção `/live/<track>/<device>/<param>` com args tipados f/i/s — valida o esquema de endereços hierárquicos `/vj/<domínio>/<sinal>` adotado. |
+| [TDAbletonOSC](https://docs.derivative.ca/TDAbletonOSC_TOP/) + [OSC 1.0 spec](https://opensoundcontrol.stanford.edu/spec-1_0.html) | OSC 1.0: strings NUL-terminated + pad 4, typetags, `#bundle` com timetag — implementado no codec puro `OscPacket` (decode achata bundles). |
+| [kevinraymond/fosfora](https://github.com/kevinraymond/fosfora) | Engine VJ Rust/wgpu com NDI/Spout/Syphon + MIDI/OSC — confirma OSC como protocolo comum VJ↔externo (Spout/Syphon ficam como bridges futuras). |
+
+**Decisões de escopo F19 (registradas em DECISIONS.md):** ponte OSC
+bidirecional UDP (sinais `/vj/*` out + comandos in roteados aos módulos);
+NDI/MIDI/Art-Net já existiam — OSC cobre TD/Ableton/Blender/Resolume.
+Spout (Windows) e Syphon (macOS) exigem bridges nativas e ficam pendentes.

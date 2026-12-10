@@ -1383,6 +1383,46 @@
                                 </StackPanel>
                             </Border>
                             <Border Padding="12,8" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1">
+                                <StackPanel>
+                                    <DockPanel>
+                                        <TextBlock Text="// OSC" Style="{StaticResource Lbl}"/>
+                                        <TextBlock x:Name="OscInfoText" Text="off" Style="{StaticResource Mono}" FontSize="9"
+                                                   Foreground="{StaticResource Faint}" HorizontalAlignment="Right"/>
+                                    </DockPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
+                                        <Button x:Name="OscBtn" Style="{StaticResource SegBtn}" Padding="8,2" Margin="0,0,6,0"
+                                                Click="OscBtn_Click"
+                                                ToolTip="Ponte OSC (Fase 19): envia sinais /vj/* por UDP p/ TouchDesigner/Ableton/etc. e recebe comandos de controle">
+                                            <TextBlock x:Name="OscBtnText" Text="OFF" FontSize="8" FontWeight="Bold"/>
+                                        </Button>
+                                        <TextBlock Text="OUT →" Style="{StaticResource Mono}" FontSize="8"
+                                                   Foreground="{StaticResource Faint}" VerticalAlignment="Center"/>
+                                        <TextBox x:Name="OscOutHostBox" FontSize="9" Padding="3,1" Width="74" Margin="4,0,4,0"
+                                                 LostFocus="OscOutHost_Commit" KeyDown="OscEditor_KeyDown"
+                                                 ToolTip="Host destino dos sinais OSC (ex.: 127.0.0.1 ou IP da máquina TouchDesigner)"/>
+                                        <TextBox x:Name="OscOutPortBox" FontSize="9" Padding="3,1" Width="44"
+                                                 LostFocus="OscOutPort_Commit" KeyDown="OscEditor_KeyDown"
+                                                 ToolTip="Porta UDP de saída (TD OSC In CHOP: tipicamente 10000+)"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                                        <TextBlock Text="IN :" Style="{StaticResource Mono}" FontSize="8"
+                                                   Foreground="{StaticResource Faint}" VerticalAlignment="Center"/>
+                                        <TextBox x:Name="OscInPortBox" FontSize="9" Padding="3,1" Width="44" Margin="4,0,4,0"
+                                                 LostFocus="OscInPort_Commit" KeyDown="OscEditor_KeyDown"
+                                                 ToolTip="Porta UDP de entrada p/ comandos OSC (/vj/scene/switch, /vj/gen/mode, /vj/cinema/*); 0 = off"/>
+                                        <TextBlock Text="HZ" Style="{StaticResource Mono}" FontSize="8"
+                                                   Foreground="{StaticResource Faint}" VerticalAlignment="Center"/>
+                                        <TextBox x:Name="OscHzBox" FontSize="9" Padding="3,1" Width="34" Margin="4,0,0,0"
+                                                 LostFocus="OscHz_Commit" KeyDown="OscEditor_KeyDown"
+                                                 ToolTip="Taxa de envio dos sinais (1-60 Hz, default 30)"/>
+                                    </StackPanel>
+                                    <TextBlock x:Name="OscStatusText" Text="" Style="{StaticResource Mono}" FontSize="8"
+                                               Foreground="{StaticResource Muted}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                                    <TextBlock Text="saída: /vj/audio/* /vj/tracking/* /vj/scene/* /vj/gen/* /vj/cinema/* — entrada: /vj/scene/switch (f|i) /vj/gen/mode (s) /vj/gen/enabled (f|i) /vj/cinema/play|pause|stop|toggle (bang)"
+                                               Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Padding="12,8" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1">
                                 <DockPanel>
                                     <TextBlock Text="// WALL" Style="{StaticResource Lbl}"/>
                                     <TextBlock x:Name="WallInfoText" Text="off" Style="{StaticResource Mono}" FontSize="9"
