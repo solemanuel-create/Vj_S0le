@@ -1,5 +1,6 @@
 using System;
 using System.Windows;
+using System.Windows.Threading;
 using Microsoft.Win32;
 using Vj_S0le_0.Core;
 using Forms = System.Windows.Forms;
@@ -23,6 +24,7 @@ public sealed class OutputModule : IModule
     private readonly object _gate = new();
     private readonly List<int> _wallScreens = new();
     private bool _subscribed;
+    private DispatcherTimer? _displaySettleTimer;
 
     public OutputModule(Window window, ILogger logger, Action<bool>? setChromeVisible = null)
     {
@@ -272,17 +274,45 @@ public sealed class OutputModule : IModule
         {
             _window.Dispatcher.BeginInvoke(new Action(() =>
             {
-                var screens = SafeScreens();
-                _logger.Info($"[Output] Display settings changed: screens={screens.Length}, requested={RequestedScreen} wall={_wallScreens.Count}");
-                // Re-apply the requested target. If it vanished, Apply() falls
-                // back to the primary screen and logs the change.
-                if (WallActive) SetWall(_wallScreens);
-                else Apply(RequestedScreen < 0 ? 0 : RequestedScreen, IsFullscreen);
+                // Coalesce bursts (a cable pull fires several WM_DISPLAYCHANGE
+                // while the GPU/driver finishes teardown) and let the OS
+                // settle before touching window geometry — re-applying
+                // immediately can deadlock inside Win32/WPF while a display
+                // is mid-removal (observed as a full UI freeze on real
+                // HDMI hot-unplug, 2026-12-10).
+                _displaySettleTimer?.Stop();
+                _displaySettleTimer = new DispatcherTimer
+                {
+                    Interval = TimeSpan.FromMilliseconds(750)
+                };
+                _displaySettleTimer.Tick += (_, _) =>
+                {
+                    _displaySettleTimer?.Stop();
+                    ReapplyAfterDisplayChange();
+                };
+                _displaySettleTimer.Start();
             }));
         }
         catch (Exception ex)
         {
             _logger.Warn($"[Output] Display change handling failed: {ex.Message}");
+        }
+    }
+
+    private void ReapplyAfterDisplayChange()
+    {
+        try
+        {
+            var screens = SafeScreens();
+            _logger.Info($"[Output] Display settings changed: screens={screens.Length}, requested={RequestedScreen} wall={_wallScreens.Count}");
+            // Re-apply the requested target. If it vanished, Apply() falls
+            // back to the primary screen and logs the change.
+            if (WallActive) SetWall(_wallScreens);
+            else Apply(RequestedScreen < 0 ? 0 : RequestedScreen, IsFullscreen);
+        }
+        catch (Exception ex)
+        {
+            _logger.Warn($"[Output] Display change re-apply failed: {ex.Message}");
         }
     }
 
@@ -304,6 +334,7 @@ public sealed class OutputModule : IModule
 
     public void Shutdown()
     {
+        _displaySettleTimer?.Stop();
         if (_subscribed)
         {
             try { SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged; } catch { }

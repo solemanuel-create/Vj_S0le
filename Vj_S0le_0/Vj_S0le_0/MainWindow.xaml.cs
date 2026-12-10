@@ -9315,11 +9315,21 @@ void main()
         }
     }
 
+    private DispatcherTimer? _displaySettleTimer;
+
     private void OnSystemDisplaySettingsChanged(object? sender, EventArgs e)
     {
-        // Defer past the OS settle time (same pattern as OutputModule) so
-        // Screen.AllScreens reflects the final topology, and stay on UI thread.
-        Dispatcher.BeginInvoke(new Action(OnDisplayTopologyChanged), DispatcherPriority.Background);
+        // Coalesce bursts and let the OS settle before touching windows —
+        // same rationale as OutputModule's settle timer (real HDMI
+        // hot-unplug froze the UI when geometry was touched mid-teardown).
+        _displaySettleTimer?.Stop();
+        _displaySettleTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(750) };
+        _displaySettleTimer.Tick += (_, _) =>
+        {
+            _displaySettleTimer?.Stop();
+            OnDisplayTopologyChanged();
+        };
+        _displaySettleTimer.Start();
     }
 
     private void Window_Closed(object sender, EventArgs e)
@@ -9327,6 +9337,7 @@ void main()
         try
         {
             Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnSystemDisplaySettingsChanged;
+            _displaySettleTimer?.Stop();
             StopRenderLoop();
             // The program-out window cancels external closes by design —
             // close it through the owner path before the app tears down.

@@ -767,5 +767,12 @@ rodada de 120s; o log nao registrou o evento).
   automaticamente no display correto.
 - Resolucao nativa (0x0) re-derivada do novo display no retarget.
 
-**Validacao:** build Release 0 avisos; teste fisico de hot-unplug pendente
-(repetir rodada de 120s com o build novo).
+**Bug adicional encontrado no reteste fisico:** cabo HDMI real congelou o
+app dentro do callback de display-change (log parou antes do Apply). Causa:
+tocar geometria de janela enquanto o driver ainda desmonta o monitor.
+Correcao: settle de 750ms via DispatcherTimer coalescente nos dois handlers
+(OutputModule + MainWindow) — bursts de WM_DISPLAYCHANGE sao agrupados.
+
+**Validacao:** build Release 0 avisos, 52/52 testes; simulacao
+displayswitch /internal+/extend validou suspend->reopen->shutdown limpo;
+reteste com cabo real pendente.

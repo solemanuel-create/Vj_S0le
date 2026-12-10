@@ -1183,3 +1183,13 @@ saia ou entrava — a janela ficava stale no desktop virtual e o feed podia
 cair na tela errada. Agora: DeviceName persistido, suspensao quando o alvo
 some (nunca cobre o console no meio de um set) e reabertura automatica na
 reconexao.
+
+**Bug 2 (hot-unplug real, 2026-12-10):** com cabo HDMI de verdade o app
+congelou na desconexao — log parou em "Display settings changed" dentro do
+callback do OutputModule, antes do Apply completar. Reproducao por
+`displayswitch /internal`+`/extend` NAO congela (topologia muda limpa) —
+a diferenca e' o teardown do driver/GPU em cabo real, que dispara varios
+WM_DISPLAYCHANGE enquanto o monitor ainda esta sendo desmontado. Correcao:
+`DispatcherTimer` de 750ms coalescente em OutputModule E MainWindow —
+so' tocamos geometria de janela depois que a topologia assenta. Simulado:
+suspend 14:50:15 -> reopen 14:50:26 -> shutdown limpo 120s.
