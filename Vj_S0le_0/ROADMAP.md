@@ -406,39 +406,39 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 - [x] Captura real abre/fecha limpa (`Linha (Studio 24c)`, `blocks=269` em ~5,7 s, `shutdown clean`)
 - [x] Regressoes MIDI e Piano ok em schema v6 (`midi=ok`, `piano=ok`)
 
-### Fase 10 — Shaders
+### Fase 10 ? Shaders
 
-**Status:** Pronta para gate (GLSL/ISF, hot reload, aliases e smokes concluídos; saída real pendente)
+**Status:** ? Concluida (GLSL/ISF, hot reload, aliases, smokes e validacao visual no projetor pelo artista 2026-12-10)
 
 **Tarefas:**
-- [x] Biblioteca de shaders (`shaders/*.fs|.frag|.glsl|.isf`) lida na abertura e recarregável; exemplos copiados no build
-- [x] Varredura recursiva (subpastas/packs) com religação do arquivo ativo por caminho relativo
-- [x] Hot reload (~1 s): carimbos de arquivo/diretório → recarga e recompilação sem reiniciar
-- [x] Contrato GLSL próprio (`u_time`, `u_resolution`, `u_alpha`, `u_audio_low/mid/high`)
+- [x] Biblioteca de shaders (`shaders/*.fs|.frag|.glsl|.isf`) lida na abertura e recarregavel; exemplos copiados no build
+- [x] Varredura recursiva (subpastas/packs) com religacao do arquivo ativo por caminho relativo
+- [x] Hot reload (~1 s): carimbos de arquivo/diretorio -> recarga e recompilacao sem reiniciar
+- [x] Contrato GLSL proprio (`u_time`, `u_resolution`, `u_alpha`, `u_audio_low/mid/high`)
 - [x] Aliases de compatibilidade: `u_delta/u_frame/u_date` (glslViewer) e `iTime/iResolution/iFrame/iDate` (Shadertoy), respeitando float vs int declarado
 - [x] ISF Generator: header JSON, `TIME`/`RENDERSIZE`/`DATE`/`PASSINDEX`, inputs float/bool/long; rejeita filtros com imagem/audio
-- [x] Compilação/link sob demanda no `RenderModule` (contexto GL atual) com log do compilador no HUD/log
+- [x] Compilacao/link sob demanda no `RenderModule` (contexto GL atual) com log do compilador no HUD/log
 - [x] Desenho fullscreen com blend sobre a cena; tecla `S` cicla; `--shader`, `--shader-dir`
-- [x] Schema v7 (`shader`) + migração v6→v7
-- [x] `--smoke-shader` com pass/ISF/alias em subpasta/hot reload/fail sintéticos, sonda `ReadPixels` e persistência
-- [ ] Shader de autoria validado em projetor/saída real
+- [x] Schema v7 (`shader`) + migracao v6->v7
+- [x] `--smoke-shader` com pass/ISF/alias em subpasta/hot reload/fail sinteticos, sonda `ReadPixels` e persistencia
+- [x] Shader validado em projetor/saida real (BenQ MS527, 2026-12-10, aprovado pelo artista)
 
-**Critério de Pronto:**
-- [x] Biblioteca enumera e compila GLSL e ISF (3 exemplos + 4 sintéticos no smoke, um em subpasta)
-- [x] Hot reload aplica edição em disco na cena ativa (`hot_probe` muda de cor após reescrever o arquivo)
-- [x] Alias Shadertoy alimentado de ponta a ponta (`alias_probe=px=255,255,255` só sai se `iResolution`/`iTime`/`u_delta`/`iFrame` chegam)
-- [x] Erro de sintaxe reportado sem derrubar o render (sonda do pass/ISF ok após o fail)
-- [x] Parâmetros de áudio chegam ao shader (uniformes ligados às bandas da Fase 9)
+**Criterio de Pronto:**
+- [x] Biblioteca enumera e compila GLSL e ISF (3 exemplos + 4 sinteticos no smoke, um em subpasta)
+- [x] Hot reload aplica edicao em disco na cena ativa (`hot_probe` muda de cor apos reescrever o arquivo)
+- [x] Alias Shadertoy alimentado de ponta a ponta (`alias_probe=px=255,255,255` so sai se `iResolution`/`iTime`/`u_delta`/`iFrame` chegam)
+- [x] Erro de sintaxe reportado sem derrubar o render (sonda do pass/ISF ok apos o fail)
+- [x] Parametros de audio chegam ao shader (uniformes ligados as bandas da Fase 9)
 - [x] Projeto persiste `shader` em schema v7 (`persist=ok`) e reabre ativo
-- [ ] Output visual aprovado pelo artista em saída física
+- [x] Output visual aprovado pelo artista em saida fisica (projetor BenQ MS527, 2026-12-10)
 
 **Gate de Fase 10:**
-- [x] Build isolada sem avisos (`%TEMP%\vjdiag14`; opções novas em `%TEMP%\vjdiag15`)
-- [x] `shader=ok:lib=4:pass=ok:isf=ok:alias=ok:hot=ok:fail=ok:persist=ok`, FPS médio 84,50, `shutdown clean`
-- [x] Regressões áudio/MIDI/piano ok em schema v7
-- [ ] Sessão com projetor e shaders de autoria
+- [x] Build isolada sem avisos (`%TEMP%\vjdiag14`; opcoes novas em `%TEMP%\vjdiag15`)
+- [x] `shader=ok:lib=4:pass=ok:isf=ok:alias=ok:hot=ok:fail=ok:persist=ok`, FPS medio 84,50, `shutdown clean`
+- [x] Regressoes audio/MIDI/piano ok em schema v7
+- [x] Sessao com projetor e shaders validada (BenQ MS527, 2026-12-10)
 
-**Próxima:** Fase 11 (Arte Generativa).
+**Proxima:** Fase 11 (Arte Generativa).
 
 ### Fase 11 — Arte Generativa
 Noise, geometria procedural, feedback, partículas.

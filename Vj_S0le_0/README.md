@@ -79,7 +79,7 @@ experiência real)** especializado em:
 | 7 | MIDI | ✅ Concluída | winmm in/out, learn, MIDI MAP, persistência, hot-plug e APC40 validado (Gate B) |
 | 8 | Webcam Piano | ✅ Concluída | Frame differencing, escalas, note on/off, smoke + câmera real/Vital confirmado (Gate D) |
 | 9 | Audio Reativo | ✅ Concluída | waveIn, FFT, bandas, onsets, BPM; captura real + Gate C (guitarra/Studio 24c) validados |
-| 10 | Shaders GLSL/ISF | Pronta para gate físico | GLSL/ISF, hot reload, aliases e erro isolado |
+| 10 | Shaders GLSL/ISF | ✅ Concluída | GLSL/ISF, hot reload, aliases, erro isolado e validação visual no projetor (2026-12-10) |
 | 11 | Arte Generativa | Pronta para gate artístico/físico | Sete modos GLSL, feedback, áudio e persistência |
 | 12 | Live Cinema | ✅ Concluída | Timeline, cues, setlist+auto-next, speed, MIDI Clock/MTC/LTC validados ao vivo |
 | 13 | Videoarte | Pronta para gate parcial | Transporte once/loop/pingpong, in/out, velocidade e seek |
