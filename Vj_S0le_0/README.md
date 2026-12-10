@@ -77,7 +77,7 @@ experiência real)** especializado em:
 | 5 | Performance VJ | ✅ Concluída | Cenas, crossfade, presets, banco e soak de 1h (`fps_avg=110,10`) |
 | 6 | Video Mapping | ✅ Concluída | Homografia, máscaras, editor `M`, persistência, 8 quads a 86,6 FPS e gate projetor validado |
 | 7 | MIDI | ✅ Concluída | winmm in/out, learn, MIDI MAP, persistência, hot-plug e APC40 validado (Gate B) |
-| 8 | Webcam Piano | Pronta para gate físico | Frame differencing, escalas, note on/off e smoke sintético |
+| 8 | Webcam Piano | ✅ Concluída | Frame differencing, escalas, note on/off, smoke + câmera real/Vital confirmado (Gate D) |
 | 9 | Audio Reativo | Pronta para gate físico | waveIn, FFT, bandas, onsets, BPM e captura real sem crash |
 | 10 | Shaders GLSL/ISF | Pronta para gate físico | GLSL/ISF, hot reload, aliases e erro isolado |
 | 11 | Arte Generativa | Pronta para gate artístico/físico | Sete modos GLSL, feedback, áudio e persistência |

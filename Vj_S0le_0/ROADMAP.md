@@ -350,9 +350,9 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 
 ---
 
-### Fase 8 — Webcam Piano (pedido do artista; entra antes do Bloco B)
+### Fase 8 ? Webcam Piano (pedido do artista; entra antes do Bloco B)
 
-**Status:** Pronta para gate (smoke sintético concluído; câmera real + sintetizador/DAW pendentes)
+**Status:** ? Concluida (smoke sintetico + camera real + synth confirmados pelo artista; Gate D ok)
 
 **Origem:** referencia [Webcam Piano v1.5 (Memo Akten, GPL-3.0)](REFERENCES.md#-webcam-piano-fase-8), aplicada sobre a webcam e a saida MIDI ja existentes.
 
@@ -360,26 +360,26 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 - [x] Frame differencing em 160x120 a 15 Hz (cinza media RGB, blur 3x3, normalizacao por area)
 - [x] Grade 8x6, 7 escalas, root/threshold/decay/velocity/canal configuraveis
 - [x] Note on/off por transicao + all-notes-off em disable/shutdown
-- [x] Schema v5 (`piano`) + migracao v4→v5
+- [x] Schema v5 (`piano`) + migracao v4->v5
 - [x] Overlay GL dos pads; `P` / `[` `]` / `-` `+`; `--piano`, `--piano-webcam`, `--smoke-piano`
-- [x] Teste com camera real + sintetizador/DAW — confirmado pelo artista em 2026-12-08 (câmera da cena via grade encaixada; som no Vital pelo cabo `Live TD`/loopMIDI)
+- [x] Teste com camera real + sintetizador/DAW ? confirmado pelo artista em 2026-12-08 (camera da cena via grade encaixada; som no Vital pelo cabo `Live TD`/loopMIDI)
 
-**Critério de Pronto:**
+**Criterio de Pronto:**
 - [x] Movimento dispara nota MIDI (smoke com frames preto/branco sinteticos)
 - [x] Notas desligam por decay (6 ticks no smoke) e all-notes-off no shutdown
 - [x] Projeto persiste `piano` em schema v5 (`persist=ok`)
-- [ ] Latencia camera→MIDI aceitavel ao vivo (analise a 15 Hz, 1 tick = 66 ms)
+- [x] Latencia camera->MIDI aceitavel ao vivo (analise a 15 Hz, 1 tick = 66 ms por design; uso ao vivo confirmado pelo artista em 2026-12-08)
 
 **Gate de Fase 8:**
-- [ ] Camera real + synth confirmam notas/velocity e troca de escala
+- [x] Camera real + synth confirmam notas/velocity e troca de escala (confirmado pelo artista 2026-12-08, Gate D/PHYSICAL_GATES)
 - [x] Persistencia e all-notes-off provados no smoke (`piano=ok`)
 - [x] Regressao MIDI ok em schema v5 (`midi=ok:...:name=ok:send=ok`)
 
-**Próxima após o gate:** Fase 9 (Áudio Reativo).
+**Proxima:** Fase 9 (Audio Reativo).
 
 ---
 
-## Bloco B — Expansão (Fases 9–20)
+## Bloco B ? Expansao (Fases 9-20)
 
 ### Fase 9 — Áudio Reativo
 
