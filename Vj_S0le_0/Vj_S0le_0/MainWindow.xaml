@@ -873,7 +873,26 @@
                                 </StackPanel>
                                 <StackPanel Grid.Column="4">
                                     <DockPanel><TextBlock Text="ALPHA" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/><TextBlock x:Name="GenAlphaVal" Text="1.00" Style="{StaticResource Mono}" FontSize="9" HorizontalAlignment="Right"/></DockPanel>
-                                    <Slider x:Name="GenAlphaSlider" Style="{StaticResource ThinSlider}" Minimum="0" Maximum="1" Value="1" ValueChanged="GenParamSlider_ValueChanged" Tag="alpha" ToolTip="Opacidade do generativo sobre o vídeo (0 = só vídeo, 1 = cobre)"/>
+                                    <Slider x:Name="GenAlphaSlider" Style="{StaticResource ThinSlider}" Minimum="0" Maximum="1" Value="1" ValueChanged="GenParamSlider_ValueChanged" Tag="alpha" ToolTip="Opacidade do generativo sobre o video (0 = so video, 1 = cobre)"/>
+                                </StackPanel>
+                                <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,4,8,0">
+                                    <DockPanel><TextBlock Text="DETAIL" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/><TextBlock x:Name="GenDetailVal" Text="1.00" Style="{StaticResource Mono}" FontSize="9" HorizontalAlignment="Right"/></DockPanel>
+                                    <Slider x:Name="GenDetailSlider" Style="{StaticResource ThinSlider}" Minimum="0.1" Maximum="4" Value="1" ValueChanged="GenParamSlider_ValueChanged" Tag="detail" ToolTip="Complexidade: mais camadas/fragmentos/subdivisoes"/>
+                                </StackPanel>
+                                <StackPanel Grid.Row="1" Grid.Column="1" Margin="0,4,8,0">
+                                    <DockPanel><TextBlock Text="COLOR" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/><TextBlock x:Name="GenColorVal" Text="0.50" Style="{StaticResource Mono}" FontSize="9" HorizontalAlignment="Right"/></DockPanel>
+                                    <Slider x:Name="GenColorSlider" Style="{StaticResource ThinSlider}" Minimum="0" Maximum="1" Value="0.5" ValueChanged="GenParamSlider_ValueChanged" Tag="color" ToolTip="Deslocamento de paleta/cor"/>
+                                </StackPanel>
+                                <StackPanel Grid.Row="1" Grid.Column="2" Margin="0,4,8,0">
+                                    <DockPanel><TextBlock Text="REACT" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/><TextBlock x:Name="GenReactVal" Text="1.00" Style="{StaticResource Mono}" FontSize="9" HorizontalAlignment="Right"/></DockPanel>
+                                    <Slider x:Name="GenReactSlider" Style="{StaticResource ThinSlider}" Minimum="0" Maximum="2" Value="1" ValueChanged="GenParamSlider_ValueChanged" Tag="react" ToolTip="Quanto audio/Kinect/mic mexem no shader (0 = parado, 2 = intenso)"/>
+                                </StackPanel>
+                                <StackPanel Grid.Row="1" Grid.Column="3" Margin="0,4,8,0">
+                                    <DockPanel><TextBlock Text="SYMMETRY" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/><TextBlock x:Name="GenSymVal" Text="1" Style="{StaticResource Mono}" FontSize="9" HorizontalAlignment="Right"/></DockPanel>
+                                    <Slider x:Name="GenSymmetrySlider" Style="{StaticResource ThinSlider}" Minimum="1" Maximum="8" Value="1" IsSnapToTickEnabled="True" TickFrequency="1" ValueChanged="GenParamSlider_ValueChanged" Tag="symmetry" ToolTip="Dobras de caleidoscopio (1 = sem espelho)"/>
+                                </StackPanel>
+                                <StackPanel Grid.Row="1" Grid.Column="4" Margin="0,4,0,0" VerticalAlignment="Bottom">
+                                    <TextBlock Text="audio/kinect/cam reativos" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}" TextWrapping="Wrap"/>
                                 </StackPanel>
                             </Grid>
                         </StackPanel>

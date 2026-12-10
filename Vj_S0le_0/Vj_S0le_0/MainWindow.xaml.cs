@@ -7837,11 +7837,19 @@ void main()
         GenTrailSlider.Value = Math.Clamp(s.Trail, 0.8, 0.985);
         GenSeedSlider.Value = Math.Clamp(s.Seed, 0, 999);
         GenAlphaSlider.Value = Math.Clamp(s.Alpha, 0, 1);
+        GenDetailSlider.Value = Math.Clamp(s.Detail <= 0 ? 1.0 : s.Detail, 0.1, 4);
+        GenColorSlider.Value = Math.Clamp((s.Detail == 0 && s.Color == 0 && s.React == 0 && s.Symmetry == 0) ? 0.5 : s.Color, 0, 1);
+        GenReactSlider.Value = Math.Clamp((s.Detail == 0 && s.Color == 0 && s.React == 0 && s.Symmetry == 0) ? 1.0 : s.React, 0, 2);
+        GenSymmetrySlider.Value = Math.Clamp(s.Symmetry <= 0 ? 1 : s.Symmetry, 1, 8);
         GenSpeedVal.Text = $"{s.Speed:F2}";
         GenScaleVal.Text = $"{s.Scale:F2}";
         GenTrailVal.Text = $"{s.Trail:F2}";
         GenSeedVal.Text = s.Seed.ToString();
         GenAlphaVal.Text = $"{s.Alpha:F2}";
+        GenDetailVal.Text = $"{GenDetailSlider.Value:F2}";
+        GenColorVal.Text = $"{GenColorSlider.Value:F2}";
+        GenReactVal.Text = $"{GenReactSlider.Value:F2}";
+        GenSymVal.Text = $"{(int)Math.Round(GenSymmetrySlider.Value)}";
         _uiSync = false;
     }
 
@@ -8784,6 +8792,10 @@ void main()
             case "trail": s.Trail = e.NewValue; GenTrailVal.Text = $"{e.NewValue:F2}"; break;
             case "seed": s.Seed = (int)Math.Round(e.NewValue); GenSeedVal.Text = s.Seed.ToString(); break;
             case "alpha": s.Alpha = Math.Clamp(e.NewValue, 0, 1); GenAlphaVal.Text = $"{s.Alpha:F2}"; break;
+            case "detail": s.Detail = e.NewValue; GenDetailVal.Text = $"{e.NewValue:F2}"; break;
+            case "color": s.Color = e.NewValue; GenColorVal.Text = $"{e.NewValue:F2}"; break;
+            case "react": s.React = e.NewValue; GenReactVal.Text = $"{e.NewValue:F2}"; break;
+            case "symmetry": s.Symmetry = Math.Round(e.NewValue); GenSymVal.Text = $"{(int)s.Symmetry}"; break;
         }
         _project.MarkDirty("ui-generative");
     }

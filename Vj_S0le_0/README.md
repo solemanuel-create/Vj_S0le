@@ -65,6 +65,33 @@ experiência real)** especializado em:
 
 > Esta regra de ouro permanece ativa em toda a conversa.
 
+## Regra de ouro ? ecossistema simbi?tico e soberania de mixagem
+
+VJ S0Le ? um **ecossistema vivo e simbi?tico**, n?o uma pilha de features.
+Shaders generativos/reativos/interativos dialogam em tempo real com microfone,
+HD User Facing, EOS Webcam Utility, Kinect 1473, guitarra, interfaces de som,
+arquivos de ?udio, DMX, SL3000, Lumikit Pro2 RSM, Arduino e ESP32.
+
+### Princ?pio de soberania do usu?rio
+Todo recurso ? um m?dulo simbi?tico e **opcional**:
+- pode ser ativado/desativado a qualquer momento pelo usu?rio;
+- entra ou sai da mixagem e da composi??o sem quebrar o ecossistema;
+- o usu?rio define rotas, pesos, ganhos, modula??es e prioridades;
+- desativado ? ausente: vira pass-through, sil?ncio ou valor neutro;
+- estado expl?cito (on/off, rota, peso, fallback), persistente e em tempo real.
+
+### Coer?ncia com o projeto
+Toda adapta??o deve respeitar o que j? existe: arquitetura, contratos,
+nomenclatura, fluxos, padr?es de UI/API e documenta??o. Adaptar antes de
+reescrever; integrar antes de duplicar; registrar o que mudou.
+
+### Teste de decis?o
+1. Fortalece a simbiose do ecossistema?
+2. D? ao usu?rio controle real de mixagem/composi??o?
+3. Mant?m coer?ncia com o projeto existente?
+
+Se alguma resposta for ?n?o?, reescreva a solu??o.
+
 ## Estado por fase (roteiro)
 
 | Fase | Nome | Status | Evidencia |

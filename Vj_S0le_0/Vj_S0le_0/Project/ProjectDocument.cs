@@ -633,6 +633,22 @@ public sealed class GenerativeSettings
 
     [JsonPropertyName("alpha")]
     public double Alpha { get; set; } = 1.0;
+
+    /// <summary>Detail/complexity: more layers, fragments, subdivisions (0.1..4).</summary>
+    [JsonPropertyName("detail")]
+    public double Detail { get; set; } = 1.0;
+
+    /// <summary>Color shift/palette travel (0..1).</summary>
+    [JsonPropertyName("color")]
+    public double Color { get; set; } = 0.5;
+
+    /// <summary>Audio reactivity amount (0..2). Multiplies band/beat response in shaders.</summary>
+    [JsonPropertyName("react")]
+    public double React { get; set; } = 1.0;
+
+    /// <summary>Symmetry/kaleidoscope folds (1..8). 1 = no mirror.</summary>
+    [JsonPropertyName("symmetry")]
+    public double Symmetry { get; set; } = 1.0;
 }
 
 /// <summary>Live cinema timeline: transport + ordered cue list.</summary>

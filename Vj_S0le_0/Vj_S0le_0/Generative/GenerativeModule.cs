@@ -204,6 +204,10 @@ uniform float u_seed;
 uniform float u_scale;
 uniform float u_speed;
 uniform float u_trail;
+uniform float u_detail;
+uniform float u_color;
+uniform float u_react;
+uniform float u_symmetry;
 uniform sampler2D u_prev;
 uniform float u_kinect_level;
 uniform float u_kinect_motion;
@@ -211,663 +215,447 @@ uniform float u_kinect_presence;
 uniform float u_kinect_peak;
 uniform float u_kinect_cx;
 uniform float u_kinect_cy;
-varying vec2 vUV;
-// Kinect signal folded into the reactive drive — 0 when no kinect:* layer is
-// live, so non-Kinect setups are untouched. level≈scene energy,
-// motion≈frame-to-frame change (the beat of the body), presence≈subject
-// coverage, peak≈highlight ceiling.
-float k_energy() { return u_kinect_level * 0.75 + u_kinect_presence * 0.25; }
-float k_beat() { return clamp(u_kinect_motion * 2.5 + u_kinect_peak * 0.4, 0.0, 1.0); }
+float k_beat() { return clamp(u_kinect_motion * 1.4 + u_kinect_peak * 0.8, 0.0, 1.5); }
+float k_energy() { return clamp(u_kinect_level * 0.8 + u_kinect_motion * 1.2 + u_kinect_presence * 0.4, 0.0, 2.0); }
+float R(float x) { return clamp(x * u_react, 0.0, 2.0); }
+float A(){ return clamp((u_audio_low*0.45+u_audio_mid*0.35+u_audio_high*0.25+u_beat*0.8+u_onset*0.5) * u_react, 0.0, 3.0); }
+vec2 rot2(vec2 p, float a){ float c=cos(a), s=sin(a); return vec2(c*p.x-s*p.y, s*p.x+c*p.y); }
+vec2 kaleido(vec2 p, float seg){
+  if (seg < 1.5) return p;
+  float a = atan(p.y, p.x);
+  float r = length(p);
+  float tau = 6.28318530718;
+  float sector = tau / max(1.0, floor(seg + 0.5));
+  a = mod(a, sector);
+  a = abs(a - sector * 0.5);
+  return vec2(cos(a), sin(a)) * r;
+}
+vec3 pal(float t, vec3 a, vec3 b, vec3 c, vec3 d){ return a + b*cos(6.2831853*(c*t+d)); }
+float ghash(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453123); }
+float gnoise(vec2 p){
+  vec2 i=floor(p), f=fract(p); vec2 u=f*f*(3.0-2.0*f);
+  return mix(mix(ghash(i),ghash(i+vec2(1,0)),u.x), mix(ghash(i+vec2(0,1)),ghash(i+vec2(1,1)),u.x), u.y);
+}
+float gfbm(vec2 p){ float v=0.0,a=0.5; for(int i=0;i<5;i++){ v+=a*gnoise(p); p=p*2.03+vec2(17.3,9.1); a*=0.55; } return v; }
 ";
 
     private const string NoiseSource = @"#version 120
 " + CommonUniforms + @"
-float hash(vec2 p)
-{
-    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
-}
-float noise(vec2 p)
-{
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    vec2 u = f * f * (3.0 - 2.0 * f);
-    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
-               mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
-}
-float fbm(vec2 p)
-{
-    float v = 0.0;
-    float a = 0.5;
-    for (int i = 0; i < 5; i++)
-    {
-        v += a * noise(p);
-        p = p * 2.03 + vec2(17.3, 9.1);
-        a *= 0.5;
-    }
-    return v;
-}
-void main()
-{
-    vec2 uv = gl_FragCoord.xy / u_resolution;
-    vec2 p = (uv - 0.5) * u_scale * 2.0;
-    float t = u_time * u_speed + u_seed * 0.137;
-    vec2 q = vec2(fbm(p + vec2(0.0, t * 0.12)), fbm(p + vec2(5.2, 1.3) - t * 0.10));
-    vec2 r = vec2(fbm(p + 3.0 * q + vec2(1.7, 9.2) + t * 0.08),
-                  fbm(p + 3.0 * q + vec2(8.3, 2.8) - t * 0.06));
-    float n = fbm(p + 2.5 * r);
-    vec3 col = 0.5 + 0.5 * cos(6.2831853 * (n * 1.6 + vec3(0.0, 0.33, 0.67) + u_seed * 0.013 + t * 0.02
-        + u_audio_centroid * 0.10));
-    col *= 0.75 + u_audio_low * 0.5 + u_audio_mid * 0.25 + u_audio_high * 0.15 + k_energy() * 0.30;
-    col += u_audio_high * 0.08 * vec3(0.4, 0.7, 1.0);
-    col += u_kinect_motion * 0.10 * vec3(0.4, 0.7, 1.0) + u_kinect_peak * 0.05 * vec3(1.0, 0.6, 0.3);
-    gl_FragColor = vec4(clamp(col, 0.0, 1.0), u_alpha);
+void main(){
+  vec2 uv = gl_FragCoord.xy / u_resolution;
+  vec2 aspect = vec2(u_resolution.x/u_resolution.y, 1.0);
+  vec2 p = (uv - 0.5) * aspect * u_scale * 2.0;
+  p = kaleido(p, u_symmetry);
+  float t = u_time * u_speed + u_seed * 0.117;
+  float pitchShift = R(u_pitch_conf) * min(u_pitch_hz / 880.0, 1.0);
+  t += pitchShift * 0.25;
+  float warp = 0.35 + 0.55 * R(u_audio_mid) + 0.25 * R(u_kinect_motion);
+  vec2 q = vec2(gfbm(p + vec2(0.0, t*0.12)), gfbm(p + vec2(5.2,1.3) - t*0.10));
+  vec2 r = vec2(gfbm(p + warp*q + vec2(1.7,9.2) + t*0.05), gfbm(p + warp*q + vec2(8.3,2.8) - t*0.04));
+  float detail = clamp(u_detail, 0.1, 4.0);
+  float f = 0.0; float amp = 0.55; float freq = 1.0;
+  for(int i=0;i<6;i++){
+    float fi = float(i);
+    float on = step(fi, detail*1.5 + 0.5);
+    f += on * amp * gnoise(p*freq*1.7 + r*1.2 + vec2(t*0.08, -t*0.06) + fi*0.37);
+    freq *= 1.85; amp *= 0.58;
+  }
+  float n = gfbm(p*1.6 + warp*r*1.1 + f*0.35);
+  float ridges = abs(fract(n* (2.0+detail*2.0) + length(r)*0.6) * 2.0 - 1.0);
+  ridges = pow(1.0 - ridges, 2.0 + detail);
+  float bands = 0.0;
+  bands += u_bands[0]*0.3*sin(p.y*3.0+t*0.4);
+  bands += u_bands[3]*0.25*sin(p.x*5.0-t*0.5);
+  bands += u_bands[6]*0.2*sin((p.x+p.y)*8.0+t*0.7);
+  bands += u_bands[9]*0.15*sin(length(p)*12.0-t*1.2);
+  float hue = u_color + n*0.35 + length(r)*0.25 + t*0.01 + R(u_audio_high)*0.08 + bands*0.15;
+  vec3 colA = pal(hue, vec3(0.5), vec3(0.5), vec3(1.0,1.0,1.0), vec3(0.0,0.33,0.67));
+  vec3 colB = pal(hue+0.35, vec3(0.5), vec3(0.5), vec3(1.0,0.7,0.4), vec3(0.0,0.15,0.2));
+  vec3 col = mix(colA*0.25, mix(colA,colB,ridges), 0.6 + 0.4*n);
+  col += R(u_audio_low) * 0.18 * vec3(1.0,0.45,0.25) * (0.5+0.5*sin(t*1.3));
+  col += R(u_audio_high) * 0.12 * vec3(0.4,0.7,1.0) * ridges;
+  col += R(u_kinect_motion) * 0.12 * vec3(0.4,0.7,1.0) + R(u_kinect_peak) * 0.08 * vec3(1.0,0.6,0.3);
+  col += R(u_beat) * 0.12 * vec3(1.0,0.9,0.7) * ridges;
+  col *= 0.85 + 0.35*clamp(A()+k_energy()*0.5, 0.0, 1.5);
+  gl_FragColor = vec4(clamp(col,0.0,1.0), u_alpha);
 }";
 
     private const string GeometrySource = @"#version 120
 " + CommonUniforms + @"
-float hash(vec2 p)
-{
-    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
-}
-float sdCircle(vec2 p, float r)
-{
-    return length(p) - r;
-}
-float sdBox(vec2 p, vec2 b)
-{
-    vec2 d = abs(p) - b;
-    return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
-}
-float sdTri(vec2 p)
-{
-    const float k = 1.7320508;
-    p.x = abs(p.x) - 1.0;
-    p.y = p.y + 1.0 / k;
-    if (p.x + k * p.y > 0.0) p = vec2(p.x - k * p.y, -k * p.x - p.y) / 2.0;
-    p.x -= clamp(p.x, -2.0, 0.0);
-    return -length(p) * sign(p.y);
-}
-vec2 rot(vec2 p, float a)
-{
-    float c = cos(a);
-    float s = sin(a);
-    return vec2(c * p.x - s * p.y, s * p.x + c * p.y);
-}
-void main()
-{
-    vec2 uv = gl_FragCoord.xy / u_resolution;
-    vec2 p = (uv - 0.5) * vec2(u_resolution.x / u_resolution.y, 1.0) * u_scale;
-    float t = u_time * u_speed * (1.0 + u_pitch_conf * min(u_pitch_hz / 880.0, 1.0) * 0.8)
-        + u_seed * 0.071;
-    float m = 0.0;
+float sdBox(vec2 p, vec2 b){ vec2 d=abs(p)-b; return length(max(d,0.0))+min(max(d.x,d.y),0.0); }
+float sdCircle(vec2 p,float r){ return length(p)-r; }
+float sdTri(vec2 p){ const float k=1.7320508; p.x=abs(p.x)-1.0; p.y=p.y+1.0/k; if(p.x+k*p.y>0.0) p=vec2(p.x-k*p.y,-k*p.x-p.y)/2.0; p.x-=clamp(p.x,-2.0,0.0); return -length(p)*sign(p.y); }
+void main(){
+  vec2 uv = gl_FragCoord.xy / u_resolution;
+  vec2 aspect = vec2(u_resolution.x/u_resolution.y, 1.0);
+  vec2 p0 = (uv - 0.5) * aspect * u_scale * 2.0;
+  float t = u_time * u_speed * (0.7 + R(u_audio_mid)*0.6) + u_seed * 0.071;
+  float m = 0.0;
+  float layers = clamp(2.0 + u_detail * 3.0, 2.0, 10.0);
+  vec2 p = kaleido(p0, u_symmetry);
+  // fractal recursion: fold/scale iterations driven by detail + audio
+  vec2 q = p;
+  float scaleAcc = 1.0;
+  for(int it=0; it<5; it++){
+    float fi = float(it);
+    float on = step(fi, u_detail * 1.5);
+    q = abs(q) - (0.45 + 0.12*sin(t*0.3 + fi)) * on - q*(1.0-on);
+    q = rot2(q, t*0.08*(fi+1.0) + R(u_audio_low)*0.2);
+    float d = sdBox(q, vec2(0.28, 0.06 + 0.04*sin(t+fi))) / scaleAcc;
+    m = max(m, on * smoothstep(0.02, 0.0, abs(d)) * (0.9 - fi*0.08));
+    q *= 1.35; scaleAcc *= 1.35;
+  }
+  // concentric rings pulsing with bass/beat
+  float pulse = 0.28 + 0.12*sin(t*1.4) + R(u_audio_low)*0.22 + R(u_beat)*0.18 + k_energy()*0.10;
+  for(int j=0;j<6;j++){
+    float fj=float(j);
+    float on = step(fj, layers);
+    float rad = pulse * (0.35 + fj*0.22);
+    float ring = abs(sdCircle(p, rad));
+    m = max(m, on*smoothstep(0.012,0.0,ring)*(0.9-fj*0.08));
+  }
+  // rotating polygon stars
+  for(int k=0;k<6;k++){
+    float fk=float(k);
+    float on = step(fk, layers-1.0);
+    float a = t*(0.12+0.03*fk) + fk*1.0471976;
+    vec2 s = rot2(p - vec2(cos(fk*2.1+t)*0.55, sin(fk*1.7-t)*0.55), a);
+    float d = sdTri(s * (1.2 + 0.2*sin(t*0.7+fk)));
+    m = max(m, on*smoothstep(0.015,0.0,abs(d))*0.8);
+  }
+  // kaleidoscopic grid
+  vec2 gp = rot2(p, t*0.05) * (3.0 + u_detail*2.0);
+  vec2 gd = abs(fract(gp) - 0.5);
+  float grid = min(0.5-gd.x, 0.5-gd.y);
+  m += smoothstep(0.03, 0.0, grid) * (0.15 + R(u_audio_high)*0.25);
 
-    for (int i = 0; i < 6; i++)
-    {
-        float fi = float(i);
-        float a = t * (0.12 + 0.03 * fi) + fi * 1.0471976;
-        vec2 q = rot(p - vec2(cos(fi * 2.1 + t) * 0.55, sin(fi * 1.7 - t) * 0.55), a);
-        float d = sdBox(q, vec2(0.16 + 0.04 * sin(t + fi), 0.055 + 0.02 * hash(vec2(fi, u_seed))));
-        m = max(m, smoothstep(0.018, 0.0, d));
-    }
-
-    vec2 c = rot(p, -t * 0.21);
-    float tri = sdTri(c * 1.35);
-    m = max(m, smoothstep(0.012, 0.0, abs(tri)) * 0.9);
-
-    float pulse = 0.22 + 0.10 * sin(t * 1.7) + u_audio_low * 0.18 + u_audio_mid * 0.08
-        + u_kinect_presence * 0.15 + u_kinect_motion * 0.10;
-    float ring = sdCircle(p, pulse);
-    m = max(m, smoothstep(0.010, 0.0, abs(ring)));
-    m = max(m, smoothstep(0.006, 0.0, abs(sdCircle(p, pulse * 0.55))) * 0.7);
-
-    vec2 gp = p * 4.0 + vec2(t * 0.05, -t * 0.04);
-    vec2 gd = abs(fract(gp) - 0.5);
-    float grid = min(0.5 - gd.x, 0.5 - gd.y);
-    m += smoothstep(0.02, 0.0, grid) * 0.25;
-
-    vec3 col = 0.5 + 0.5 * cos(6.2831853 * (m * 1.4 + vec3(0.0, 0.33, 0.67) + u_seed * 0.021));
-    col = mix(col * 0.25, col, clamp(m * 1.6, 0.0, 1.0));
-    col += u_audio_high * 0.06 * vec3(1.0, 0.5, 0.9);
-    col += u_kinect_peak * 0.05 * vec3(1.0, 0.5, 0.9);
-    gl_FragColor = vec4(clamp(col, 0.0, 1.0), u_alpha);
+  float hue = u_color + m*0.35 + t*0.015 + R(u_audio_high)*0.1;
+  vec3 col = pal(hue, vec3(0.5,0.5,0.5), vec3(0.5,0.5,0.5), vec3(1.0,0.8,0.6), vec3(0.0,0.15,0.20));
+  col = mix(col*0.15, col, clamp(m*1.8, 0.0, 1.0));
+  col += R(u_beat) * 0.25 * vec3(1.0,0.95,0.8) * m;
+  col += R(u_audio_high) * 0.08 * vec3(1.0,0.5,0.9);
+  gl_FragColor = vec4(clamp(col,0.0,1.0), u_alpha);
 }";
 
-    // Video-to-particles: cada celula da grade e o "lar" de uma particula.
-    // A cor/luma vem do frame de video amostrado no lar (u_video = snapshot
-    // do feed do programa, ja com letterbox); a particula orbita o lar e
-    // dispara para fora no beat/onset/Kinect (spring implicito via decaimento
-    // exponencial de u_beat no C#). Sem video (u_video_on=0) cai num fallback
-    // abstrato para o modo nao ficar preto. Referencias: lighteater
-    // (camera->matte->particles), trusch/echo (spring-to-home + scatter),
-    // kjellr/fragment (pos+cor amostradas do frame).
     private const string ParticlesSource = @"#version 120
 " + CommonUniforms + @"
 uniform sampler2D u_video;
 uniform float u_video_on;
-float hash(vec2 p)
-{
-    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
-}
-void main()
-{
-    vec2 uv = gl_FragCoord.xy / u_resolution;
-    vec2 aspect = vec2(u_resolution.x / u_resolution.y, 1.0);
-
-    // Grade de particulas: celulas quadradas na tela, densidade via u_scale.
-    float n = 120.0 * u_scale;
-    vec2 cells = vec2(n * aspect.x, n);
-    vec2 cellUV = uv * cells;
-    vec2 cell = floor(cellUV);
-
-    float t = u_time * u_speed + u_seed * 0.149;
-    float drive = clamp(u_audio_level * 0.7 + u_beat * 1.6 + u_onset * 0.9
-                      + k_energy() * 0.5 + k_beat() * 0.8, 0.0, 2.5);
-
-    vec2 home = (cell + 0.5) / cells;
-    vec3 vid = texture2D(u_video, clamp(home, 0.0, 1.0)).rgb;
-    float luma = dot(vid, vec3(0.299, 0.587, 0.114));
-
-    float h1 = hash(cell + u_seed);
-    float h2 = hash(cell + u_seed * 1.7 + vec2(13.7, 7.1));
-    float h3 = hash(cell * 0.37 + u_seed + vec2(5.1, 2.3));
-    vec3 fb = 0.5 + 0.5 * cos(6.2831853 * (h2 + vec3(0.0, 0.33, 0.67)));
-    vec3 col = mix(fb * (0.55 + 0.45 * h1), vid * 1.25, u_video_on);
-    float gate = mix(0.5 + 0.5 * h1, smoothstep(0.02, 0.16, luma), u_video_on);
-
-    // Orbita individual em torno do lar + dispersao no drive.
-    float speed = 0.35 + 1.1 * h2;
-    float ang = h1 * 6.2831853 + t * speed * (0.6 + 0.4 * drive)
-              + drive * 1.8 * sin(t * 3.1 + h3 * 6.2831853);
-    float rad = (0.10 + 0.42 * h3) * (1.0 + drive * (0.8 + 0.9 * u_beat));
-    vec2 dir = vec2(cos(ang), sin(ang));
-    float swirl = t * 0.06;
-    float cs = cos(swirl);
-    float sn = sin(swirl);
-    dir = vec2(cs * dir.x - sn * dir.y, sn * dir.x + cs * dir.y);
-    vec2 pos = home + dir * rad / cells;
-
-    // Disco da particula: ~tamanho da celula, incha no beat.
-    vec2 dvec = (uv - pos) * aspect;
-    float sizeU = (0.62 + 0.30 * h2) * (1.0 + u_beat * 0.9 + drive * 0.15) * 2.0 / cells.y;
-    float d = length(dvec);
-    float dot = smoothstep(sizeU, sizeU * 0.30, d);
-
-    col += vec3(1.0, 0.9, 0.7) * u_beat * 0.35 * dot;
-    col = clamp(col, 0.0, 1.4);
-
-    gl_FragColor = vec4(col, dot * gate * u_alpha);
+void main(){
+  vec2 uv = gl_FragCoord.xy / u_resolution;
+  vec2 aspect = vec2(u_resolution.x/u_resolution.y, 1.0);
+  float n = (60.0 + 80.0*u_detail) * u_scale;
+  vec2 cells = vec2(n * aspect.x, n);
+  vec2 cellUV = uv * cells;
+  vec2 cell = floor(cellUV);
+  float t = u_time * u_speed + u_seed * 0.149;
+  float drive = clamp(R(u_audio_level)*0.8 + R(u_beat)*1.8 + R(u_onset)*1.0 + k_energy()*0.6 + k_beat()*0.8, 0.0, 3.0);
+  vec2 home = (cell + 0.5) / cells;
+  vec3 vid = texture2D(u_video, clamp(home, 0.0, 1.0)).rgb;
+  float luma = dot(vid, vec3(0.299,0.587,0.114));
+  float h1 = ghash(cell + u_seed);
+  float h2 = ghash(cell + u_seed*1.7 + vec2(13.7,7.1));
+  float h3 = ghash(cell*0.37 + u_seed + vec2(5.1,2.3));
+  vec3 fb = pal(u_color + h2*0.4 + t*0.02, vec3(0.5), vec3(0.5), vec3(1.0,1.0,0.8), vec3(0.0,0.2,0.4));
+  vec3 col = mix(fb * (0.55 + 0.45*h1), vid*1.25, u_video_on);
+  float gate = mix(0.35 + 0.65*h1, smoothstep(0.02, 0.18, luma), u_video_on);
+  // orbit + audio burst
+  float speed = 0.25 + 1.4*h2 + R(u_audio_high)*0.8;
+  float ang = h1*6.2831853 + t*speed*(0.5+0.5*drive) + drive*2.2*sin(t*3.1 + h3*6.2831853);
+  float rad = (0.08 + 0.5*h3) * (1.0 + drive*(0.9 + 1.1*R(u_beat)) + R(u_audio_low)*0.6);
+  vec2 dir = vec2(cos(ang), sin(ang));
+  dir = rot2(dir, t*0.08 + R(u_audio_mid)*0.3);
+  vec2 pos = home + dir * rad / cells;
+  // echo/trail ghosts
+  float glow = 0.0;
+  for(int g=0; g<3; g++){
+    float fg=float(g);
+    float back = fg*0.035*(0.5+drive*0.5);
+    vec2 p2 = home + rot2(vec2(cos(ang-back*speed), sin(ang-back*speed)), t*0.08) * (rad*(1.0-fg*0.12)) / cells;
+    float d2 = length((uv-p2)*aspect);
+    float s2 = (0.55+0.25*h2)*(1.0+R(u_beat)*0.8)*2.2/cells.y * (1.0-fg*0.25);
+    glow += smoothstep(s2, s2*0.2, d2) * (0.4 - fg*0.1);
+  }
+  vec2 dvec = (uv - pos) * aspect;
+  float sizeU = (0.55 + 0.35*h2) * (1.0 + R(u_beat)*1.0 + drive*0.2) * 2.2 / cells.y;
+  float d = length(dvec);
+  float dotp = smoothstep(sizeU, sizeU*0.25, d);
+  col += vec3(1.0,0.92,0.75) * R(u_beat) * 0.45 * (dotp+glow);
+  col += pal(u_color+h3, vec3(0.5), vec3(0.5), vec3(1.0,0.7,0.4), vec3(0.3,0.2,0.2)) * glow * 0.6;
+  float aout = clamp(dotp + glow*0.6, 0.0, 1.0) * gate * u_alpha;
+  gl_FragColor = vec4(clamp(col,0.0,1.4), aout);
 }";
 
     private const string FeedbackSource = @"#version 120
 " + CommonUniforms + @"
-float hash(vec2 p)
-{
-    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
-}
-float noise(vec2 p)
-{
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    vec2 u = f * f * (3.0 - 2.0 * f);
-    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
-               mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
-}
-void main()
-{
-    vec2 uv = gl_FragCoord.xy / u_resolution;
-    float t = u_time * u_speed + u_seed * 0.113;
-    vec2 p = (uv - 0.5) * u_scale * 2.0;
-
-    vec2 dir = uv - 0.5;
-    float ang = 0.035 * sin(t * 0.7) + (u_audio_mid + u_kinect_motion) * 0.10;
-    float ca = cos(ang);
-    float sa = sin(ang);
-    vec2 ruv = 0.5 + vec2(ca * dir.x - sa * dir.y, sa * dir.x + ca * dir.y) * 1.0015;
-    vec4 prev = texture2D(u_prev, clamp(ruv, 0.0, 1.0));
-
-    float n = noise(p * 2.2 + vec2(t * 0.10, -t * 0.07));
-    float ring = smoothstep(0.012, 0.0, abs(length(p) - (0.35 + 0.18 * sin(t * 1.3))));
-    vec3 inject = 0.5 + 0.5 * cos(6.2831853 * (n * 1.5 + ring * 0.7 + vec3(0.0, 0.33, 0.67) + t * 0.015));
-    inject += u_audio_low * 0.18 * vec3(1.0, 0.45, 0.25);
-    inject += u_audio_high * 0.10 * vec3(0.35, 0.65, 1.0);
-    inject += u_kinect_level * 0.10 * vec3(0.35, 0.65, 1.0) + u_kinect_motion * 0.06 * vec3(1.0, 0.45, 0.25);
-
-    float decay = clamp(u_trail, 0.80, 0.985);
-    vec3 col = prev.rgb * decay + clamp(inject, 0.0, 1.0) * (1.0 - decay);
-    col = clamp(col, 0.0, 1.0);
-    gl_FragColor = vec4(col, 1.0);
+void main(){
+  vec2 uv = gl_FragCoord.xy / u_resolution;
+  float t = u_time * u_speed + u_seed * 0.113;
+  vec2 p = (uv - 0.5) * u_scale * 2.0;
+  p = kaleido(p, u_symmetry);
+  vec2 dir = uv - 0.5;
+  float ang = 0.03*sin(t*0.7) + R(u_audio_mid)*0.14 + R(u_kinect_motion)*0.10;
+  float zoom = 1.002 + R(u_audio_low)*0.006 + R(u_beat)*0.01;
+  float ca=cos(ang), sa=sin(ang);
+  vec2 ruv = 0.5 + vec2(ca*dir.x - sa*dir.y, sa*dir.x + ca*dir.y) * zoom;
+  // chromatic aberration on feedback sample (subtle)
+  float ab = (0.0015 + R(u_audio_high)*0.004) * u_detail;
+  vec3 prev;
+  prev.r = texture2D(u_prev, clamp(ruv + vec2(ab,0.0),0.0,1.0)).r;
+  prev.g = texture2D(u_prev, clamp(ruv,0.0,1.0)).g;
+  prev.b = texture2D(u_prev, clamp(ruv - vec2(ab,0.0),0.0,1.0)).b;
+  float n = gfbm(p*2.4 + vec2(t*0.10, -t*0.07));
+  float ring = smoothstep(0.02, 0.0, abs(length(p) - (0.35 + 0.2*sin(t*1.3) + R(u_audio_low)*0.15)));
+  float sparks = smoothstep(0.82, 1.0, gnoise(p*18.0 + t*2.0)) * R(u_audio_high);
+  vec3 inject = pal(u_color + n*0.4 + t*0.01 + R(u_audio_high)*0.1, vec3(0.5), vec3(0.5), vec3(1.0,1.0,1.0), vec3(0.0,0.1,0.2));
+  inject += ring * vec3(1.0,0.9,0.7) * (0.6 + R(u_beat));
+  inject += R(u_audio_low) * 0.18 * vec3(1.0,0.45,0.25);
+  inject += sparks * vec3(0.6,0.8,1.0);
+  inject += u_kinect_level * 0.10 * vec3(0.35, 0.65, 1.0) + u_kinect_motion * 0.06 * vec3(1.0, 0.45, 0.25);
+  float decay = clamp(u_trail - R(u_beat)*0.04, 0.78, 0.99);
+  vec3 col = prev * decay + clamp(inject,0.0,1.0) * (1.0 - decay);
+  col = mix(col, col*col*(3.0-2.0*col), 0.25); // gentle contrast
+  gl_FragColor = vec4(clamp(col,0.0,1.0), 1.0);
 }";
 
-    // =====================================================================
-    // MODO PRINCIPAL — PRE-COLOMBIANO (pesquisa: Museu Chileno de Arte
-    // Precolombino, Smarthistory/Nasca, Klüver/Lewis-Williams form constants,
-    // LACMA chakana). Estetica geoglifo/textil: fundo úmbar escuro, motivos
-    // em LINHA FINA (cream/terracota/turquesa/azul-maia) — nao gradientes
-    // genericos. Chakana = cruz andina de bracos com 3 degraus (simetria
-    // quadripartita + circulo central). Motivos por celula: zigzag Nasca,
-    // espiral quadrada, campo axadrezado Wari, tunel entoptico.
-    // Reatividade: audio+corpo deformam o cosmo (domain warp), o som ""esculpe""
-    // a chakana, kinect_motion expande o tunel, u_kinect_cx/cy = centro do
-    // corpo vira a ""boca"" do tunel, presenca revela a serpente.
-    // =====================================================================
     private const string PrecolombianSource = @"#version 120
 " + CommonUniforms + @"
-float hash(vec2 p)
-{
-    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
+float noise(vec2 p){ vec2 i=floor(p); vec2 f=fract(p); vec2 u=f*f*(3.0-2.0*f);
+  return mix(mix(hash(i),hash(i+vec2(1,0)),u.x), mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),u.x), u.y); }
+float fbm(vec2 p){ float v=0.0; float a=0.5; for(int i=0;i<5;i++){ v+=a*noise(p); p=p*2.03+vec2(17.3,9.1); a*=0.55; } return v; }
+float sdBox(vec2 p, vec2 b){ vec2 d=abs(p)-b; return length(max(d,0.0))+min(max(d.x,d.y),0.0); }
+vec3 andean(float i){
+  vec3 ink=vec3(0.055,0.045,0.035); vec3 cream=vec3(0.90,0.84,0.66); vec3 terra=vec3(0.62,0.22,0.09);
+  vec3 red=vec3(0.42,0.07,0.05); vec3 ochre=vec3(0.80,0.55,0.18); vec3 turq=vec3(0.13,0.50,0.52); vec3 maya=vec3(0.10,0.30,0.58);
+  float x = fract(i + u_color*0.25);
+  vec3 col = mix(ink, red, smoothstep(0.0,0.18,x));
+  col = mix(col, terra, smoothstep(0.18,0.38,x));
+  col = mix(col, ochre, smoothstep(0.38,0.58,x));
+  col = mix(col, cream, smoothstep(0.58,0.74,x));
+  col = mix(col, turq,  smoothstep(0.74,0.88,x));
+  col = mix(col, maya,  smoothstep(0.88,1.00,x));
+  return col;
 }
-float noise(vec2 p)
-{
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    vec2 u = f * f * (3.0 - 2.0 * f);
-    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
-               mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
+float chakana(vec2 p){
+  vec2 a=abs(p); float armLen=0.92; float s=armLen/3.0;
+  float wV = a.y < armLen ? 0.38 - 0.11*floor(clamp(a.y/s,0.0,2.999)) : 0.0;
+  float m=(0.38-a.y)/0.11; float wHinv = a.y < 0.38 ? s*clamp(ceil(m),1.0,3.0) : 0.0;
+  float xEdge=max(wV,wHinv); float inSpan=step(a.y,armLen);
+  float side=abs(a.x-xEdge)*inSpan; float tread=10.0;
+  tread=min(tread,abs(a.y-s)*step(a.x,xEdge)*inSpan);
+  tread=min(tread,abs(a.y-2.0*s)*step(a.x,xEdge)*inSpan);
+  float tip=abs(a.y-armLen)*step(a.x,0.20)*inSpan;
+  return min(min(side,tread),tip);
 }
-float fbm(vec2 p)
-{
-    float v = 0.0;
-    float a = 0.5;
-    for (int i = 0; i < 4; i++)
-    {
-        v += a * noise(p);
-        p = p * 2.03 + vec2(17.3, 9.1);
-        a *= 0.5;
-    }
-    return v;
+float nascaZigzag(vec2 p){
+  float rows = 4.0 + u_detail*4.0; float row=floor(p.y*rows); float u=p.x*2.4 + mod(row,2.0)*0.6;
+  float tri=abs(fract(u)-0.5)*2.0-1.0; float zig=floor((tri*0.5+0.5)*4.0)/4.0*2.0-1.0;
+  float ly=fract(p.y*rows)-0.5; float d=abs(ly - zig*0.30); float rowMask=step(abs(p.x),0.98);
+  return d*rowMask + 1.0*(1.0-rowMask);
 }
-// Paleta Andina/Nasca fiel: ocre, terracota, vermelho profundo, turquesa,
-// azul-maia, preto e branco — sem dourado/creme generico.
-vec3 andean(float i)
-{
-    vec3 ink   = vec3(0.055, 0.045, 0.035);  // negro-andino
-    vec3 cream = vec3(0.90, 0.84, 0.66);    // osso/cueco
-    vec3 terra = vec3(0.62, 0.22, 0.09);    // terracota
-    vec3 red   = vec3(0.42, 0.07, 0.05);    // vermelho profundo
-    vec3 ochre = vec3(0.80, 0.55, 0.18);    // ocre
-    vec3 turq  = vec3(0.13, 0.50, 0.52);    // turquesa
-    vec3 maya  = vec3(0.10, 0.30, 0.58);    // azul-maia
-    float x = fract(i);
-    vec3 col = ink;
-    col = mix(col, red,   smoothstep(0.00, 0.18, x));
-    col = mix(col, terra, smoothstep(0.18, 0.38, x));
-    col = mix(col, ochre, smoothstep(0.38, 0.58, x));
-    col = mix(col, cream, smoothstep(0.58, 0.74, x));
-    col = mix(col, turq,  smoothstep(0.74, 0.88, x));
-    col = mix(col, maya,  smoothstep(0.88, 1.00, x));
-    return col;
-}
-float sdBox(vec2 p, vec2 b)
-{
-    vec2 d = abs(p) - b;
-    return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
-}
-vec2 rot(vec2 p, float a)
-{
-    float c = cos(a);
-    float s = sin(a);
-    return vec2(c * p.x - s * p.y, s * p.x + c * p.y);
-}
-// Chakana real: cruz andina cujos bracos tem 3 degraus (perfil de largura
-// em escada do centro a ponta) + circulo central. Retorna distancia ao
-// contorno (linha) — usada como traco fino.
-// Silhueta no 1o quadrante (a=abs(p)): x_edge(y) = max(largura do braco
-// vertical em y, comprimento do braco horizontal naquela altura) — a uniao
-// dos dois bracos com perfil escalonado gera a cruz quadripartita.
-float chakana(vec2 p)
-{
-    vec2 a = abs(p);
-    float armLen = 0.92;
-    float s = armLen / 3.0; // terco do braco = um degrau
-
-    // largura do braco vertical na altura y (escada de 3 degraus)
-    float wV = a.y < armLen
-        ? 0.38 - 0.11 * floor(clamp(a.y / s, 0.0, 2.999))
-        : 0.0;
-    // ""inversa"" do perfil horizontal: ate que x o braco horizontal cobre a
-    // altura y — escada descendente, mesmo numero de degraus
-    float m = (0.38 - a.y) / 0.11;
-    float wHinv = a.y < 0.38 ? s * clamp(ceil(m), 1.0, 3.0) : 0.0;
-
-    float xEdge = max(wV, wHinv);
-    float inSpan = step(a.y, armLen);
-
-    // borda lateral (riser da escada)
-    float side = abs(a.x - xEdge) * inSpan;
-    // degraus horizontais (treads) nas transicoes y = s e y = 2s,
-    // so onde a silhueta ainda existe
-    float tread = 10.0;
-    tread = min(tread, abs(a.y - s) * step(a.x, xEdge) * inSpan);
-    tread = min(tread, abs(a.y - 2.0 * s) * step(a.x, xEdge) * inSpan);
-    // ponta do braco
-    float tip = abs(a.y - armLen) * step(a.x, 0.20) * inSpan;
-    float stroke = min(min(side, tread), tip);
-    return stroke;
-}
-// Zigzag Nasca em faixas: triangulo quantizado em degraus (greca escalonada).
-float nascaZigzag(vec2 p)
-{
-    float rows = 6.0;
-    float row = floor(p.y * rows);
-    float u = p.x * 2.4 + mod(row, 2.0) * 0.6;
-    float tri = abs(fract(u) - 0.5) * 2.0 - 1.0;      // -1..1 dente de serra
-    float zig = floor((tri * 0.5 + 0.5) * 4.0) / 4.0 * 2.0 - 1.0; // escadinha
-    float ly = fract(p.y * rows) - 0.5;
-    float d = abs(ly - zig * 0.30);
-    float rowMask = step(abs(p.x), 0.95);
-    return d * rowMask + 1.0 * (1.0 - rowMask);
-}
-// Espiral quadrada (labirinto Nasca estilizado): quadrados aninhados com
-// rotacao progressiva — a rotacao e o que ""abre"" a espiral.
-float squareSpiral(vec2 p, float t)
-{
-    float d = 10.0;
-    for (int i = 0; i < 6; i++)
-    {
-        float fi = float(i);
-        float s = 0.16 + fi * 0.11;
-        float a = fi * 0.7853982 + t * 0.03 * (mod(fi, 2.0) * 2.0 - 1.0);
-        float dd = sdBox(rot(p, a), vec2(s));
-        d = min(d, abs(dd));
-    }
-    return d;
-}
-// Campo axadrezado Wari: xadrez com deslocamento de meio-campo nas linhas
-// alternadas (o ""step"" do greca andino).
-float wariChecker(vec2 p)
-{
-    vec2 g = p * 5.0;
-    float row = floor(g.y);
-    g.x += mod(row, 2.0) * 0.5; // deslocamento escalonado
-    vec2 f = abs(fract(g) - 0.5);
-    float d = min(0.5 - f.x, 0.5 - f.y);
-    float cell = mod(floor(g.x) + floor(row), 2.0);
-    return d * (0.4 + 0.6 * cell);
-}
-// Tunel entoptico (form constant Klüver classe III): anéis concentricos +
-// raios, centrado no corpo (u_kinect_cx/cy) ou no centro sem kinect.
-float entoptic(vec2 p, float t)
-{
-    vec2 c = vec2(u_kinect_cx * 0.45, u_kinect_cy * 0.40);
-    vec2 q = p - c;
-    float r = length(q);
-    float th = atan(q.y, q.x);
-    float spokes = abs(sin(th * 9.0 + t * 0.12));
-    spokes = smoothstep(0.75, 1.0, spokes);
-    float rings = abs(fract(r * 7.0 - t * 0.22 + k_beat() * 1.5) - 0.5);
-    rings = smoothstep(0.16, 0.02, rings);
-    float funnel = smoothstep(0.9, 0.0, r) * 0.35; // garganta central
-    return rings * (0.35 + 0.65 * spokes) + funnel;
-}
-// Serpente Moche estilizada: fita sinusoidal que serpenteia na horizontal,
-// amplitude dirigida pelo mid — ""o som faz a serpente dançar"".
-float serpent(vec2 p, float t)
-{
-    float y = -0.42 + 0.10 * sin(t * 0.5 + u_seed * 0.2);
-    float wave = sin(p.x * 6.0 + t * 0.9) * 0.055 * (0.5 + u_audio_mid * 2.0);
-    float d = abs(p.y - y - wave);
-    // cabeca: losango angular na ponta direita
-    float hx = 0.80;
-    float head = abs(p.y - y) * 0.6 + abs(p.x - hx);
-    return min(d, head);
-}
-void main()
-{
-    vec2 uv = gl_FragCoord.xy / u_resolution;
-    vec2 aspect = vec2(u_resolution.x / u_resolution.y, 1.0);
-    vec2 p = (uv - 0.5) * aspect * u_scale * 2.0;
-    float r = length(p);
-    float t = u_time * u_speed + u_seed * 0.173;
-
-    // Domain warp: o som grave e o corpo deformam o cosmo — a ""danca ritual""
-    // dobra a chakana. Sem audio/kinect o warp e minimo (estavel).
-    float warpAmt = 0.06 + u_audio_low * 0.55 + u_kinect_motion * 0.45 + u_beat * 0.15;
-    vec2 w = vec2(fbm(p * 1.7 + vec2(0.0, t * 0.05)),
-                  fbm(p * 1.7 + vec2(5.2, 1.3) - t * 0.04)) - 0.5;
-    vec2 q = p + w * warpAmt * 0.9;
-
-    // fundo: umbar escuro com granulado de tecido/pedra
-    vec3 col = vec3(0.055, 0.040, 0.030) + (fbm(p * 6.0) - 0.5) * 0.05;
-
-    // greca de borda (faixas superior/inferior): zigzag Nasca emoldurando
-    float border = step(0.78, abs(p.y)) * step(abs(p.x), 0.98);
-    float bz = nascaZigzag(vec2(p.x * 0.8, p.y * 1.4));
-    col += border * smoothstep(0.06, 0.015, bz) * vec3(0.55, 0.30, 0.14) * 0.8;
-
-    // medallion central: anel de 8 mini-celulas com motivos alternados
-    float md = length(q) - 0.72;
-    float ringLine = smoothstep(0.02, 0.0, abs(md));
-    col += ringLine * andean(0.15) * 0.9;
-    float cellAng = atan(q.y, q.x) / 6.2831853 + 0.5;
-    float cellIdx = floor(cellAng * 8.0);
-    // mini motivo por celula: 0/4 espiral, 1/5 xadrez, 2/6 zigzag, 3/7 tunel
-    int mi = int(mod(cellIdx, 8.0));
-    float mini = 10.0;
-    if (mi == 0 || mi == 4) mini = squareSpiral(q * 2.6, t);
-    else if (mi == 1 || mi == 5) mini = wariChecker(q * 2.2);
-    else if (mi == 2 || mi == 6) mini = nascaZigzag(q * 1.8);
-    else mini = entoptic(q * 1.4, t) * 0.4;
-    float miniStroke = smoothstep(0.05, 0.01, mini);
-    col += miniStroke * andean(0.25 + 0.5 * mod(cellIdx, 3.0)) * 0.55;
-
-    // CHAKANA central — a figura principal
-    float ck = chakana(q * 1.15);
-    float ckStroke = smoothstep(0.035, 0.008, ck);
-    // circulo central da chakana
-    float circ = smoothstep(0.015, 0.0, abs(length(q * 1.15) - 0.14));
-    // acentos de cor por banda: grave=terracota, medio=ocre, agudo=turquesa
-    vec3 ckCol = andean(0.30 + u_audio_low * 0.15 + u_audio_mid * 0.10);
-    col += ckStroke * ckCol * (0.75 + u_audio_low * 0.8 + u_beat * 0.6);
-    col += circ * andean(0.62 + u_audio_high * 0.1) * (0.6 + u_audio_mid * 0.5);
-    // batida ""acende"" a chakana em branco-osso
-    col += ckStroke * u_beat * 0.5 * andean(0.58);
-
-    // campo de fundo: xadrez Wari esparso + zigzags (textura textil)
-    float fieldD = min(wariChecker(q * 0.9 + vec2(3.7, 1.2)), nascaZigzag(q * vec2(0.7, 1.3) + vec2(0.0, t * 0.02)));
-    float field = smoothstep(0.05, 0.01, fieldD) * step(0.72, r) * step(r, 1.35);
-    col += field * andean(0.42) * 0.16;
-
-    // tunel entoptico centrado no corpo (kinect) — revelado por presenca
-    float ep = entoptic(q, t) * (0.25 + u_kinect_presence * 0.75 + u_kinect_motion * 0.4);
-    col += ep * andean(0.78 + u_audio_high * 0.08) * 0.30;
-
-    // serpente Moche — so aparece com mid/presenca (gesto revela figura)
-    float srMask = smoothstep(0.04, 0.12, u_audio_mid + u_kinect_presence * 0.7);
-    float srStroke = smoothstep(0.035, 0.008, serpent(q, t)) * srMask;
-    col += srStroke * andean(0.50) * 0.85;
-
-    // energia global: audio+kinect escalam a luminancia dos motivos
-    float glow = 0.7 + u_audio_low * 0.4 + u_audio_mid * 0.2 + u_audio_high * 0.15
-        + k_energy() * 0.45 + u_beat * 0.3 + u_kinect_peak * 0.2;
-    col *= glow;
-
-    // vinheta ritual: escurece bordas como petroglifo em rocha
-    col *= 1.0 - smoothstep(0.9, 1.6, r) * 0.45;
-
-    gl_FragColor = vec4(clamp(col, 0.0, 1.0), u_alpha);
+float squareSpiral(vec2 p,float t){ float d=10.0; for(int i=0;i<8;i++){ float fi=float(i); float on=step(fi, 3.0+u_detail*2.0);
+  float s=0.12+fi*0.10; float a=fi*0.7853982 + t*0.03*(mod(fi,2.0)*2.0-1.0); float dd=sdBox(rot2(p,a),vec2(s));
+  d = mix(d, min(d,abs(dd)), on); } return d; }
+float wariChecker(vec2 p){ vec2 g=p*(4.0+u_detail*3.0); float row=floor(g.y); g.x+=mod(row,2.0)*0.5; vec2 f=abs(fract(g)-0.5);
+  float d=min(0.5-f.x,0.5-f.y); float cell=mod(floor(g.x)+floor(row),2.0); return d*(0.4+0.6*cell); }
+float entoptic(vec2 p,float t){ vec2 c=vec2(u_kinect_cx*0.45,u_kinect_cy*0.40); vec2 q=p-c; float r=length(q); float th=atan(q.y,q.x);
+  float spokes=abs(sin(th*(8.0+u_detail*6.0)+t*0.12)); spokes=smoothstep(0.75,1.0,spokes);
+  float rings=abs(fract(r*(6.0+u_detail*6.0) - t*0.22 + R(k_beat())*1.5) - 0.5); rings=smoothstep(0.16,0.02,rings);
+  float funnel=smoothstep(0.9,0.0,r)*0.35; return rings*(0.35+0.65*spokes)+funnel; }
+float serpent(vec2 p,float t){ float y=-0.42+0.10*sin(t*0.5+u_seed*0.2);
+  float wave=sin(p.x*6.0+t*0.9)*0.055*(0.5+R(u_audio_mid)*2.0 + R(u_kinect_motion)*1.2);
+  float d=abs(p.y-y-wave); float hx=0.80; float head=abs(p.y-y)*0.6+abs(p.x-hx); return min(d,head); }
+void main(){
+  vec2 uv=gl_FragCoord.xy/u_resolution; vec2 aspect=vec2(u_resolution.x/u_resolution.y,1.0);
+  vec2 p=(uv-0.5)*aspect*u_scale*2.0; p=kaleido(p,u_symmetry); float r=length(p); float t=u_time*u_speed+u_seed*0.173;
+  float warpAmt=0.05 + R(u_audio_low)*0.6 + R(u_kinect_motion)*0.5 + R(u_beat)*0.2;
+  vec2 w=vec2(fbm(p*1.7+vec2(0.0,t*0.05)), fbm(p*1.7+vec2(5.2,1.3)-t*0.04)) - 0.5;
+  vec2 q=p + w*warpAmt*0.9;
+  vec3 col=vec3(0.055,0.040,0.030) + (fbm(p*6.0)-0.5)*0.05;
+  float border=step(0.78,abs(p.y))*step(abs(p.x),0.98);
+  float bz=nascaZigzag(vec2(p.x*0.8,p.y*1.4));
+  col += border*smoothstep(0.06,0.015,bz)*andean(0.15)*0.9;
+  float md=length(q)-0.72; col += smoothstep(0.02,0.0,abs(md))*andean(0.15)*0.9;
+  float cellAng=atan(q.y,q.x)/6.2831853+0.5; float cellIdx=floor(cellAng*8.0);
+  int mi=int(mod(cellIdx,8.0)); float mini=10.0;
+  if(mi==0||mi==4) mini=squareSpiral(q*2.6,t);
+  else if(mi==1||mi==5) mini=wariChecker(q*2.2);
+  else if(mi==2||mi==6) mini=nascaZigzag(q*1.8);
+  else mini=entoptic(q*1.4,t)*0.4;
+  col += smoothstep(0.05,0.01,mini)*andean(0.25+0.5*mod(cellIdx,3.0))*0.55;
+  float ck=chakana(q*1.15); float ckStroke=smoothstep(0.035,0.008,ck);
+  float circ=smoothstep(0.015,0.0,abs(length(q*1.15)-0.14));
+  vec3 ckCol=andean(0.30 + R(u_audio_low)*0.2 + R(u_audio_mid)*0.12);
+  col += ckStroke*ckCol*(0.75 + R(u_audio_low)*0.9 + R(u_beat)*0.8);
+  col += circ*andean(0.62+R(u_audio_high)*0.1)*(0.6+R(u_audio_mid)*0.5);
+  col += ckStroke*R(u_beat)*0.6*andean(0.58);
+  float fieldD=min(wariChecker(q*0.9+vec2(3.7,1.2)), nascaZigzag(q*vec2(0.7,1.3)+vec2(0.0,t*0.02)));
+  float field=smoothstep(0.05,0.01,fieldD)*step(0.72,r)*step(r,1.35);
+  col += field*andean(0.42)*0.18;
+  float ep=entoptic(q,t)*(0.25+R(u_kinect_presence)*0.85+R(u_kinect_motion)*0.5);
+  col += ep*andean(0.78+R(u_audio_high)*0.1)*0.35;
+  float srMask=smoothstep(0.04,0.14,R(u_audio_mid)+R(u_kinect_presence)*0.8);
+  float srStroke=smoothstep(0.035,0.008,serpent(q,t))*srMask;
+  col += srStroke*andean(0.50)*0.95;
+  float glow=0.75 + R(u_audio_low)*0.45 + R(u_audio_mid)*0.25 + R(u_audio_high)*0.18 + k_energy()*0.5 + R(u_beat)*0.35 + R(u_kinect_peak)*0.25;
+  col *= glow;
+  col *= 1.0 - smoothstep(0.9,1.6,r)*0.45;
+  gl_FragColor=vec4(clamp(col,0.0,1.0),u_alpha);
 }";
 
-    // Rotoscopy/watercolor mode inspired by Rotroscop-Art: breathing ink lines,
-    // paper fibers and audio-reactive pigment drops, without camera dependencies.
     private const string RotoscopeSource = @"#version 120
 " + CommonUniforms + @"
-float hash(vec2 p)
-{
-    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
-}
-float noise(vec2 p)
-{
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    vec2 u = f * f * (3.0 - 2.0 * f);
-    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
-               mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
-}
-float fbm(vec2 p)
-{
-    float v = 0.0;
-    float a = 0.5;
-    for (int i = 0; i < 4; i++)
-    {
-        v += a * noise(p);
-        p = p * 2.03 + vec2(4.7, 9.1);
-        a *= 0.5;
-    }
-    return v;
-}
-void main()
-{
-    vec2 uv = gl_FragCoord.xy / u_resolution;
-    vec2 aspect = vec2(u_resolution.x / u_resolution.y, 1.0);
-    vec2 p = (uv - 0.5) * aspect * u_scale * 2.0;
-    float t = u_time * u_speed + u_seed * 0.091;
-    float paper = fbm(p * 7.0 + t * 0.018);
-    float warp = fbm(p * 1.6 + vec2(t * 0.04, -t * 0.03)) - 0.5;
-    vec2 q = p + warp * vec2(0.18, 0.12);
+uniform sampler2D u_video;
+uniform float u_video_on;
+float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
+float noise(vec2 p){ vec2 i=floor(p); vec2 f=fract(p); vec2 u=f*f*(3.0-2.0*f);
+  return mix(mix(hash(i),hash(i+vec2(1,0)),u.x), mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),u.x), u.y); }
+float fbm(vec2 p){ float v=0.0; float a=0.5; for(int i=0;i<5;i++){ v+=a*noise(p); p=p*2.03+vec2(4.7,9.1); a*=0.55; } return v; }
+float luma(vec3 c){ return dot(c, vec3(0.299,0.587,0.114)); }
+void main(){
+  vec2 uv=gl_FragCoord.xy/u_resolution; vec2 aspect=vec2(u_resolution.x/u_resolution.y,1.0);
+  vec2 p=(uv-0.5)*aspect*u_scale*2.0; p=kaleido(p,u_symmetry);
+  float t=u_time*u_speed+u_seed*0.091;
+  float paper=fbm(p*7.0 + t*0.018);
+  // organic domain warp (watercolor bleed) ? audio breathes the paper
+  float warpAmt = 0.10 + R(u_audio_low)*0.28 + R(u_kinect_motion)*0.22 + R(u_beat)*0.10;
+  vec2 warp = vec2(fbm(p*1.8+vec2(t*0.05,-t*0.03)), fbm(p*1.8+vec2(3.1,1.7)+t*0.04)) - 0.5;
+  vec2 q = p + warp*warpAmt;
 
-    float contour = abs(sin((q.x + 0.18 * sin(q.y * 3.0 + t * 0.16)) * 8.0
-        + fbm(q * 2.0 + t * 0.03) * 2.5));
-    float ink = smoothstep(0.62, 0.92, contour);
-    float fiber = smoothstep(0.45, 0.85, noise(p * vec2(38.0, 16.0) + t * 0.025));
-    float wash = 0.5 + 0.5 * sin(length(q) * 5.0 - t * 0.55 + paper * 2.0);
-    float beat = u_beat * 0.35 + u_audio_low * 0.20 + u_audio_high * 0.08
-        + u_kinect_motion * 0.45 + u_kinect_presence * 0.15;
+  // --- REAL ROTOSCOPY when video/camera is present ---
+  // Sobel edges from the live frame (camera/NDI/video) => ink contour that follows the subject.
+  vec2 texel = 1.0 / u_resolution;
+  vec3 sc = texture2D(u_video, clamp(uv,0.001,0.999)).rgb;
+  float lC=luma(sc);
+  float lL=luma(texture2D(u_video, clamp(uv+vec2(-texel.x,0.0),0.001,0.999)).rgb);
+  float lR=luma(texture2D(u_video, clamp(uv+vec2( texel.x,0.0),0.001,0.999)).rgb);
+  float lU=luma(texture2D(u_video, clamp(uv+vec2(0.0, texel.y),0.001,0.999)).rgb);
+  float lD=luma(texture2D(u_video, clamp(uv+vec2(0.0,-texel.y),0.001,0.999)).rgb);
+  float edge = length(vec2(lR-lL, lU-lD));
+  float edgeInk = smoothstep(0.06, 0.28 + (1.0-u_detail)*0.1, edge) * u_video_on;
+  // posterized paint fill from the source
+  float levels = 3.0 + floor(u_detail*3.0);
+  vec3 poster = floor(sc * levels + 0.5) / levels;
 
-    float dropA = smoothstep(0.045 + beat * 0.05, 0.0,
-        abs(length(q - vec2(0.34 * sin(t * 0.23), 0.22 * cos(t * 0.19))) - (0.06 + u_audio_low * 0.08)));
-    float dropB = smoothstep(0.032 + u_audio_high * 0.04, 0.0,
-        abs(length(q - vec2(-0.45 * cos(t * 0.17), 0.30 * sin(t * 0.13))) - (0.035 + u_audio_high * 0.05)));
+  // layered procedural contour lines (always present, gives hand-drawn wobble)
+  float contour = 0.0;
+  for(int i=0;i<6;i++){
+    float fi=float(i);
+    float on = step(fi, 1.0 + u_detail*1.8);
+    float freq = 4.5 + fi*2.8;
+    float w = fbm(q*(1.1+fi*0.35)+t*0.03+fi)*2.8;
+    float c = abs(sin((q.x + 0.22*sin(q.y*(2.5+fi)+t*0.16))*freq + w));
+    float ink = smoothstep(0.55, 0.93, c);
+    contour = max(contour, ink * on * (1.0-fi*0.1));
+  }
+  // fuse: real edges dominate when video is on
+  float line = clamp(contour*0.55 + edgeInk*1.4, 0.0, 1.0);
 
-    vec3 paperColor = vec3(0.055, 0.035, 0.028) + fiber * vec3(0.08, 0.045, 0.025);
-    vec3 pigment = vec3(0.75, 0.18, 0.08) + 0.30 * vec3(wash, 0.45 + u_audio_mid, 0.18 + u_audio_high);
-    vec3 col = mix(paperColor, pigment, ink * (0.55 + 0.35 * wash));
-    col += dropA * vec3(0.95, 0.55, 0.12) + dropB * vec3(0.12, 0.55, 0.72);
-    col += u_audio_mid * 0.08 * vec3(0.5, 0.25, 0.12);
-    gl_FragColor = vec4(clamp(col, 0.0, 1.0), u_alpha);
+  // paper fibers + grain
+  float fiber = smoothstep(0.45,0.85,noise(p*vec2(38.0,16.0)+t*0.02));
+  float grain = (hash(uv*u_resolution + fract(t)*120.0)-0.5)*0.08;
+  // watercolor wash pools
+  float wash = fbm(q*2.2 + vec2(t*0.04, -t*0.02));
+  float pool = smoothstep(0.32,0.78,wash);
+  float beat = R(u_beat)*0.5 + R(u_audio_low)*0.25 + R(u_audio_high)*0.12 + R(u_kinect_motion)*0.55 + R(u_kinect_presence)*0.2;
+  // pigment drops (reactive) ? more drops with detail
+  float drops = 0.0;
+  for(int k=0;k<4;k++){
+    float fk=float(k);
+    float on = step(fk, 1.0 + u_detail*1.2);
+    vec2 center = vec2(0.35*sin(t*(0.2+fk*0.07)+fk), 0.28*cos(t*(0.17+fk*0.05)-fk));
+    float rad = 0.035 + 0.03*sin(t*0.5+fk) + R(u_audio_low)*0.05 + R(u_beat)*0.03;
+    drops += on * smoothstep(rad+0.02+beat*0.03, 0.0, abs(length(q-center) - rad));
+  }
+  vec3 paperColor = vec3(0.94,0.91,0.86) * (0.92 + 0.08*paper) - fiber*0.06;
+  vec3 inkCol = pal(u_color + 0.05, vec3(0.22,0.16,0.18), vec3(0.35,0.25,0.30), vec3(1.0,1.0,0.8), vec3(0.0,0.2,0.25));
+  vec3 washCol = pal(u_color + 0.55 + wash*0.2 + R(u_audio_high)*0.1, vec3(0.55,0.45,0.50), vec3(0.35,0.35,0.30), vec3(1.0,0.9,0.7), vec3(0.2,0.15,0.25));
+  // base: paper or posterized video wash
+  vec3 baseFill = mix(paperColor, mix(paperColor, poster * vec3(0.95,0.92,0.88), 0.75), u_video_on);
+  vec3 col = baseFill;
+  col = mix(col, washCol, pool * (0.25 + 0.30*u_detail) * (0.7 + 0.3*(1.0-u_video_on)));
+  // ink lines over
+  col = mix(col, inkCol, line * (0.70 + 0.25*R(u_audio_mid)));
+  // pigment drops
+  col += drops * pal(u_color+0.2+R(u_audio_mid)*0.2, vec3(0.6,0.35,0.25), vec3(0.3,0.25,0.2), vec3(1.0,1.0,0.6), vec3(0.0,0.15,0.1)) * 0.35;
+  col += grain;
+  col *= 0.96 - 0.10*length(p)*0.4;
+  gl_FragColor = vec4(clamp(col,0.0,1.0), u_alpha);
 }";
 
-    // Signal/silhouette mode inspired by Circle-000: a continuous envelope
-    // turns energy, zones and beats into a moving figure and signal field.
     private const string SignalsSource = @"#version 120
 " + CommonUniforms + @"
-float zoneEnergy(float index)
-{
-    float band = u_bands[int(mod(index * 2.0, 12.0))];
-    return clamp(0.18 + band * 1.8 + u_audio_low * 0.20 + u_beat * 0.35
-        + u_kinect_motion * 0.25 + u_kinect_presence * 0.15, 0.0, 1.0);
+float zoneEnergy(float index){
+  float band = u_bands[int(mod(index * 2.0, 12.0))];
+  return clamp(0.12 + band*2.2*R(1.0) + R(u_audio_low)*0.25 + R(u_beat)*0.45 + R(u_kinect_motion)*0.30 + R(u_kinect_presence)*0.18, 0.0, 1.4);
 }
-void main()
-{
-    vec2 uv = gl_FragCoord.xy / u_resolution;
-    vec2 aspect = vec2(u_resolution.x / u_resolution.y, 1.0);
-    vec2 p = (uv - 0.5) * aspect * u_scale * 2.0;
-    float t = u_time * u_speed + u_seed * 0.127;
-    float energy = clamp(0.25 + u_audio_low * 0.40 + u_audio_mid * 0.28
-        + u_audio_high * 0.18 + u_beat * 0.45 + k_energy() * 0.45 + u_kinect_motion * 0.30, 0.0, 1.0);
-    // centro do corpo (kinect) puxa a silhueta — fusao corpo+audio
-    vec2 center = vec2(0.06 * sin(t * 0.7 + u_audio_mid * 2.0),
-                       0.04 * cos(t * 0.53 + u_audio_high * 2.0))
-        + vec2(u_kinect_cx, u_kinect_cy) * 0.35 * u_kinect_presence;
-    vec2 body = p - center;
-    float sway = 0.08 * sin(body.y * 4.0 + t) * (0.3 + energy);
-    float bodyRadius = 0.30 + energy * 0.16;
-    float silhouette = 1.0 - smoothstep(bodyRadius * 0.55, bodyRadius, length(body + vec2(sway, 0.0)));
-    float head = 1.0 - smoothstep(0.10, 0.16, length(body - vec2(0.0, 0.34 + 0.02 * sin(t))));
-    float contour = smoothstep(0.025, 0.0, abs(length(body) - bodyRadius * (0.75 + 0.08 * sin(t * 1.4))));
-
-    float cellX = floor(uv.x * 3.0);
-    float cellY = floor(uv.y * 2.0);
-    float cell = cellX + cellY * 3.0;
-    float zone = zoneEnergy(cell);
-    float grid = smoothstep(0.012, 0.0, abs(fract(uv.x * 3.0) - 0.5) - 0.47)
-        + smoothstep(0.012, 0.0, abs(fract(uv.y * 2.0) - 0.5) - 0.47);
-    float rings = smoothstep(0.018, 0.0, abs(fract(length(body) * (5.0 + energy * 4.0) - t * 0.18) - 0.5));
-    float signal = clamp(zone * (0.25 + 0.75 * rings) + contour * 0.75 + head * 0.8, 0.0, 1.0);
-
-    vec3 dark = vec3(0.008, 0.015, 0.022);
-    vec3 cyan = vec3(0.06, 0.55, 0.72);
-    vec3 amber = vec3(0.95, 0.34, 0.10);
-    vec3 col = dark + signal * mix(cyan, amber, clamp(u_audio_high * 0.8 + u_beat * 0.3, 0.0, 1.0));
-    col += grid * 0.025 * (0.5 + zone);
-    col += silhouette * vec3(0.12, 0.20, 0.24) * (0.7 + energy);
-    col += u_audio_mid * 0.08 * vec3(0.1, 0.3, 0.5);
-    col += u_kinect_peak * 0.05 * vec3(0.5, 0.8, 0.9);
-    gl_FragColor = vec4(clamp(col, 0.0, 1.0), u_alpha);
+void main(){
+  vec2 uv=gl_FragCoord.xy/u_resolution; vec2 aspect=vec2(u_resolution.x/u_resolution.y,1.0);
+  vec2 p=(uv-0.5)*aspect*u_scale*2.0; p=kaleido(p, u_symmetry);
+  float t=u_time*u_speed+u_seed*0.127;
+  float energy = clamp(0.2 + R(u_audio_low)*0.5 + R(u_audio_mid)*0.35 + R(u_audio_high)*0.25 + R(u_beat)*0.6 + k_energy()*0.5 + R(u_kinect_motion)*0.35, 0.0, 1.6);
+  vec2 center = vec2(0.06*sin(t*0.7+R(u_audio_mid)*2.0), 0.04*cos(t*0.53+R(u_audio_high)*2.0))
+      + vec2(u_kinect_cx, u_kinect_cy)*0.4*R(u_kinect_presence);
+  vec2 body = p - center;
+  // silhouette driven by bands
+  float angB = atan(body.y, body.x);
+  float rB = length(body);
+  float wave = 0.0;
+  for(int i=0;i<12;i++){ float fi=float(i); wave += u_bands[i]*0.03*sin(angB*(2.0+fi*0.6) + t*(0.6+fi*0.05) + fi); }
+  float bodyRadius = 0.26 + energy*0.18 + wave*R(1.0);
+  float silhouette = 1.0 - smoothstep(bodyRadius*0.45, bodyRadius, rB);
+  float contour = smoothstep(0.03, 0.0, abs(rB - bodyRadius*(0.78+0.1*sin(t*1.4))));
+  float head = 1.0 - smoothstep(0.08, 0.14, length(body - vec2(0.0, 0.34 + 0.02*sin(t))));
+  // grid / cells
+  float gx = 3.0 + floor(u_detail*2.0); float gy = 2.0 + floor(u_detail*1.5);
+  float cellX=floor(uv.x*gx); float cellY=floor(uv.y*gy);
+  float cell = cellX + cellY*gx;
+  float zone = zoneEnergy(cell);
+  float grid = smoothstep(0.012, 0.0, abs(fract(uv.x*gx)-0.5)-0.485) + smoothstep(0.012,0.0,abs(fract(uv.y*gy)-0.5)-0.485);
+  // radial scan rings
+  float rings = smoothstep(0.02, 0.0, abs(fract(rB*(4.0+energy*6.0 + u_detail*2.0) - t*0.25) - 0.5));
+  float scan = smoothstep(0.02,0.0, abs(fract((angB/6.2831853)+t*0.08)-0.5)) * 0.4;
+  float signal = clamp(zone*(0.2+0.8*rings) + contour*0.9 + head*0.6 + scan*R(u_audio_high), 0.0, 1.6);
+  vec3 dark = vec3(0.01,0.015,0.025);
+  vec3 cA = pal(u_color, vec3(0.2,0.4,0.5), vec3(0.3,0.4,0.4), vec3(1.0,1.0,1.0), vec3(0.0,0.1,0.2));
+  vec3 cB = pal(u_color+0.4, vec3(0.8,0.3,0.2), vec3(0.2,0.2,0.2), vec3(1.0,0.8,0.5), vec3(0.0,0.15,0.2));
+  vec3 col = dark + signal * mix(cA, cB, clamp(R(u_audio_high)*0.8 + R(u_beat)*0.4, 0.0, 1.0));
+  col += grid*0.03*(0.5+zone);
+  col += silhouette*mix(cA,cB,0.3)*(0.35+energy*0.5);
+  col += R(u_kinect_peak) * 0.08 * vec3(0.6,0.9,1.0);
+  gl_FragColor = vec4(clamp(col,0.0,1.0), u_alpha);
 }";
 
-    // Acid/liquid mode: chained Inigo-Quilez domain warps folded twice
-    // through themselves (the "liquid" look used by Slick/PRISMACORE-style
-    // shadertoys), re-skinned with a hot-pink/electric-cyan/acid-lime/violet
-    // cosine palette and caustic ridges. Kinect motion stirs the warp —
-    // the body becomes the stirrer, audio adds energy and hue drift.
     private const string AcidSource = @"#version 120
 " + CommonUniforms + @"
-float hash(vec2 p)
-{
-    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
-}
-float noise(vec2 p)
-{
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    vec2 u = f * f * (3.0 - 2.0 * f);
-    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
-               mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
-}
-float fbm(vec2 p)
-{
-    float v = 0.0;
-    float a = 0.5;
-    for (int i = 0; i < 5; i++)
-    {
-        v += a * noise(p);
-        p = p * 2.03 + vec2(17.3, 9.1);
-        a *= 0.5;
-    }
-    return v;
-}
-vec3 acidPal(float t)
-{
-    // hot pink -> electric cyan -> acid lime -> deep violet -> hot pink
-    return 0.5 + 0.5 * cos(6.2831853 * (t + vec3(0.95, 0.55, 0.10)));
-}
-void main()
-{
-    vec2 uv = gl_FragCoord.xy / u_resolution;
-    vec2 aspect = vec2(u_resolution.x / u_resolution.y, 1.0);
-    vec2 p = (uv - 0.5) * aspect * u_scale * 2.0;
-    float t = u_time * u_speed + u_seed * 0.113;
-
-    // kinect/audio drive: motion stirs the fluid, energy lifts the palette,
-    // peaks add chroma bloom. All zero without kinect/audio sources.
-    float stir = 0.5 + 0.5 * u_kinect_motion + 0.25 * u_audio_mid + 0.15 * u_beat;
-    float energy = k_energy() + u_audio_low * 0.6 + u_audio_high * 0.3;
-
-    // chained domain warp — two fbm feedback layers, warp amount modulated
-    // by k_beat() so the body visibly folds the liquid surface.
-    float warp = 1.2 + k_beat() * 1.6 + u_kinect_presence * 0.6;
-    vec2 q = vec2(fbm(p + vec2(0.0, t * 0.10)), fbm(p + vec2(5.2, 1.3) - t * 0.08));
-    vec2 r = vec2(fbm(p + warp * q + vec2(1.7, 9.2) + t * 0.05),
-                  fbm(p + warp * q + vec2(8.3, 2.8) - t * 0.04));
-    float f = fbm(p + warp * r * stir);
-
-    // caustic ridges — the oil-on-water sheen that sells the liquid look
-    float ridge = abs(fract(f * 3.0 + length(r) * 0.8 + t * 0.15) * 2.0 - 1.0);
-    ridge = pow(1.0 - ridge, 2.2);
-
-    // palette drift: field value + flow direction + hue wobble on motion
-    float hue = f + length(r) * 0.45 + t * 0.03 + u_kinect_motion * 0.35;
-    vec3 col = acidPal(hue);
-    col = mix(col * 0.30, col, ridge);          // valleys sink, ridges glow
-    col += acidPal(hue + 0.04 + u_kinect_peak * 0.08) * ridge * 0.55;
-    col *= 0.55 + 0.75 * clamp(energy, 0.0, 1.4);
-    col += u_kinect_peak * 0.10 * vec3(1.0, 0.85, 0.4);
-    col += u_audio_high * 0.10 * vec3(0.3, 0.6, 1.0);
-
-    // gentle vignette so the acid reads as a pool, not a flat wash
-    float vig = 1.0 - smoothstep(0.6, 1.4, length(p) * 0.8);
-    col *= 0.45 + 0.55 * vig;
-
-    gl_FragColor = vec4(clamp(col, 0.0, 1.0), u_alpha);
+void main(){
+  vec2 uv=gl_FragCoord.xy/u_resolution; vec2 aspect=vec2(u_resolution.x/u_resolution.y,1.0);
+  vec2 p=(uv-0.5)*aspect*u_scale*2.0; p=kaleido(p,u_symmetry);
+  float t=u_time*u_speed+u_seed*0.113;
+  float stir = 0.5 + 0.6*R(u_kinect_motion) + 0.35*R(u_audio_mid) + 0.25*R(u_beat);
+  float energy = k_energy() + R(u_audio_low)*0.7 + R(u_audio_high)*0.4;
+  float warp = 1.0 + R(k_beat())*1.8 + R(u_kinect_presence)*0.8 + u_detail*0.4;
+  // multi-iteration domain warp (fractalized)
+  vec2 q = vec2(gfbm(p + vec2(0.0,t*0.10)), gfbm(p + vec2(5.2,1.3) - t*0.08));
+  vec2 r = vec2(gfbm(p + warp*q + vec2(1.7,9.2) + t*0.05), gfbm(p + warp*q + vec2(8.3,2.8) - t*0.04));
+  vec2 s2 = vec2(gfbm(p + warp*r*0.8 + vec2(2.1,4.7)+t*0.03), gfbm(p + warp*r*0.8 + vec2(7.3,1.2)-t*0.02));
+  float f = gfbm(p + warp*mix(r,s2,0.5+0.5*sin(t*0.2))*stir);
+  // caustic ridges
+  float ridge = abs(fract(f*(2.5+u_detail*2.5) + length(r)*0.8 + t*0.15) * 2.0 - 1.0);
+  ridge = pow(1.0 - ridge, 1.8 + u_detail*0.6);
+  float hue = u_color + f*0.45 + length(r)*0.35 + t*0.03 + R(u_kinect_motion)*0.35 + R(u_audio_high)*0.15;
+  vec3 col = pal(hue, vec3(0.5,0.5,0.5), vec3(0.5,0.5,0.5), vec3(1.0,1.0,0.8), vec3(0.0,0.33,0.67));
+  vec3 col2 = pal(hue+0.5, vec3(0.5,0.5,0.5), vec3(0.5,0.5,0.5), vec3(1.0,0.7,0.4), vec3(0.2,0.15,0.2));
+  col = mix(col, col2, smoothstep(0.3,0.8,f));
+  col = mix(col*0.25, col, ridge);
+  col += pal(hue+0.1+R(u_kinect_peak)*0.1, vec3(0.8,0.5,0.4), vec3(0.2,0.4,0.2), vec3(2.0,1.0,1.0), vec3(0.0,0.25,0.25)) * ridge*0.6;
+  col *= 0.55 + 0.75*clamp(energy,0.0,1.6);
+  col += R(u_kinect_peak)*0.12*vec3(1.0,0.85,0.4);
+  col += R(u_audio_high)*0.12*vec3(0.3,0.6,1.0);
+  col += R(u_beat)*0.15*ridge*vec3(1.0,0.9,0.8);
+  float vig = 1.0 - smoothstep(0.6, 1.5, length(p)*0.8);
+  col *= 0.45 + 0.55*vig;
+  gl_FragColor = vec4(clamp(col,0.0,1.0), u_alpha);
 }";
 }

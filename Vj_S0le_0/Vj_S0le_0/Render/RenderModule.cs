@@ -2223,6 +2223,15 @@ void main()
         SetU("u_scale", (float)Math.Clamp(settings.Scale, 0.1, 16.0));
         SetU("u_speed", (float)Math.Clamp(settings.Speed, 0.05, 8.0));
         SetU("u_trail", (float)Math.Clamp(settings.Trail, 0.80, 0.985));
+        // legacy projects (pre-new-params) deserialize missing doubles as 0
+        var detail = settings.Detail <= 0 ? 1.0 : settings.Detail;
+        var reactAmt = (settings.Detail == 0 && settings.Color == 0 && settings.React == 0 && settings.Symmetry == 0) ? 1.0 : settings.React;
+        var sym = settings.Symmetry <= 0 ? 1.0 : settings.Symmetry;
+        var color = (settings.Detail == 0 && settings.Color == 0 && settings.React == 0 && settings.Symmetry == 0) ? 0.5 : settings.Color;
+        SetU("u_detail", (float)Math.Clamp(detail, 0.1, 4.0));
+        SetU("u_color", (float)Math.Clamp(color, 0.0, 1.0));
+        SetU("u_react", (float)Math.Clamp(reactAmt, 0.0, 2.0));
+        SetU("u_symmetry", (float)Math.Clamp(sym, 1.0, 8.0));
         var ks = CurrentKinectStats();
         SetU("u_kinect_level", ks.Level);
         SetU("u_kinect_motion", ks.Motion);
@@ -2329,7 +2338,7 @@ void main()
                 "u_audio_rms", "u_pitch_hz", "u_pitch_conf",
                 "u_kinect_level", "u_kinect_motion", "u_kinect_presence", "u_kinect_peak",
                 "u_kinect_cx", "u_kinect_cy",
-                "u_seed", "u_scale", "u_speed", "u_trail", "u_prev",
+                "u_seed", "u_scale", "u_speed", "u_trail", "u_detail", "u_color", "u_react", "u_symmetry", "u_prev",
                 "u_video", "u_video_on"
             };
             for (var i = 0; i < AudioModule.LogBandCount; i++)
