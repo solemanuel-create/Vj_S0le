@@ -165,9 +165,10 @@ Hardware: +2 monitores/projetores (hoje só 2 telas: DISPLAY1 + DISPLAY5).
 
 ## Pendências que NÃO fechei (precisam de você)
 
+- Soak de 1h no hardware de referência (em andamento 2026-12-10)
+
 - Luz real no projetor + mapping físico (Gate A)
 - Controle físico do MIDI (faders/knobs com a mão — Gate B)
-- Música de verdade entrando no áudio (Gate C — device abre, falta o som)
 - Câmera real apontada + som do synth audível (Gate D)
 - 2 monitores/projetores extras para o 2x2 (Gate E)
 

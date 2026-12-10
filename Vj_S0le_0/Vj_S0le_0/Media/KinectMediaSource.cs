@@ -245,6 +245,7 @@ public sealed class KinectMediaSource : IMediaSource
                 // SRC_ALPHA and an X=0 alpha byte would draw fully transparent.
                 for (int i = 3; i + 3 < len; i += 4) buf[i] = 255;
                 var stats = ComputeStats(buf, w, h);
+                _retrySeconds = 4; // frames flowing: device is back, restore fast retry
                 lock (_frameGate)
                 {
                     _latest = buf;
@@ -352,12 +353,20 @@ public sealed class KinectMediaSource : IMediaSource
                 // capture last meaningful error for UI
                 if (line.Contains("error", StringComparison.OrdinalIgnoreCase) || line.Contains("falha", StringComparison.OrdinalIgnoreCase))
                     LastError = line;
+                // E_NUI_NOTCONNECTED (0x83010014) / E_NUI_NOTPOWERED
+                // (0x8301027F): hardware ausente ou sem energia — retentar a
+                // cada 4s so gera churn de processo (~900 spawns/hora num
+                // soak de 1h). Backoff longo; volta a 4s quando frames fluem.
+                if (line.Contains("0x83010014", StringComparison.OrdinalIgnoreCase) ||
+                    line.Contains("0x8301027F", StringComparison.OrdinalIgnoreCase))
+                    _retrySeconds = 20;
             }
         }
         catch { }
     }
 
     private DateTimeOffset _nextRetryAt = DateTimeOffset.MinValue;
+    private int _retrySeconds = 4;
 
     /// <summary>
     /// Samples the frame on an 80x60 grid (cell-center pixels) and derives the
@@ -475,7 +484,7 @@ public sealed class KinectMediaSource : IMediaSource
         if (_stop || State != MediaSourceState.Faulted) return;
         var now = DateTimeOffset.UtcNow;
         if (now < _nextRetryAt) return;
-        _nextRetryAt = now.AddSeconds(4);
+        _nextRetryAt = now.AddSeconds(_retrySeconds);
         // _lifeGate serializes against Close(): without it a release landing
         // between "_process = null" and Open()'s assignment would orphan a
         // live bridge holding the single-owner sensor.

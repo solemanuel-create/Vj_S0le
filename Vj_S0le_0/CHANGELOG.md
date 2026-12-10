@@ -5,6 +5,7 @@ Historico de mudancas no formato Keep a Changelog.
 ## [Unreleased]
 
 ### Fixed
+- **KinectMediaSource — backoff adaptativo:** E_NUI_NOTCONNECTED (0x83010014) e E_NUI_NOTPOWERED (0x8301027F) sobem o retry de 4s para 20s (hardware ausente/sem energia nao volta em 4s — ~900 spawns/hora de churn num soak); volta a 4s quando frames voltam a fluir. Erros transitorios (DEVICE_IN_USE etc.) mantem 4s.
 - **KinectSensorAccess — heartbeat/ready:false:** `{"ready":true,"heartbeat":true}` a cada 3s nao e' mais logado como "sensor online" (vai p/ DEBUG com frames/seen); e `ready:false` nao marcava mais Ready=true (bug latente — linhas de erro sem campo `error` ligavam o sensor fantasma).
 
 ### Added
