@@ -8,17 +8,19 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 
 | Campo | Valor |
 |-------|-------|
-| **Data/Sessao** | 2026-12-10 (encerramento do dia) |
-| **Fase Atual** | **Fase 12 (Live Cinema) CONCLUÍDA** — timeline/cues/setlist+auto-next/speed/MIDI Clock/MTC/LTC todos implementados e validados; gate de equipamento LTC real fica como nota externa. Próxima: Fases 14+ ou gates físicos do MVP |
-| **Branch/Commits locais** | `main`; pushes periódicos em `origin/main` (último: `bed5a23` fontes independentes + fixes de coerência) |
-| **Status** | Build limpo, suíte 39/39. **Modo `particles` agora é video-to-particles**: shader reescrito (lar por célula + cor/luma do frame via `u_video`, órbita + burst no beat/Kinect, gate por luma, fallback abstrato) + snapshot FBO `_genVideoFbo` que re-blita a última mídia via `DrawLayer` (BGRA/NV12). Validado ao vivo com webcam "HD User Facing" — compile ok, campo animado com cores do frame. **Bloco P1 quase fechado:** máscaras poligonais + fontes independentes por slice (`source_mode`/`source_surface_id`). **Fixes de coerência:** homografia NDC→UV, monitor COMPOSITION lê `_programPresentFbo`. **Layout:** `GlControl`+`ChromeVf` confinados a `LiveOutputArea`. P1 resta só validação física com projetor. |
+| **Data/Sessao** | 2026-12-10 (diagnóstico cirúrgico pós-alterações do usuário) |
+| **Fase Atual** | **Fase 14.1 (Videodança — base) em andamento** — Fases 0–13 concluídas no software e com gates físicos validados (projetor/mapping, Gates C/D etc. — ver commits `114460b`..`0cd7680`). `TrackingModule` + schema v13 + `--smoke-tracking` sintético ok; sinais ainda não modulam render (Fase 14.2 pendente). |
+| **Branch/Commits locais** | `main`; `origin/main` em `9596127`; local à frente com `26f35e0` (fix encoding/BOM/EOL + pin System.Drawing.Common) |
+| **Status** | Build Release limpo, suíte **44/44**. Diagnóstico de 2026-12-10: código das novas alterações íntegro (features de ontem preservadas — histórico reescrito mas tree ok); sem TEMP-DEBUG; órfãos de build removidos (`*.old`, `h.log`/`n.log`). Contradições achadas e corrigidas: `AI_HANDOFF.md` estava uma sessão atrás (39 testes, P1 pendente) e `CHANGELOG.md` sem entrada da Fase 14.1. Pendentes: Fase 14.2 (uniforms/UI do tracking + fonte `webcam_motion`), Gates físicos A (medição) e E (wall 2x2), validações Kinect físicas (seated/near-range, mic). |
 
 ### ⏸️ Retomar depois — pendências Kinect (ver KNOWN_ISSUES.md)
 
 1. **`kinect:player` — validação física pendente:** fix do bridge commitado
    (`NUI_INITIALIZE_FLAG_USES_SKELETON` + `NuiSkeletonTrackingEnable` para
-   `mid==5`); falta confirmar com **pessoa a 1,5–2 m de frente pro sensor**
-   que pixels de player acendem e piano dispara. Probe: `python kprobe.py
+   `mid==5`) **+ flag `SEATED_SUPPORT | IN_NEAR_RANGE`** (commit `26f35e0` —
+   antes pessoa sentada/perto era descartada silenciosamente); falta
+   confirmar com **pessoa a 1,5–2 m de frente pro sensor** que pixels de
+   player acendem e piano dispara. Probe: `python kprobe.py
    player 15` (script em `%TEMP%`/descartável — reescrever se sumir).
 2. **Kinect mic (`:mic` / botão MIC):** código pronto; **Audiosrv recuperado**
    (Running, `waveInGetNumDevs=2`, `Studio 24c` capturando) — retestar
@@ -34,12 +36,11 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 
 ### Mapa canônico de prontidão
 
-- **Concluídas:** Fase 0 (fundação/gate remoto OK), **Fase 1 (motor + smoke + handles/threads + validação visual na GTX 1650)** e Fase 5 (software + soak de uma hora).
-- **Concluída no software:** Fase 2 — Projetos, incluindo roundtrip UI por handlers reais, autosave e recovery.
-- **Prontas para gate físico:** Fases 3, 4 e 6–13; os bloqueios restantes estão listados no `ROADMAP.md`.
+- **Concluídas (software + gates validados):** Fases 0–13 — fundação, motor, projetos, mapping/Advanced Output (incl. P1: máscaras poligonais, fontes independentes, homografia, layout GL confinado), MIDI, piano, áudio, shaders, arte generativa (particles=video-to-particles), cinema/LTC, videoarte, video wall (base). Ver commits `114460b`..`68a31d8` para os gates físicos já executados.
+- **Em andamento:** Fase 14.1 — `TrackingModule` base (schema v13, sinais normalizados presence/motion/centerX/Y/handL/R via joints do `KinectSensorAccess`, fonte `synthetic` para smoke). Sinais ainda **não** alimentam render/MIDI/UI — é o incremento seguinte (Fase 14.2).
 - **Extensão pronta para gate:** Fase 20 — Video Wall; faltam 3–4 telas e controller dedicado.
-- **Planejadas:** Fases 14–19; não iniciar antes de fechar o MVP.
-- **Gates físicos prioritários:** projetor/mapping, saída, MIDI, câmera + sintetizador, áudio real, shaders/arte e wall.
+- **Planejadas:** Fases 15–19; não iniciar antes de fechar o MVP.
+- **Gates físicos prioritários:** Gate A (medição PresentMon/fotodiodo/quads), Gate E (wall 2x2 com 4 telas), Kinect físico (seated/near-range + mic), câmera + sintetizador, áudio real, LTC de equipamento real.
 - **Extensões generativas:** `rotoscope` (aquarela/linhas/gotas, referência Rotroscop-Art) e `signals` (silhueta abstrata/zones 3x2, referência Circle-000).
 
 ---
@@ -509,9 +510,10 @@ dotnet run --project Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release -- --smoke-
 1. **[EXECUTADO — primeiro incremento]** Mapping Workspace: seletor `LIVE/MAP`, nomenclatura `Scenes/Columns` e `Layers/Inspector`, matriz inicial `Columns × Layers`, seleção contextual de `Layer/Surface/Slice`, rota persistente `Layer → Surface → Slice`, inspetor editável de opacidade/visibilidade/máscara, `Grid Mesh` conectado ao UV Remap e edição visual de vértices com fallback para quad.
 2. **[EXECUTADO — dual monitor técnico]** Monitores `PREVIEW` privado e `COMPOSITION` master ficam abaixo de `// SCENES / COLUMNS`, na coluna esquerda do workspace `LIVE`, sem sobrepor o Live Output; o caminho UV Remap usa FBO/textura de composição separados do FBO mestre, com fallback explícito e cleanup no shutdown.
 3. **[EXECUTADO — frames nos monitores]** Cards WPF exibem o FBO mestre no `PREVIEW` e o FBO de composição no `COMPOSITION`, com escala `S/M/L`; a captura atual é limitada a 4 Hz para proteger o FPS do Live Output.
-4. **Bloco P1 — estado 2026-12-10:** fontes visuais independentes ✅ (`source_mode`/`source_surface_id`, combo SLICE SOURCE), máscaras poligonais ✅, homografia NDC→UV ✅, monitor COMPOSITION = frame de saída ✅, layout GL confinado a `LiveOutputArea` ✅. **Resta apenas validação física com projetor.** Bônus do dia: modo generativo `particles` virou video-to-particles (snapshot FBO `u_video`, commit `375092e`).
-5. Executar os gates físicos na ordem: saída/projetor e mapping; MIDI; webcam + sintetizador; áudio real; shaders/arte; Video Wall.
-6. Registrar cada execução em `ROADMAP.md` e neste arquivo com `[EXECUTADO]`, `[ESCRITO]` ou `[SUPOSTO]`.
-7. Próximos itens de código pós-gates: controller do wall, edição visual de cues/videoarte, timecode externo, abas visuais/mesh Bezier do Advanced Output e múltiplas saídas.
-8. Não iniciar as Fases 14–19 antes da aprovação do MVP e do teste de uma hora no hardware de referência.
-9. Build Release confirmado: 0 erros/avisos; suíte **39/39** testes; smokes de regressão aprovados.
+4. **Bloco P1 — CONCLUÍDO:** fontes independentes, máscaras poligonais, homografia NDC→UV, monitor COMPOSITION = frame de saída, layout GL confinado — tudo validado; gate de projetor executado (commit `114460b`). Bônus: `particles` = video-to-particles (`u_video` snapshot FBO).
+5. **Fase 14.2 (próximo código):** consumir sinais do `TrackingModule` — uniforms `u_tracking_*` no RenderModule/Generative/Shader, moduladores opcionais, UI on/off/fonte; implementar fonte `webcam_motion` (hoje `source-unavailable` → neutro, por design).
+6. Gates físicos restantes: Gate A (medição PresentMon/fotodiodo/quads), Gate E (wall 2x2/4 telas), Kinect físico (seated/near-range `26f35e0` + mic), câmera+sintetizador, áudio real, LTC de equipamento real.
+7. Registrar cada execução em `ROADMAP.md` e neste arquivo com `[EXECUTADO]`, `[ESCRITO]` ou `[SUPOSTO]`.
+8. Próximos itens de código pós-gates: controller do wall, edição visual de cues/videoarte, timecode externo, abas visuais/mesh Bezier do Advanced Output e múltiplas saídas.
+9. Não iniciar as Fases 15–19 antes da aprovação do MVP e do teste de uma hora no hardware de referência.
+10. Build Release confirmado: 0 erros/avisos; suíte **44/44** testes; `--smoke-tracking` sintético ok (`tracking=ok:...:status=synthetic`).
