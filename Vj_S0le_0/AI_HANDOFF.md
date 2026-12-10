@@ -8,7 +8,7 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 
 | Campo | Valor |
 |-------|-------|
-| **Data/Sessao** | 2026-12-09 |
+| **Data/Sessao** | 2026-12-10 (encerramento do dia) |
 | **Fase Atual** | **Fase 12 (Live Cinema) CONCLUÍDA** — timeline/cues/setlist+auto-next/speed/MIDI Clock/MTC/LTC todos implementados e validados; gate de equipamento LTC real fica como nota externa. Próxima: Fases 14+ ou gates físicos do MVP |
 | **Branch/Commits locais** | `main`; pushes periódicos em `origin/main` (último: `bed5a23` fontes independentes + fixes de coerência) |
 | **Status** | Build limpo, suíte 39/39. **Modo `particles` agora é video-to-particles**: shader reescrito (lar por célula + cor/luma do frame via `u_video`, órbita + burst no beat/Kinect, gate por luma, fallback abstrato) + snapshot FBO `_genVideoFbo` que re-blita a última mídia via `DrawLayer` (BGRA/NV12). Validado ao vivo com webcam "HD User Facing" — compile ok, campo animado com cores do frame. **Bloco P1 quase fechado:** máscaras poligonais + fontes independentes por slice (`source_mode`/`source_surface_id`). **Fixes de coerência:** homografia NDC→UV, monitor COMPOSITION lê `_programPresentFbo`. **Layout:** `GlControl`+`ChromeVf` confinados a `LiveOutputArea`. P1 resta só validação física com projetor. |
@@ -509,10 +509,9 @@ dotnet run --project Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release -- --smoke-
 1. **[EXECUTADO — primeiro incremento]** Mapping Workspace: seletor `LIVE/MAP`, nomenclatura `Scenes/Columns` e `Layers/Inspector`, matriz inicial `Columns × Layers`, seleção contextual de `Layer/Surface/Slice`, rota persistente `Layer → Surface → Slice`, inspetor editável de opacidade/visibilidade/máscara, `Grid Mesh` conectado ao UV Remap e edição visual de vértices com fallback para quad.
 2. **[EXECUTADO — dual monitor técnico]** Monitores `PREVIEW` privado e `COMPOSITION` master ficam abaixo de `// SCENES / COLUMNS`, na coluna esquerda do workspace `LIVE`, sem sobrepor o Live Output; o caminho UV Remap usa FBO/textura de composição separados do FBO mestre, com fallback explícito e cleanup no shutdown.
 3. **[EXECUTADO — frames nos monitores]** Cards WPF exibem o FBO mestre no `PREVIEW` e o FBO de composição no `COMPOSITION`, com escala `S/M/L`; a captura atual é limitada a 4 Hz para proteger o FPS do Live Output.
-4. Continuar o Bloco P1 — restam fontes visuais independentes e validação com projetor (PBO async ✅, máscaras poligonais ✅ 2026-12-09).
-3. Executar os gates físicos na ordem: saída/projetor e mapping; MIDI; webcam + sintetizador; áudio real; shaders/arte; Video Wall.
-4. Registrar cada execução em `ROADMAP.md` e neste arquivo com `[EXECUTADO]`, `[ESCRITO]` ou `[SUPOSTO]`.
-5. Advanced Output agora tem editor WPF de quad com handles, Input/Output, zoom e pan, além de `UvLookupMapFbo` RGBA32F + shader Remap opt-in (`R`/`--uv-remap`) e FBO de composição de saída separado; permanecem como P1 as abas visuais, mesh Bezier, exposição das texturas aos monitores, máscaras poligonais e múltiplas saídas.
-6. Manter como próximos itens de código pós-gates: controller do wall, edição visual de cues/videoarte e timecode externo.
-7. Não iniciar as Fases 14–19 antes da aprovação do MVP e do teste de uma hora no hardware de referência.
-8. Build Release confirmado: 0 erros; testes de regressão aprovados (17); smoke de roundtrip e autosave aprovados.
+4. **Bloco P1 — estado 2026-12-10:** fontes visuais independentes ✅ (`source_mode`/`source_surface_id`, combo SLICE SOURCE), máscaras poligonais ✅, homografia NDC→UV ✅, monitor COMPOSITION = frame de saída ✅, layout GL confinado a `LiveOutputArea` ✅. **Resta apenas validação física com projetor.** Bônus do dia: modo generativo `particles` virou video-to-particles (snapshot FBO `u_video`, commit `375092e`).
+5. Executar os gates físicos na ordem: saída/projetor e mapping; MIDI; webcam + sintetizador; áudio real; shaders/arte; Video Wall.
+6. Registrar cada execução em `ROADMAP.md` e neste arquivo com `[EXECUTADO]`, `[ESCRITO]` ou `[SUPOSTO]`.
+7. Próximos itens de código pós-gates: controller do wall, edição visual de cues/videoarte, timecode externo, abas visuais/mesh Bezier do Advanced Output e múltiplas saídas.
+8. Não iniciar as Fases 14–19 antes da aprovação do MVP e do teste de uma hora no hardware de referência.
+9. Build Release confirmado: 0 erros/avisos; suíte **39/39** testes; smokes de regressão aprovados.

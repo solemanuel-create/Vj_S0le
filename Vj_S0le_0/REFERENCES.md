@@ -680,6 +680,7 @@ virou o tipo `RenderViewport(Kind, Fbo, Committed)` e o mirror roda em todo cami
 | openFrameworks Community | Arte generativa e realtime em C++ | https://openframeworks.cc/community/ |
 | Processing Discourse | Generativo/visual, prototipagem rápida | https://discourse.processing.org |
 | Stack Overflow (`wpf`, `opengl`, `sharpgl`, `media-foundation`) | Dúvida objetiva de código com repro | https://stackoverflow.com/questions/tagged/sharpgl |
+| Okamirufu Vizualizer — coleção "Free VJ Loops" (Patreon) | Fonte de mídia | Loops VJ gratuitos para membros free — material de teste/demo para `media_bank` e validação visual dos modos generativos | https://www.patreon.com/collection/538046?view=expanded |
 
 ### Template de pedido de ajuda (usar o do projeto, não "não funciona")
 

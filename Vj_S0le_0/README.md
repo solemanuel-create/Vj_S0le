@@ -404,22 +404,23 @@ Medido nesta maquina: `shader=ok:lib=4:pass=ok:probe=px=51,204,102:isf=ok:isf_pr
 ## Fase 11 - Arte Generativa (pronta para gate artístico/físico)
 
 - Projeto em **schema v8**: bloco `generative` com `enabled`, `mode`, `speed`, `scale`, `seed`, `trail` e `alpha`. Projetos v7 migram automaticamente.
-- `Generative/GenerativeModule.cs`: sete modos GLSL embutidos, sem dependência de arquivos externos:
+- `Generative/GenerativeModule.cs`: oito modos GLSL embutidos, sem dependência de arquivos externos:
   - **noise** — fbm com domain warp e paleta coseno; agudos aumentam brilho/azul.
   - **geometry** — SDF procedural (caixas rotativas, triangulo, aneis pulsantes, grade); graves abrem o pulso, medios/agudos tingem a cor.
-  - **particles** — campo de particulas por hash em grade (3 camadas com oclusao suave); medios movem, agudos aumentam o tamanho.
+  - **particles** — **video-to-particles**: grade de particulas onde cada celula e o "lar" de uma particula que amostra cor/luma do frame de video (`u_video`, snapshot FBO da midia principal — funciona com webcam, video ou qualquer source); particulas orbitam o lar e disparam no beat/onset/Kinect; gate por luminancia esconde areas escuras; sem video cai num fallback abstrato. Referencias: lighteater, trusch/echo, kjellr/fragment (`REFERENCES.md` adendo 6).
   - **feedback** — buffer anterior em FBO ping-pong com decay `trail` (0.80–0.985), rotacao/zoom sutil e injecao de ruido + audio; e o modo mais "vivo" para loops longos.
   - **precolombian** — estetica andina (chakana em simetria radial, fret escalonado Wari/Tiwanaku, volutas/estrelas Moche) com paleta terracota/ocre/ouro/turquesa; `u_seed`/`u_scale`/`u_speed` geram variacoes. Referencias: Ornamatic (chakana/weave), pesquisa em `REFERENCES.md`.
   - **rotoscope** — linhas de tinta que respiram, fibras de papel, manchas e gotas de aquarela; graves aumentam gotas calmas e agudos criam gotas menores/nervosas. Inspirado em [Rotroscop-Art](https://github.com/sole87cv-coder/Rotroscop-Art), sem copiar código ou adicionar dependência.
   - **signals** — silhueta abstrata, zonas 3x2, anéis e feixe de sinais; um envelope comum combina low/mid/high e beat para manter imagem e reação sonora coerentes. Inspirado em [Circle-000](https://github.com/solemanuel-create/Circle-000), sem exigir Kinect ou ASIO.
+  - **acid** — fluido fbm com domain warp e paleta ácida (hot pink -> ciano -> lime -> violeta); movimento do Kinect/agudos "agitam" o fluido, energia sobe a paleta e peaks geram bloom de croma.
 - Contrato de uniforms compartilhado com a Fase 10: `u_time`, `u_delta`, `u_resolution`, `u_alpha`, `u_audio_low/mid/high`, mais `u_beat` (pulso 0..1 no onset, decai ~3.5/s), `u_bands[12]` (bandas log 30 Hz-20 kHz — cada registro do fret pre-colombiano ressoa na sua faixa), `u_seed`, `u_scale`, `u_speed`, `u_trail` e `u_prev` (feedback). Mesmas bandas do `AudioModule`. Quando uma layer `kinect:*` esta ativa, entram tambem `u_kinect_level/motion/presence/peak` (ver secao Kinect acima) — os modos embutidos ja reagem; shaders da Fase 10 (`.fs`/`.isf`) podem declarar os mesmos nomes para reagir ao sensor.
 - Render: `RenderModule` compila o fragment shader sob demanda por revisao, desenha o quad fullscreen com blend sobre a cena (e sob os shaders da Fase 10) e, no modo feedback, faz ping-pong em duas FBOs RGBA8 dedicadas antes de compor na tela. Nenhuma alocacao por frame.
-- Teclado: `G` cicla `off -> noise -> geometry -> particles -> feedback -> precolombian -> rotoscope -> signals -> off` e persiste `enabled/mode`. Aliases aceitos no projeto/API incluem `aquarela`/`watercolor` e `silhouette`/`circle-000`. HUD ganha a linha Generative (modo, estado de compilacao, alpha, speed).
+- Teclado: `G` cicla `off -> noise -> geometry -> particles -> feedback -> precolombian -> rotoscope -> signals -> acid -> off` e persiste `enabled/mode`. Aliases aceitos no projeto/API incluem `aquarela`/`watercolor` e `silhouette`/`circle-000`. HUD ganha a linha Generative (modo, estado de compilacao, alpha, speed).
 - **Ordem de camadas e opacidade (logica VJ):** a midia e a base; generativo e shader sao FX por cima (generativo sob o shader). O quanto o FX cobre o video e o `alpha` de cada um: 0 = so o video aparece, 1 = o FX cobre tudo (blend SRC_ALPHA sobre a cena). A tira GENERATIVE ganhou o slider `ALPHA` (persiste em `generative.alpha`) e o bloco virou `// FX (SHADER / GENERATIVE)` com o botao `SO VIDEO`, que desliga shader e generativo para ver/registrar so a composicao de midia. Teclas `S` (shader) e `G` (generativo) seguem ciclando liga/desliga.
 - Args: `--generative` (liga no modo persistida) e `--smoke-generative`.
 
 ```powershell
-# smoke dos 7 modos + round-trip do schema v12
+# smoke dos 8 modos + round-trip do schema v12
 dotnet "$out\Vj_S0le_0.dll" --smoke-generative --smoke-seconds 15 --smoke-exit --no-dialog
 ```
 
@@ -484,6 +485,7 @@ Usados como referencia de ecossistema e praticas (nao como dependencia direta):
 | [Utopian-Academy/Deckboy](https://github.com/Utopian-Academy/Deckboy) | C++ | Cue deck para teatro/video ao vivo (NDI, SRT, SDI, MIDI Show Control, timecode) |
 | [Richard-Burns/SimpleMixer](https://github.com/Richard-Burns/SimpleMixer) | TouchDesigner/Python | Mixer de video em TD; referencia direta do fluxo TD e da UI de mixer |
 | [Pantani/tdmcp](https://github.com/Pantani/tdmcp) | TypeScript/MCP | Servidor MCP para TouchDesigner; ponte possivel entre agente e TD |
+| [Okamirufu Vizualizer — Free VJ Loops (Patreon)](https://www.patreon.com/collection/538046?view=expanded) | Conteudo (Patreon, free members) | Colecao de loops VJ gratuitos — material de teste/demo para o `media_bank` e validacao visual dos modos |
 
 ### MIDI e controladores (Fase 7)
 
