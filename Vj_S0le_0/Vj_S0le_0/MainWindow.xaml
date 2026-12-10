@@ -1164,6 +1164,60 @@
                                 </StackPanel>
                             </Border>
                             <Border Padding="12,8" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1">
+                                <StackPanel>
+                                    <DockPanel>
+                                        <TextBlock Text="// SCHEDULE" Style="{StaticResource Lbl}"/>
+                                        <TextBlock x:Name="SchedulerInfoText" Text="off" Style="{StaticResource Mono}" FontSize="9"
+                                                   Foreground="{StaticResource Faint}" HorizontalAlignment="Right"/>
+                                    </DockPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
+                                        <Button x:Name="SchedulerBtn" Style="{StaticResource SegBtn}" Padding="8,2" Margin="0,0,6,0"
+                                                Click="SchedulerBtn_Click"
+                                                ToolTip="Agendador por relógio de parede (Fase 15): itens disparam 1x por minuto no horário/dia configurado — troca de cena ou play/pause/stop do cinema">
+                                            <TextBlock x:Name="SchedulerBtnText" Text="OFF" FontSize="8" FontWeight="Bold"/>
+                                        </Button>
+                                        <Button x:Name="SchedulerAddBtn" Style="{StaticResource PanelBtn}" Padding="8,2"
+                                                Click="SchedulerAddBtn_Click"
+                                                ToolTip="Adiciona item agendado (08:00, todos os dias, próxima cena)">
+                                            <TextBlock Text="+ ADD" FontSize="8" FontWeight="Bold"/>
+                                        </Button>
+                                    </StackPanel>
+                                    <StackPanel x:Name="SchedulerItemsPanel" Margin="0,4,0,0"/>
+                                    <StackPanel x:Name="SchedulerEditorPanel" Margin="0,6,0,0" Visibility="Collapsed">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="46"/>
+                                                <ColumnDefinition Width="86"/>
+                                                <ColumnDefinition Width="36"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBox x:Name="SchedulerTimeBox" FontSize="9" Padding="3,1" Margin="0,0,4,0"
+                                                     LostFocus="SchedulerTime_Commit" KeyDown="SchedulerEditor_KeyDown"
+                                                     ToolTip="Horário local HH:mm (24h)"/>
+                                            <ComboBox x:Name="SchedulerActionCombo" Grid.Column="1" FontSize="9" Margin="0,0,4,0"
+                                                      VerticalAlignment="Center" SelectionChanged="SchedulerAction_SelectionChanged"
+                                                      ToolTip="Ação ao disparar: scene/next/prev trocam de cena; play/pause/stop controlam o cinema">
+                                                <ComboBoxItem Content="scene" Tag="scene"/>
+                                                <ComboBoxItem Content="next" Tag="next"/>
+                                                <ComboBoxItem Content="prev" Tag="prev"/>
+                                                <ComboBoxItem Content="play" Tag="play"/>
+                                                <ComboBoxItem Content="pause" Tag="pause"/>
+                                                <ComboBoxItem Content="stop" Tag="stop"/>
+                                            </ComboBox>
+                                            <TextBox x:Name="SchedulerSceneBox" Grid.Column="2" FontSize="9" Padding="3,1" Margin="0,0,4,0"
+                                                     LostFocus="SchedulerScene_Commit" KeyDown="SchedulerEditor_KeyDown"
+                                                     ToolTip="Índice da cena alvo (só para action=scene; -1 = próxima)"/>
+                                            <TextBox x:Name="SchedulerLabelBox" Grid.Column="3" FontSize="9" Padding="3,1"
+                                                     LostFocus="SchedulerLabel_Commit" KeyDown="SchedulerEditor_KeyDown"
+                                                     ToolTip="Rótulo livre (aparece no log/UI)"/>
+                                        </Grid>
+                                        <WrapPanel x:Name="SchedulerDaysPanel" Margin="0,4,0,0"/>
+                                    </StackPanel>
+                                    <TextBlock x:Name="SchedulerStatusText" Text="" Style="{StaticResource Mono}" FontSize="8"
+                                               Foreground="{StaticResource Muted}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Padding="12,8" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1">
                                 <DockPanel>
                                     <TextBlock Text="// WALL" Style="{StaticResource Lbl}"/>
                                     <TextBlock x:Name="WallInfoText" Text="off" Style="{StaticResource Mono}" FontSize="9"

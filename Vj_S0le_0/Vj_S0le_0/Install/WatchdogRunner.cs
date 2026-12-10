@@ -99,24 +99,29 @@ public static class WatchdogRunner
                     return 0;
                 }
 
-                var (hbTs, frames) = ReadHeartbeat(hbPath);
+                var (hbTs, frames, hbPid) = ReadHeartbeat(hbPath);
                 var now = DateTimeOffset.UtcNow;
                 var stalled = false;
-                if (hbTs > 0)
+                // So' vale heartbeat do processo atual: apos um restart o
+                // arquivo ainda tem pid/ts do target anterior — sem esse
+                // filtro o watchdog matava a instancia nova no boot
+                // (falso stall com hb_age alto e frames velhos).
+                var hbCurrent = hbPid == proc.Id;
+                if (hbCurrent && hbTs > 0)
                 {
                     var age = (now.ToUnixTimeMilliseconds() - hbTs) / 1000.0;
                     if (age > stallSec) stalled = true;
                 }
                 // Heartbeat pode nem ter comecado (boot lento) — so' frames
                 // parados contam depois que o arquivo existe uma vez.
-                if (!stalled && frames >= 0)
+                if (!stalled && hbCurrent && frames >= 0)
                 {
                     if (frames != lastFrames) { lastFrames = frames; lastProgress = now; }
                     else if ((now - lastProgress).TotalSeconds > stallSec) stalled = true;
                 }
                 if (stalled)
                 {
-                    Log(dataDir, $"watchdog: STALL detectado (hb_age={(hbTs > 0 ? (now.ToUnixTimeMilliseconds() - hbTs) / 1000.0 : -1):F0}s frames={frames}) — matando pid={proc.Id}");
+                    Log(dataDir, $"watchdog: STALL detectado (hb_age={(hbTs > 0 ? (now.ToUnixTimeMilliseconds() - hbTs) / 1000.0 : -1):F0}s frames={frames} pid={hbPid}) — matando pid={proc.Id}");
                     try { proc.Kill(true); } catch { }
                     killed = true;
                     break;
@@ -137,18 +142,19 @@ public static class WatchdogRunner
         }
     }
 
-    private static (long ts, long frames) ReadHeartbeat(string path)
+    private static (long ts, long frames, int pid) ReadHeartbeat(string path)
     {
         try
         {
-            if (!File.Exists(path)) return (0, -1);
+            if (!File.Exists(path)) return (0, -1, 0);
             using var doc = JsonDocument.Parse(File.ReadAllText(path));
             var root = doc.RootElement;
             var ts = root.TryGetProperty("ts", out var t) ? t.GetInt64() : 0;
             var frames = root.TryGetProperty("frames", out var f) ? f.GetInt64() : -1;
-            return (ts, frames);
+            var pid = root.TryGetProperty("pid", out var p) ? p.GetInt32() : 0;
+            return (ts, frames, pid);
         }
-        catch { return (0, -1); }
+        catch { return (0, -1, 0); }
     }
 
     private static bool SleepOrStop(string dataDir, double seconds)

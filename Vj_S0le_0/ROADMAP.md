@@ -517,9 +517,12 @@ Sensores, estados persistentes, watchdog, boot automático.
 - [x] Watchdog headless (`--watchdog --target-exe/--target-args`): relança target, backoff 30s→5min, stop via `watchdog.stop`, log `logs/watchdog.log`
 - [x] `--install` (program-out fullscreen + sem dialogs) e `--install-register/unregister` (HKCU Run, sem admin)
 - [x] `SchedulerModule`: `scheduler.items[]` por relógio de parede (HH:mm + bitmask dias + scene/next/prev/play/pause/stop do cinema)
+- [x] UI `// SCHEDULE` no inspector (ON/OFF, lista add/remove/seleção, editor HH:mm/ação/cena/dias, próx. disparo e contador de fires)
+- [x] Ações `play`/`pause`/`stop` do cinema no scheduler
 - [x] Estados persistentes: auditados — autosave do projeto já cobre cena/layers/rect/transform/wall/generative/shader/áudio/piano/cinema
+- [x] Stress-test do watchdog com freeze real (`--freeze-at`): stall detectado ~11s, kill + relaunch, backoff 30s→60s; corrigido falso stall no boot (heartbeat de pid anterior)
 
-**Pendente:** UI do scheduler (hoje JSON/args); watchdog stress-test com freeze real; validar boot no startup em máquina limpa; sensores = os existentes (câmera/Kinect/tracking).
+**Pendente:** validar boot no startup em máquina limpa (`--install-register` + reboot real).
 
 ### Fase 16 — Iluminação
 DMX, Art-Net, sACN, pixel mapping, ESP32.
