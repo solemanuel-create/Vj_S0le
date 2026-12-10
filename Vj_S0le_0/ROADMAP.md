@@ -438,16 +438,16 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 - [x] Regressoes audio/MIDI/piano ok em schema v7
 - [x] Sessao com projetor e shaders validada (BenQ MS527, 2026-12-10)
 
-**Proxima:** Fase 11 (Arte Generativa).
+**Proxima:** Fase 14 (Video Modules) / gates externos conforme hardware.
 
-### Fase 11 — Arte Generativa
-Noise, geometria procedural, feedback, partículas.
+### Fase 11 - Arte Generativa
+Noise, geometria procedural, feedback, particulas.
 
-**Status:** Pronta para gate (7 modos implementados e smoke concluído; validação artística/física pendente).
+**Status:** ? Concluida (8 modos GLSL implementados/enriquecidos, controles de mixagem DETAIL/COLOR/REACT/SYMMETRY, smoke generativo ok, build+testes verdes; aprovado pelo artista em 2026-12-10).
 
-**Implementado:** 7 modos GLSL (`noise`, `geometry`, `particles`, `feedback`, `precolombian`, `rotoscope`, `signals`) — schema 12 compatível, tecla `G`, persistência e smoke `--smoke-generative` com os 7 modos compilados.
+**Implementado:** 8 modos GLSL (`noise`, `geometry`, `particles`, `feedback`, `precolombian`, `rotoscope`, `signals`, `acid`) - schema 12 compativel, tecla `G`, persistencia e smoke `--smoke-generative`. Controles de soberania de mixagem: DETAIL/COLOR/REACT (0=neutro, 2=reativo)/SYMMETRY + SO VIDEO (pass-through). Geometry fractal/caleidoscopico reativo; rotoscope com contorno real do frame (camera/NDI/video) + aquarela; precolombian com motivos andinos reforcados. Compatibilidade com projetos antigos (defaults seguros).
 
-**Referências incorporadas como opções:** `rotoscope` usa linhas/fibras/gotas de aquarela audio-reativas inspiradas em Rotroscop-Art; `signals` usa silhueta abstrata, zonas 3x2 e envelope de sinais inspirado em Circle-000. Nenhum código ou dependência externa foi incorporado.
+**Referencias incorporadas como opcoes:** `rotoscope` usa linhas/fibras/gotas de aquarela audio-reativas inspiradas em Rotroscop-Art (adaptado ao motor GL); `signals` usa silhueta abstrata, zonas e envelope de sinais inspirado em Circle-000. Nenhum codigo ou dependencia externa foi incorporado.
 
 ### Fase 12 — Live Cinema
 Timeline, cues, controle temporal.
