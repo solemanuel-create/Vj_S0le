@@ -2,7 +2,7 @@
 
 Repositorio do projeto **Vj_S0le_0** - plataforma audiovisual modular para VJ/performance/instalacao.
 
-- **Fase atual:** Fases 0–14 concluídas (software + gates físicos validados: projetor/mapping, MIDI, piano, áudio, shaders, tracking `webcam_motion`/`kinect_skeleton`, soak de 1h aprovado). Fase 15 (Instalações Interativas — heartbeat, watchdog, kiosk `--install`, scheduler; schema v16) **concluída**: stress-test do watchdog com freeze real validado e gate físico de boot aprovado (`--install-register` + reboot → app subiu em kiosk no program-out). Gates externos pendentes: medição de latência (Gate A) e Video Wall 2x2 (Gate E).
+- **Fase atual:** Fases 0–22 em software (schema v20). Destaques recentes: Fase 21 — barramento de sinais da silhueta (`SignalBusCore` → uniforms/MIDI CC20-34/OSC `/vj/signal/*`); Fase 22 — vídeo local com áudio na composição (`VideoAudioBus`, toggle "A" por layer); Fase 19 — ponte OSC `/vj/*` bidirecional; áudio monitorado multi-driver (WASAPI/MME/**ASIO** via NAudio.Asio); piano por câmera → MIDI OUT validado ao vivo (1.588 note on/off via cabo virtual). Fases 15–16 concluídas com gates físicos (kiosk `--install`, iluminação DMX/Art-Net/sACN). UI reorganizada em 4 rodadas (seções secundárias colapsáveis, lista de layers no topo, fontes secundárias sob demanda). **Validações ao vivo pendentes:** EOS Webcam Utility, Kinect (`kinect_depth`/`skeleton`), vídeo local com áudio, ASIO nativo da interface.
 - **Codigo e docs:** [`Vj_S0le_0/`](./Vj_S0le_0/)
 - **Roteiro:** [`Vj_S0le_0/ROADMAP.md`](./Vj_S0le_0/ROADMAP.md)
 

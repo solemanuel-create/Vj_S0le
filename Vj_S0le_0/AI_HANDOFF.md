@@ -8,10 +8,10 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 
 | Campo | Valor |
 |-------|-------|
-| **Data/Sessao** | 2026-12-10 (noite — **Fase 22 Em implementação**: video local com áudio) + validação ao vivo da Fase 21 com HD User Facing |
-| **Fase Atual** | **Fase 22 (Video local com áudio) — Em implementação (software)** — `VideoAudioBus` (modelo TD Audio Movie CHOP: PCM cortado em `PositionSeconds`), `AudioFileDecoder` com seleção de stream por major-type, UI `VIDEO LOCAL` + botão AUDIO no transport, schema v19. Fases 16-19 e 21 também Em implementação (software). |
-| **Branch/Commits locais** | `main`; commits `[IA-devin]` desta sessão em push |
-| **Status** | Build limpo, suíte **96/96** (7 testes VideoAudioCore). Pendente: validação ao vivo do clipe A/V, toggle por layer na lista, syncoffset, deck/playlist; validação Kinect/EOS webcam seguem na fila do usuário. |
+| **Data/Sessao** | 2026-12-10 (noite — **fim do dia**: Fase 22 + áudio multi-driver schema v20 + UI rodadas 1-4 + validações ao vivo HD User Facing/MIDI) |
+| **Fase Atual** | **Fases 16–22 Em implementação (software, schema v20).** Fase 22 — vídeo local com áudio (`VideoAudioBus`, `audio_enabled` por layer); áudio monitorado multi-driver WASAPI/MME/ASIO (NAudio.Asio 3.3.0, `MONITOR OUT → DRIVER`); ponte OSC `/vj/*`; barramento de sinais (Fase 21). UI reorganizada: seções secundárias colapsáveis, layers no topo do inspector, transport condicional. |
+| **Branch/Commits locais** | `main`; commits `[IA-devin]` desta sessão em push (último `9f1cd13`) |
+| **Status** | Build limpo, suíte **96/96**. **Validações ao vivo FEITAS:** HD User Facing (sinais OSC reativos, 53k datagramas/90s), MIDI piano→`Live TD` (1.588 note on/off), drivers áudio wasapi/mme/asio abrindo (ASIO4ALL→Studio 24c). **Pendentes p/ próximo dia:** EOS Webcam Utility, Kinect (`kinect_depth`/`skeleton` — sensor precisa estar livre), vídeo local com áudio real, ASIO nativo da interface, LoopBe1 precisa do app rodando p/ rotear. |
 
 ### ⏸️ Retomar depois — pendências Kinect (ver KNOWN_ISSUES.md)
 
