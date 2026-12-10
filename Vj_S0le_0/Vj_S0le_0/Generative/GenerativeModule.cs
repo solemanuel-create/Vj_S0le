@@ -332,46 +332,70 @@ void main()
     gl_FragColor = vec4(clamp(col, 0.0, 1.0), u_alpha);
 }";
 
+    // Video-to-particles: cada celula da grade e o "lar" de uma particula.
+    // A cor/luma vem do frame de video amostrado no lar (u_video = snapshot
+    // do feed do programa, ja com letterbox); a particula orbita o lar e
+    // dispara para fora no beat/onset/Kinect (spring implicito via decaimento
+    // exponencial de u_beat no C#). Sem video (u_video_on=0) cai num fallback
+    // abstrato para o modo nao ficar preto. Referencias: lighteater
+    // (camera->matte->particles), trusch/echo (spring-to-home + scatter),
+    // kjellr/fragment (pos+cor amostradas do frame).
     private const string ParticlesSource = @"#version 120
 " + CommonUniforms + @"
+uniform sampler2D u_video;
+uniform float u_video_on;
 float hash(vec2 p)
 {
     return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
-}
-vec2 hash2(float n)
-{
-    return fract(vec2(n * 0.1031, n * 0.1030) * vec2(0.1031, 0.1030) + vec2(0.0973, 0.1097));
 }
 void main()
 {
     vec2 uv = gl_FragCoord.xy / u_resolution;
     vec2 aspect = vec2(u_resolution.x / u_resolution.y, 1.0);
-    vec2 p = (uv - 0.5) * aspect * u_scale;
+
+    // Grade de particulas: celulas quadradas na tela, densidade via u_scale.
+    float n = 120.0 * u_scale;
+    vec2 cells = vec2(n * aspect.x, n);
+    vec2 cellUV = uv * cells;
+    vec2 cell = floor(cellUV);
+
     float t = u_time * u_speed + u_seed * 0.149;
-    vec3 acc = vec3(0.0);
-    float alpha = 0.0;
+    float drive = clamp(u_audio_level * 0.7 + u_beat * 1.6 + u_onset * 0.9
+                      + k_energy() * 0.5 + k_beat() * 0.8, 0.0, 2.5);
 
-    for (int i = 0; i < 3; i++)
-    {
-        float fi = float(i);
-        vec2 cell = floor(uv * vec2(28.0, 16.0) * u_scale) + fi * 7.31;
-        float h = hash(cell + u_seed);
-        float h2 = hash(cell + u_seed + vec2(13.7, 7.1));
-        float ang = h * 6.2831853 + t * (0.25 + 0.55 * h2) + (u_audio_mid + u_kinect_motion * 0.8) * 2.0;
-        float rad = 0.18 + 0.30 * h2;
-        vec2 pos = 0.5 + 0.42 * vec2(cos(ang), sin(ang)) * rad;
-        vec2 f = fract(uv * vec2(28.0, 16.0) * u_scale + fi * 0.37) - 0.5;
-        float d = length(f - (pos - 0.5));
-        float size = 0.045 + 0.075 * h + (u_audio_high + u_kinect_level * 0.5) * 0.04;
-        float dot = smoothstep(size, size * 0.25, d);
-        vec3 c = 0.5 + 0.5 * cos(6.2831853 * (h2 + vec3(0.0, 0.33, 0.67) + t * 0.03));
-        acc += c * dot;
-        alpha += dot;
-    }
+    vec2 home = (cell + 0.5) / cells;
+    vec3 vid = texture2D(u_video, clamp(home, 0.0, 1.0)).rgb;
+    float luma = dot(vid, vec3(0.299, 0.587, 0.114));
 
-    acc = clamp(acc, 0.0, 1.0);
-    alpha = clamp(alpha, 0.0, 1.0) * u_alpha;
-    gl_FragColor = vec4(acc, alpha);
+    float h1 = hash(cell + u_seed);
+    float h2 = hash(cell + u_seed * 1.7 + vec2(13.7, 7.1));
+    float h3 = hash(cell * 0.37 + u_seed + vec2(5.1, 2.3));
+    vec3 fb = 0.5 + 0.5 * cos(6.2831853 * (h2 + vec3(0.0, 0.33, 0.67)));
+    vec3 col = mix(fb * (0.55 + 0.45 * h1), vid * 1.25, u_video_on);
+    float gate = mix(0.5 + 0.5 * h1, smoothstep(0.02, 0.16, luma), u_video_on);
+
+    // Orbita individual em torno do lar + dispersao no drive.
+    float speed = 0.35 + 1.1 * h2;
+    float ang = h1 * 6.2831853 + t * speed * (0.6 + 0.4 * drive)
+              + drive * 1.8 * sin(t * 3.1 + h3 * 6.2831853);
+    float rad = (0.10 + 0.42 * h3) * (1.0 + drive * (0.8 + 0.9 * u_beat));
+    vec2 dir = vec2(cos(ang), sin(ang));
+    float swirl = t * 0.06;
+    float cs = cos(swirl);
+    float sn = sin(swirl);
+    dir = vec2(cs * dir.x - sn * dir.y, sn * dir.x + cs * dir.y);
+    vec2 pos = home + dir * rad / cells;
+
+    // Disco da particula: ~tamanho da celula, incha no beat.
+    vec2 dvec = (uv - pos) * aspect;
+    float sizeU = (0.62 + 0.30 * h2) * (1.0 + u_beat * 0.9 + drive * 0.15) * 2.0 / cells.y;
+    float d = length(dvec);
+    float dot = smoothstep(sizeU, sizeU * 0.30, d);
+
+    col += vec3(1.0, 0.9, 0.7) * u_beat * 0.35 * dot;
+    col = clamp(col, 0.0, 1.4);
+
+    gl_FragColor = vec4(col, dot * gate * u_alpha);
 }";
 
     private const string FeedbackSource = @"#version 120

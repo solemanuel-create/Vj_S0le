@@ -452,6 +452,17 @@ void main()
     private int _genReadIndex;
     private bool _genFboFailed;
 
+    // Video snapshot for generative modes that sample the program feed
+    // (particles): the topmost drawn media source is re-blitted into this
+    // FBO each generative pass so the shader can read it as u_video without
+    // a feedback loop on the render target.
+    private readonly uint[] _genVideoFbo = new uint[1];
+    private readonly uint[] _genVideoTex = new uint[1];
+    private int _genVideoW;
+    private int _genVideoH;
+    private bool _genVideoFailed;
+    private IMediaSource? _genVideoSrc;
+
     /// <summary>Center-pixel sample taken after drawing the active generative pass.</summary>
     public string? LastGenerativeProbe { get; private set; }
 
@@ -2088,6 +2099,11 @@ void main()
         var uniforms = wallEntry?.Uniforms ?? (IReadOnlyDictionary<string, int>)_genUniforms;
         var isFeedback = wallEntry == null && gen.RequiresFeedback;
 
+        // Modes that declare u_video (particles) get a snapshot of the
+        // program feed rendered into _genVideoFbo — one extra quad blit,
+        // skipped entirely for modes without the uniform.
+        var videoTex = uniforms.ContainsKey("u_video") ? EnsureGenVideoFrame(gl) : 0u;
+
         var time = (float)_genClock.Elapsed.TotalSeconds;
         var delta = _genLastTime < 0f ? 0f : Math.Max(0f, time - _genLastTime);
         _genLastTime = time;
@@ -2115,7 +2131,7 @@ void main()
         gl.Disable(OpenGL.GL_TEXTURE_2D);
         SetGenerativeUniforms(gl, time, delta, alpha,
             ViewportWidth, ViewportHeight, low, mid, high, gen.Settings,
-            hasPrev: false, seedOffset: seedOffset, uniforms: uniforms);
+            hasPrev: false, seedOffset: seedOffset, uniforms: uniforms, videoTex: videoTex);
         DrawFullscreenQuad(gl);
         gl.Enable(OpenGL.GL_TEXTURE_2D);
         gl.UseProgram(0);
@@ -2175,7 +2191,7 @@ void main()
     private void SetGenerativeUniforms(OpenGL gl, float time, float delta, float alpha,
         int width, int height, float low, float mid, float high,
         GenerativeSettings settings, bool hasPrev, int seedOffset = 0,
-        IReadOnlyDictionary<string, int>? uniforms = null)
+        IReadOnlyDictionary<string, int>? uniforms = null, uint videoTex = 0)
     {
         var u = uniforms ?? _genUniforms;
         void SetU(string name, float value)
@@ -2218,6 +2234,14 @@ void main()
             gl.Uniform2(resLoc, (float)width, (float)height);
         if (hasPrev && u.TryGetValue("u_prev", out var prevLoc) && prevLoc >= 0)
             gl.Uniform1(prevLoc, 0);
+        if (u.TryGetValue("u_video", out var videoLoc) && videoLoc >= 0)
+        {
+            gl.ActiveTexture(OpenGL.GL_TEXTURE1);
+            gl.BindTexture(OpenGL.GL_TEXTURE_2D, videoTex);
+            gl.Uniform1(videoLoc, 1);
+            SetU("u_video_on", videoTex != 0 ? 1f : 0f);
+            gl.ActiveTexture(OpenGL.GL_TEXTURE0);
+        }
     }
 
     /// <summary>Per-mode generative program cache for wall per-cell overrides.</summary>
@@ -2305,7 +2329,8 @@ void main()
                 "u_audio_rms", "u_pitch_hz", "u_pitch_conf",
                 "u_kinect_level", "u_kinect_motion", "u_kinect_presence", "u_kinect_peak",
                 "u_kinect_cx", "u_kinect_cy",
-                "u_seed", "u_scale", "u_speed", "u_trail", "u_prev"
+                "u_seed", "u_scale", "u_speed", "u_trail", "u_prev",
+                "u_video", "u_video_on"
             };
             for (var i = 0; i < AudioModule.LogBandCount; i++)
                 names.Add($"u_bands[{i}]");
@@ -2447,6 +2472,106 @@ void main()
         _genFboW = 0;
         _genFboH = 0;
         _genReadIndex = 0;
+        DeleteGenVideoTarget(gl);
+    }
+
+    /// <summary>
+    /// Renders the current program feed (the last media source drawn before
+    /// the generative pass) into <see cref="_genVideoTex"/> so generative
+    /// modes like particles can sample the actual video as u_video. DrawLayer
+    /// already handles BGRA/NV12 decode + aspect-fit letterbox, so the
+    /// snapshot matches what the audience sees. Returns the texture id, or 0
+    /// when there is no video source / the target failed.
+    /// </summary>
+    private uint EnsureGenVideoFrame(OpenGL gl)
+    {
+        if (_genVideoFailed || ViewportWidth <= 0 || ViewportHeight <= 0) return 0u;
+        var src = _genVideoSrc;
+        if (src == null) return 0u;
+        try
+        {
+            if (_genVideoFbo[0] == 0 || _genVideoW != ViewportWidth || _genVideoH != ViewportHeight)
+            {
+                DeleteGenVideoTarget(gl);
+                gl.GenTextures(1, _genVideoTex);
+                gl.GenFramebuffersEXT(1, _genVideoFbo);
+                gl.BindTexture(OpenGL.GL_TEXTURE_2D, _genVideoTex[0]);
+                gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_MIN_FILTER, OpenGL.GL_LINEAR);
+                gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_MAG_FILTER, OpenGL.GL_LINEAR);
+                gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_WRAP_S, OpenGL.GL_CLAMP_TO_EDGE);
+                gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_WRAP_T, OpenGL.GL_CLAMP_TO_EDGE);
+                gl.TexImage2D(OpenGL.GL_TEXTURE_2D, 0, OpenGL.GL_RGBA8,
+                    ViewportWidth, ViewportHeight, 0, OpenGL.GL_RGBA, OpenGL.GL_UNSIGNED_BYTE, IntPtr.Zero);
+                gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, _genVideoFbo[0]);
+                gl.FramebufferTexture2DEXT(OpenGL.GL_FRAMEBUFFER_EXT, OpenGL.GL_COLOR_ATTACHMENT0_EXT,
+                    OpenGL.GL_TEXTURE_2D, _genVideoTex[0], 0);
+                var status = gl.CheckFramebufferStatusEXT(OpenGL.GL_FRAMEBUFFER_EXT);
+                if (status != OpenGL.GL_FRAMEBUFFER_COMPLETE_EXT)
+                {
+                    _logger.Warn($"[Render] Generative video FBO incomplete (status=0x{status:X})");
+                    DeleteGenVideoTarget(gl);
+                    _genVideoFailed = true;
+                    return 0u;
+                }
+                _genVideoW = ViewportWidth;
+                _genVideoH = ViewportHeight;
+            }
+
+            var prevFbo = new int[1];
+            var prevVp = new int[4];
+            var prevSc = new int[4];
+            var scissorOn = gl.IsEnabled(OpenGL.GL_SCISSOR_TEST);
+            gl.GetInteger(OpenGL.GL_FRAMEBUFFER_BINDING_EXT, prevFbo);
+            gl.GetInteger(OpenGL.GL_VIEWPORT, prevVp);
+            gl.GetInteger(OpenGL.GL_SCISSOR_BOX, prevSc);
+            try
+            {
+                gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, _genVideoFbo[0]);
+                gl.Viewport(0, 0, _genVideoW, _genVideoH);
+                if (scissorOn) gl.Disable(OpenGL.GL_SCISSOR_TEST);
+                gl.ClearColor(0f, 0f, 0f, 0f);
+                gl.Clear(OpenGL.GL_COLOR_BUFFER_BIT);
+                gl.MatrixMode(OpenGL.GL_PROJECTION);
+                gl.LoadIdentity();
+                gl.MatrixMode(OpenGL.GL_MODELVIEW);
+                gl.LoadIdentity();
+                DrawLayer(gl, src, 1f);
+            }
+            finally
+            {
+                gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, (uint)prevFbo[0]);
+                gl.Viewport(prevVp[0], prevVp[1], prevVp[2], prevVp[3]);
+                if (scissorOn) gl.Enable(OpenGL.GL_SCISSOR_TEST);
+                gl.MatrixMode(OpenGL.GL_PROJECTION);
+                gl.LoadIdentity();
+                gl.MatrixMode(OpenGL.GL_MODELVIEW);
+                gl.LoadIdentity();
+            }
+            return _genVideoTex[0];
+        }
+        catch (Exception ex)
+        {
+            _logger.Warn($"[Render] generative video frame failed: {ex.Message}");
+            _genVideoFailed = true;
+            DeleteGenVideoTarget(gl);
+            return 0u;
+        }
+    }
+
+    private void DeleteGenVideoTarget(OpenGL gl)
+    {
+        if (_genVideoFbo[0] != 0)
+        {
+            gl.DeleteFramebuffersEXT(1, _genVideoFbo);
+            _genVideoFbo[0] = 0;
+        }
+        if (_genVideoTex[0] != 0)
+        {
+            gl.DeleteTextures(1, _genVideoTex);
+            _genVideoTex[0] = 0;
+        }
+        _genVideoW = 0;
+        _genVideoH = 0;
     }
 
     private void ProbeGenerative(OpenGL gl)
@@ -3945,6 +4070,7 @@ void main()
 
         if (tex.Nv12) DrawNv12(gl, tex, x0, y0, x1, y1, alpha, u0, v0, u1, v1);
         else DrawBgra(gl, tex, x0, y0, x1, y1, alpha, u0, v0, u1, v1);
+        _genVideoSrc = src;
     }
 
     private LayerTexture GetOrCreateTexture(IMediaSource src)

@@ -607,3 +607,31 @@ pelo RenderSize do próprio controle, então basta reposicionar o elemento.
 overlays de Mapping/Advanced Output clipam corretamente sem mudança de
 codigo. Render targets internos continuam no tamanho do controle (menor
 que fullscreen) — custo desprezível, program-out mantém resolução própria.
+
+## ADR — Modo generativo `particles` = video-to-particles via snapshot FBO (2026-12-10)
+
+**Contexto:** o modo `particles` era um campo abstrato de orbita sem
+relacao com o video — o pedido era "transform any video to particles"
+(webcam/vídeo qualquer).
+
+**Decisao:** reescrever o shader como grade de particulas onde cada celula
+e o lar de uma particula: cor/luma amostradas de `u_video` no lar,
+deslocamento orbital individual + burst radial no `u_beat`/`u_onset`/
+Kinect. O frame de video chega por um **snapshot FBO** (`_genVideoFbo`):
+`DrawLayer` marca `_genVideoSrc` (ultima midia desenhada = topo do
+programa) e `EnsureGenVideoFrame` re-blita esse source no FBO antes do
+pass generativo — cobre BGRA e NV12 sem duplicar decode (HasNewFrame so
+consome uma vez por frame).
+
+**Alternativas rejeitadas:** (a) GPGPU ping-pong estilo trusch/echo —
+estados por particula em textura + vertex texture fetch; muito mais
+codigo/risco para um look equivalente em GLSL 120 de passada unica;
+(b) amostrar a textura da layer direto sem snapshot — quebra com NV12
+(precisa do shader de conversao) e com letterbox (o FBO ja aplica
+aspect-fit, gratis); (c) framebuffer feedback — ilegal (render target
+ja contem o video).
+
+**Trade-offs:** snapshot = 1 blit extra/frame so quando o modo declara
+`u_video`; multicamadas usam so a layer do topo para cor (documentado);
+modos wall per-cell re-renderizam o snapshot por celula (barato, e cada
+celula usa o video da sua scene). Fallback abstrato quando nao ha video.

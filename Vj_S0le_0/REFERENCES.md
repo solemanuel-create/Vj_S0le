@@ -1078,3 +1078,26 @@ A correcao segue o padrao SharpGL/WPF: controle dentro do proprio
 retangulo de video. Os overlays de mapping (`GetOverlayRegions` /
 `SyncOverlayHitRects`) ja clipavam em `LiveOutputArea` — agora o rect
 coincide de fato com o viewport GL.
+
+### Adendo 6 — Video-to-particles (modo generativo `particles`) (202612-10)
+
+Pesquisa antes de reescrever o modo `particles` (era um campo abstrato de
+orbita; pedido: "transform any video to particles — webcam"):
+
+| Fonte | O que foi observado | Aplicacao |
+|---|---|---|
+| [cyborg-garden/lighteater](https://github.com/cyborg-garden/lighteater) | "Turn video and sound into flowing particle visuals": camera -> matte -> nuvem de particulas; fontes de mate incluem luma/edges/motion; templates `portrait`/`textured` usam as cores reais do frame. | Particulas amostram posicao+cor do frame no seu "lar"; gate por luma esconde areas escuras (equivalente ao matte-luma). |
+| [trusch/echo](https://github.com/trusch/echo) | ~100k particulas GPGPU: estado em ping-pong RGBA16F, spring-to-home + impulse de toque, optical flow do video vira vento. | Adoptamos spring-to-home implicito: offset radial por particula que cresce com `u_beat`/`u_onset`/Kinect e volta pelo decaimento exponencial do beat — sem ping-pong de estado (GLSL 120 nao tem transform feedback; um FBO extra por particula seria overkill para o look VJ). |
+| [kjellr/fragment](https://github.com/kjellr/fragment) | "Particles sample pixel positions and colors from an uploaded image/video; cursor scatters them; they spring back." | Mesma ideia: cor = `texture2D(u_video, home)`, posicao = home + offset procedural. |
+| [naughtyduk/particlesGL](https://github.com/naughtyduk/particlesGL) | DOM/video -> particulas com deslocamento por mouse e "velocity-based interactions". | Dispersao dirigida por reatividade (audio+Kinect+beat) em vez de mouse — coerente com o pipeline reativo do app. |
+| [tomjohndesign/shadercam stipple](https://github.com/tomjohndesign/shadercam) | Stipple GPU: densidade de pontos rastreia luminancia do video. | Gate `smoothstep` na luma = densidade proporcional ao brilho do frame. |
+
+**Decisao de arquitetura:** em vez de GPGPU real (echo), o modo usa uma
+passada fragment-shader O(1)/pixel — cada pixel resolve a celula da grade
+que o contem e avalia o disco da particula daquela celula. O frame de video
+chega via `u_video`: `RenderModule` re-renderiza a ultima media desenhada
+(`_genVideoSrc`, setado em `DrawLayer`) num FBO snapshot
+(`_genVideoFbo`, RGBA8 no tamanho do viewport) — `DrawLayer` ja trata
+BGRA/NV12 e letterbox, entao o snapshot e pixel-coerente com a saida.
+Custo: 1 quad extra por pass generativo, apenas para modos que declaram
+`u_video`. Sem fonte de video, `u_video_on=0` cai num fallback abstrato.
