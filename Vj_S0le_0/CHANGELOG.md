@@ -5,6 +5,14 @@ Historico de mudancas no formato Keep a Changelog.
 ## [Unreleased]
 
 ### Added
+- **Fase 21 — Instrumento Audiovisual (silhueta → sinais; hardware/validação ao vivo pendente):**
+  - **`SignalBusCore`** (`Tracking/`): barramento de sinais portado 1:1 do `CvSignals`/`CvEnvelope` do Circle-000 (Ctrl-v-0) — energia, densidade, velocidade do centróide, coerência entre zonas 3×2, ambiente + envelopes exponenciais (ataque 0,06s/decay 0,45s; zonas 0,9s). Duas entradas: itens centróide+área (webcam/skeleton) e níveis de zona prontos (kinect_depth).
+  - **Fontes:** `webcam_motion` alimenta via blobs do BlobTrackerCore; `kinect_depth` ganhou `ZoneLevel` (fração de retorno por zona 3×2); `kinect_skeleton` usa item único de área 0,15 no torso.
+  - **Motor de envelope único → 3 consumidores simultâneos:** uniforms `u_sig_*` + `u_sig_zone[0..5]` (generative `CommonUniforms` — `u_sig_energy` entra em `t_drive()` — e shaders custom), MIDI **CC24-34** (zonas + escalares envelopados), OSC `/vj/signal/*`. UI `// TRACKING` mostra o barramento.
+  - **Smoke:** `SmokeWebcamMotion` com frames B/C alternados verifica energia+zonas (`webcam=ok`, `sig e=0,25 z=[…,0,75,…]`).
+  - **Testes:** 7 novos (`SignalBusCoreTests`); bug pego: `readonly` em campo struct descartava mutação do envelope. Suíte **89/89**; generative 9/9 modos compilam.
+  - **Pendente:** validação ao vivo, motor de síntese ASIO (backlog P2), zona→nota no PianoModule.
+
 - **Fase 19 — Interoperabilidade (schema v18):**
   - **Ponte OSC bidirecional** (`OscModule` + codec puro `OscPacket`): UDP OSC 1.0 com suporte a bundles. Envia sinais vivos `/vj/audio/*`, `/vj/tracking/*`, `/vj/scene/*`, `/vj/gen/*`, `/vj/cinema/*` em `osc.out_hz` (default 30Hz) p/ TouchDesigner/Ableton/Resolume/etc.; recebe comandos `/vj/scene/switch`, `/vj/gen/mode`, `/vj/gen/enabled`, `/vj/cinema/{play,pause,stop,toggle}` que roteiam p/ os módulos reais. Config: host/portas/hz + ON/OFF na UI `// OSC`; schema `OscSettings` (migração sem backfill).
   - **Cobertura confirmada:** NDI (`NdiMediaSource`/`NdiSender`), MIDI e Art-Net/sACN já existiam — OSC é o protocolo que faltava p/ TD/Ableton/Blender.

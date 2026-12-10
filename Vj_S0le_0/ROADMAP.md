@@ -604,18 +604,24 @@ Profiling, benchmarks, stress tests.
 
 **Status:** Planejado para depois dos gates do MVP; não é uma nova fase funcional.
 
-### Fase 21 — Instrumento Audiovisual (silhueta → sinais) — candidata
-Inspirada no `solemanuel-create/Circle-000` (Ctrl-v-0, openFrameworks): um frame de câmera vira silhueta, a silhueta vira um **feixe de sinais** (energia, densidade, velocidade do centro de massa, atividade por zonas 3x2, coerência entre zonas, nível ambiente) que move imagem **e som no mesmo instante** via um motor de envelope único. Técnicas a aproveitar:
+### Fase 21 — Instrumento Audiovisual (silhueta → sinais)
+Inspirada no `solemanuel-create/Circle-000` (Ctrl-v-0, openFrameworks): um frame de câmera vira silhueta, a silhueta vira um **feixe de sinais** (energia, densidade, velocidade do centro de massa, atividade por zonas 3x2, coerência entre zonas, nível ambiente) que move imagem **e som no mesmo instante** via um motor de envelope único.
 
-- **Máquina de rastreio em baixa resolução** (160–1280 px, nunca na resolução da tela) — performance de tracking em CPU/GPU fraca.
-- **Barramento de sinais** (~0,03 ms por ciclo no Ctrl-v-0) alimentando generative/audio/MIDI simultaneamente.
-- **Multi-fonte de câmera com troca por tecla** (webcam integrada, EOS, NDI — nossas NDI Webcam já aparecem na lista).
-- **Motor de envelope único** imagem+som: mesma energia que infla o generativo também abre a banda de áudio correspondente — coerência audiovisual real.
-- **MIDI de controle pelo cabo `Live TD`** (já temos `Live TD` nas portas MIDI do sistema).
-- **Baralho de retângulos com reseed** (`r`/`a` no Ctrl-v-0) como preset generativo.
-- **Rota de áudio ASIO** para motor de síntese interno (resolve também a pendência de "audio output" — ver P2).
+**Status:** 🚧 Em implementação (software; hardware/validação ao vivo pendente).
 
-Pré-requisito natural: consolidar `PianoModule` (blob→notas) em um `TrackingModule` de sinais contínuos (blob→envelope), pois notas discretas não cobrem movimento fluido. Casa com Fases 8 (piano), 9 (áudio reativo), 11 (generativo) e 14 (videodança).
+**Implementado (2026-12-10):**
+- [x] **`SignalBusCore`** (puro, `Tracking/`): port 1:1 do `CvSignals`/`CvEnvelope` do Circle-000 — energia (fração da máscara), densidade (área×3), velocidade do centróide (larguras/s×2), coerência entre zonas 3×2 (`1−CV/média×0,45`), ambiente (~2s) + envelopes exponenciais (ataque 0,06s/decay 0,45s; zonas 0,9s). Duas entradas: `Update` (itens centróide+área — blobs) e `UpdateZones` (níveis 3×2 — profundidade).
+- [x] **Fontes alimentam o bus:** `webcam_motion` (BlobTrackerCore → itens), `kinect_depth` (`DepthSignalCore.ZoneLevel` novo — fração de retorno por zona 3×2), `kinect_skeleton` (item único área 0,15 no centróide do torso — aproximação documentada).
+- [x] **Motor de envelope único → 3 consumidores:** uniforms `u_sig_{energy,density,speed,coherence,ambient}` + `u_sig_zone[0..5]` (generative `CommonUniforms` + shaders custom; `u_sig_energy` entra em `t_drive()` peso 0,35); MIDI **CC24-29** (zonas) + **CC30-34** (5 escalares envelopados) no mesmo canal dos CC20-23; OSC `/vj/signal/{energy,density,speed,coherence,ambient,zone0..5}`.
+- [x] **UI `// TRACKING`**: readout do barramento (e/d/s/coh/amb + 6 zonas envelopadas).
+- [x] **Smoke**: `SmokeWebcamMotion` injeta frames B/C alternados (diff persistente) e verifica energia+zonas do bus — `webcam=ok` com `sig e=0,25 z=[…,0,75,…]`.
+- [x] **Testes**: 7 novos em `SignalBusCoreTests` (itens→sinais, ataque/decay, velocidade, coerência, ambiente, zones-path, reset). Bug pego: campo `readonly` de struct descartava mutação do envelope. Suíte **89/89**.
+
+**Pendente:**
+- [ ] Validação ao vivo com pessoa real (webcam/kinect) — coerência dos sinais em cena
+- [ ] Perna de áudio: motor de síntese interno (ASIO) como no Ctrl-v-0 — backlog P2 (depende de áudio-out)
+- [ ] Zona→nota no PianoModule (mapear zonas 3×2 para graus da escala) — candidato natural seguinte
+- [ ] Multi-fonte com troca por tecla já existe via `// TRACKING` source; baralho de retângulos com reseed (`r`/`a` do Ctrl-v-0) como preset generativo — avaliar
 
 ### Extensão generativa — Rotoscopia/Aquarela
 Implementada como modo `rotoscope` no `GenerativeModule`, com linhas que "respiram", fibras de papel e **gotas reativas ao áudio** (grave = gota grande e calma, agudo = pequena e nervosa). Usa o contrato `u_bands[12]`/`u_beat` já existente.

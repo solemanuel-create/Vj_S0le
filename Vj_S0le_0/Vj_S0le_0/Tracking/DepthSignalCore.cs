@@ -24,6 +24,12 @@ public struct DepthSignals
     public long Tick;
 }
 
+/// <summary>Número de zonas do barramento de sinais (Fase 21).</summary>
+public static class SignalZones
+{
+    public const int Count = 6;
+}
+
 /// <summary>
 /// Fase 17 - Profundidade: núcleo puro de sinais sobre frames kinect:*.
 ///
@@ -52,6 +58,11 @@ public sealed class DepthSignalCore
     private float _smoothCy = 0.5f;
     private bool _centerPrimed;
     private long _tick;
+
+    /// <summary>Fração de ocupação por zona 3×2 do barramento (Fase 21) —
+    /// buffer reutilizado, preenchido a cada <see cref="Update"/>:
+    /// clamp(células válidas da zona / células da zona × 3).</summary>
+    public readonly float[] ZoneLevel = new float[SignalZones.Count];
 
     public DepthSignalCore(int width = 80, int height = 60)
     {
@@ -83,6 +94,8 @@ public sealed class DepthSignalCore
         int handCount = 0;
         var midY = _h / 2;
         var midX = _w / 2;
+        Span<int> zoneValid = stackalloc int[SignalZones.Count];
+        Span<int> zoneCells = stackalloc int[SignalZones.Count];
 
         for (var gy = 0; gy < _h; gy++)
         {
@@ -96,9 +109,14 @@ public sealed class DepthSignalCore
                 var i = row + px * 4;
                 var luma = (bgra[i] + bgra[i + 1] + bgra[i + 2]) / 3;
                 _near[grow + gx] = (byte)luma;
+                var zc = Math.Min(gx * 3 / _w, 2);
+                var zr = Math.Min(gy * 2 / _h, 1);
+                var zi = zr * 3 + zc;
+                zoneCells[zi]++;
                 if (luma <= floor) continue;
 
                 valid++;
+                zoneValid[zi]++;
                 sumW += luma;
                 sumX += (long)luma * gx;
                 sumY += (long)luma * gy;
@@ -134,6 +152,13 @@ public sealed class DepthSignalCore
         // continua contando — não depende de diff).
         s.HandLeftUp = Math.Clamp(handLSum / (float)Math.Max(1, handCount) / 200f, 0f, 1f);
         s.HandRightUp = Math.Clamp(handRSum / (float)Math.Max(1, handCount) / 200f, 0f, 1f);
+
+        // Nível por zona 3×2 para o barramento de sinais (Fase 21): mesma
+        // escala do Ctrl-v-0 — zona cheia = 1, fração×3 com clamp.
+        for (var zi = 0; zi < SignalZones.Count; zi++)
+            ZoneLevel[zi] = zoneCells[zi] > 0
+                ? Math.Clamp(zoneValid[zi] / (float)zoneCells[zi] * 3f, 0f, 1f)
+                : 0f;
 
         if (_primed)
         {

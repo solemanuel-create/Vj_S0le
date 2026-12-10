@@ -1043,3 +1043,34 @@ esses softwares falam é **OSC** (UDP, sem conexão, mensagens tipadas).
 **Trade-offs:** sem timestamp real nos bundles de saída (mensagens simples;
 decode de bundles recebidos suportado); endereços `/vj/*` são convenção
 nossa — mapeamento p/ TD/Ableton fica do lado do software externo.
+
+## ADR — Fase 21: Instrumento Audiovisual (barramento de sinais da silhueta)
+
+**Contexto:** a fase pede o "instrumento" do Ctrl-v-0 — silhueta → feixe de
+sinais → imagem E som no mesmo instante via motor de envelope único.
+
+**Decisões:**
+
+1. **`SignalBusCore` puro** porta o `CvSignals`/`CvEnvelope` do Circle-000
+   sem depender de câmera: energia, densidade, velocidade do centróide,
+   coerência entre zonas 3×2, ambiente + 6 envelopes exponenciais
+   (ataque 0,06s / decay 0,45s; zonas 0,9s) — fórmulas idênticas às do
+   `updateSignals` do ofApp.cpp.
+2. **Duas entradas, um núcleo:** `Update` (itens centróide+área — blobs do
+   `webcam_motion`/`kinect_skeleton`) e `UpdateZones` (níveis 3×2 prontos —
+   `kinect_depth`, que ganhou `ZoneLevel` no `DepthSignalCore`). Skeleton
+   vira um item único de área 0,15 no centróide do torso (aproximação
+   documentada — sem bounding box).
+3. **Consumidores do MESMO envelope:** uniforms `u_sig_*` (generative +
+   shaders custom), CCs MIDI 24-34 (zonas + 5 escalares) e OSC
+   `/vj/signal/*`. `u_sig_energy` entra em `t_drive()` com peso 0,35 —
+   imagem e controle reagem no mesmo instante por construção.
+4. **Perna de áudio adiada:** o AudioEngine/ASIO do Ctrl-v-0 (síntese
+   interna) é trabalho de áudio-out — backlog P2. Aqui "som" = notas do
+   PianoModule e análise de entrada; o barramento já alimenta MIDI/OSC
+   que um synth/DAW externo pode soar.
+
+**Trade-offs:** `readonly` em campo struct descarta mutação (bug pego
+pelos testes — envelopes não convergiam); webcam mede blobs (área real),
+depth mede cobertura de zonas — densidades semanticamente próximas,
+não idênticas às do OpenCV original.

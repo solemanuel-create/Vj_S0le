@@ -4911,6 +4911,16 @@ void main()
                 int i = (y * w + x) * 4;
                 frameB[i + 0] = 220; frameB[i + 1] = 220; frameB[i + 2] = 220;
             }
+        // Variante com bloco mais claro: alternar B/C gera diff no MESMO
+        // lugar a cada tick (o fundo não aprende pixels mudados) — assim o
+        // barramento recebe vários updates e os envelopes convergem.
+        var frameC = (byte[])frameB.Clone();
+        for (int y = 0; y < h / 2; y++)
+            for (int x = w / 2; x < w; x++)
+            {
+                int i = (y * w + x) * 4;
+                frameC[i + 0] = 250; frameC[i + 1] = 250; frameC[i + 2] = 250;
+            }
 
         var oldSource = t.Settings.Source;
         var oldSmoothing = t.Settings.Smoothing;
@@ -4922,15 +4932,29 @@ void main()
 
             t.InjectFrameForSmoke(frameA, w, h);
             for (int i = 0; i < 3; i++) t.Update(1.0 / 30.0); // establish prev frame
-            t.InjectFrameForSmoke(frameB, w, h);
-            for (int i = 0; i < 3; i++) t.Update(1.0 / 30.0); // diff frameB vs frameA
+            // Alterna B/C (bloco 220↔250): cada tick de 15Hz consome um frame
+            // e gera diff no mesmo lugar — o barramento (Fase 21) precisa de
+            // vários updates para os envelopes de ataque convergirem.
+            for (int i = 0; i < 10; i++)
+            {
+                t.InjectFrameForSmoke(i % 2 == 0 ? frameB : frameC, w, h);
+                t.Update(1.0 / 30.0);
+                t.Update(1.0 / 30.0);
+            }
 
             var ok = t.Motion > 0.05f
                 && t.Presence > 0.05f
                 && t.CenterX > 0.55f   // bloco à direita puxa o centroide
                 && t.HandRightUp > 0.01f // quadrante superior direito aceso
                 && t.BlobCount >= 1;    // núcleo de blobs detecta o bloco
-            _logger?.Info($"[SMOKE] tracking webcam p={t.Presence:F2} m={t.Motion:F2} cx={t.CenterX:F2} hR={t.HandRightUp:F2} b={t.BlobCount} status={t.Status}");
+            // Fase 21 — barramento: energia sobe e as zonas direitas (1,2)
+            // da grade 3×2 acendem com o bloco injetado.
+            var bus = t.Bus;
+            var busOk = bus.EnergyE.Value > 0.2f
+                && (bus.ZoneE[1].Value + bus.ZoneE[2].Value) > 0.2f
+                && bus.AmbientE.Value > 0f;
+            ok = ok && busOk;
+            _logger?.Info($"[SMOKE] tracking webcam p={t.Presence:F2} m={t.Motion:F2} cx={t.CenterX:F2} hR={t.HandRightUp:F2} b={t.BlobCount} sig e={bus.EnergyE.Value:F2} z=[{string.Join(',', bus.ZoneE.Select(z => z.Value.ToString("F2")))}] status={t.Status}");
             return ok;
         }
         catch (Exception ex)
@@ -5822,9 +5846,19 @@ void main()
         if (TrackingInfoText != null)
             TrackingInfoText.Text = on ? $"{t.Source} · {t.Status}" : "off";
         if (TrackingStatusText != null)
-            TrackingStatusText.Text = on
-                ? $"p={t.Presence:F2} m={t.Motion:F2} c=({t.CenterX:F2},{t.CenterY:F2}) hL={t.HandLeftUp:F2} hR={t.HandRightUp:F2} b={t.BlobCount}"
-                : "sinais neutros — uniforms u_tracking_* em 0";
+        {
+            if (!on)
+            {
+                TrackingStatusText.Text = "sinais neutros — uniforms u_tracking_* em 0";
+            }
+            else
+            {
+                var bus = t.Bus;
+                TrackingStatusText.Text =
+                    $"p={t.Presence:F2} m={t.Motion:F2} c=({t.CenterX:F2},{t.CenterY:F2}) hL={t.HandLeftUp:F2} hR={t.HandRightUp:F2} b={t.BlobCount}\n" +
+                    $"sig e={bus.EnergyE.Value:F2} d={bus.DensityE.Value:F2} s={bus.SpeedE.Value:F2} coh={bus.CoherenceE.Value:F2} amb={bus.AmbientE.Value:F2} z=[{string.Join(' ', bus.ZoneE.Select(z => z.Value.ToString("F2")))}]";
+            }
+        }
     }
 
     // ---------- // SCHEDULE (Fase 15) ----------

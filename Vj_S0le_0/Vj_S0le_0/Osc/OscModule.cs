@@ -271,6 +271,15 @@ public sealed class OscModule : IModule
             F("/vj/tracking/hand_l", t.HandLeftUp);
             F("/vj/tracking/hand_r", t.HandRightUp);
             F("/vj/tracking/blobs", t.BlobCount);
+            // Fase 21 — barramento de sinais da silhueta (envelopes):
+            var bus = t.Bus;
+            F("/vj/signal/energy", bus.EnergyE.Value);
+            F("/vj/signal/density", bus.DensityE.Value);
+            F("/vj/signal/speed", bus.SpeedE.Value);
+            F("/vj/signal/coherence", bus.CoherenceE.Value);
+            F("/vj/signal/ambient", bus.AmbientE.Value);
+            for (var zi = 0; zi < Tracking.SignalBusCore.Zones; zi++)
+                F($"/vj/signal/zone{zi}", bus.ZoneE[zi].Value);
         }
         var sc = _scenes;
         if (sc != null)

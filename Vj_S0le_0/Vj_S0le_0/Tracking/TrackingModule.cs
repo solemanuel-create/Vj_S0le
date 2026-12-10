@@ -44,6 +44,12 @@ public sealed class TrackingModule : IModule
     private readonly byte[] _grey = new byte[MotionWidth * MotionHeight];
     private readonly BlobTrackerCore _blobCore = new(MotionWidth, MotionHeight);
     private readonly DepthSignalCore _depthCore = new(MotionWidth, MotionHeight);
+    /// <summary>Fase 21 — barramento de sinais da silhueta (Ctrl-v-0):
+    /// energia/densidade/velocidade/coerência/ambiente + zonas 3×2, cada um
+    /// com envelope próprio. Alimenta uniforms u_sig_*, CCs MIDI 24-34 e OSC.</summary>
+    private readonly SignalBusCore _bus = new();
+    private readonly SignalItem[] _busItems = new SignalItem[BlobTrackerCore.MaxBlobs];
+    private double _frameDt;
     private IMediaSource? _depthSource;
     private bool _webcamResolveFailed;
     private IMediaSource? _source;
@@ -54,7 +60,7 @@ public sealed class TrackingModule : IModule
     private int _injectedEmptyTicks;
     private double _tickAccum;
     private double _midiAccum;
-    private int _lastMidiPresence = -1, _lastMidiMotion = -1, _lastMidiHandL = -1, _lastMidiHandR = -1;
+    private int[]? _lastMidiVals;
 
     public TrackingModule(ProjectModule project, ILogger logger, KinectModule kinect,
         MediaModule media, MidiModule? midi = null)
@@ -81,6 +87,8 @@ public sealed class TrackingModule : IModule
     public long Frames { get; private set; }
     /// <summary>Blobs detectados no último frame webcam_motion (0 nas demais fontes).</summary>
     public int BlobCount { get; private set; }
+    /// <summary>Fase 21 — barramento de sinais (envelopes prontos p/ consumo).</summary>
+    public SignalBusCore Bus => _bus;
 
     public string Name => "Tracking";
     public ModuleHealth Health { get; private set; } = ModuleHealth.Healthy;
@@ -103,6 +111,7 @@ public sealed class TrackingModule : IModule
 
     public void Update(double deltaTime)
     {
+        _frameDt = Math.Max(0, deltaTime);
         if (!Enabled)
         {
             if (Status != "off") ResetSignals();
@@ -127,6 +136,7 @@ public sealed class TrackingModule : IModule
             default:
                 Status = $"source-unavailable:{Source}";
                 ApplySmoothed(0f, 0f, 0.5f, 0.5f, 0f, 0f);
+                _bus.UpdateEmpty(_frameDt);
                 break;
         }
 
@@ -140,6 +150,7 @@ public sealed class TrackingModule : IModule
         {
             Status = _kinect.IsConnected ? "kinect:waiting-body" : "kinect:offline";
             ApplySmoothed(0f, 0f, 0.5f, 0.5f, 0f, 0f);
+            _bus.UpdateEmpty(_frameDt);
             return;
         }
 
@@ -174,6 +185,10 @@ public sealed class TrackingModule : IModule
         float handRUp = hasHandR ? Clamp01((handR.Y - refYR + 0.1f) / 0.4f) : 0f;
 
         ApplySmoothed(presence, motion, cx, cy, handLUp, handRUp);
+        // Barramento (Fase 21): esqueleto vira um item de ocupação no
+        // centróide do torso — aproximação deliberada (sem bounding box).
+        _busItems[0] = new SignalItem { X = cx, Y = cy, Area = 0.15f };
+        _bus.Update(_frameDt, presence, _busItems.AsSpan(0, 1), cx, cy, true);
         Status = "kinect:tracking";
     }
 
@@ -203,7 +218,7 @@ public sealed class TrackingModule : IModule
         {
             if (_source == null)
             {
-                if (_webcamResolveFailed) { Status = "webcam:unavailable"; ApplySmoothed(0f,0f,0.5f,0.5f,0f,0f); return; }
+                if (_webcamResolveFailed) { Status = "webcam:unavailable"; ApplySmoothed(0f,0f,0.5f,0.5f,0f,0f); _bus.UpdateEmpty(_frameDt); return; }
                 var uri = ResolveWebcamUri();
                 try { _source = _media.Resolve(uri); }
                 catch (Exception ex)
@@ -247,6 +262,7 @@ public sealed class TrackingModule : IModule
         {
             Status = _source?.State == MediaSourceState.Ready ? "webcam:waiting-frame" : "webcam:starting";
             ApplySmoothed(0f, 0f, 0.5f, 0.5f, 0f, 0f);
+            _bus.UpdateEmpty(_frameDt);
             return;
         }
 
@@ -273,6 +289,18 @@ public sealed class TrackingModule : IModule
         float motion = Clamp01(motionRaw + (float)Math.Sqrt(dx * dx + dy * dy) * 2f);
 
         ApplySmoothed(presenceRaw, motion, cx, cy, handL, handR);
+        // Barramento (Fase 21): blobs → itens de ocupação (mesma conta do
+        // updateSignals do Ctrl-v-0); energia = fração de pixels mudados.
+        var busN = Math.Min(bf.BlobCount, _busItems.Length);
+        var invCount = 1f / (MotionWidth * MotionHeight);
+        for (var i = 0; i < busN; i++)
+        {
+            var b = bf.Blobs[i];
+            _busItems[i] = new SignalItem { X = b.X, Y = b.Y, Area = Math.Clamp(b.Area * invCount, 0f, 1f) };
+        }
+        _bus.Update(WebcamTickSeconds,
+            Math.Clamp((float)bf.ChangedPixels * invCount, 0f, 1f),
+            _busItems.AsSpan(0, busN), cx, cy, bf.ChangedPixels > 0);
         var newStatus = presenceRaw > 0.02f ? "webcam:motion" : "webcam:idle";
         if (newStatus != Status)
             _logger.Info($"[Tracking] {Status} -> {newStatus} p={Presence:F2} m={Motion:F2} b={BlobCount}");
@@ -332,6 +360,7 @@ public sealed class TrackingModule : IModule
                 ? "kinect_depth:waiting-frame"
                 : "kinect_depth:no-source";
             ApplySmoothed(0f, 0f, 0.5f, 0.5f, 0f, 0f);
+            _bus.UpdateEmpty(_frameDt);
             return;
         }
 
@@ -339,6 +368,11 @@ public sealed class TrackingModule : IModule
         Frames++;
         BlobCount = 0;
         ApplySmoothed(s.Presence, s.Motion, s.CenterX, s.CenterY, s.HandLeftUp, s.HandRightUp);
+        // Barramento (Fase 21): profundidade alimenta direto por zonas 3×2
+        // (grade de retorno) — sem blobs, como no caminho buildDepth do
+        // Ctrl-v-0. Densidade ≈ presença×3 (mesma escala do item-path).
+        _bus.UpdateZones(WebcamTickSeconds, s.Presence, s.Presence * 3f,
+            _depthCore.ZoneLevel, s.CenterX, s.CenterY, s.ValidCells > 0);
         Status = "kinect_depth:tracking";
     }
 
@@ -445,14 +479,21 @@ public sealed class TrackingModule : IModule
         _midiAccum += Math.Max(0, deltaTime);
         if (_midiAccum < MidiSendSeconds) return;
         _midiAccum = 0;
-        int p = ToMidi(Presence), m = ToMidi(Motion), l = ToMidi(HandLeftUp), r = ToMidi(HandRightUp);
-        if (p == _lastMidiPresence && m == _lastMidiMotion && l == _lastMidiHandL && r == _lastMidiHandR) return;
-        _lastMidiPresence = p; _lastMidiMotion = m; _lastMidiHandL = l; _lastMidiHandR = r;
         // CC 20-23: presença, movimento, mão esq., mão dir. (documentado no README)
-        _midi.SendControlChange(ch, 20, p);
-        _midi.SendControlChange(ch, 21, m);
-        _midi.SendControlChange(ch, 22, l);
-        _midi.SendControlChange(ch, 23, r);
+        // CC 24-29: zonas 3×2 do barramento (Fase 21) · CC 30-34: energyE,
+        // densityE, speedE, coherenceE, ambientE — o barramento inteiro sai
+        // pelo mesmo canal, mesmo instante dos uniforms/OSC.
+        var vals = new int[15];
+        vals[0] = ToMidi(Presence); vals[1] = ToMidi(Motion);
+        vals[2] = ToMidi(HandLeftUp); vals[3] = ToMidi(HandRightUp);
+        for (var i = 0; i < SignalBusCore.Zones; i++) vals[4 + i] = ToMidi(_bus.ZoneE[i].Value);
+        vals[10] = ToMidi(_bus.EnergyE.Value); vals[11] = ToMidi(_bus.DensityE.Value);
+        vals[12] = ToMidi(_bus.SpeedE.Value); vals[13] = ToMidi(_bus.CoherenceE.Value);
+        vals[14] = ToMidi(_bus.AmbientE.Value);
+        if (_lastMidiVals != null && vals.AsSpan().SequenceEqual(_lastMidiVals)) return;
+        _lastMidiVals = vals;
+        for (var i = 0; i < vals.Length; i++)
+            _midi.SendControlChange(ch, 20 + i, vals[i]);
     }
 
     private static int ToMidi(float v) => (int)Math.Clamp(Math.Round(v * 127f), 0, 127);
@@ -489,6 +530,7 @@ public sealed class TrackingModule : IModule
         _smoothedPresence = _smoothedMotion = _smoothedHandL = _smoothedHandR = 0f;
         _smoothedCx = _smoothedCy = 0.5f;
         _prevCx = 0.5f; _prevCy = 0.5f;
+        _bus.Reset();
         BlobCount = 0;
         Status = Enabled ? "waiting" : "off";
     }

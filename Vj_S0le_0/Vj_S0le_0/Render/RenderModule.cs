@@ -1913,6 +1913,14 @@ void main()
         SetShaderUniform(gl, "u_tracking_hand_l", tr?.HandLeftUp ?? 0f);
         SetShaderUniform(gl, "u_tracking_hand_r", tr?.HandRightUp ?? 0f);
         SetShaderUniform(gl, "u_tracking_blobs", tr?.BlobCount ?? 0);
+        var bus = tr?.Bus;
+        SetShaderUniform(gl, "u_sig_energy", bus?.EnergyE.Value ?? 0f);
+        SetShaderUniform(gl, "u_sig_density", bus?.DensityE.Value ?? 0f);
+        SetShaderUniform(gl, "u_sig_speed", bus?.SpeedE.Value ?? 0f);
+        SetShaderUniform(gl, "u_sig_coherence", bus?.CoherenceE.Value ?? 0f);
+        SetShaderUniform(gl, "u_sig_ambient", bus?.AmbientE.Value ?? 0f);
+        for (var zi = 0; zi < Tracking.SignalBusCore.Zones; zi++)
+            SetShaderUniform(gl, $"u_sig_zone[{zi}]", bus?.ZoneE[zi].Value ?? 0f);
         // u_video: snapshot of the last media layer (same feed generative
         // modes sample) — webcam/NDI/kinect/video all arrive here as the
         // displayed frame, letterboxed. u_video_on flags a live feed.
@@ -2045,6 +2053,9 @@ void main()
             "u_kinect_cx", "u_kinect_cy",
             "u_tracking_presence", "u_tracking_motion", "u_tracking_cx", "u_tracking_cy",
             "u_tracking_hand_l", "u_tracking_hand_r", "u_tracking_blobs",
+            "u_sig_energy", "u_sig_density", "u_sig_speed", "u_sig_coherence", "u_sig_ambient",
+            "u_sig_zone[0]", "u_sig_zone[1]", "u_sig_zone[2]",
+            "u_sig_zone[3]", "u_sig_zone[4]", "u_sig_zone[5]",
             "u_video", "u_video_on",
             "TIME", "RENDERSIZE", "DATE", "PASSINDEX",
             "iTime", "iFrame", "iDate", "iResolution"
@@ -2274,6 +2285,14 @@ void main()
         SetU("u_tracking_hand_l", tr?.HandLeftUp ?? 0f);
         SetU("u_tracking_hand_r", tr?.HandRightUp ?? 0f);
         SetU("u_tracking_blobs", tr?.BlobCount ?? 0);
+        var bus = tr?.Bus;
+        SetU("u_sig_energy", bus?.EnergyE.Value ?? 0f);
+        SetU("u_sig_density", bus?.DensityE.Value ?? 0f);
+        SetU("u_sig_speed", bus?.SpeedE.Value ?? 0f);
+        SetU("u_sig_coherence", bus?.CoherenceE.Value ?? 0f);
+        SetU("u_sig_ambient", bus?.AmbientE.Value ?? 0f);
+        for (var zi = 0; zi < Tracking.SignalBusCore.Zones; zi++)
+            SetU($"u_sig_zone[{zi}]", bus?.ZoneE[zi].Value ?? 0f);
         if (u.TryGetValue("u_resolution", out var resLoc) && resLoc >= 0)
             gl.Uniform2(resLoc, (float)width, (float)height);
         if (hasPrev && u.TryGetValue("u_prev", out var prevLoc) && prevLoc >= 0)
@@ -2375,11 +2394,14 @@ void main()
                 "u_kinect_cx", "u_kinect_cy",
                 "u_tracking_presence", "u_tracking_motion", "u_tracking_cx", "u_tracking_cy",
                 "u_tracking_hand_l", "u_tracking_hand_r", "u_tracking_blobs",
+                "u_sig_energy", "u_sig_density", "u_sig_speed", "u_sig_coherence", "u_sig_ambient",
                 "u_seed", "u_scale", "u_speed", "u_trail", "u_detail", "u_color", "u_react", "u_symmetry", "u_prev",
                 "u_video", "u_video_on"
             };
             for (var i = 0; i < AudioModule.LogBandCount; i++)
                 names.Add($"u_bands[{i}]");
+            for (var zi = 0; zi < Tracking.SignalBusCore.Zones; zi++)
+                names.Add($"u_sig_zone[{zi}]");
             foreach (var name in names)
                 uniforms[name] = gl.GetUniformLocation(program, name);
             return true;

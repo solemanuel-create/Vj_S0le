@@ -224,11 +224,20 @@ uniform float u_tracking_cy;
 uniform float u_tracking_hand_l;
 uniform float u_tracking_hand_r;
 uniform float u_tracking_blobs;
+// Fase 21 — barramento de sinais da silhueta (Ctrl-v-0): envelopes prontos.
+uniform float u_sig_energy;
+uniform float u_sig_density;
+uniform float u_sig_speed;
+uniform float u_sig_coherence;
+uniform float u_sig_ambient;
+uniform float u_sig_zone[6];
 float k_beat() { return clamp(u_kinect_motion * 1.4 + u_kinect_peak * 0.8, 0.0, 1.5); }
 float k_energy() { return clamp(u_kinect_level * 0.8 + u_kinect_motion * 1.2 + u_kinect_presence * 0.4, 0.0, 2.0); }
 // Fase 14: tracking corporal/webcam (neutro = 0 quando off). t_drive combina
 // movimento+presenca+maos; o centro do corpo desloca a cena para onde ele esta.
-float t_drive() { return clamp(u_tracking_motion * 1.3 + u_tracking_presence * 0.25 + max(u_tracking_hand_l, u_tracking_hand_r) * 0.9 + min(u_tracking_blobs, 8.0) * 0.06, 0.0, 1.6); }
+// Fase 21: u_sig_energy entra com peso modesto — é o MESMO envelope que vai
+// p/ MIDI/OSC, então imagem e controle reagem no mesmo instante.
+float t_drive() { return clamp(u_tracking_motion * 1.3 + u_tracking_presence * 0.25 + max(u_tracking_hand_l, u_tracking_hand_r) * 0.9 + min(u_tracking_blobs, 8.0) * 0.06 + u_sig_energy * 0.35, 0.0, 1.6); }
 float t_presence() { return clamp(u_tracking_presence, 0.0, 1.0); }
 float R(float x) { return clamp(x * u_react, 0.0, 2.0); }
 float A(){ return clamp((u_audio_low*0.45+u_audio_mid*0.35+u_audio_high*0.25+u_beat*0.8+u_onset*0.5) * u_react, 0.0, 3.0); }

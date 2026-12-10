@@ -1346,3 +1346,9 @@ câmera + névoa volumétrica barata); RGBD real (`kinect:rgbd`) e textura
 bidirecional UDP (sinais `/vj/*` out + comandos in roteados aos módulos);
 NDI/MIDI/Art-Net já existiam — OSC cobre TD/Ableton/Blender/Resolume.
 Spout (Windows) e Syphon (macOS) exigem bridges nativas e ficam pendentes.
+
+### Barramento de sinais (Fase 21, 2026-12-10)
+
+| Recurso | O que foi observado |
+|---|---|
+| [solemanuel-create/Circle-000 — `src/cvModel.h`](https://github.com/solemanuel-create/Circle-000/blob/master/src/cvModel.h) + `ofApp.cpp::updateSignals` | `CvSignals`/`CvEnvelope` portados 1:1 para `SignalBusCore`: energia (fração da máscara), densidade (área×3), velocidade do centróide (larguras de quadro/s×2), coerência entre zonas 3×2 (`1−CV/média×0,45`), ambiente (média móvel ~2s), `CvEnvelope` exponencial ataque 0,06s/decay 0,45s (zonas 0,9s). Leitura direta do código-fonte — fórmulas exatas, não aproximadas. |
