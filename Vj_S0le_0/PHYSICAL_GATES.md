@@ -12,6 +12,8 @@ Todos os comandos a partir de `Vj_S0le_0/bin/Debug/net9.0-windows10.0.22621/`
 
 ## Gate A — Projetor 1920x1080@60Hz + Video Mapping
 
+**Software pronto (2026-12-10, revalidado):** `--smoke-latency --smoke-seconds 8 --smoke-exit --no-dialog` => `latency=p50_ms=7,51:p95_ms=13,73:samples=232` (submit->glFinish, exclui present/scanout) e `--smoke-output` cobre fallback de tela indisponivel. **Pendente fisico (opcional, nao bloqueia saida):** mapping de quads sobre superficie real + medicao objetiva PresentMon (`MsBetweenPresents`/InputToPhotonLatency) ou fotodiodo no projetor.
+
 Hardware necessário: projetor/TV 1080p ligada como 3ª saída (ou 2ª tela).
 
 **PARCIALMENTE VALIDADO 2026-12-09 — TV como 2ª tela (DISPLAY5)**:
@@ -112,6 +114,8 @@ Hardware: câmera real (EOS já detectada) + synth/DAW ou GS Wavetable.
 2. Latência percebida mão→som: anotar (alvo <100ms; análise a 15Hz = ~66ms/tick)
 
 ## Gate E — Video wall 3ª/4ª tela (2x2)
+
+**Software pronto (2026-12-10, revalidado):** `--smoke-wall --smoke-exit --no-dialog` => `wall=ok:cells=4:mirror=on:health=Healthy` (composicao 4 celulas, shader/generativo por celula, shutdown clean). 1x2 real ja validado antes. **Pendente fisico:** conectar 4 telas e rodar o checklist 2x2 abaixo.
 
 Hardware: +2 monitores/projetores (hoje só 2 telas: DISPLAY1 + DISPLAY5).
 
