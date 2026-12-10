@@ -2,7 +2,7 @@
 
 **Plataforma audiovisual modular profissional para VJ, videoarte, videodanca, performance, instalacoes interativas, iluminacao cenica, Video Mapping e cinema ao vivo.**
 
-**Status atual (2026-12-07):** Fase 2 concluída no software; o próximo bloco P1 é o Mapping Workspace, seguido pelos gates físicos do MVP. Fases 0–13, a Extensão 20 (Video Wall) e a fundação do Advanced Output estão implementadas localmente. As Fases 14–19 continuam planejadas. Consulte o [ROADMAP.md](ROADMAP.md) para o estado canônico.  
+**Status atual (2026-12-10):** Fases 0-13 concluidas no software (Fase 11 e 13 marcadas como concluidas; smoke/build/testes verdes), Extensao 20 (Video Wall) e fundacao do Advanced Output implementadas. Gates fisicos externos opcionais pendentes: Gate A medicao fisica (PresentMon/fotodiodo/quads) e Gate E 2x2 com 4 telas. Fases 14-19 planejadas. Consulte o [ROADMAP.md](ROADMAP.md) para o estado canonico.  
 **Stack:** C# / .NET 9.0 / WPF / SharpGL 3.1.1 / OpenGL 4.5+ / Windows 11 / GPL-3.0.
 
 **Regra de ouro:** antes de decisões de arquitetura, UX, protocolos ou performance,
@@ -107,9 +107,9 @@ Se alguma resposta for ?n?o?, reescreva a solu??o.
 | 8 | Webcam Piano | ✅ Concluída | Frame differencing, escalas, note on/off, smoke + câmera real/Vital confirmado (Gate D) |
 | 9 | Audio Reativo | ✅ Concluída | waveIn, FFT, bandas, onsets, BPM; captura real + Gate C (guitarra/Studio 24c) validados |
 | 10 | Shaders GLSL/ISF | ✅ Concluída | GLSL/ISF, hot reload, aliases, erro isolado e validação visual no projetor (2026-12-10) |
-| 11 | Arte Generativa | Pronta para gate artístico/físico | Sete modos GLSL, feedback, áudio e persistência |
+| 11 | Arte Generativa | Concluida | 8 modos GLSL, DETAIL/COLOR/REACT/SYMMETRY, feedback/audio/Kinect, persistencia (smoke ok) |
 | 12 | Live Cinema | ✅ Concluída | Timeline, cues, setlist+auto-next, speed, MIDI Clock/MTC/LTC validados ao vivo |
-| 13 | Videoarte | Pronta para gate parcial | Transporte once/loop/pingpong, in/out, velocidade e seek |
+| 13 | Videoarte | Concluida | Transporte once/loop/pingpong, in/out, velocidade e seek (smoke videoart ok) |
 | 20 | Video Wall | Pronta para gate físico | Células por tela/quadrantes, console separado e persistência |
 
 ## Próximo roteiro executável
@@ -461,7 +461,7 @@ dotnet "$out\Vj_S0le_0.dll" --smoke-shader --smoke-seconds 20 --smoke-exit --no-
 
 Medido nesta maquina: `shader=ok:lib=4:pass=ok:probe=px=51,204,102:isf=ok:isf_probe=px=25,51,229:alias=ok:alias_probe=px=255,255,255:hot=ok:hot_probe=px=229,51,25:fail=ok:persist=ok`, `fps_avg=84,50`, `shutdown clean`. O smoke grava shaders sinteticos em `%TEMP%\vj-shader-smoke` (incluindo `pack/alias.fs`), compila de verdade na GPU, reescreve `smoke-pass.fs` em disco para provar o hot reload (`hot reload active=smoke-pass.fs` no log). `--shader isf-gradient.isf` compilou a biblioteca real, a abertura seguinte sem args reativou o ISF persistido, e `--shader plasma.fs` idem. Regressoes `--smoke-audio`, `--smoke-midi` e `--smoke-piano` seguem `ok` em schema v7. O gate fisico e a validacao com projetor/saida real e shaders de autoria do artista.
 
-## Fase 11 - Arte Generativa (pronta para gate artístico/físico)
+## Fase 11 - Arte Generativa (concluida)
 
 - Projeto em **schema v8**: bloco `generative` com `enabled`, `mode`, `speed`, `scale`, `seed`, `trail` e `alpha`. Projetos v7 migram automaticamente.
 - `Generative/GenerativeModule.cs`: oito modos GLSL embutidos, sem dependência de arquivos externos:
