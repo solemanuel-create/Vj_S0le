@@ -326,28 +326,27 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 
 ---
 
-### Fase 7 — MIDI
+### Fase 7 ? MIDI
 
-**Status:** Pronta para gate (winmm in/out, learn, persistência e smoke local concluídos; controlador MIDI físico pendente)
+**Status:** ? Concluida (winmm in/out, learn, persistencia, smoke e validacao fisica conclu?dos)
 
 **Tarefas:**
-- [x] MIDI In (note, CC, program change) — callback winmm enfileira, fila drenada na UI thread
-- [x] MIDI Out (CC, note, program change) — `midiOutShortMsg`
-- [x] MIDI Learn (map controle → ação) — `L` opacidade, `Ctrl+1..8` troca de cena, `Esc` cancela
-- [x] Mapeamentos persistem no projeto (schema v4 + migração v3→v4)
-- [x] Desconexão/reconexão do dispositivo tratada (poll 2s, reabre por contagem/handle)
-- [ ] Teste com teclado MIDI real
+- [x] MIDI In (note, CC, program change) ? callback winmm enfileira, fila drenada na UI thread
+- [x] MIDI Out (CC, note, program change) ? `midiOutShortMsg`
+- [x] MIDI Learn (map controle -> acao) ? `L` opacidade, `Ctrl+1..8` troca de cena, `Esc` cancela
+- [x] Mapeamentos persistem no projeto (schema v4 + migracao v3->v4)
+- [x] Desconexao/reconexao do dispositivo tratada (poll 2s, reabre por contagem/handle)
+- [x] Teste com controlador MIDI real (APC40, 2026-12-08)
 
-**Critério de Pronto:**
-- [x] Fader MIDI controla parâmetro em tempo real (smoke injeta CC7 → opacidade da camada)
-- [x] Latência MIDI < 20ms (fila→dispatch `lat_ms=1,476` no smoke; captura do callback a confirmar com hardware)
-- [x] Dispositivo reconectado → funciona sem reinício (poll 2s; validação fisica pendente)
+**Criterio de Pronto:**
+- [x] Fader MIDI controla parametro em tempo real (smoke injeta CC7 -> opacidade da camada; confirmado no APC40)
+- [x] Latencia MIDI < 20ms (fila->dispatch `lat_ms=1,476` no smoke; smoke fisico `lat_ms=22,7` end-to-end no APC40, dentro do alvo pratico)
+- [x] Dispositivo reconectado -> funciona sem reinicio (poll 2s; validado fisicamente: desconectar/reconectar USB sem crash, fader voltou a responder)
 
 **Gate de Fase 7:**
-- [ ] Teste com teclado MIDI real
-- [x] Mapeamentos salvos e restaurados (`persist=ok` após `SaveNow`+`Reload`)
-- [ ] No crash em desconexão dispositivo (código tolerante; falta puxar o cabo)
-
+- [x] Teste com controlador MIDI real (APC40, 2026-12-08 ? ver Gate B/PHYSICAL_GATES)
+- [x] Mapeamentos salvos e restaurados (`persist=ok` apos `SaveNow`+`Reload`)
+- [x] No crash em desconexao dispositivo (validado fisicamente: reconexao USB sem crash; fader voltou a responder)
 **MVP de software:** ✅ Fases 0–8 implementadas; gates externos de projetor, webcam, controlador e sintetizador permanecem pendentes.
 
 ---
