@@ -9235,7 +9235,8 @@ void main()
         var scenes = _project.Current.Scenes;
         var active = _scenes.ActiveSceneIndex;
         var sig = $"{active}|{_selectedLayerIndex}|" + string.Join(',', _scenes.Layers.Select(l =>
-            (l.Data?.Name ?? l.Source.Uri) + ":" + l.Opacity.ToString("F2")));
+            (l.Data?.Name ?? l.Source.Uri) + ":" + l.Opacity.ToString("F2")
+            + (l.Data?.AudioEnabled == true ? ":A" : "")));
         LayerSceneText.Text = active >= 0 && active < scenes.Count ? $"scene {active + 1:D2}" : "scene --";
         RefreshDeckFaders();
         UpdateKinectMicButton();
@@ -9274,6 +9275,7 @@ void main()
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(34) });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(58) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16) });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(14) });
             var tagBlock = new Border
             {
@@ -9402,10 +9404,44 @@ void main()
             };
             zPanel.Children.Add(zUp);
             zPanel.Children.Add(zDown);
+            // Per-layer audio toggle: so' em layers de video com transporte
+            // (arquivo local). "A" aceso = trilha entra na mix (VideoAudioBus).
+            var audioPanel = new StackPanel { VerticalAlignment = System.Windows.VerticalAlignment.Center };
+            if (layer.Source is IVideoTransport && data?.MediaUri.Length > 0)
+            {
+                var audioOn = data.AudioEnabled;
+                var audioToggle = new TextBlock
+                {
+                    Text = "A",
+                    FontSize = 9,
+                    FontWeight = FontWeights.Bold,
+                    Foreground = (Brush)FindResource(audioOn ? "Acc" : "Faint"),
+                    HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+                    Cursor = System.Windows.Input.Cursors.Hand,
+                    ToolTip = audioOn
+                        ? "Audio do clipe: ON — entra na mix e alimenta os shaders. Clique para mutar."
+                        : "Audio do clipe: OFF — clique para ligar na mix"
+                };
+                var toggleData = data;
+                audioToggle.MouseLeftButtonDown += (_, e) =>
+                {
+                    e.Handled = true;
+                    toggleData.AudioEnabled = !toggleData.AudioEnabled;
+                    _project?.MarkDirty("ui-layer-audio");
+                    _layerSig = "";
+                    RefreshLayers();
+                    RefreshTransport();
+                    StatusText.Text = toggleData.AudioEnabled
+                        ? $"Status: audio ON — {Path.GetFileName(toggleData.MediaUri)}"
+                        : "Status: audio OFF";
+                };
+                audioPanel.Children.Add(audioToggle);
+            }
             Grid.SetColumn(tagBlock, 0);
             Grid.SetColumn(nameText, 1);
             Grid.SetColumn(opPanel, 2);
-            Grid.SetColumn(zPanel, 3);
+            Grid.SetColumn(audioPanel, 3);
+            Grid.SetColumn(zPanel, 4);
             row.Children.Add(tagBlock);
             row.Children.Add(nameText);
             row.Children.Add(opPanel);
@@ -9488,9 +9524,10 @@ void main()
             VtAudioBtn.IsEnabled = true;
             VtAudioBtn.Style = (Style)VtAudioBtn.FindResource(data.AudioEnabled ? "SegBtnOn" : "SegBtn");
             var audioStatus = data.AudioEnabled ? VideoAudioBus.StatusOf(data.MediaUri) : "";
-            VtAudioBtn.ToolTip = data.AudioEnabled
+            VtAudioBtn.ToolTip = (data.AudioEnabled
                 ? $"áudio do clipe ON — {audioStatus} (clique para desligar)"
-                : "áudio do clipe OFF — clique para ligar na mix";
+                : "áudio do clipe OFF — clique para ligar na mix")
+                + " — por layer: botão 'A' na lista // LAYERS";
         }
         _uiSync = true;
         VtSpeedSlider.Value = Math.Clamp(data.Speed, 0.25, 4);

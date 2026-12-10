@@ -297,10 +297,12 @@
                 <MenuItem Header="Supersampling 2×" IsCheckable="True" Tag="scale:2" Click="OptScale_Click"/>
                 <MenuItem Header="Supersampling 4× (máx)" IsCheckable="True" Tag="scale:4" Click="OptScale_Click"/>
             </MenuItem>
+            <Separator/>
             <MenuItem Header="Mídia" SubmenuOpened="OptionsMenu_SubmenuOpened">
                 <MenuItem Header="Preencher tela (Fill, corta bordas)" IsCheckable="True" Tag="media:fill" Click="OptMediaMode_Click"/>
                 <MenuItem Header="Ajustar inteiro (Fit, sem cortar)" IsCheckable="True" Tag="media:fit" Click="OptMediaMode_Click"/>
             </MenuItem>
+            <Separator/>
             <MenuItem Header="Saída" SubmenuOpened="OptionsMenu_SubmenuOpened">
                 <MenuItem Header="Tela cheia na saída (F11)" Click="OptFullscreen_Click"/>
                 <MenuItem Header="Gravar saída (Ctrl+R)" IsCheckable="True" Tag="out:record" Click="OptRecord_Click"/>

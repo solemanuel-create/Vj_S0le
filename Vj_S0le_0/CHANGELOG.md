@@ -14,7 +14,9 @@ Historico de mudancas no formato Keep a Changelog.
     - **Parâmetros do generativo ocultos quando desligado:** `GenParamsBox` (8 sliders) some com o modo off — visível só com `G`/botão ligado; volta sozinho no refresh.
     - **Transport strip condicional:** `ChromeVt` só aparece quando há layer de vídeo na cena (resolve "barra de transporte vazia poluindo" em shows sem clipes).
     - **`PIANO POR CAMERA` colapsável:** box virou `Expander` fechado; auto-expande quando o piano liga (tecla P / toggle). Threshold/sustain/force/root/grid/escala dentro dele.
-    - **Pendente (rodada 3+):** toggle de áudio por layer na lista, agrupamento visual do menu Opções, EQ do AUDIO ainda aberto (é o controle principal — manter), dedup PANIC intencional mantido.
+    - **`// LAYERS` — toggle de áudio por layer:** layers de vídeo ganham botão "A" na linha (acende = trilha na mix via VideoAudioBus, alimenta shaders reativos + WASAPI). Resolve a limitação do transport AUDIO (que só controla o 1º clip de vídeo). Tooltip do botão AUDIO aponta para o controle por layer.
+    - **Menu Opções:** separadores visuais entre os grupos Qualidade / Mídia / Saída.
+    - **Pendente (rodada 4+):** EQ do AUDIO segue aberto (controle principal do mixer — decisão), avaliar colapsar `// CAMERA/KINECT` quando o projeto não usa câmera, `// MAPPING CONTEXT` já está enxuto (surface/slice + rect XY pad) — candidato a reorganização só se surgir mais de 3 surfaces.
 
 ### Added
 - **Fase 22 — Video local com áudio / clip A/V (schema v19; validação ao vivo pendente):**
