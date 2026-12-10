@@ -13,7 +13,7 @@ public sealed class GenerativeModule : IModule
 {
     public static readonly string[] Modes =
     {
-        "noise", "geometry", "particles", "feedback", "precolombian", "rotoscope", "signals", "acid"
+        "noise", "geometry", "particles", "feedback", "precolombian", "rotoscope", "signals", "acid", "pointcloud"
     };
 
     private readonly ProjectModule _project;
@@ -166,6 +166,7 @@ public sealed class GenerativeModule : IModule
             "aquarela" or "watercolor" or "rotoscop" or "rotroscop" or "rotoscope-art" => "rotoscope",
             "circle" or "circle-000" or "ctrl-v-0" or "silhouette" or "signal" => "signals",
             "fluid" or "liquid" or "warp" or "goop" or "domain-warp" or "domainwarp" or "oil" or "slick" => "acid",
+            "pc" or "point-cloud" or "point cloud" or "pointcloud3d" or "swarm" or "starfield" => "pointcloud",
             _ => m
         };
     }
@@ -180,6 +181,7 @@ public sealed class GenerativeModule : IModule
         "rotoscope" => RotoscopeSource,
         "signals" => SignalsSource,
         "acid" => AcidSource,
+        "pointcloud" => PointCloudSource,
         _ => null
     };
 
@@ -669,5 +671,86 @@ void main(){
   float vig = 1.0 - smoothstep(0.6, 1.5, length(p)*0.8);
   col *= 0.45 + 0.55*vig;
   gl_FragColor = vec4(clamp(col,0.0,1.0), u_alpha);
+}";
+
+    // Fase 18 — Point Cloud: nuvem de pontos 3D real em fragment shader.
+    // Cada célula da grade possui UMA partícula cuja posição 3D é função de
+    // hash(cell) + deriva temporal + sinais (áudio/tracking/kinect); a
+    // câmera orbita e a projeção em perspectiva divide por z — pontos
+    // próximos ficam maiores/mais quentes, os distantes mergulham na névoa.
+    // Técnica da comunidade (grid-based particles + point tunnel ISF):
+    // partícula desenhada só quando a projeção cai dentro da própria célula
+    // — o "twinkle" resultante é a estética aceita do gênero. O fundo é uma
+    // névoa volumétrica barata (fbm domain-warped) que vende a sensação de
+    // profundidade entre as camadas de pontos. Uma fração das partículas
+    // forma um enxame que converge para o centro de tracking do corpo.
+    private const string PointCloudSource = @"#version 120
+" + CommonUniforms + @"
+void main(){
+  vec2 uv = gl_FragCoord.xy / u_resolution;
+  vec2 aspect = vec2(u_resolution.x/u_resolution.y, 1.0);
+  float n = (64.0 + 56.0*u_detail) * u_scale;
+  vec2 cells = vec2(n * aspect.x, n);
+  vec2 cellUV = uv * cells;
+  vec2 cell = floor(cellUV);
+  float t = u_time * u_speed * (0.6 + 0.4*R(u_audio_mid)) + u_seed * 0.149;
+
+  float h1 = ghash(cell + u_seed);
+  float h2 = ghash(cell*1.71 + u_seed*1.3 + vec2(3.1,7.7));
+  float h3 = ghash(cell*0.37 + u_seed + vec2(9.2,1.4));
+
+  float drive = clamp(R(u_audio_level)*0.7 + R(u_beat)*1.5 + t_drive()*1.2 + k_energy()*0.6, 0.0, 3.0);
+
+  // ~72% casca esférica + 28% poeira cúbica com deriva
+  float shell = 1.0 - step(0.72, h3);
+  float rad = mix(0.25 + 0.75*h1, 1.15 + 0.45*h2, shell);
+  float theta = h1 * 6.2831853 + t * (0.05 + 0.30*h2) * (0.5 + drive*0.4);
+  float phi = acos(clamp(2.0*h2 - 1.0, -1.0, 1.0)) - 1.5707963;
+  vec3 P = vec3(cos(phi)*cos(theta), sin(phi), cos(phi)*sin(theta)) * rad;
+  P = mix(P, (vec3(h1,h2,h3)-0.5)*3.4 + vec3(0.0,0.0,0.4*sin(t*0.3+h1*6.2831853)), 1.0 - shell);
+
+  // enxame do corpo: fração das partículas converge p/ o centro de tracking
+  float swarm = step(h1, 0.30) * t_presence();
+  vec2 body = vec2(u_tracking_cx - 0.5, 0.5 - u_tracking_cy) * 1.6;
+  P.xy += (body - P.xy*0.35) * swarm * 0.55;
+
+  // orbita da câmera (pan segue corpo/kinect; tilt sutil + áudio)
+  float camA = t*0.10 + (u_tracking_cx-0.5)*1.4 + (u_kinect_cx-0.5)*0.8;
+  float camB = 0.35*sin(t*0.07) + (u_tracking_cy-0.5)*0.9 + R(u_audio_mid)*0.15;
+  float ca=cos(camA), sa=sin(camA);
+  P.xz = mat2(ca,-sa,sa,ca) * P.xz;
+  float cb=cos(camB), sb=sin(camB);
+  P.yz = mat2(cb,-sb,sb,cb) * P.yz;
+
+  // perspectiva: nuvem raio ~1.6, câmera na origem -> z+3.4 sempre à frente
+  float pz = max(P.z + 3.4, 0.2);
+  float focal = 1.5;
+  vec2 proj = vec2(P.x/pz*focal*aspect.x, P.y/pz*focal);
+  vec2 suv = (uv - 0.5) * vec2(aspect.x, 1.0) * 2.0;
+  float d = length(proj - suv);
+
+  float size = (0.006 + 0.020*h2) / pz;      // perto = maior
+  float disk = smoothstep(size, size*0.25, d);
+  float depthFade = clamp(1.4 - pz*0.30, 0.0, 1.0); // longe mergulha na névoa
+  float nearBoost = clamp((2.6 - pz)*0.5, 0.0, 1.0);
+
+  float hue = u_color + h3*0.35 + t*0.012 + R(u_audio_centroid)*0.12;
+  vec3 pcol = pal(hue, vec3(0.5), vec3(0.5), vec3(1.0,0.85,0.6), vec3(0.0,0.18,0.32));
+  pcol = mix(pcol, vec3(1.0,0.55,0.25), nearBoost*0.45);
+  pcol += vec3(1.0,0.95,0.8) * R(u_beat) * nearBoost * 0.8;
+
+  // névoa volumétrica de fundo (domain-warped fbm — barato, vende a
+  // sensação de meio-volume entre as camadas de pontos)
+  vec2 np = uv*3.0 + vec2(t*0.02, -t*0.015) + drive*0.15;
+  float neb = gfbm(np + 0.6*gfbm(np*1.7 - t*0.03));
+  vec3 nebCol = pal(u_color+0.5, vec3(0.5), vec3(0.5), vec3(0.4,0.6,1.0), vec3(0.1,0.0,0.3));
+  vec3 col = nebCol * neb * (0.05 + 0.10*t_presence() + 0.05*drive);
+
+  float inten = disk * depthFade * (0.55 + 0.75*nearBoost) * (0.6 + 0.5*h1);
+  col += pcol * inten * (0.7 + 0.6*R(u_audio_high));
+  col += pcol * R(u_beat) * disk * depthFade * 0.5;
+
+  gl_FragColor = vec4(clamp(col,0.0,1.3),
+      clamp(disk*depthFade*u_alpha*0.9 + neb*0.05*u_alpha, 0.0, 1.0));
 }";
 }

@@ -553,7 +553,17 @@ Estudo de viabilidade de RealSense, Kinect, etc.
 ### Fase 18 — Point Cloud
 RGBD, volumetria, point clouds.
 
-**Status:** Planejada; não iniciada.
+**Status:** 🚧 Em implementação (software; hardware/RGBD real pendente).
+
+**Implementado (2026-12-10):**
+- [x] **Modo generativo `pointcloud`** (9º modo, `GenerativeModule.Modes`): nuvem de pontos 3D real em fragment shader #version 120 — cada célula da grade possui uma partícula cuja posição 3D vem de hash(cell)+deriva temporal+sinais; câmera orbita (pan segue `u_tracking_*`/`u_kinect_*`); projeção em perspectiva divide por z (perto=maior/mais quente, longe mergulha em névoa). ~72% casca esférica + 28% poeira cúbica; enxame de partículas converge para o centro de tracking do corpo (`t_presence`). Névoa volumétrica de fundo (fbm domain-warped) vende a sensação de meio-volume. Técnica: grid-based particles (ProceduralPixels) + point tunnel ISF — ver REFERENCES.md. Aliases: `pc`, `point-cloud`, `point cloud`, `pointcloud3d`, `swarm`, `starfield`. Botão automático no `// GENERATIVE` (UI deriva de `Modes`); validado no `--smoke-generative` (compile ok + probe não-preto, 9/9 modos, ~31fps).
+- [x] Cobertura existente confirmada: `kinect:pointcloud-depth`/`pointcloud-color` (reprojeção 3D→2D do bridge) e `video-pointcloud.fs` (vídeo→point cloud por luminância) já cobrem RGBD visual e point cloud sobre vídeo.
+
+**Pendente (hardware/próximas iterações):**
+- [ ] **RGBD real**: modo `kinect:rgbd` no bridge (cor alinhada à profundidade via `NuiImageGetColorPixelCoordinatesFromDepthPixelAtResolution` — API já usada no pointcloud-color) — exige rebuild do KinectBridge + validação com sensor
+- [ ] **Textura de profundidade p/ shaders**: upload da grade de proximidade como `u_depth` (hoje só escalares `u_kinect_*`/`u_tracking_*`) — habilitaria fog/oclusão/volumetria dirigida por depth real
+- [ ] Volumetria com march de raio real (raymarch com early-out) se a névoa procedural não bastar — avaliar custo na GPU alvo
+- [ ] Point cloud a partir de frames depth reais (não só sinais) — depende do `u_depth` acima
 
 ### Fase 19 — Interoperabilidade
 NDI, Syphon, Spout, Ableton, TouchDesigner, Unreal, Blender.

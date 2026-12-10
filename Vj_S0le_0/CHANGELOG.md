@@ -5,6 +5,11 @@ Historico de mudancas no formato Keep a Changelog.
 ## [Unreleased]
 
 ### Added
+- **Fase 18 — Point Cloud (software; RGBD/hardware pendente):**
+  - **Modo generativo `pointcloud`** (9º modo): nuvem de pontos 3D real em fragment shader — partículas por célula com posição 3D via hash+deriva+sinais, câmera em órbita (pan segue tracking/kinect), projeção em perspectiva (perto=maior/quente, longe na névoa), enxame converge para o centro do corpo, névoa volumétrica fbm de fundo. Auto-registra na UI `// GENERATIVE` e no `--smoke-generative` (compile ok + probe, 9/9 modos ~31fps). Aliases: `pc`, `point-cloud`, `swarm`, `starfield` etc.
+  - **Docs:** ADR em DECISIONS.md + fontes em REFERENCES.md (grid-based particles, point tunnel ISF, raymarch volumétrico adiado por custo).
+  - **Pendente:** `kinect:rgbd` no bridge (cor↔depth alinhada), textura `u_depth` p/ shaders, point cloud a partir de frames depth reais, raymarch volumétrico se necessário.
+
 - **Fase 17 — Profundidade (software; hardware pendente):**
   - **Fonte `kinect_depth` no `// TRACKING`:** terceira fonte de sinais — presença/movimento/centroide/mãos derivados do stream `kinect:*` já resolvido na cena (prefere `kinect:rawdepth`, que codifica 400–4000mm em luma). Sinais **absolutos** via novo `DepthSignalCore` puro (grade 80×60): pessoa parada continua gerando presença, ao contrário do diff do `webcam_motion`. Nunca abre hardware novo (single-owner SDK v1 / arbitragem USB); sem fonte kinect em cena → `no-source` + neutro.
   - **Estudo de viabilidade RealSense/etc.:** wrapper C# oficial existe mas a Intel não distribui collaterals desde SDK 2.54.1; caminho coerente = bridge nativa KFB1 (mesmo padrão do KinectBridge). Decisão registrada em DECISIONS.md — RealSense/Azure Kinect/Orbbec só com device físico.

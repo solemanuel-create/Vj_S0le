@@ -983,3 +983,33 @@ desejada para presença; modos não-depth (color/pointcloud) funcionam como
 proxy de energia, não como métrica — status na UI deixa o modo implícito.
 Mãos são aproximação por quadrante (sem esqueleto) — mesma limitação já
 documentada do webcam_motion.
+
+## ADR — Fase 18: Point Cloud (modo generativo `pointcloud`)
+
+**Contexto:** a fase pede RGBD, volumetria e point clouds. Já existiam
+`kinect:pointcloud-depth/color` (reprojeção 3D→2D do bridge) e
+`video-pointcloud.fs` (vídeo→nuvem por luminância). Faltava um point cloud
+generativo reativo — sem depender de câmera.
+
+**Decisões:**
+
+1. **Modo generativo `pointcloud`** (não shader-library): pertence ao
+   conjunto de programas built-in que compartilham o contrato de uniforms
+   (`CommonUniforms`) — mesmo lugar de `particles`/`signals`/`acid`.
+   Auto-registra na UI (`GenModePanel` deriva de `Modes`) e no smoke
+   generative (itera `Modes` → compile+probe cobertos de graça).
+2. **Técnica fragment-shader, não GPU points:** cada célula da grade tem
+   UMA partícula 3D (hash→esfera/poeira), câmera orbita, projeção em
+   perspectiva divide por z. Partícula só "aparece" quando a projeção cai
+   na própria célula — o twinkle resultante é a estética aceita do gênero
+   (mesma escolha do modo `particles`). Custo O(1)/pixel, sem buffers.
+3. **Profundidade por névoa, não por raymarch:** fundo = fbm domain-warped
+   barato + depth-fade por z da partícula. Raymarch com early-out real
+   fica como opção futura se a névoa não bastar (custo ~10-20× o modo).
+4. **RGBD/textura de depth adiados:** `kinect:rgbd` exige rebuild do bridge
+   C++ e validação com sensor; `u_depth` (grade de proximidade como
+   textura) é o incremento natural seguinte — hoje só há escalares.
+
+**Trade-offs:** sem ordenação de profundidade (partículas são pontos
+aditivos — correto para o visual); partícula que projeta fora da célula
+some (twinkle intencional); névoa é 2D procedural, não volume real.

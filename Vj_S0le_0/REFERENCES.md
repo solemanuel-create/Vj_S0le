@@ -1318,3 +1318,17 @@ sACN + serial best-effort a ~40 Hz; pixel maps leem `ProgramFramesReady`
 em cena (nunca abre hardware — single-owner/USB); RealSense e demais
 câmeras de profundidade **adiadas até haver device físico**, com o padrão
 bridge KFB1 como caminho de integração.
+
+### Point Cloud / volumetria (Fase 18, 2026-12-10)
+
+| Recurso | O que foi observado |
+|---|---|
+| [ProceduralPixels — "3D particles with no CPU code, no meshes, no instancing"](https://www.proceduralpixels.com/blog/grid-based-particles-in-fragment-shaders-implementation-and-optimization) | Técnica canônica de partículas em fragment shader: `cellID=floor(uv*cells)`, `cellUV=fract`, hash por célula, disco com `smoothstep`, movimento animado por seno+hash — mesma estrutura do nosso modo `particles`, estendida com projeção 3D. |
+| [grigM/ISF-shaders — Point_Tunnel_Xlt3R8.fs](https://github.com/grigM/ISF-shaders-collection/blob/master/Point_Tunnel_Xlt3R8.fs) | Point cloud em "túnel": camadas de anéis com offset senoidal, `pointSize` por distância, fade por profundidade — referência de atenuação size/alpha por z. |
+| [Okdalto — GLSL Volumetric Rendering (gentle)](https://okdalto.github.io/en/glsl-volumetric-rendering-gentle/) + [Of Shaders & Triangles — Raymarching Clouds](https://blog.42yeah.is/rendering/2023/02/11/clouds.html) | Raymarch volumétrico = passo fixo + densidade fbm +Beer-Lambert/transmittance com early-out. Adiado: ~10-20× o custo do modo atual; a névoa domain-warped cobre a estética por ~5% do custo. |
+| [douglasgoodwin/shader-playground](https://github.com/douglasgoodwin/shader-playground) (já referenciado) | Luminance→Z depth landscape com órbita — mesma família do `video-pointcloud.fs`; o modo generativo `pointcloud` é a versão procedural (sem vídeo). |
+
+**Decisões de escopo F18 (registradas em DECISIONS.md):** modo generativo
+`pointcloud` em fragment shader (partículas 3D por célula + órbita de
+câmera + névoa volumétrica barata); RGBD real (`kinect:rgbd`) e textura
+`u_depth` para shaders ficam pendentes de bridge/hardware.

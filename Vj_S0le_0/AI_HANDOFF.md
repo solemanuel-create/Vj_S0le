@@ -8,10 +8,10 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 
 | Campo | Valor |
 |-------|-------|
-| **Data/Sessao** | 2026-12-10 (noite — **Fase 17 Em implementação**: kinect_depth + estudo de viabilidade) |
-| **Fase Atual** | **Fase 17 (Profundidade) — Em implementação (software)** — fonte `kinect_depth` no TrackingModule (DepthSignalCore, sinais absolutos de proximidade sobre o stream kinect:* em cena), estudo RealSense/etc. documentado (DECISIONS/REFERENCES). Validações de hardware pendentes por decisão do usuário. Fase 16 também Em implementação (software base). |
+| **Data/Sessao** | 2026-12-10 (noite — **Fase 18 Em implementação**: modo generativo pointcloud) |
+| **Fase Atual** | **Fase 18 (Point Cloud) — Em implementação (software)** — modo generativo `pointcloud` (nuvem 3D em fragment shader, órbita por tracking/kinect, névoa volumétrica). RGBD real/`u_depth` pendentes de bridge+hardware. Fases 16 e 17 também Em implementação (software). |
 | **Branch/Commits locais** | `main`; commits `[IA-devin]` desta sessão em push |
-| **Status** | Build limpo, suíte **73/73**. Fase 17: `kinect_depth` implementado + smoke ok; Fase 16 software base implementado. Fase 15 CONCLUÍDA anteriormente (software + gate físico de boot validados). |
+| **Status** | Build limpo, suíte **73/73**. `--smoke-generative` ok com 9/9 modos (~31fps). Fases 15 concluída; 16/17/18 software implementado. |
 
 ### ⏸️ Retomar depois — pendências Kinect (ver KNOWN_ISSUES.md)
 
@@ -42,7 +42,8 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - **Concluída (software + gates validados):** Fase 15 — Instalações Interativas (heartbeat, watchdog com freeze real, kiosk `--install`, scheduler v16 + UI, boot via HKCU Run validado em reboot real).
 - **Em implementação (software base):** Fase 16 — Iluminação (LightingModule, Art-Net/sACN/serial, pixel maps → ESP32/WLED, UI // LIGHT, schema v17). Pendentes: fixture editor, MIDI learn p/ canais, DDP, validação com hardware real.
 - **Em implementação (software; hardware pendente):** Fase 17 — Profundidade (`kinect_depth` no tracking + estudo RealSense documentado). Pendentes: `kinect:player`/`rawdepth` com pessoa real, device RealSense físico se adquirido.
-- **Planejadas:** Fases 18–19; **usuário autorizou iniciar ANTES dos gates do MVP** (2026-12-10, nesta sessão — "fase 16,17,18,19" + "pode iniciar" + "continuar fase 17 deixar pendente validações de hardware").
+- **Em implementação (software; hardware pendente):** Fase 18 — Point Cloud (modo generativo `pointcloud`). Pendentes: `kinect:rgbd` no bridge, textura `u_depth` p/ shaders, point cloud de frames depth reais.
+- **Planejadas:** Fase 19; **usuário autorizou iniciar ANTES dos gates do MVP** (2026-12-10 — "fase 16,17,18,19" + "pode iniciar" + "continuar fase 17 deixar pendente validações de hardware" + "continuar").
 - **Gates físicos prioritários:** Gate A (medição PresentMon/fotodiodo/quads), Gate E (wall 2x2 com 4 telas), Kinect físico (seated/near-range + mic), câmera + sintetizador, áudio real, LTC de equipamento real.
 - **Extensões generativas:** `rotoscope` (aquarela/linhas/gotas, referência Rotroscop-Art) e `signals` (silhueta abstrata/zones 3x2, referência Circle-000).
 
