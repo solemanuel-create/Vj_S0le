@@ -6230,6 +6230,8 @@ void main()
             SchedulerInfoText.Text = s.Enabled
                 ? $"on · {items.Count} itens · próx {(next.At?.ToString("ddd HH:mm") ?? "-")}"
                 : "off";
+            if (s.Enabled && ScheduleSectionExp is { IsExpanded: false })
+                ScheduleSectionExp.IsExpanded = true;
         }
         if (SchedulerStatusText != null && _scheduler != null)
             SchedulerStatusText.Text = _scheduler.FiredCount > 0
@@ -6723,6 +6725,8 @@ void main()
             LightingInfoText.Text = s.Enabled
                 ? $"on · {outputs.Count} out · {patches.Count} patches · {_lighting?.FramesSent ?? 0} pkt"
                 : "off";
+            if (s.Enabled && LightSectionExp is { IsExpanded: false })
+                LightSectionExp.IsExpanded = true;
         }
         if (LightingStatusText != null)
         {
@@ -6925,6 +6929,8 @@ void main()
                 var dir = $"→{s.OutHost}:{s.OutPort} @{s.OutHz:0}Hz";
                 var inn = s.InPort > 0 ? $" ←:{s.InPort}" : "";
                 OscInfoText.Text = s.Enabled ? dir + inn : "off";
+                if (s.Enabled && OscSectionExp is { IsExpanded: false })
+                    OscSectionExp.IsExpanded = true;
             }
             if (OscStatusText != null)
             {
@@ -7407,13 +7413,6 @@ void main()
         StatusText.Text = $"Status: mídia {_render.MediaMode}";
     }
 
-    private void OptMonitorSize_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is not MenuItem { Tag: string tag } || !tag.StartsWith("mon:", StringComparison.Ordinal)) return;
-        ApplyMonitorSize(tag[4..]);
-        SyncOptionsMenu();
-    }
-
     private void OptFullscreen_Click(object sender, RoutedEventArgs e)
     {
         if (_output != null) _output.ToggleFullscreen();
@@ -7742,6 +7741,10 @@ void main()
         _wallPanelSig = sig;
 
         WallCellsPanel.Children.Clear();
+        // Secao // WALL e colapsavel por padrao; ligada, ela se abre sozinha
+        // para as celulas/modo ficarem visiveis sem clique extra.
+        if (wall.Enabled && WallSectionExp is { IsExpanded: false })
+            WallSectionExp.IsExpanded = true;
         if (!wall.Enabled)
         {
             WallInfoText.Text = "off — W ou WALL liga";
@@ -10371,6 +10374,8 @@ void main()
             ProgramOutInfoText.Text = $"{name} · {w}x{h}";
         }
         else ProgramOutInfoText.Text = "off";
+        if (active && ProgramOutSectionExp is { IsExpanded: false })
+            ProgramOutSectionExp.IsExpanded = true;
     }
 
     private void WallBtn_Click(object sender, RoutedEventArgs e) => ToggleWall();

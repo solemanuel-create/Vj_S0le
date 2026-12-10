@@ -301,19 +301,11 @@
                 <MenuItem Header="Preencher tela (Fill, corta bordas)" IsCheckable="True" Tag="media:fill" Click="OptMediaMode_Click"/>
                 <MenuItem Header="Ajustar inteiro (Fit, sem cortar)" IsCheckable="True" Tag="media:fit" Click="OptMediaMode_Click"/>
             </MenuItem>
-            <MenuItem Header="Tamanho dos monitores (preview)" SubmenuOpened="OptionsMenu_SubmenuOpened">
-                <MenuItem Header="Compacto" IsCheckable="True" Tag="mon:small" Click="OptMonitorSize_Click"/>
-                <MenuItem Header="Médio" IsCheckable="True" Tag="mon:medium" Click="OptMonitorSize_Click"/>
-                <MenuItem Header="Grande" IsCheckable="True" Tag="mon:large" Click="OptMonitorSize_Click"/>
-                <MenuItem Header="Extra grande (programa)" IsCheckable="True" Tag="mon:xl" Click="OptMonitorSize_Click"/>
-            </MenuItem>
             <MenuItem Header="Saída" SubmenuOpened="OptionsMenu_SubmenuOpened">
                 <MenuItem Header="Tela cheia na saída (F11)" Click="OptFullscreen_Click"/>
                 <MenuItem Header="Gravar saída (Ctrl+R)" IsCheckable="True" Tag="out:record" Click="OptRecord_Click"/>
                 <MenuItem Header="Carta de teste / test card (T)" IsCheckable="True" Tag="out:testcard" Click="OptTestCard_Click"/>
             </MenuItem>
-            <Separator/>
-            <MenuItem Header="Painel de dispositivos…" Click="DevicesMenu_Click"/>
         </MenuItem>
         <MenuItem Header="Dispositivos" Click="DevicesMenu_Click" ToolTip="Abrir painel de dispositivos (cameras, audio, MIDI, NDI)"/>
         <MenuItem Header="Kinect (v1 1473)">
@@ -1172,13 +1164,15 @@
                                                Foreground="{StaticResource Muted}" Margin="0,4,0,0" TextWrapping="Wrap"/>
                                 </StackPanel>
                             </Border>
-                            <Border Padding="12,8" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1">
-                                <StackPanel>
-                                    <DockPanel>
+                            <Expander x:Name="ScheduleSectionExp" IsExpanded="False" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1" Padding="0">
+                                <Expander.Header>
+                                    <DockPanel Margin="12,4,12,0">
                                         <TextBlock Text="// SCHEDULE" Style="{StaticResource Lbl}"/>
                                         <TextBlock x:Name="SchedulerInfoText" Text="off" Style="{StaticResource Mono}" FontSize="9"
                                                    Foreground="{StaticResource Faint}" HorizontalAlignment="Right"/>
                                     </DockPanel>
+                                </Expander.Header>
+                                <StackPanel Margin="12,4,12,8">
                                     <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
                                         <Button x:Name="SchedulerBtn" Style="{StaticResource SegBtn}" Padding="8,2" Margin="0,0,6,0"
                                                 Click="SchedulerBtn_Click"
@@ -1225,14 +1219,16 @@
                                     <TextBlock x:Name="SchedulerStatusText" Text="" Style="{StaticResource Mono}" FontSize="8"
                                                Foreground="{StaticResource Muted}" Margin="0,4,0,0" TextWrapping="Wrap"/>
                                 </StackPanel>
-                            </Border>
-                            <Border Padding="12,8" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1">
-                                <StackPanel>
-                                    <DockPanel>
+                            </Expander>
+                            <Expander x:Name="LightSectionExp" IsExpanded="False" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1" Padding="0">
+                                <Expander.Header>
+                                    <DockPanel Margin="12,4,12,0">
                                         <TextBlock Text="// LIGHT" Style="{StaticResource Lbl}"/>
                                         <TextBlock x:Name="LightingInfoText" Text="off" Style="{StaticResource Mono}" FontSize="9"
                                                    Foreground="{StaticResource Faint}" HorizontalAlignment="Right"/>
                                     </DockPanel>
+                                </Expander.Header>
+                                <StackPanel Margin="12,4,12,8">
                                     <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
                                         <Button x:Name="LightingBtn" Style="{StaticResource SegBtn}" Padding="8,2" Margin="0,0,6,0"
                                                 Click="LightingBtn_Click"
@@ -1389,14 +1385,16 @@
                                     <TextBlock Text="pixel_maps editáveis via JSON do projeto (W*H px → universos 'Multi RGB' p/ WLED)"
                                                Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}" Margin="0,2,0,0"/>
                                 </StackPanel>
-                            </Border>
-                            <Border Padding="12,8" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1">
-                                <StackPanel>
-                                    <DockPanel>
+                            </Expander>
+                            <Expander x:Name="OscSectionExp" IsExpanded="False" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1" Padding="0">
+                                <Expander.Header>
+                                    <DockPanel Margin="12,4,12,0">
                                         <TextBlock Text="// OSC" Style="{StaticResource Lbl}"/>
                                         <TextBlock x:Name="OscInfoText" Text="off" Style="{StaticResource Mono}" FontSize="9"
                                                    Foreground="{StaticResource Faint}" HorizontalAlignment="Right"/>
                                     </DockPanel>
+                                </Expander.Header>
+                                <StackPanel Margin="12,4,12,8">
                                     <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
                                         <Button x:Name="OscBtn" Style="{StaticResource SegBtn}" Padding="8,2" Margin="0,0,6,0"
                                                 Click="OscBtn_Click"
@@ -1429,22 +1427,26 @@
                                     <TextBlock Text="saída: /vj/audio/* /vj/tracking/* /vj/scene/* /vj/gen/* /vj/cinema/* — entrada: /vj/scene/switch (f|i) /vj/gen/mode (s) /vj/gen/enabled (f|i) /vj/cinema/play|pause|stop|toggle (bang)"
                                                Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}" Margin="0,2,0,0" TextWrapping="Wrap"/>
                                 </StackPanel>
-                            </Border>
-                            <Border Padding="12,8" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1">
-                                <DockPanel>
-                                    <TextBlock Text="// WALL" Style="{StaticResource Lbl}"/>
-                                    <TextBlock x:Name="WallInfoText" Text="off" Style="{StaticResource Mono}" FontSize="9"
-                                               Foreground="{StaticResource Faint}" HorizontalAlignment="Right"/>
-                                </DockPanel>
-                            </Border>
-                            <StackPanel x:Name="WallCellsPanel" Margin="8,5,8,2"/>
-                            <Border Padding="12,8" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1">
-                                <DockPanel>
-                                    <TextBlock Text="// PROGRAM OUT" Style="{StaticResource Lbl}"/>
-                                    <TextBlock x:Name="ProgramOutInfoText" Text="off" Style="{StaticResource Mono}" FontSize="9"
-                                               Foreground="{StaticResource Faint}" HorizontalAlignment="Right"/>
-                                </DockPanel>
-                            </Border>
+                            </Expander>
+                            <Expander x:Name="WallSectionExp" IsExpanded="False" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1" Padding="0">
+                                <Expander.Header>
+                                    <DockPanel Margin="12,4,12,0">
+                                        <TextBlock Text="// WALL" Style="{StaticResource Lbl}"/>
+                                        <TextBlock x:Name="WallInfoText" Text="off" Style="{StaticResource Mono}" FontSize="9"
+                                                   Foreground="{StaticResource Faint}" HorizontalAlignment="Right"/>
+                                    </DockPanel>
+                                </Expander.Header>
+                                <StackPanel x:Name="WallCellsPanel" Margin="8,4,8,2"/>
+                            </Expander>
+                            <Expander x:Name="ProgramOutSectionExp" IsExpanded="False" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1" Padding="0">
+                                <Expander.Header>
+                                    <DockPanel Margin="12,4,12,0">
+                                        <TextBlock Text="// PROGRAM OUT" Style="{StaticResource Lbl}"/>
+                                        <TextBlock x:Name="ProgramOutInfoText" Text="off" Style="{StaticResource Mono}" FontSize="9"
+                                                   Foreground="{StaticResource Faint}" HorizontalAlignment="Right"/>
+                                    </DockPanel>
+                                </Expander.Header>
+                                <StackPanel Margin="12,4,12,8">
                             <StackPanel Orientation="Horizontal" Margin="8,5,8,6">
                                 <Button x:Name="ProgramOutBtn" Style="{StaticResource SegBtn}" Padding="8,2" Margin="0,0,6,0"
                                         Click="ProgramOutBtn_Click"
@@ -1463,6 +1465,8 @@
                                     <ComboBoxItem Content="UHD 4K" Tag="3840x2160"/>
                                 </ComboBox>
                             </StackPanel>
+                                </StackPanel>
+                            </Expander>
                             <Border Padding="12,8" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1">
                                 <DockPanel>
                                     <TextBlock Text="// LAYERS / INSPECTOR" Style="{StaticResource Lbl}"/>
