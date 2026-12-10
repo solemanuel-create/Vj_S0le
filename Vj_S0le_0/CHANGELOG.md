@@ -5,6 +5,11 @@ Historico de mudancas no formato Keep a Changelog.
 ## [Unreleased]
 
 ### Added
+- **Fase 17 — Profundidade (software; hardware pendente):**
+  - **Fonte `kinect_depth` no `// TRACKING`:** terceira fonte de sinais — presença/movimento/centroide/mãos derivados do stream `kinect:*` já resolvido na cena (prefere `kinect:rawdepth`, que codifica 400–4000mm em luma). Sinais **absolutos** via novo `DepthSignalCore` puro (grade 80×60): pessoa parada continua gerando presença, ao contrário do diff do `webcam_motion`. Nunca abre hardware novo (single-owner SDK v1 / arbitragem USB); sem fonte kinect em cena → `no-source` + neutro.
+  - **Estudo de viabilidade RealSense/etc.:** wrapper C# oficial existe mas a Intel não distribui collaterals desde SDK 2.54.1; caminho coerente = bridge nativa KFB1 (mesmo padrão do KinectBridge). Decisão registrada em DECISIONS.md — RealSense/Azure Kinect/Orbbec só com device físico.
+  - **Testes:** 7 novos em `DepthSignalCoreTests` (presença absoluta, centroide, reset, frame inválido); smoke `--smoke-tracking` estendido com caso `kinect_depth` sem hardware (`kinectdepth=ok`). Suíte **73/73**.
+
 - **Fase 16 — Iluminação (schema v17):**
   - **LightingModule**: consolidador de iluminação com até 4 universos DMX de 512 canais em runtime; patches persistidos fonte→canal (const/audio.low|mid|high|level|onset, tracking.presence|motion|cx|cy, scene, manual) com remap in/out; master dimmer + blackout.
   - **Outputs**: Art-Net OpDmx (UDP 6454), sACN E1.31 (UDP 5568 uni/multicast), serial DMX best-effort — ~40 Hz.

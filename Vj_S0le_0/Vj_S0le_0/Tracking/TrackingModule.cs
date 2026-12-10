@@ -9,9 +9,11 @@ namespace Vj_S0le_0.Tracking;
 
 /// <summary>
 /// Fase 14 - Videodança. Módulo opcional: quando desligado, sinais neutros.
-/// Fontes: "kinect_skeleton" (bridge Kinect v1, joints) e "webcam_motion"
+/// Fontes: "kinect_skeleton" (bridge Kinect v1, joints), "webcam_motion"
 /// (frame-diff em baixa resolução sobre a câmera do palco — mesmo princípio
-/// do blob tracking do TouchDesigner/PianoModule, sem OpenCV).
+/// do blob tracking do TouchDesigner/PianoModule, sem OpenCV) e
+/// "kinect_depth" (Fase 17: sinais absolutos de proximidade do stream
+/// kinect:* já aberto na cena — rawdepth codifica 400–4000mm em luma).
 /// Sinais normalizados alimentam uniforms u_tracking_* e, opcionalmente,
 /// CCs MIDI (presence/motion/handL/handR -> CC 20-23).
 /// </summary>
@@ -41,6 +43,8 @@ public sealed class TrackingModule : IModule
     // webcam_motion state
     private readonly byte[] _grey = new byte[MotionWidth * MotionHeight];
     private readonly BlobTrackerCore _blobCore = new(MotionWidth, MotionHeight);
+    private readonly DepthSignalCore _depthCore = new(MotionWidth, MotionHeight);
+    private IMediaSource? _depthSource;
     private bool _webcamResolveFailed;
     private IMediaSource? _source;
     private byte[]? _lastPixels;
@@ -112,6 +116,9 @@ public sealed class TrackingModule : IModule
                 break;
             case "webcam_motion":
                 UpdateFromWebcamMotion(deltaTime);
+                break;
+            case "kinect_depth":
+                UpdateFromKinectDepth(deltaTime);
                 break;
             case "synthetic":
                 // Smoke/test: keep injected values (already smoothed).
@@ -272,6 +279,87 @@ public sealed class TrackingModule : IModule
         Status = newStatus;
     }
 
+    // ---- kinect_depth: sinais absolutos do stream kinect:* ao vivo --------
+    // Fase 17. Nunca abre hardware: reutiliza a fonte kinect:* que a cena já
+    // resolveu (single-owner do SDK v1 — uma segunda Resolve abriria outro
+    // bridge e disputaria o sensor/USB). Sem fonte kinect na cena = neutro.
+
+    private void UpdateFromKinectDepth(double deltaTime)
+    {
+        _tickAccum += Math.Max(0, deltaTime);
+        if (_tickAccum < WebcamTickSeconds) return;
+        _tickAccum = 0;
+
+        byte[]? frame = null;
+        var fw = 0;
+        var fh = 0;
+
+        if (_injected != null)
+        {
+            frame = _injected;
+            fw = _injectW;
+            fh = _injectH;
+            _injected = null;
+        }
+        else if (!_injectedMode)
+        {
+            var src = ResolveKinectDepthSource();
+            _depthSource = src;
+            if (src != null && src.PixelsBgra is { } px && px.Length > 0)
+            {
+                frame = px;
+                fw = src.Width;
+                fh = src.Height;
+            }
+        }
+
+        // Mesmo contrato do webcam_motion: em modo injeção (smoke/testes) sem
+        // frame novo mantém os últimos sinais e nunca resolve a câmera real.
+        if (frame == null && _injectedMode)
+        {
+            if (++_injectedEmptyTicks > 30)
+            {
+                _injectedMode = false;
+                _injectedEmptyTicks = 0;
+            }
+            Status = _injectedMode ? "kinect_depth:smoke" : "kinect_depth:starting";
+            return;
+        }
+
+        if (frame == null || fw <= 0 || fh <= 0)
+        {
+            Status = _depthSource?.State == MediaSourceState.Ready
+                ? "kinect_depth:waiting-frame"
+                : "kinect_depth:no-source";
+            ApplySmoothed(0f, 0f, 0.5f, 0.5f, 0f, 0f);
+            return;
+        }
+
+        var s = _depthCore.Update(frame, fw, fh);
+        Frames++;
+        BlobCount = 0;
+        ApplySmoothed(s.Presence, s.Motion, s.CenterX, s.CenterY, s.HandLeftUp, s.HandRightUp);
+        Status = "kinect_depth:tracking";
+    }
+
+    /// <summary>Escolhe a fonte kinect:* viva na cena — prefere rawdepth
+    /// (proximidade métrica), senão o primeiro stream pronto. Nunca chama
+    /// Resolve: abrir uma segunda fonte kinect disputaria o sensor single-owner.</summary>
+    private IMediaSource? ResolveKinectDepthSource()
+    {
+        IMediaSource? fallback = null;
+        foreach (var s in _media.Sources.Values)
+        {
+            if (s.Uri == null ||
+                !s.Uri.StartsWith("kinect:", StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (s.State != MediaSourceState.Ready) continue;
+            if (KinectMediaSource.ParseMode(s.Uri) == "rawdepth") return s;
+            fallback ??= s;
+        }
+        return fallback;
+    }
+
     private void DownsampleToGrey(byte[] pixels, int width, int height)
     {
         // Block-average BGRA -> grey (mesmo padrão do PianoModule.Analyze).
@@ -336,7 +424,7 @@ public sealed class TrackingModule : IModule
     /// <summary>Chamado quando a câmera do palco muda (mesmo retarget do Piano).</summary>
     public void RetargetCamera(string? uri)
     {
-        if (Source != "webcam_motion") return;
+        if (Source is not ("webcam_motion" or "kinect_depth")) return;
         _source = null;
         _lastPixels = null;
         _webcamResolveFailed = false;
@@ -344,6 +432,8 @@ public sealed class TrackingModule : IModule
         _injectedMode = false;
         _injectedEmptyTicks = 0;
         _blobCore.Reset();
+        _depthCore.Reset();
+        _depthSource = null;
         ResetSignals();
         _logger.Info($"[Tracking] webcam retarget uri='{uri ?? "auto"}'");
     }

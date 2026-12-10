@@ -943,3 +943,43 @@ ficam p/ iteração futura — patches manuais cobrem o caso comum de dimmer/
 strobe/color); serial DMX é best-effort até validar dongle real; pixel
 map lê frame inteiro mas só amostra W×H pixels (custo ~negligível a 20 Hz);
 sACN multicast exige IGMP snooping no switch p/ >2 universes (nota na UI).
+
+## ADR — Fase 17: Profundidade (kinect_depth + estudo de viabilidade)
+
+**Contexto:** a fase pede estudo de viabilidade de RealSense, Kinect etc.
+O Kinect v1 1473 já está implementado (7 modos visuais via KinectBridge +
+skeleton). Faltava (a) um caminho de sinais por PROFUNDIDADE sem depender do
+esqueleto e (b) a decisão documentada sobre RealSense/outras câmeras.
+Pesquisa em REFERENCES.md (seção Fase 17).
+
+**Decisões:**
+
+1. **Fonte `kinect_depth` no TrackingModule** — terceira fonte de sinais
+   (`kinect_skeleton`, `webcam_motion`, `kinect_depth`). Reutiliza a fonte
+   `kinect:*` JÁ resolvida na cena (nunca chama `MediaModule.Resolve`:
+   abrir um segundo bridge disputaria o sensor single-owner e o orçamento
+   USB arbitrado). Sem fonte kinect em cena → status `no-source` e sinais
+   neutros — tracking por depth não "rouba" o sensor para si.
+2. **Sinais absolutos, não diff** — `DepthSignalCore` amostra o frame BGRA
+   em grade 80×60 e computa presença = cobertura de retorno, centroide
+   ponderado por proximidade, movimento = delta de grade, "mãos" = energia
+   dos quadrantes superiores. No `kinect:rawdepth` a luma É a proximidade
+   (bridge codifica 400–4000mm → 0–255), então o mesmo núcleo serve aos
+   demais modos como proxy de energia. Diferença-chave vs webcam_motion:
+   pessoa parada continua gerando presença (não vira fundo aprendido).
+3. **RealSense: adiado, sem código** — o wrapper C# oficial
+   (`Intel.RealSense.dll` P/Invoke) existe, mas a Intel removeu os
+   collaterals C# do SDK desde 2.54.1: exige build from source ou NuGet
+   não-oficial (`DotNetWrapper.Intel.RealSense`). O caminho coerente com a
+   arquitetura atual seria um `RealSenseBridge.exe` falando o mesmo KFB1 —
+   só faz sentido com device físico. Azure Kinect/Orbbec seguem a mesma
+   lógica (body tracking oficial via SDK nativo → bridge).
+4. **Sem bump de schema** — `tracking.source` já é string livre; o novo
+   valor `"kinect_depth"` não muda o formato do documento (schema segue v17).
+
+**Trade-offs:** a codificação rawdepth satura em ~3850mm (v≈0) e confunde
+"sem retorno" com "no limite" — ambos viram `invalid`, o que é a semântica
+desejada para presença; modos não-depth (color/pointcloud) funcionam como
+proxy de energia, não como métrica — status na UI deixa o modo implícito.
+Mãos são aproximação por quadrante (sem esqueleto) — mesma limitação já
+documentada do webcam_motion.

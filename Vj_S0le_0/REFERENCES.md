@@ -1302,3 +1302,19 @@ universos DMX de 512ch em runtime; patches persistidos mapeiam fonte
 sACN + serial best-effort a ~40 Hz; pixel maps leem `ProgramFramesReady`
 (program-out BGRA) e empacotam RGB p/ modo "Multi RGB" do WLED — cobre o
 "ESP32" do roadmap sem protocolo novo.
+
+### Profundidade / RealSense / tracking por depth (Fase 17, 2026-12-10)
+
+| Recurso | O que foi observado |
+|---|---|
+| [librealsense — C# wrapper (GitHub)](https://github.com/IntelRealSense/librealsense/blob/master/wrappers/csharp/readme.md) + [dev.intelrealsense.com/docs/csharp-wrapper](https://dev.intelrealsense.com/docs/csharp-wrapper) | Wrapper oficial é P/Invoke fino sobre `realsense2.dll`; exige a lib nativa ao lado do app. Exemplos: `Pipeline`/`WaitForFrames`/`DepthFrame.GetDistance`. |
+| [librealsense issue #13281 — nuget package](https://github.com/IntelRealSense/librealsense/issues/13281) | **Intel removeu os collaterals C# do SDK desde a 2.54.1** — sem pacote oficial atualizado; hoje = build from source ou wrappers da comunidade (`DotNetWrapper.Intel.RealSense` no NuGet, alvo .NET 7+). Reforça a decisão de bridge nativa em vez de referência gerenciada. |
+| [TouchDesigner — Kinect TOP](https://docs.derivative.ca/Kinect_TOP) + [Kinect Azure TOP](https://docs.derivative.ca/Kinect_Azure_TOP) | Paridade de modos confirmada: Color/Depth/RawDepth/Infrared/PlayerIndex/ColorPointCloud — os mesmos 7 do nosso bridge. TD expõe depth como textura 0–1 (Kinect2: metros até 8.191); Azure/Orbbec exigem SDK nativo próprio — mesmo padrão bridge. |
+| [TouchDesigner — Kinect CHOP](https://docs.derivative.ca/Kinect_CHOP) | Skeleton em "depth space" (depthu/depthv/tz) — possível incremento futuro: expor joints do `KinectModule` em coordenadas de profundidade p/ shaders. Near Depth Mode (40cm vs 80cm) anotado. |
+| [TD forum — "Kinect projection body tracking"](https://forum.derivative.ca/t/kinect-projection-body-tracking-question/4709) | Prática consagrada: threshold/chroma-key sobre o depth p/ isolar o corpo (equivalente ao nosso `rawdepth` + sinais de presença por cobertura). |
+
+**Decisões de escopo F17 (registradas em DECISIONS.md):** fonte
+`kinect_depth` = sinais absolutos de proximidade sobre o stream `kinect:*`
+em cena (nunca abre hardware — single-owner/USB); RealSense e demais
+câmeras de profundidade **adiadas até haver device físico**, com o padrão
+bridge KFB1 como caminho de integração.

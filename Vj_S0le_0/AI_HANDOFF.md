@@ -8,10 +8,10 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 
 | Campo | Valor |
 |-------|-------|
-| **Data/Sessao** | 2026-12-10 (noite — **Fase 16 Em implementação**: software base implementado) |
-| **Fase Atual** | **Fase 16 (Iluminação) — Em implementação** — usuário autorizou iniciar antes dos gates do MVP (2026-12-10). Implementado: LightingModule com 4 universos × 512ch, patches fonte→canal com remap, outputs Art-Net/sACN/serial, pixel maps → ESP32/WLED, UI // LIGHT no inspector, schema v17. Build Release OK, testes 58/58. Pendente: fixture editor, MIDI learn p/ canais, DDP, validação com hardware real. |
+| **Data/Sessao** | 2026-12-10 (noite — **Fase 17 Em implementação**: kinect_depth + estudo de viabilidade) |
+| **Fase Atual** | **Fase 17 (Profundidade) — Em implementação (software)** — fonte `kinect_depth` no TrackingModule (DepthSignalCore, sinais absolutos de proximidade sobre o stream kinect:* em cena), estudo RealSense/etc. documentado (DECISIONS/REFERENCES). Validações de hardware pendentes por decisão do usuário. Fase 16 também Em implementação (software base). |
 | **Branch/Commits locais** | `main`; commits `[IA-devin]` desta sessão em push |
-| **Status** | Build limpo, suíte **58/58**. Fase 16 software base implementado (LightingModule + UI + persistência). Fase 15 CONCLUÍDA anteriormente (software + gate físico de boot validados). |
+| **Status** | Build limpo, suíte **73/73**. Fase 17: `kinect_depth` implementado + smoke ok; Fase 16 software base implementado. Fase 15 CONCLUÍDA anteriormente (software + gate físico de boot validados). |
 
 ### ⏸️ Retomar depois — pendências Kinect (ver KNOWN_ISSUES.md)
 
@@ -41,7 +41,8 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - **Extensão pronta para gate:** Fase 20 — Video Wall; faltam 3–4 telas e controller dedicado.
 - **Concluída (software + gates validados):** Fase 15 — Instalações Interativas (heartbeat, watchdog com freeze real, kiosk `--install`, scheduler v16 + UI, boot via HKCU Run validado em reboot real).
 - **Em implementação (software base):** Fase 16 — Iluminação (LightingModule, Art-Net/sACN/serial, pixel maps → ESP32/WLED, UI // LIGHT, schema v17). Pendentes: fixture editor, MIDI learn p/ canais, DDP, validação com hardware real.
-- **Planejadas:** Fases 17–19; **usuário autorizou iniciar ANTES dos gates do MVP** (2026-12-10, nesta sessão — "fase 16,17,18,19" + "pode iniciar").
+- **Em implementação (software; hardware pendente):** Fase 17 — Profundidade (`kinect_depth` no tracking + estudo RealSense documentado). Pendentes: `kinect:player`/`rawdepth` com pessoa real, device RealSense físico se adquirido.
+- **Planejadas:** Fases 18–19; **usuário autorizou iniciar ANTES dos gates do MVP** (2026-12-10, nesta sessão — "fase 16,17,18,19" + "pode iniciar" + "continuar fase 17 deixar pendente validações de hardware").
 - **Gates físicos prioritários:** Gate A (medição PresentMon/fotodiodo/quads), Gate E (wall 2x2 com 4 telas), Kinect físico (seated/near-range + mic), câmera + sintetizador, áudio real, LTC de equipamento real.
 - **Extensões generativas:** `rotoscope` (aquarela/linhas/gotas, referência Rotroscop-Art) e `signals` (silhueta abstrata/zones 3x2, referência Circle-000).
 

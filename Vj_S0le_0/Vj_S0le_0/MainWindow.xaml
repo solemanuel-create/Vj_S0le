@@ -1124,9 +1124,10 @@
                                         </Button>
                                         <ComboBox x:Name="TrackingSourceCombo" Width="112" FontSize="8" Margin="0,0,6,0"
                                                   VerticalAlignment="Center" SelectionChanged="TrackingSource_SelectionChanged"
-                                                  ToolTip="Fonte dos sinais: kinect_skeleton (corpo via Kinect v1) ou webcam_motion (diferença de frames na câmera do palco)">
+                                                  ToolTip="Fonte dos sinais: kinect_skeleton (corpo via Kinect v1), webcam_motion (diferença de frames na câmera do palco) ou kinect_depth (Fase 17: presença/movimento por profundidade do stream kinect:* já em cena — ex.: camada kinect:rawdepth)">
                                             <ComboBoxItem Content="kinect: body" Tag="kinect_skeleton"/>
                                             <ComboBoxItem Content="webcam: motion" Tag="webcam_motion"/>
+                                            <ComboBoxItem Content="kinect: depth" Tag="kinect_depth"/>
                                         </ComboBox>
                                         <ComboBox x:Name="TrackingMidiCombo" Width="86" FontSize="8"
                                                   VerticalAlignment="Center" SelectionChanged="TrackingMidi_SelectionChanged"

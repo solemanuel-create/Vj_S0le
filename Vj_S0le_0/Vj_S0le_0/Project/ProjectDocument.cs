@@ -571,7 +571,9 @@ public sealed class TrackingSettings
     [JsonPropertyName("enabled")]
     public bool Enabled { get; set; }
 
-    /// <summary>"kinect_skeleton" (corpo via bridge v1) ou "webcam_motion" (movimento por câmera).</summary>
+    /// <summary>"kinect_skeleton" (corpo via bridge v1), "webcam_motion"
+    /// (movimento por câmera) ou "kinect_depth" (Fase 17: sinais de
+    /// profundidade do stream kinect:* em cena — nunca abre hardware novo).</summary>
     [JsonPropertyName("source")]
     public string Source { get; set; } = "kinect_skeleton";
 

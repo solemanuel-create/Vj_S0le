@@ -4859,6 +4859,11 @@ void main()
             // and verify motion/presence/centroid respond.
             var wc = SmokeWebcamMotion(t);
             _smokeTrackingStatus += $":webcam={(wc ? "ok" : "fail")}";
+            // kinect_depth: absolute proximity signals — inject frames and
+            // verify presence holds even with a STATIC subject (the whole
+            // point vs. the diff-based webcam path), no hardware needed.
+            var kd = SmokeKinectDepth(t);
+            _smokeTrackingStatus += $":kinectdepth={(kd ? "ok" : "fail")}";
             // restore neutral/off (no side effects)
             t.Settings.Enabled = wasEnabled;
             t.Settings.Source = oldSource;
@@ -4924,6 +4929,64 @@ void main()
         catch (Exception ex)
         {
             _logger?.Error("[SMOKE] tracking webcam failed", ex);
+            return false;
+        }
+        finally
+        {
+            t.Settings.Source = oldSource;
+            t.Settings.Smoothing = oldSmoothing;
+        }
+    }
+
+    /// <summary>
+    /// Smoke do caminho kinect_depth sem hardware: injeta frames BGRA
+    /// (rawdepth-like: campo escuro + bloco claro à direita) e confere os
+    /// sinais absolutos — presença se mantém com o sujeito PARADO (sem diff),
+    /// centroide puxa para o bloco e status = kinect_depth:tracking.
+    /// </summary>
+    private bool SmokeKinectDepth(Vj_S0le_0.Tracking.TrackingModule t)
+    {
+        const int w = 160, h = 120;
+        var frameA = new byte[w * h * 4];
+        var frameB = new byte[w * h * 4];
+        for (int i = 0; i < w * h; i++)
+        {
+            frameA[i * 4 + 0] = 20; frameA[i * 4 + 1] = 20; frameA[i * 4 + 2] = 20; frameA[i * 4 + 3] = 255;
+            frameB[i * 4 + 0] = 20; frameB[i * 4 + 1] = 20; frameB[i * 4 + 2] = 20; frameB[i * 4 + 3] = 255;
+        }
+        for (int y = 0; y < h / 2; y++)
+            for (int x = w / 2; x < w; x++)
+            {
+                int i = (y * w + x) * 4;
+                frameB[i + 0] = 240; frameB[i + 1] = 240; frameB[i + 2] = 240;
+            }
+
+        var oldSource = t.Settings.Source;
+        var oldSmoothing = t.Settings.Smoothing;
+        try
+        {
+            t.Settings.Source = "kinect_depth";
+            t.Settings.Smoothing = 0.0;
+            t.RetargetCamera(null);
+
+            t.InjectFrameForSmoke(frameA, w, h);
+            for (int i = 0; i < 3; i++) { t.InjectFrameForSmoke(frameA, w, h); t.Update(0.1); }
+            // sujeito PARADO por vários frames: presença absoluta deve
+            // persistir (no webcam_motion o diff tenderia a zero conforme o
+            // fundo aprende). Re-injeta a cada tick — o core só processa
+            // quando há frame novo.
+            for (int i = 0; i < 10; i++) { t.InjectFrameForSmoke(frameB, w, h); t.Update(0.1); }
+
+            var ok = t.Presence > 0.05f
+                && t.CenterX > 0.55f
+                && t.HandRightUp > 0.01f
+                && t.Status == "kinect_depth:tracking";
+            _logger?.Info($"[SMOKE] tracking kinect_depth p={t.Presence:F2} m={t.Motion:F2} cx={t.CenterX:F2} hR={t.HandRightUp:F2} status={t.Status}");
+            return ok;
+        }
+        catch (Exception ex)
+        {
+            _logger?.Error("[SMOKE] tracking kinect_depth failed", ex);
             return false;
         }
         finally
