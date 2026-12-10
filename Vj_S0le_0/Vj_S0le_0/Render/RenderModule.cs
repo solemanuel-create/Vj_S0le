@@ -1912,6 +1912,7 @@ void main()
         SetShaderUniform(gl, "u_tracking_cy", tr?.CenterY ?? 0.5f);
         SetShaderUniform(gl, "u_tracking_hand_l", tr?.HandLeftUp ?? 0f);
         SetShaderUniform(gl, "u_tracking_hand_r", tr?.HandRightUp ?? 0f);
+        SetShaderUniform(gl, "u_tracking_blobs", tr?.BlobCount ?? 0);
         SetShaderUniform(gl, "TIME", time);
         SetShaderIntUniform(gl, "PASSINDEX", 0);
         SetShaderUniform(gl, "iTime", time);
@@ -2030,7 +2031,7 @@ void main()
             "u_kinect_level", "u_kinect_motion", "u_kinect_presence", "u_kinect_peak",
             "u_kinect_cx", "u_kinect_cy",
             "u_tracking_presence", "u_tracking_motion", "u_tracking_cx", "u_tracking_cy",
-            "u_tracking_hand_l", "u_tracking_hand_r",
+            "u_tracking_hand_l", "u_tracking_hand_r", "u_tracking_blobs",
             "TIME", "RENDERSIZE", "DATE", "PASSINDEX",
             "iTime", "iFrame", "iDate", "iResolution"
         };
@@ -2258,6 +2259,7 @@ void main()
         SetU("u_tracking_cy", tr?.CenterY ?? 0.5f);
         SetU("u_tracking_hand_l", tr?.HandLeftUp ?? 0f);
         SetU("u_tracking_hand_r", tr?.HandRightUp ?? 0f);
+        SetU("u_tracking_blobs", tr?.BlobCount ?? 0);
         if (u.TryGetValue("u_resolution", out var resLoc) && resLoc >= 0)
             gl.Uniform2(resLoc, (float)width, (float)height);
         if (hasPrev && u.TryGetValue("u_prev", out var prevLoc) && prevLoc >= 0)
@@ -2358,7 +2360,7 @@ void main()
                 "u_kinect_level", "u_kinect_motion", "u_kinect_presence", "u_kinect_peak",
                 "u_kinect_cx", "u_kinect_cy",
                 "u_tracking_presence", "u_tracking_motion", "u_tracking_cx", "u_tracking_cy",
-                "u_tracking_hand_l", "u_tracking_hand_r",
+                "u_tracking_hand_l", "u_tracking_hand_r", "u_tracking_blobs",
                 "u_seed", "u_scale", "u_speed", "u_trail", "u_detail", "u_color", "u_react", "u_symmetry", "u_prev",
                 "u_video", "u_video_on"
             };

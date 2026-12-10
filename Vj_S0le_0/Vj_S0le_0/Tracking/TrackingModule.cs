@@ -22,7 +22,6 @@ public sealed class TrackingModule : IModule
     public const int MotionHeight = 60;
     private const double WebcamTickSeconds = 1.0 / 15.0;
     private const double MidiSendSeconds = 1.0 / 10.0;
-    private const int DiffThreshold = 14; // /255 — abaixo disso é ruído de compressão/luz
 
     private readonly ProjectModule _project;
     private readonly ILogger _logger;
@@ -41,9 +40,7 @@ public sealed class TrackingModule : IModule
 
     // webcam_motion state
     private readonly byte[] _grey = new byte[MotionWidth * MotionHeight];
-    private readonly byte[] _prevGrey = new byte[MotionWidth * MotionHeight];
-    private readonly byte[] _diff = new byte[MotionWidth * MotionHeight];
-    private bool _hasPrevGrey;
+    private readonly BlobTrackerCore _blobCore = new(MotionWidth, MotionHeight);
     private bool _webcamResolveFailed;
     private IMediaSource? _source;
     private byte[]? _lastPixels;
@@ -78,6 +75,8 @@ public sealed class TrackingModule : IModule
     public float HandRightUp { get; private set; }
     public string Status { get; private set; } = "off";
     public long Frames { get; private set; }
+    /// <summary>Blobs detectados no último frame webcam_motion (0 nas demais fontes).</summary>
+    public int BlobCount { get; private set; }
 
     public string Name => "Tracking";
     public ModuleHealth Health { get; private set; } = ModuleHealth.Healthy;
@@ -244,40 +243,22 @@ public sealed class TrackingModule : IModule
             return;
         }
 
-        AnalyzeFrame(frame, fw, fh);
+        DownsampleToGrey(frame, fw, fh);
+        var bf = _blobCore.Update(_grey);
         Frames++;
+        BlobCount = bf.BlobCount;
 
-        // Agregados da grade de dif
-        long sum = 0, changed = 0, wsumX = 0, wsumY = 0;
-        long handLE = 0, handRE = 0; // quadrantes superiores E/D
-        for (int y = 0; y < MotionHeight; y++)
-        {
-            int row = y * MotionWidth;
-            bool topHalf = y < MotionHeight / 2;
-            for (int x = 0; x < MotionWidth; x++)
-            {
-                int d = _diff[row + x];
-                if (d <= 0) continue;
-                sum += d;
-                if (d >= DiffThreshold) changed++;
-                wsumX += (long)d * x;
-                wsumY += (long)d * y;
-                if (topHalf)
-                {
-                    if (x < MotionWidth / 2) handLE += d; else handRE += d;
-                }
-            }
-        }
-
-        float motionRaw = Clamp01((float)sum / (MotionWidth * MotionHeight * 255f) * 6f);
-        float presenceRaw = Clamp01((float)changed / (MotionWidth * MotionHeight) * 4f);
-        float cx = sum > 0 ? Clamp01((float)wsumX / (float)sum / MotionWidth) : 0.5f;
-        float cy = sum > 0 ? Clamp01((float)wsumY / (float)sum / MotionHeight) : 0.5f;
+        // Sinais derivados do núcleo de blobs (mesma semântica do diff-grid,
+        // agora sobre máscara de componentes + fundo aprendido).
+        float motionRaw = Clamp01((float)bf.DiffSum / (MotionWidth * MotionHeight * 255f) * 6f);
+        float presenceRaw = Clamp01((float)bf.ChangedPixels / (MotionWidth * MotionHeight) * 4f);
+        float cx = bf.ChangedPixels > 0 ? bf.CentroidX : 0.5f;
+        float cy = bf.ChangedPixels > 0 ? bf.CentroidY : 0.5f;
         // "mãos" no modo webcam = energia nos quadrantes superiores E/D
         // (aproximação deliberada: sem esqueleto não há punho/cotovelo).
         float handScale = 1f / (MotionWidth * MotionHeight / 4f * 60f);
-        float handL = Clamp01((float)handLE * handScale);
-        float handR = Clamp01((float)handRE * handScale);
+        float handL = Clamp01((float)bf.UpperLeftSum * handScale);
+        float handR = Clamp01((float)bf.UpperRightSum * handScale);
 
         float dx = cx - _prevCx, dy = cy - _prevCy;
         _prevCx = cx; _prevCy = cy;
@@ -285,10 +266,13 @@ public sealed class TrackingModule : IModule
         float motion = Clamp01(motionRaw + (float)Math.Sqrt(dx * dx + dy * dy) * 2f);
 
         ApplySmoothed(presenceRaw, motion, cx, cy, handL, handR);
-        Status = presenceRaw > 0.02f ? "webcam:motion" : "webcam:idle";
+        var newStatus = presenceRaw > 0.02f ? "webcam:motion" : "webcam:idle";
+        if (newStatus != Status)
+            _logger.Info($"[Tracking] {Status} -> {newStatus} p={Presence:F2} m={Motion:F2} b={BlobCount}");
+        Status = newStatus;
     }
 
-    private void AnalyzeFrame(byte[] pixels, int width, int height)
+    private void DownsampleToGrey(byte[] pixels, int width, int height)
     {
         // Block-average BGRA -> grey (mesmo padrão do PianoModule.Analyze).
         if (width <= 0 || height <= 0 || pixels.Length < (long)width * height * 4) return;
@@ -314,20 +298,6 @@ public sealed class TrackingModule : IModule
                 }
                 _grey[row + x] = (byte)(n > 0 ? sum / n : 0);
             }
-        }
-
-        if (!_hasPrevGrey)
-        {
-            Array.Copy(_grey, _prevGrey, _grey.Length);
-            _hasPrevGrey = true;
-            Array.Clear(_diff, 0, _diff.Length);
-            return;
-        }
-        for (int i = 0; i < _grey.Length; i++)
-        {
-            int d = _grey[i] - _prevGrey[i];
-            _diff[i] = (byte)(d < 0 ? -d : d);
-            _prevGrey[i] = _grey[i];
         }
     }
 
@@ -369,12 +339,11 @@ public sealed class TrackingModule : IModule
         if (Source != "webcam_motion") return;
         _source = null;
         _lastPixels = null;
-        _hasPrevGrey = false;
         _webcamResolveFailed = false;
         _injected = null;
         _injectedMode = false;
         _injectedEmptyTicks = 0;
-        Array.Clear(_diff, 0, _diff.Length);
+        _blobCore.Reset();
         ResetSignals();
         _logger.Info($"[Tracking] webcam retarget uri='{uri ?? "auto"}'");
     }
@@ -430,6 +399,7 @@ public sealed class TrackingModule : IModule
         _smoothedPresence = _smoothedMotion = _smoothedHandL = _smoothedHandR = 0f;
         _smoothedCx = _smoothedCy = 0.5f;
         _prevCx = 0.5f; _prevCy = 0.5f;
+        BlobCount = 0;
         Status = Enabled ? "waiting" : "off";
     }
 

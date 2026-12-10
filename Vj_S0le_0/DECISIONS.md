@@ -718,3 +718,30 @@ webcam_motion é o fallback "funciona em qualquer câmera".
 abria a câmera real — `_injectedMode` agora bloqueia `Resolve` e auto-reseta
 após ~2 s sem injeção. `--smoke-tracking` valida os dois caminhos
 (`synthetic` + `webcam=ok` com frames sintéticos BGRA).
+
+## ADR — webcam_motion: frame-diff -> BlobTrackerCore (fundo aprendido + blobs + IDs) (2026-12-10)
+
+**Contexto:** a primeira versao do `webcam_motion` (Fase 14.2) usava diff
+frame-a-frame numa grade 80x60 — simples, mas sensivel a ruido de fundo e sem
+noção de "objetos". O usuario forneceu o projeto BlobTrack como referencia.
+
+**Decisão:** adotar o pipeline do BlobTrack na parte compativel:
+`BlobTrackerCore` puro (testavel sem camera) com fundo aprendido EMA por pixel,
+BFS em componentes conexos, filtros de area (6px / 0.72 — mesmos pisos do
+original) e associacao gulosa de IDs por centróide. Grade reduzida para 80x60
+(4x menos pixels que os 320x180 do benchmark -> custo desprezivel).
+
+**Diferencas deliberadas do original:**
+- Fundo aprende so onde NAO ha diff (pixeu mudado nao vira cenario) + derivas
+  lentas — objeto parado continua detectado por muito mais que os ~8 frames
+  do original, o que e MELHOR para presenca em performance VJ.
+- IDs sem predicao/trilhas completas (guloso por centróide) — suficiente para
+  os sinais agregados; trilhas ficam como upgrade futuro.
+- Nao adotados: ROI, perfis de aparelho, Web Audio, gravacao, PWA, rede entre
+  blobs — sem equivalente coerente no app desktop.
+
+**Contrato preservado:** mesmos sinais `u_tracking_*` + novo `u_tracking_blobs`;
+UI mostra `b=`; `--smoke-tracking` estendido (`webcam=ok` exige b>=1).
+
+**Validacao:** 7 testes unitarios + smoke live 30s com `webcam:HD` real
+(321 frames, blobs 2-6, fps_avg=31,3).

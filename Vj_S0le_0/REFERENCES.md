@@ -1145,3 +1145,23 @@ Pesquisa antes de implementar a fonte `webcam_motion` e o consumo dos sinais
 | [Resolume forum - Mapping osc from Kinect](https://resolume.com/forum/viewtopic.php?t=9060) | Fluxo tipico Kinect->Resolume e via **OSC externo** (programas terceiros enviam OSC; Arena faz map). | Rejeitado: nosso app ja tem o sensor dentro — uniforms internos + CCs MIDI diretos evitam uma ponte OSC/processo extra (menor latencia, menos um ponto de falha). Registrado como alternativa caso se queira interoperar com software externo no futuro (Fase 19). |
 
 **Fontes in-repo reutilizadas:** `PianoModule` (mesmo frame-diff 160x120 + `PixelsBgra` peek sem roubar frames do renderer — compartilhamos a mesma `IMediaSource` via `MediaModule.Resolve`, entao tracking e piano podem coexistir na mesma camera sem abrir device duplo) e o padrao `u_kinect_*` -> `u_tracking_*`.
+
+### Adendo 9 - BlobTrack (@V1su4rt): nucleo de blobs -> BlobTrackerCore (2026-12-10)
+
+Fonte: projeto BlobTrack fornecido pelo usuario (app web/PWA de tracking de
+movimento por camera, sem identificacao de pessoas nem profundidade). Ideia
+adaptada ao `webcam_motion` — apenas as partes compativeis com a arquitetura.
+
+| Pec ca do BlobTrack | O que foi observado | Aplicacao no Vj_S0le_0 |
+|---|---|---|
+| Fundo aprendido | Cada pixel comparado com fundo aprendido (nao frame-a-frame) — resolve fantasma de cenario e objeto parado grudento | `BlobTrackerCore._bg`: EMA por pixel; aprende rapido (4%/frame) so onde NAO ha diff + deriva global lenta (0.8%) em todos + deriva minima (0.04%) em pixels mudados (anti dif cronico sem "salvar" o sujeito —objeto parado segue detectado por ~minutos, melhor para presenca em VJ que a absorcao de 8 frames do original) |
+| BFS em componentes | Pixels vizinhos agrupados em manchas (blobs) apos limiar | BFS 4-vizinhanca sobre mascara 80x60; grade bem abaixo dos 320x180 do benchmark original (4x menos pixels -> custo desprezivel) |
+| Associacao de IDs | Mantem IDs de blobs entre quadros | Assoc. gulosa por centróide (max dist 0.15 normalizado, um previo por blob); sem predicao/trilhas — suficiente p/ "blob mais forte"; trilhas completas = upgrade futuro documentado |
+| Limites de area | minAreaRatio=0.00025 (piso 6px), maxAreaRatio=0.72 | Adotados literalmente: MinArea=6, MaxAreaRatio=0.72 |
+| Buffers reutilizados | "meta: nao criar trabalho por pixel em cada quadro" | Todas as estruturas (_bg/_mask/_queue/_labels/_prevBlobs) alocadas no ctor; zero alloc por frame; sorting insertion n<=16 |
+| Limiar de sensibilidade | Threshold ajustavel na app | Threshold=14/255 fixo no core (equivalente ao nosso diff anterior); exposicao via settings = melhoria futura |
+| ROI / rede de blobs / perfis de aparelho / Web Audio / gravacao / PWA | Especificos do app web/mobile | NAO adotados — sem equivalente/coerencia com o Vj_S0le_0 desktop WPF/GL; rede entre centros de blobs poderia virar overlay futuro (registrado em Sugestoes) |
+
+**Validacao:** 7 testes unitarios do core (aprendizado de fundo, blob unico/
+duplos, min-area, IDs estaveis, absorcao de parado, reset) + smoke live
+30s com webcam real (blobs 2-6 detectados, fps saudavel).

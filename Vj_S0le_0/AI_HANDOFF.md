@@ -8,10 +8,10 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 
 | Campo | Valor |
 |-------|-------|
-| **Data/Sessao** | 2026-12-10 (Fase 14.2 — webcam_motion + uniforms + MIDI) |
-| **Fase Atual** | **Fase 14 (Videodança) — software concluído** — Fases 0–13 concluídas no software e com gates físicos validados. `TrackingModule` agora tem fonte `webcam_motion` real (frame-diff 80x60 na câmera do palco), sinais fluem como uniforms `u_tracking_*` (shader custom, generativo, wall) e MIDI CC opcional; UI `// TRACKING` no inspector. Restam só gates físicos (Kinect real, validação visual webcam_motion) e decisões separadas (rosto/mãos finas). |
+| **Data/Sessao** | 2026-12-10 (Fase 14.2b — webcam_motion vira blob tracker + validação física) |
+| **Fase Atual** | **Fase 14 (Videodança) — CONCLUÍDA (software + validação física webcam)** — `webcam_motion` agora usa `BlobTrackerCore` (fundo aprendido EMA + BFS componentes + IDs estáveis, buffers reutilizados — ideia BlobTrack adaptada); uniforms `u_tracking_*` + `u_tracking_blobs`; MIDI CC opcional; UI `// TRACKING`. **Validação física executada:** smoke live 30s `webcam:HD` — 321 frames, blobs 2–6 em movimento real, fps_avg=31,3. Resta só o gate físico do `kinect_skeleton` (Kinect 1473 real) e decisões separadas (rosto/mãos finas). |
 | **Branch/Commits locais** | `main`; commits `[IA-devin]` desta sessão em push |
-| **Status** | Build Release limpo, suíte **45/45**. `--smoke-tracking` cobre `synthetic` + `webcam` injetado (`webcam=ok`: p=1,00 m=1,00 cx=0,74 hR=1,00). Smoke live 20s com `webcam:HD` real: 211 frames analisados, fps_avg=30,5. Bug achado/corrigido: modo injeção resolvia a câmera real em ticks vazios (`_injectedMode`). Projeto do usuário restaurado com tracking OFF. Pendentes: gates físicos A (medição) e E (wall 2x2), validações Kinect físicas (seated/near-range `26f35e0`, mic), gate físico Kinect p/ tracking esquelético. |
+| **Status** | Build Release limpo, suíte **52/52** (7 testes novos do `BlobTrackerCore`). `--smoke-tracking`: `synthetic` + `webcam=ok` (b=1 blob detectado). **Validação física webcam_motion executada (2026-12-10):** 30s live com `webcam:HD` — transições `idle→motion` reais, p=0,46–0,55, b=2–6, fps_avg=31,3, render_ms_avg=2,28. Projeto do usuário restaurado com tracking OFF. Pendentes: gate físico Kinect esquelético (1473 real), Gates A/E, validações Kinect (seated/near-range `26f35e0`, mic). |
 
 ### ⏸️ Retomar depois — pendências Kinect (ver KNOWN_ISSUES.md)
 
@@ -37,7 +37,7 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 ### Mapa canônico de prontidão
 
 - **Concluídas (software + gates validados):** Fases 0–13 — fundação, motor, projetos, mapping/Advanced Output (incl. P1: máscaras poligonais, fontes independentes, homografia, layout GL confinado), MIDI, piano, áudio, shaders, arte generativa (particles=video-to-particles), cinema/LTC, videoarte, video wall (base). Ver commits `114460b`..`68a31d8` para os gates físicos já executados.
-- **Em andamento:** Fase 14 (Videodança) — software **concluído** em 2026-12-10: `webcam_motion` (frame-diff 80x60 na câmera do palco), uniforms `u_tracking_*` nos 3 caminhos de shader, generativo reagindo (`t_drive()`/`t_presence()`), MIDI CC20-23 opcional, UI `// TRACKING`. Pendente só gate físico (Kinect real + validação visual com movimento real).
+- **Concluída (software + validação física webcam):** Fase 14 (Videodança) — `webcam_motion` com `BlobTrackerCore` (fundo aprendido + blobs/IDs), uniforms `u_tracking_*`+`u_tracking_blobs`, MIDI CC20-23, UI `// TRACKING`. Gate físico pendente só para `kinect_skeleton` (Kinect 1473 real).
 - **Extensão pronta para gate:** Fase 20 — Video Wall; faltam 3–4 telas e controller dedicado.
 - **Planejadas:** Fases 15–19; não iniciar antes de fechar o MVP.
 - **Gates físicos prioritários:** Gate A (medição PresentMon/fotodiodo/quads), Gate E (wall 2x2 com 4 telas), Kinect físico (seated/near-range + mic), câmera + sintetizador, áudio real, LTC de equipamento real.
@@ -527,8 +527,8 @@ _(Registro de melhorias/otimizações propostas por qualquer IA — implementar 
 - ~~Fase 14.2: avaliar expor sinais como moduladores genéricos~~ **FEITO** — `u_tracking_*` seguem o padrão `u_kinect_*` (uniformes diretos, sem slot extra).
 - ~~`webcam_motion`: reusar pipeline de frame-diff~~ **FEITO** — frame-diff próprio 80x60 no `TrackingModule` (menor que os 160x120 do Piano; compartilha a mesma `IMediaSource`, sem device duplo).
 - Sugestão de processo: prefixo `[IA-nome]` nos commits (regra Multi-IA já ativa em `AGENTS.md`) — verificar se o histórico anterior deve ser reescrito ou se a regra vale só daqui pra frente.
-- Nova sugestão: `webcam_motion` pode ganhar **background estático** (primeiro N frames como referência, estilo Difference TOP do TD) para ignorar cenário parado e detectar só o sujeito — melhora presence/centroide em ambientes com movimento de fundo.
 - Nova sugestão: hands do `webcam_motion` são quadrantes de energia — se um dia houver MediaPipe/rostro, mapear `hand_l/r` para confiança de landmarks em vez dos quadrantes, mantendo o mesmo contrato de uniforms.
+- ~~Sugestão: background estático pro webcam_motion~~ **SUPERADO** — o `BlobTrackerCore` já tem fundo aprendido EMA (melhor que background fixo: absorve mudanças de cena e deriva de luz).
 
 ## ⚔️ Conflitos
 

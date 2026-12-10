@@ -4785,8 +4785,9 @@ void main()
             var ok = t.Motion > 0.05f
                 && t.Presence > 0.05f
                 && t.CenterX > 0.55f   // bloco à direita puxa o centroide
-                && t.HandRightUp > 0.01f; // quadrante superior direito aceso
-            _logger?.Info($"[SMOKE] tracking webcam p={t.Presence:F2} m={t.Motion:F2} cx={t.CenterX:F2} hR={t.HandRightUp:F2} status={t.Status}");
+                && t.HandRightUp > 0.01f // quadrante superior direito aceso
+                && t.BlobCount >= 1;    // núcleo de blobs detecta o bloco
+            _logger?.Info($"[SMOKE] tracking webcam p={t.Presence:F2} m={t.Motion:F2} cx={t.CenterX:F2} hR={t.HandRightUp:F2} b={t.BlobCount} status={t.Status}");
             return ok;
         }
         catch (Exception ex)
@@ -5486,7 +5487,7 @@ void main()
             TrackingInfoText.Text = on ? $"{t.Source} · {t.Status}" : "off";
         if (TrackingStatusText != null)
             TrackingStatusText.Text = on
-                ? $"p={t.Presence:F2} m={t.Motion:F2} c=({t.CenterX:F2},{t.CenterY:F2}) hL={t.HandLeftUp:F2} hR={t.HandRightUp:F2}"
+                ? $"p={t.Presence:F2} m={t.Motion:F2} c=({t.CenterX:F2},{t.CenterY:F2}) hL={t.HandLeftUp:F2} hR={t.HandRightUp:F2} b={t.BlobCount}"
                 : "sinais neutros — uniforms u_tracking_* em 0";
     }
 

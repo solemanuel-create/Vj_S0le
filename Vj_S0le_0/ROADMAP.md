@@ -498,13 +498,14 @@ Tracking de corpo, rosto, mãos.
 **Implementado (schema v13):** `TrackingSettings` (`enabled`, `source=kinect_skeleton|webcam_motion`, `webcam`, `smoothing`, `midi_channel`) com default neutro/off. `TrackingModule` opcional expondo sinais normalizados (presença, movimento, centro X/Y, mão esquerda/direita). Desligado/fonte indisponível = pass-through/neutro. `KinectSensorAccess` expõe snapshot de joints. Smoke `--smoke-tracking` (`synthetic` + `webcam` injetado) ok.
 
 **Implementado (Fase 14.2, 2026-12-10):**
-- [x] Fonte `webcam_motion` real: frame-diff em grade 80x60 a ~15 Hz sobre a câmera do palco (mesma `IMediaSource` via `MediaModule.Resolve` — sem device extra, sem OpenCV); presença/movimento/centroide/mãos-quadrante derivados da energia de dif.
+- [x] Fonte `webcam_motion` real: **núcleo de blobs estilo BlobTrack** (`BlobTrackerCore`) — fundo aprendido EMA por pixel + BFS 4-vizinhança em componentes conexos + associação gulosa de IDs por centróide, tudo em buffers reutilizados na grade 80x60 a ~15 Hz sobre a câmera do palco (mesma `IMediaSource` — sem device extra, sem OpenCV). Presença/movimento/centroide/mãos-quadrante derivados da máscara de blobs; `BlobCount` exposto como `u_tracking_blobs`.
+- [x] **Validação física webcam_motion (2026-12-10):** smoke live 30s com `webcam:HD` real — 321 frames analisados, transições `idle→motion` com p=0,46–0,55 e b=2–6 blobs detectados, fps_avg=31,3 saudável, render_ms_avg=2,28.
 - [x] Sinais consumidos como moduladores: uniforms `u_tracking_presence/motion/cx/cy/hand_l/hand_r` nos 3 caminhos (shader custom .fs/.isf, generativo com helpers `t_drive()`/`t_presence()`, wall por célula); modos `particles`/`signals`/`acid` reagem.
 - [x] UI `// TRACKING` no inspector: ON/OFF, fonte, canal MIDI, SMOOTH, status ao vivo.
 - [x] MIDI out opcional: `midi_channel` emite CC20-23 (presença/movimento/mãoE/mãoD) a ~10 Hz.
 - [x] `RetargetCamera` segue a câmera do palco (mesmo hook do PianoModule).
 
-**Pendente:** gate físico com Kinect 1473 real (avisar antes de ligar; não usar junto com HD UserFacing por conflito de driver) e validação visual do `webcam_motion` com movimento real; rosto/mãos finas (câmera/MediaPipe, decisão separada — dependência nativa); eventual ponte OSC para software externo (Fase 19).
+**Pendente:** gate físico com Kinect 1473 real (avisar antes de ligar; não usar junto com HD UserFacing por conflito de driver) para a fonte `kinect_skeleton`; rosto/mãos finas (câmera/MediaPipe, decisão separada — dependência nativa); eventual ponte OSC para software externo (Fase 19); upgrades futuros do blob core se necessário (ROI, trilhas com predição, absorção configurável).
 
 ### Fase 15 — Instalações Interativas
 Sensores, estados persistentes, watchdog, boot automático.
