@@ -45,6 +45,14 @@ static const char* JN[] = {
   "ShoulderRight","ElbowRight","WristRight","HandRight","HipLeft","KneeLeft","AnkleLeft",
   "FootLeft","HipRight","KneeRight","AnkleRight","FootRight" };
 
+// Tracking flags: the v1 sensor only reports a skeleton when the person is
+// standing (default) — a seated or close-range user is silently dropped, so
+// the app sees "waiting-body" with nobody on stage. Enabling both keeps the
+// tracking alive for the real use case (a performer leaning over the table).
+static const DWORD kSkeletonTrackingFlags =
+    NUI_SKELETON_TRACKING_FLAG_ENABLE_SEATED_SUPPORT |
+    NUI_SKELETON_TRACKING_FLAG_ENABLE_IN_NEAR_RANGE;
+
 static const char* hrText(HRESULT hr) {
     if (hr == S_OK)                          return "ok";
     if (hr == E_NUI_DEVICE_IN_USE)           return "outro programa esta segurando o Kinect";
@@ -364,7 +372,7 @@ static int runStream(const std::string& modeStr, bool wantMic) {
     }
 
     if (needPlayer) {
-        hr = NuiSkeletonTrackingEnable(nullptr, 0);
+        hr = NuiSkeletonTrackingEnable(nullptr, kSkeletonTrackingFlags);
         if (FAILED(hr)) { fprintf(stderr, "{\"error\":\"skeleton: %s\"}\n", hrText(hr)); NuiShutdown(); return 4; }
     }
 
@@ -472,7 +480,7 @@ static int runLegacy(bool doSnapshot, const char* snapPath) {
     }
 
     HANDLE next = CreateEventW(nullptr, TRUE, FALSE, nullptr);
-    hr = NuiSkeletonTrackingEnable(next, 0);
+    hr = NuiSkeletonTrackingEnable(next, kSkeletonTrackingFlags);
     if (FAILED(hr)) {
         char b[256];
         snprintf(b, sizeof(b),

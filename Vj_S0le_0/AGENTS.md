@@ -50,7 +50,10 @@ que* a comunidade não faz assim, a correção ainda não está pronta.
   (ver `MainWindow.xaml.cs` ParseArgs para a lista completa)
 - Nunca commitar com `TEMP-DEBUG` ou flags de debug temporárias no código.
 - Testes: `dotnet test Vj_S0le_0/Vj_S0le_0.Tests/Vj_S0le_0.Tests.csproj -c Release`.
-  Atualmente 39 testes; adicionar um teste de regressão para cada bug corrigido.
+  Atualmente 44 testes; adicionar um teste de regressão para cada bug corrigido.
+- Encoding: fontes em UTF-8 **sem BOM**; scripts `.ps1`/`.bat` com caractere
+  não-ASCII precisam de BOM (o PowerShell 5.1 lê sem BOM pela codepage ANSI).
+  `SourceEncodingTests` falha o build se isso for violado.
 - Antes de commitar: build Release sem avisos + suíte verde. Push periódico
   (ver `README.md` → "CI e politica de publicacao").
 

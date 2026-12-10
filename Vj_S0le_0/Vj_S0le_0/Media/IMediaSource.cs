@@ -1,4 +1,4 @@
-﻿namespace Vj_S0le_0.Media;
+namespace Vj_S0le_0.Media;
 
 public enum MediaSourceKind
 {

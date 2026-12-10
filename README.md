@@ -1,4 +1,4 @@
-﻿# Vj_S0le
+# Vj_S0le
 
 Repositorio do projeto **Vj_S0le_0** - plataforma audiovisual modular para VJ/performance/instalacao.
 

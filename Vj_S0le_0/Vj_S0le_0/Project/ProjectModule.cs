@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using Vj_S0le_0.Core;
 

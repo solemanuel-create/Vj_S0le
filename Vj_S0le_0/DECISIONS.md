@@ -635,3 +635,44 @@ ja contem o video).
 `u_video`; multicamadas usam so a layer do topo para cor (documentado);
 modos wall per-cell re-renderizam o snapshot por celula (barato, e cada
 celula usa o video da sua scene). Fallback abstrato quando nao ha video.
+## ADR - Encoding de fonte, BOM e pin de System.Drawing.Common (2026-12-10)
+
+**Contexto:** o `KinectBridge/main.cpp` do working tree tinha encoding quebrado
+(5 travessoes virados em mojibake + BOM UTF-8) misturado com uma mudanca
+funcional boa (flags de skeleton tracking). Alem disso o `System.Drawing.Common`
+transitivo (4.7.0) disparava alerta de CVE Critical em toda auditoria, e o
+indice do Git estava inconsistente (83 LF / 18 CRLF / 1 misto).
+
+**Decisao:** quatro medidas, cada uma com um gatilho especifico:
+1. **`.gitattributes`** com `* text=auto` e `eol=crlf` explicito para
+   `.bat`/`.ps1`/`.cmd`; um `git add --renormalize .` normaliza o indice.
+   Motivo: `text=auto` sozinho nao renormaliza arquivo ja gravado com CRLF
+   (doc do git) - o passo extra e obrigatorio.
+2. **`/utf-8` no `build.bat`**: sem BOM o MSVC assume a CP1252 do sistema.
+3. **BOM nos scripts com non-ASCII** (`package-portable.ps1`, `vj-test.bat`):
+   o PS 5.1 le script sem BOM como ANSI - e o `LEIA-ME.txt` do pacote
+   portable saía realmente corrompido. Codigo e markdown ficam **sem BOM**.
+4. **Pin de `System.Drawing.Common` 9.0.23**.
+
+**Alternativas rejeitadas:** (a) remover os acentos dos scripts para nao
+precisar de BOM - perde informacao e nao resolve o problema de leitura ANSI;
+(b) `System.Drawing.Common` como `PrivateAssets=all` / `ExcludeAssets` - o
+pacote nao esta no output mesmo (o runtime pack do WindowsDesktop fornece o
+DLL), entao nao havia o que excluir, e o alerta do scanner continuaria;
+(c) trocar SharpGL por outro motor OpenGL - desproporcional para um alerta
+cujo DLL vulnerable nunca chegou ao artefato.
+
+**Correcao importante da severidade:** o alerta do scanner era
+`dotnet list package --vulnerable`, que reporta a **cadeia de resolucao**.
+Verificado empiricamente: o `System.Drawing.Common.dll` publicado (bundle
+single-file de 08/12 e publish novo) e o do **runtime pack WindowsDesktop**
+(9.0.2326.52207, versao corrigida) - o 4.7.0 do NuGet nunca foi embarcado.
+O CVE so se manifesta em macOS/Linux (libgdiplus). Portanto o pin e
+**higiene de dependencia**, nao um risco Critical em producao - mas mantem o
+scanner limpo e impede que um build multiplataforma futuro herde o 4.7.0.
+
+**Consequencias:** `SourceEncodingTests` (4 testes) falha o build se qualquer
+fonte virar UTF-8 invalido, ganhar BOM (em codigo/markdown), ou trouxer a
+sequencia de mojibake, e se um script com non-ASCII perder o BOM. O indice do
+Git passa a ter um unico criterio de fim de linha. Risco residual: o
+`/utf-8` do MSVC exige Visual Studio 2015+ (ja e o caso).

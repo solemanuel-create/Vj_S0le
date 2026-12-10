@@ -1,4 +1,4 @@
-@echo off
+﻿@echo off
 REM ============================================================
 REM  Vj_S0le_0 - Test launcher
 REM  Uso: duplo clique e escolha o cenario, ou rode direto:

@@ -1,0 +1,29 @@
+# Normalizacao de fim de linha e encoding do repositorio.
+#
+# Contexto: o repo nasceu com core.autocrlf=true e sem .gitattributes, o que
+# deixava o indice com final de linha inconsistente (83 arquivos LF, 18 CRLF,
+# 1 misto) e fazia o git avisar "LF will be replaced by CRLF" a cada edicao.
+# O sintoma visivel do mesmo bug: reescrever um arquivo com uma ferramenta
+# que nao entende UTF-8 gravava "—" como "â€”" (mojibake) e ainda acrescentava
+# BOM UTF-8 no inicio do arquivo.
+
+# Padrao: detecta texto/binario e normaliza para LF no indice.
+# O checkout para CRLF continua sob controle do core.autocrlf local.
+* text=auto
+
+# Scripts Windows: CRLF explicito no working tree. cmd.exe quebra com
+# arquivo LF em labels/goto, e o vj-test.bat depende de goto.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# Binarios: nunca converter nem tentar diff.
+*.wav binary
+*.ico binary
+*.png binary
+*.jpg binary
+*.mp4 binary
+*.zip binary
+*.exe binary
+*.dll binary
+*.pdb binary

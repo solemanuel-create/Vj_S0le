@@ -1,10 +1,11 @@
-﻿# CHANGELOG.md
+# CHANGELOG.md
 
 Historico de mudancas no formato Keep a Changelog.
 
 ## [Unreleased]
 
 ### Added
+- **Teste de regressão de encoding (`SourceEncodingTests`, 4 testes):** falha o build se qualquer fonte do repositório virar UTF-8 inválido, ganhar BOM (em código/markdown), ou trouxer a sequência de mojibake — e se um script com non-ASCII perder o BOM de que o PS 5.1 precisa.
 - **Reatividade de áudio estendida:** `AudioModule` agora expõe envelope attack/release (`u_audio_level`), `u_audio_peak`, `u_audio_rms`, `u_audio_centroid` (centroide espectral), `u_onset` (pulso de onset), `u_pitch_hz`/`u_pitch_conf` (autocorrelação 60 Hz–1.2 kHz) — disponíveis para shaders custom (.fs/.isf) e todos os modos generativos.
 - **Auto-gain + noise gate + calibração:** `audio.auto_gain` normaliza RMS para ~0.18 (ganho 0.25x–6x); `audio.gate_threshold` atenua bandas abaixo do piso com histerese; botão **CAL** no strip // AUDIO mede 1.5 s de silêncio e fixa o piso (persistido no projeto).
 - **Mídia local mp3/wav:** `AudioFileDecoder` (WAV via RIFF próprio; mp3/wma/m4a via Media Foundation SourceReader → PCM s16) + `LocalAudioPlayer` (playlist, play/pause, loop, volume) alimentam o mesmo funil de análise do microfone. UI: botões **FILE**/**PLAY** no strip // AUDIO.
@@ -21,6 +22,12 @@ Historico de mudancas no formato Keep a Changelog.
 - **Fontes visuais independentes por slice:** `source_mode` (`program`/`surface`) + `source_surface_id` em cada slice — modo `surface` desenha a mídia da mapping surface escolhida por cima do resultado do UV remap (video-wall style: cada célula com conteúdo próprio), e o bake UV pula essas slices para não sobrescrever. Path não-remap respeita o mesmo modo. Inspector ganha combo **SLICE SOURCE** listando as surfaces de mapping. Limitação: mesh warp não se aplica ao draw independente (quad homográfico).
 
 ### Fixed
+- **Encoding corrompido no `KinectBridge/main.cpp`:** a versão do working tree tinha 5 travessões convertidas em mojibake (bytes `C3 A2 E2 82 AC E2 80 9D`) e um BOM UTF-8 acrescentado no início — resultado de uma ferramenta que leu o arquivo como Windows-1252 e gravou como UTF-8. O compilador aceitou o arquivo corrompido sem reclamar, então o defeito só aparecia no diff. Restaurado do HEAD (sem BOM, sem mojibake) com a mudança funcional preservada.
+- **KinectBridge não trackeia pessoa sentada ou muito perto:** `NuiSkeletonTrackingEnable` era chamado com flag `0`, que no sensor v1 só reporta esqueleto de pessoa **em pé** — um performer sentado ou curvado era descartado silenciosamente e o app reportava `waiting-body` com ninguém no palco. Agora usa `NUI_SKELETON_TRACKING_FLAG_ENABLE_SEATED_SUPPORT | NUI_SKELETON_TRACKING_FLAG_ENABLE_IN_NEAR_RANGE` (confirmado no header do SDK v1.8, `NuiSkeleton.h:195-196`). Validação física ainda pendente (pessoa a 1,5–2 m).
+- **`LEIA-ME.txt` do pacote portable saía corrompido:** `package-portable.ps1` tinha 24 caracteres acentuados mas **sem BOM**, e o Windows PowerShell 5.1 lê script sem BOM pela codepage ANSI do sistema (1252 aqui) — os acentos já entravam estragados antes do script rodar, e o arquivo gerado saía com mojibake dentro de `dist/`. O script ganhou BOM UTF-8; o mesmo vale para `vj-test.bat` (3 caracteres). Scripts com non-ASCII **exigem** BOM no PS 5.1.
+- **`System.Drawing.Common` transitivo com CVE-2021-24112:** `SharpGL.SceneGraph` exige exatamente a 4.7.0, que o scanner marca como Critical. Pinado em 9.0.23. Ver a nota de severidade no ADR em `DECISIONS.md` — o DLL embarcado vinha do runtime pack WindowsDesktop (já corrigido), então o pin é higiene de dependência, não um risco em produção.
+- **Índice do Git com fim de linha inconsistente:** 83 arquivos LF, 18 CRLF e 1 misto, o que fazia o git avisar "LF will be replaced by CRLF" a cada edição. Normalizado com `.gitattributes` (`* text=auto`, `eol=crlf` explícito para `.bat`/`.ps1`/`.cmd`) + `git add --renormalize .`.
+- **MSVC lia a fonte pela codepage do sistema:** `build.bat` do KinectBridge não passava `/utf-8`, então o `main.cpp` (6 travessões U+2014) era interpretado como CP1252. Adicionado `/utf-8`.
 - **Program-out preto com UV Remap ativo:** `RenderProgramPresent` só era chamado no branch `compBound`; no caminho `remapPath` (Advanced Output + UV lookup) o FBO de present nunca era renderizado e a janela dedicada ficava preta. Agora o present do program-out roda também no branch remap.
 - **Slices do Advanced Output invisíveis (homografia invertida):** `TryComputeInverseHomography` resolvia a DLT no sentido UV→NDC, mas o shader precisa de NDC→UV — todo fragment caía no `discard` de UV fora de [0,1]. Corrigido trocando as correspondências na DLT; teste de regressão `AdvancedOutputMathTests` adicionado.
 - **COMPOSITION monitor incoerente com a saída:** o card lia o `_compositionFbo` cru (sem output transform) enquanto o program-out e o present local mostram o frame transformado. O monitor agora lê o `_programPresentFbo` — o mesmo FBO do program-out, pixel-idêntico por construção; o present é renderizado todo frame para alimentar o monitor (fallback para o FBO cru se o present falhar; blackout limpa o target).

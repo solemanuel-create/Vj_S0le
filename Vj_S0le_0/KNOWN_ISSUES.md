@@ -151,6 +151,14 @@ piano dispara notas. Skeleton legacy reportou `seen:0` nos testes (ninguém
 no campo de visão ou tracking não adquirindo — verificar `trackingState` se
 persistir com pessoa presente).
 
+**Aditivo (2026-12-10):** o `NuiSkeletonTrackingEnable` usava flag `0`, que no
+sensor v1 só reporta esqueleto de pessoa **em pé**. Um performer sentado ou
+muito perto era descartado silenciosamente — o app via `waiting-body` com
+ninguém no palco. Agora o bridge passa
+`NUI_SKELETON_TRACKING_FLAG_ENABLE_SEATED_SUPPORT | NUI_SKELETON_TRACKING_FLAG_ENABLE_IN_NEAR_RANGE`
+(constantes confirmadas em `NuiSkeleton.h:195-196` do SDK v1.8). **A validação
+física acima continua pendente** — o flag corrige a causa, não a prova.
+
 **Status:** 🟡 MÉDIO — fix commitado, validação física pendente.
 
 ---
@@ -201,5 +209,5 @@ O que precisa ser investigado/fixado.
 
 ---
 
-**Última atualização:** 2026-12-03  
+**Última atualização:** 2026-12-10  
 **Mantido por:** @sole87

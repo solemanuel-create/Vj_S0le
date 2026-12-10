@@ -1102,3 +1102,32 @@ chega via `u_video`: `RenderModule` re-renderiza a ultima media desenhada
 BGRA/NV12 e letterbox, entao o snapshot e pixel-coerente com a saida.
 Custo: 1 quad extra por pass generativo, apenas para modos que declaram
 `u_video`. Sem fonte de video, `u_video_on=0` cai num fallback abstrato.
+### Adendo 7 - Encoding de fonte, BOM, LF/CRLF e o pin de System.Drawing.Common (2026-12-10)
+
+Pesquisa antes de corrigir a corrupcao de encoding e o alerta de CVE (regra de ouro):
+
+| Fonte | O que foi observado | Aplicacao |
+|---|---|---|
+| [Git - gitattributes](https://git-scm.com/docs/gitattributes) | `text` normaliza para LF **no indice** a cada checkin; `eol` escolhe o estilo no working tree (`eol=crlf` so tem efeito se `text` ou `text=auto` estao setados). **"Set to string value auto": se o arquivo ja estava no Git com CRLF, nenhuma conversao e feita** - ou seja, `text=auto` sozinho NAO normaliza um indice ja inconsistente; para isso precisa `git add --renormalize .`. | `.gitattributes` com `* text=auto` + `*.bat/*.ps1/*.cmd text eol=crlf` (cmd.exe quebra com LF em `goto`/labels), e um `git add --renormalize .` para konsertar o indice. O indice do repo estava com 83 LF / 18 CRLF / 1 misto. |
+| [Microsoft Learn - Breaking change: System.Drawing.Common only supported on Windows](https://learn.microsoft.com/en-us/dotnet/core/compatibility/core-libraries/6.0/system-drawing-common-windows-only) | Desde o .NET 6 o pacote e Windows-only: em macOS/Linux dispara `TypeInitializationException` com `PlatformNotSupportedException` por dentro (o `libgdiplus`). O proprio guidance aponta SkiaSharp/ImageSharp para quem precisa cross-platform. | O CVE so e acionavel em Unix, e o app e Windows-only - mas o pin explicito impede que um build multiplataforma futuro herde o 4.7.0. |
+| [GitHub Advisory GHSA-rxg9-xrhp-64gj](https://github.com/advisories/GHSA-rxg9-xrhp-64gj) / [Snyk](https://security.snyk.io/vuln/SNYK-DOTNET-SYSTEMDRAWINGCOMMON-3063427) | CVE-2021-24112 (RCE ao parsear arquivos graficos), faixa vulneravel `>=4.0.0 <4.7.2` e `>=5.0.0 <5.0.3`, primeira versao corrigida 4.7.2. "This vulnerability only impacts systems running non-Windows". | `SharpGL.SceneGraph` exige `System.Drawing.Common` **exatamente 4.7.0**; pin em 9.0.23. |
+| [MSVC Warning C4819](https://learn.microsoft.com/en-us/cpp/error-messages/compiler-warnings/compiler-warning-level-1-c4819) / [C4819 em UTF-8 sem BOM](https://stackoverflow.com/questions/27544958/warning-c4819-in-visual-studio-c-2013-express-utf8-files-without-bom) | Sem BOM o MSVC assume a **codepage do sistema** (CP1252 aqui); um caractere fora dela gera C4819. A solucao canonica e a flag `/utf-8`, que fixa UTF-8 para fonte e execucao. | `build.bat` do KinectBridge passou a compilar com `/utf-8` - o `main.cpp` tem 6 em-dashes (U+2014) que o CP1252 leria errado. |
+| [PowerShell 5.1 Parser Bug: Failure to Parse UTF-8 (No BOM) Script](https://learn.microsoft.com/en-us/answers/questions/3850223/powershell-5-1-parser-bug-failure-to-parse-utf-8-n) e [Get-Content garbles UTF-8 without a BOM](https://dev.to/rootoffork/powershell-51-get-content-garbles-utf-8-without-a-bom-the-mojibake-happens-on-the-read-3aep) | **Windows PowerShell 5.1 le um script sem BOM como a ANSI do sistema** (1252 aqui) - todo acento ja vem estragado antes do script rodar. A Microsoft recomenda **UTF-8 COM BOM** para scripts. | `package-portable.ps1` (24 chars nao-ASCII) e `vj-test.bat` (3) estavam sem BOM: o primeiro gerava o `LEIA-ME.txt` com mojibake dentro do pacote portable. Ambos ganharam BOM. Scripts com non-ASCII **exigem** BOM; os que so tem ASCII nao precisam. |
+| [MS Learn - dotnet list package](https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-list/package) | `dotnet list package --vulnerable --include-transitive` reporta a faixa da **cadeia de resolucao**, nao o que vai para o artefato. | No build `net9.0-windows`, o `System.Drawing.Common.dll` real vem do **runtime pack WindowsDesktop** (9.0.2326.52207, corrigido); o 4.7.0 do NuGet nunca chegava ao bin. O pin segue valendo para silenciar o scanner e blindar um futuro build multiplataforma. |
+
+**Achado de campo (nao e artefato de console):** o `LEIA-ME.txt` dentro de
+`dist/VjS0le-portable/app` (build de 08/12) estava de fato com mojibake
+("Dependencias" virando "Dependencias" com acento trocado), porque o
+`package-portable.ps1` sem BOM era lido por PS 5.1 como ANSI antes de escrever
+o arquivo. Isso corrige a suspeita de que 54 arquivos "corrompidos" (detectados
+por leitura direta de byte) estavam tous - **55 dos 56 hits eram artefato do
+console PowerShell 5.1**, que decodifica UTF-8 sem BOM como ANSI. A contagem
+real de mojibake no repositorio era **1 arquivo** (`KinectBridge/main.cpp`).
+
+**Conclusao:** a corrupcao nao era "UTF-8 corrompido no repo" e sim **um
+arquivo reescrito pela ferramenta errada** (leu como Windows-1252, gravou como
+UTF-8, prependeu BOM). A defesa correta nao e normalizar tudo as custas, e sim:
+(1) `.gitattributes` para o indice ficar consistente, (2) `/utf-8` no MSVC,
+(3) BOM nos scripts com non-ASCII, e (4) **teste de regressao** que falha se
+qualquer fonte virar UTF-8 invalido, ganhar BOM, ou trouxer a sequencia de
+mojibake - `SourceEncodingTests`.

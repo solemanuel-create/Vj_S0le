@@ -25,6 +25,26 @@
   </ItemGroup>
 
   <!--
+    SharpGL.SceneGraph asks for System.Drawing.Common exactly 4.7.0, which
+    carries CVE-2021-24112 / GHSA-rxg9-xrhp-64gj (Critical, RCE ao parsear
+    arquivos graficos). O app nao usa GDI+: so usa System.Drawing.Point/Rectangle,
+    que vivem em System.Drawing.Primitives (in-box), e nem referencia
+    SharpGL.SceneGraph (so SharpGL + SharpGL.WPF).
+
+    O DLL embarcado no publish ja vinha do runtime pack WindowsDesktop
+    (9.0.2326.52207, corrigido): o 4.7.0 do NuGet nao chegava ao artefato.
+    Ainda assim o pin explicito vale porque (a) some com o alerta do scanner
+    (dotnet list package, opcao vulnerable), que e ruido em toda auditoria de
+    seguranca; (b) o CVE so se manifesta em macOS/Linux (libgdiplus), e um
+    build futuro multiplataforma nao pode herdar o 4.7.0 sem querer.
+
+    Ver Vj_S0le_0/DEPENDENCIES.md e o ADR em DECISIONS.md.
+  -->
+  <ItemGroup>
+    <PackageReference Include="System.Drawing.Common" Version="9.0.23" />
+  </ItemGroup>
+
+  <!--
     The Kinect SDK is deliberately NOT referenced. Microsoft.Kinect.dll is built
     against .NET Framework and throws TypeLoadException on
     System.Diagnostics.Eventing.EventDescriptor when driven from .NET 9, so the

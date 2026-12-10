@@ -1,4 +1,4 @@
-# package-portable.ps1 — build portable do Vj_S0le_0 para levar ao evento.
+﻿# package-portable.ps1 — build portable do Vj_S0le_0 para levar ao evento.
 #
 # Gera dist/VjS0le-portable/ autocontido (self-contained single-file, sem
 # precisar de .NET instalado na máquina do show). Inclui shaders/, o

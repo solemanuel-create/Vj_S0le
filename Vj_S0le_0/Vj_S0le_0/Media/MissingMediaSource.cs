@@ -1,4 +1,4 @@
-﻿using Vj_S0le_0.Core;
+using Vj_S0le_0.Core;
 
 namespace Vj_S0le_0.Media;
 

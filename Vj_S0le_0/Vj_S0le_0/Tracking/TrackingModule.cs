@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using Vj_S0le_0.Core;
 using Vj_S0le_0.Kinect;
 using Vj_S0le_0.Project;

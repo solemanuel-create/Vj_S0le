@@ -1,4 +1,4 @@
-﻿namespace Vj_S0le_0.Core;
+namespace Vj_S0le_0.Core;
 
 public enum ModuleHealth
 {
