@@ -32,6 +32,47 @@ public partial class ProgramOutWindow : Window
         InitializeComponent();
     }
 
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        var src = (HwndSource?)PresentationSource.FromVisual(this);
+        src?.AddHook(WndProcHook);
+    }
+
+    /// <summary>Real cable hot-unplug freezes WPF when a window stays on the
+    /// dying display (observed 2026-12-10: full process deadlock before any
+    /// managed display-change handler runs). On WM_DISPLAYCHANGE, move the
+    /// HWND to the primary screen immediately via plain Win32 — before WPF's
+    /// media/composition layer processes the dead monitor. The managed
+    /// retarget/suspend path (MainWindow.OnDisplayTopologyChanged) still runs
+    /// afterwards and puts the window on the correct display.</summary>
+    private IntPtr WndProcHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg == WM_DISPLAYCHANGE)
+        {
+            try
+            {
+                var p = System.Windows.Forms.Screen.PrimaryScreen;
+                if (p != null)
+                {
+                    var b = p.Bounds;
+                    SetWindowPos(hwnd, IntPtr.Zero, b.Left, b.Top, b.Width, b.Height,
+                        SWP_NOZORDER | SWP_NOACTIVATE);
+                }
+            }
+            catch { }
+        }
+        return IntPtr.Zero; // let WPF continue its own processing
+    }
+
+    private const int WM_DISPLAYCHANGE = 0x007E;
+    private const uint SWP_NOZORDER = 0x0004;
+    private const uint SWP_NOACTIVATE = 0x0010;
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter,
+        int X, int Y, int cx, int cy, uint uFlags);
+
     /// <summary>Cover the whole screen (physical pixels). WPF window
     /// coordinates are DIPs, so divide by the DPI scale of the target
     /// monitor — same approach as OutputModule.</summary>

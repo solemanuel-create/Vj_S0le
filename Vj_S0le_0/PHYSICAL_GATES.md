@@ -57,11 +57,13 @@ Checklist original (quando houver projetor):
         passa por margem.
 4. Hot-unplug físico: com `--screen 1 --fullscreen` (ou program-out na TV),
    puxar o cabo por ~5s e reconectar.
-   - [ ] Sem crash; log mostra `[Output] Display settings changed` /
-     `Display topology changed`; reconexão reaplica o alvo sozinho.
-     **Software (2026-12-10):** program-out agora re-resolve por
-     `screen_device` (DeviceName), **suspende** o feed se o display sumir
-     (nunca cobre o console) e reabre na reconexão — validar no hardware.
+   - [x] **VALIDADO NA TV (2026-12-10, cabo real):** sem crash; ciclo
+     completo no log — `topology changed` -> `feed suspended` (t=32s) ->
+     `program-out on \.\DISPLAY5` (t=46s) -> `screens=2`; feed voltou
+     sozinho, smoke 120s completou (3611 frames, fps_avg=30,4,
+     shutdown limpo). Fix em 3 camadas: settle 750ms + re-target por
+     DeviceName + hook Win32 WM_DISPLAYCHANGE que tira a janela do display
+     moribundo antes do deadlock do media layer WPF.
 
 ## Gate B — Controlador MIDI físico ✅ APROVADO 2026-12-08 (APC40)
 

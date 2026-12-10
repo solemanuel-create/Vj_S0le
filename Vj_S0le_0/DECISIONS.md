@@ -773,6 +773,14 @@ tocar geometria de janela enquanto o driver ainda desmonta o monitor.
 Correcao: settle de 750ms via DispatcherTimer coalescente nos dois handlers
 (OutputModule + MainWindow) — bursts de WM_DISPLAYCHANGE sao agrupados.
 
-**Validacao:** build Release 0 avisos, 52/52 testes; simulacao
-displayswitch /internal+/extend validou suspend->reopen->shutdown limpo;
-reteste com cabo real pendente.
+**Bug adicional encontrado no reteste fisico:** cabo HDMI real congelou o
+app dentro do callback de display-change (log parou antes do Apply).
+Correcao em 3 camadas: settle de 750ms (DispatcherTimer coalescente),
+re-target por DeviceName e hook Win32 WM_DISPLAYCHANGE no
+ProgramOutWindow que move o HWND p/ primaria via SetWindowPos antes do
+WPF media layer tocar o monitor morto — teste A (sem program-out)
+provou que o freeze so' ocorre com janela WPF no display removido;
+o hook resolveu (cabo real: suspend->reopen, 120s limpo, fps_avg=30,4).
+
+**Validacao:** build Release 0 avisos, 52/52 testes; hot-unplug fisico
+VALIDADO na TV (Gate A item fechado — falta so' projetor real).

@@ -1189,7 +1189,13 @@ congelou na desconexao — log parou em "Display settings changed" dentro do
 callback do OutputModule, antes do Apply completar. Reproducao por
 `displayswitch /internal`+`/extend` NAO congela (topologia muda limpa) —
 a diferenca e' o teardown do driver/GPU em cabo real, que dispara varios
-WM_DISPLAYCHANGE enquanto o monitor ainda esta sendo desmontado. Correcao:
-`DispatcherTimer` de 750ms coalescente em OutputModule E MainWindow —
-so' tocamos geometria de janela depois que a topologia assenta. Simulado:
-suspend 14:50:15 -> reopen 14:50:26 -> shutdown limpo 120s.
+WM_DISPLAYCHANGE enquanto o monitor ainda esta sendo desmontado. Correcao em 3 camadas:
+(1) `DispatcherTimer` 750ms coalescente em OutputModule E MainWindow —
+so' tocamos geometria depois que a topologia assenta; (2) hook Win32
+WM_DISPLAYCHANGE (0x007E) no ProgramOutWindow via HwndSource que chama
+SetWindowPos p/ primaria ANTES do WPF media layer processar o monitor
+morto — decisivo: sem isso deadlock total (0 CPU); com isso, cabo real
+validado (suspend->reopen, feed volta sozinho). Teste A sem program-out
+provou que o gatilho e' janela WPF no display fisicamente removido.
+Padrao consagrado: subclassing de wndproc p/ interceptar mensagens antes
+do framework (mesma familia do workaround da issue dotnet/wpf #9042).
