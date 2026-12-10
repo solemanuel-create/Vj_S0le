@@ -39,7 +39,7 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - **Concluídas (software + gates validados):** Fases 0–13 — fundação, motor, projetos, mapping/Advanced Output (incl. P1: máscaras poligonais, fontes independentes, homografia, layout GL confinado), MIDI, piano, áudio, shaders, arte generativa (particles=video-to-particles), cinema/LTC, videoarte, video wall (base). Ver commits `114460b`..`68a31d8` para os gates físicos já executados.
 - **Concluída (software + validação física webcam):** Fase 14 (Videodança) — `webcam_motion` com `BlobTrackerCore` (fundo aprendido + blobs/IDs), uniforms `u_tracking_*`+`u_tracking_blobs`, MIDI CC20-23, UI `// TRACKING`. Gate físico pendente só para `kinect_skeleton` (Kinect 1473 real).
 - **Extensão pronta para gate:** Fase 20 — Video Wall; faltam 3–4 telas e controller dedicado.
-- **Planejadas:** Fases 15–19; não iniciar antes de fechar o MVP.
+- **Planejadas:** Fases 15–19; **não iniciar antes de fechar o MVP** — confirmado pelo usuario em 2026-12-10 (preferiu fechar gates físicos antes de qualquer código da Fase 15).
 - **Gates físicos prioritários:** Gate A (medição PresentMon/fotodiodo/quads), Gate E (wall 2x2 com 4 telas), Kinect físico (seated/near-range + mic), câmera + sintetizador, áudio real, LTC de equipamento real.
 - **Extensões generativas:** `rotoscope` (aquarela/linhas/gotas, referência Rotroscop-Art) e `signals` (silhueta abstrata/zones 3x2, referência Circle-000).
 
