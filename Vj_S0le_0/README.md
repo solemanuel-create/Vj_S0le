@@ -233,6 +233,9 @@ Equivalente manual: `Vj_S0le_0.exe --list-audio` / `--list-cameras` listam dispo
   - **OFF/liberacao:** o botao `desligar camera (OFF)` tambem remove/libera camadas `kinect:*` (mata a bridge) e o LED/uso do sensor e liberado.
   - **Smoke visual sem hardware:** `--smoke-kinect-source` injeta um source Kinect fake (padrao de teste) para validar o caminho de render/shader/FX.
   - **Reatividade com shaders/generativo:** cada frame gera 4 sinais normalizados (grade 80x60 amostrada no reader thread, custo ~zero) expostos como uniforms `u_kinect_level` (energia da cena), `u_kinect_motion` (mudanca frame-a-frame — o "beat" do corpo), `u_kinect_presence` (cobertura de pixels acesos = presenca do sujeito) e `u_kinect_peak` (teto de destaque, percentil ~95). Os 7 modos generativos embutidos ja reagem a eles nos mesmos pontos em que reagem ao audio (movimento→pulso/rotacao, presenca/level→energia, peak→acento de cor); shaders custom (.fs/.isf) recebem os mesmos uniforms — basta declarar `uniform float u_kinect_level;` etc. Sem layer `kinect:*` ativa os valores sao 0 e nada muda. Semantica por modo: **depth/rawdepth** → presence=cobertura do blob, level=energia do mapa de calor; **player** → presence=pixels de jogadores rastreados; **infrared** → level=reflectividade; **color/pointcloud** → level=brilho, motion=movimento.
+  - **Conflitos conhecidos de driver (Kinect 1473 / SDK 1.8, Windows):** o driver do Kinect pode conflitar com a camera integrada **HD UserFacing** e/ou com drivers de audio (o Kinect expoe "Kinect Microphone Array"). Sintomas: webcam some/nao abre, audio troca de dispositivo, Kinect nao inicia, ou dispositivo fica "em uso".
+    - **Mitigacoes (testar nesta ordem):** (1) usar **uma fonte por vez** e usar OFF para liberar (o app ja libera webcam/Kinect no OFF; modo visual Kinect pausa o bridge de esqueleto); (2) no Windows > Som/Dispositivos, **desabilitar o microfone do Kinect** quando conflitar com o audio do show e selecionar manualmente a entrada certa no app (nao deixar "padrao" decidir); (3) ligar o Kinect em **porta USB propria/controlador separado** (a HD UserFacing e interna; evitar hub compartilhado); (4) se a HD UserFacing sumir, desconectar o Kinect > Gerenciador de Dispositivos > reativar/atualizar a webcam (ou "Verificar alteracoes de hardware"); (5) fechar outros apps que usem Kinect/camera; (6) para 1473: SDK 1.8 completo + fonte de energia do Kinect conectada. Registrar no log (`[KinectSrc]`/camera) o erro antes de reinstalar driver.
+    - **Roteiro de solucao (longo prazo):** isolamento por processo (ja feito: bridge nativa) + selecao explicita de dispositivo de audio/video no app + perfil de "show" que fixa dispositivos; avaliar fallback para libfreenect/OpenNI apenas se o SDK 1.8 bloquear o hardware no Windows alvo (troca de stack = risco, validar antes).
 - Kinect (v1/1473) tambem e fonte de SINAL (esqueleto), nao so video: plugar o sensor conecta sozinho (com reconexao a cada 5s) e desconectar/desligar e pelo cabo ou fechando o app. (Pausado automaticamente quando um modo visual Kinect esta ativo.)
 - Diagnostico por frame no log: `mf_ms <leitura>/<copia>`, `up_ms <upload>` e `MF color: matrix=... range=...`.
 
@@ -246,21 +249,51 @@ Equivalente manual: `Vj_S0le_0.exe --list-audio` / `--list-cameras` listam dispo
 
 Conclusao: o decode ja era rapido; o custo era a conversao de cor em CPU. Com NV12 e conversao na GPU o video 1080p roda em ~91 FPS contra ~100 FPS do motor vazio, queda de ~8% (dentro do gate de 10%).
 
-### Teste visual em segunda tela
+### Teste visual em segunda tela / projetor (passo a passo)
 
-O app aceita `--screen <indice>` (0 = primeiro monitor, 1 = segundo). Exemplo:
+**Regra padrao (coerente para operacao):**
+- Abrir sem argumentos = app na **tela principal** (monitor primario).
+- `--screen N` (N = projetor/2a tela) = **UI de operacao fica na tela 1** e a **saida fullscreen limpa (PROGRAM OUT)** vai para a tela N. A operacao nunca some atras do projetor.
+- Use `--fullscreen` (sem `--screen`) so quando quiser a propria janela fullscreen na tela principal.
 
+#### 1) Descobrir qual e o projetor/segunda tela
+No PowerShell:
 ```powershell
-dotnet run --project Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release -- --smoke-seconds 20 --smoke-media --screen 1 --no-dialog
+Add-Type -AssemblyName System.Windows.Forms
+$s=[System.Windows.Forms.Screen]::AllScreens
+for($i=0;$i -lt $s.Count;$i++){ "$i : $($s[$i].DeviceName)  $($s[$i].Bounds.Width)x$($s[$i].Bounds.Height)  primary=$($s[$i].Primary)" }
+```
+O numero do inicio (`0`, `1`, ...) e o indice que o app usa.
+Exemplo real (BenQ MS527): `0 = DISPLAY1 1920x1080 primary=True` e `1 = DISPLAY5 800x600 primary=False` -> projetor = `--screen 1`.
+
+#### 2) Abrir (UI na tela 1 + fullscreen no projetor Display 2)
+```powershell
+cd C:\Users\sole8\source\repos\Vj_S0le_0
+dotnet run --project Vj_S0le_0\Vj_S0le_0\Vj_S0le_0.csproj -c Release -- --screen 1
+```
+- Troque `1` pelo indice do seu projetor.
+- A janela de operacao (controles) fica na **tela principal**; o **fullscreen limpo** (sem chrome) sai no projetor.
+
+#### 3) Mostrar a camera HD UserFacing no projetor
+1. Com o app aberto, no painel lateral `// CAMERA` clique em **`procurar cameras`**.
+2. Clique em **HD User Facing** (ou o nome da sua camera). Ela entra como camada na cena.
+3. Confirme que a imagem aparece no projetor (saida fullscreen). Para desligar, use **`desligar camera (OFF)`** (libera o aparelho).
+
+Atalho por linha de comando (abre ja mirando a camera, trecho do nome):
+```powershell
+dotnet run --project Vj_S0le_0\Vj_S0le_0\Vj_S0le_0.csproj -c Release -- --screen 1 --webcam "HD User"
 ```
 
-Para testar um video especifico ja decodificando no monitor 1:
+#### 4) Se nao aparecer imagem
+- Confirme o indice da tela (passo 1) ? "Display 2" no Windows nem sempre e o indice 1.
+- A camera nao pode estar aberta em outro app.
+- Se o **Kinect 1473** estiver plugado, pode conflitar com a HD UserFacing/audio: desconecte o Kinect ou use OFF, desative "Kinect Microphone Array" no Windows e reative a webcam no Gerenciador de Dispositivos.
+- Veja o log: `%AppData%\Vj_S0le_0\logs\` (linhas `[Media]`/`[KinectSrc]`).
 
+Smoke automatico (abre, testa e fecha):
 ```powershell
-dotnet run --project Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release -- --smoke-seconds 30 --smoke-video --media-file "C:\caminho\video.mp4" --screen 1 --no-dialog
+dotnet run --project Vj_S0le_0\Vj_S0le_0\Vj_S0le_0.csproj -c Release -- --smoke-seconds 20 --smoke-media --screen 1 --no-dialog --smoke-exit
 ```
-
-Sem `--smoke-exit`, a janela permanece aberta no monitor escolhido para inspecao visual; use `--smoke-exit` para smoke automatico.
 
 ## Fase 4 - Saidas (pronta para gate físico)
 

@@ -1864,11 +1864,13 @@ public partial class MainWindow : System.Windows.Window
     private void ToggleWall()
     {
         var wall = _project!.Current.Wall;
-        if (wall.Quadrants || _output!.WallActive)
+        var programOutActive = _programOutWindow != null;
+        if (wall.Quadrants || _output!.WallActive || (wall.Enabled && programOutActive))
         {
             wall.Quadrants = false;
             wall.Enabled = false;
             _output!.SetWall(Array.Empty<int>());
+            if (programOutActive) CloseProgramOut();
             _scenes?.InvalidateWallCache();
             _project.MarkDirty("wall");
             _logger?.Info("[Wall] off");
@@ -1882,16 +1884,42 @@ public partial class MainWindow : System.Windows.Window
             StatusText.Text = "Status: wall precisa de 2+ telas";
             return;
         }
+
+        // Coerencia de operacao (sempre): UI na tela principal, fullscreen limpo
+        // no display de saida. Para 1 tela de saida (caso comum: projetor/Display 2)
+        // usa ProgramOut dedicado (clean feed) e mantem a UI na tela 1.
+        // Para 2+ telas de saida, usa o modo wall span (multi-tela real).
+        var primaryIdx = 0;
+        try
+        {
+            var all = Forms.Screen.AllScreens;
+            primaryIdx = Array.FindIndex(all, s => s.Primary);
+            if (primaryIdx < 0) primaryIdx = 0;
+        }
+        catch { }
+
+        var outputScreens = screens.Where(s => s != primaryIdx).Distinct().ToList();
+        if (outputScreens.Count == 0) outputScreens = screens;
+
         wall.Enabled = true;
-        wall.Screens = screens;
-        // Console+output is the default wall flavor: the operator UI stays on
-        // the first screen while the program goes clean to the others.
-        // Per-cell mode (different scene per screen) stays one click away in
-        // the // WALL inspector section.
-        if (wall.ConsoleScreen < 0) wall.ConsoleScreen = screens[0];
-        _output.SetWall(screens);
+        wall.Screens = outputScreens;
+        wall.ConsoleScreen = primaryIdx;
         _project.MarkDirty("wall");
-        _logger?.Info($"[Wall] on screens=[{string.Join(",", screens)}]");
+
+        if (outputScreens.Count == 1)
+        {
+            // UI na tela 1 + fullscreen limpo no display 2 (ProgramOut).
+            OpenProgramOut(outputScreens[0],
+                _project.Current.ProgramOut.Width, _project.Current.ProgramOut.Height);
+            _logger?.Info($"[Wall] on (program-out) ui=primary output={outputScreens[0]}");
+            StatusText.Text = $"Status: wall (OUT) -> tela {outputScreens[0] + 1}";
+        }
+        else
+        {
+            _output.SetWall(outputScreens);
+            _logger?.Info($"[Wall] on screens=[{string.Join(",", outputScreens)}] console={primaryIdx}");
+            StatusText.Text = $"Status: wall {outputScreens.Count} telas";
+        }
     }
 
     /// <summary>Apply --wall args and the persisted wall config at startup.</summary>
@@ -1926,7 +1954,27 @@ public partial class MainWindow : System.Windows.Window
             return;
         }
         if (wall.Screens.Count > 0)
-            _output.SetWall(wall.Screens);
+        {
+            // Coerencia de operacao: UI na tela principal, fullscreen limpo no display.
+            // 1 tela de saida -> ProgramOut (clean feed) mantendo UI na tela 1.
+            // 2+ telas de saida -> wall span multi-tela.
+            var primaryIdx = 0;
+            try { var all = Forms.Screen.AllScreens; primaryIdx = Array.FindIndex(all, s => s.Primary); if (primaryIdx < 0) primaryIdx = 0; } catch { }
+            var outputScreens = wall.Screens.Where(s => s != primaryIdx).Distinct().ToList();
+            if (outputScreens.Count == 0) outputScreens = wall.Screens;
+            wall.Screens = outputScreens;
+            if (wall.ConsoleScreen < 0) wall.ConsoleScreen = primaryIdx;
+            if (outputScreens.Count == 1)
+            {
+                _programOutRequested = true;
+                _outScreenArg = outputScreens[0];
+                _logger?.Info($"[Wall] --wall => program-out on {outputScreens[0]}, UI on primary");
+            }
+            else
+            {
+                _output.SetWall(outputScreens);
+            }
+        }
     }
 
     private static int NormSceneIndex(int scene, int sceneCount)
@@ -2133,8 +2181,21 @@ public partial class MainWindow : System.Windows.Window
     /// </summary>
     private void EnsureWindowOnPrimaryScreen()
     {
-        if (_screenIndex >= 0 || _fullscreenRequested || _wallRequested || _wallQuadsRequested)
+        // Default: always open on the PRIMARY screen (main monitor). Only explicit
+        // output args (--fullscreen/--wall/--wall-quads) move the main window.
+        // --screen N em monitor nao-primario: redireciona para ProgramOut (feed limpo)
+        // e mantem a UI na tela principal (coerencia de operacao).
+        if (_fullscreenRequested || _wallRequested || _wallQuadsRequested)
             return;
+        if (_screenIndex >= 0)
+        {
+            var screens = Forms.Screen.AllScreens;
+            var target = (_screenIndex < screens.Length) ? _screenIndex : 0;
+            var primaryIdx = Array.FindIndex(screens, s => s.Primary);
+            if (primaryIdx < 0) primaryIdx = 0;
+            if (target == primaryIdx) return; // fullscreen da janela principal no primario
+            // nao-primario: ProgramOut no alvo, UI fica no primario (segue abaixo)
+        }
         var primary = Forms.Screen.PrimaryScreen;
         if (primary == null) return;
         var wa = primary.WorkingArea;
@@ -2142,9 +2203,10 @@ public partial class MainWindow : System.Windows.Window
         var h = Math.Min(Height, wa.Height);
         Width = w;
         Height = h;
-        Left = wa.Left + (wa.Width - w) / 2.0;
-        Top = wa.Top + (wa.Height - h) / 2.0;
+        Left = wa.Left + Math.Max(0, (wa.Width - w) / 2.0);
+        Top = wa.Top + Math.Max(0, (wa.Height - h) / 2.0);
         WindowStartupLocation = WindowStartupLocation.Manual;
+        WindowState = WindowState.Normal;
         _logger?.Info($"[Output] console centered on primary {primary.DeviceName} {wa}");
     }
 
@@ -4977,7 +5039,26 @@ void main()
             _initialized = true;
             if (_output != null)
             {
-                if (_screenIndex >= 0) _output.Apply(_screenIndex, fullscreen: true);
+                if (_screenIndex >= 0)
+                {
+                    // Coerente para VJ: UI de operacao fica na tela principal;
+                    // a saida fullscreen limpa vai para a tela escolhida (--screen).
+                    // Assim a operacao nunca some atras do projetor.
+                    var screens = Forms.Screen.AllScreens;
+                    var target = (_screenIndex < screens.Length) ? _screenIndex : 0;
+                    var primaryIdx = Array.FindIndex(screens, s => s.Primary);
+                    if (primaryIdx < 0) primaryIdx = 0;
+                    if (target != primaryIdx)
+                    {
+                        _programOutRequested = true;
+                        _outScreenArg = target;
+                        _logger?.Info($"[Output] --screen {target} => program-out on display, UI stays on primary");
+                    }
+                    else
+                    {
+                        _output.Apply(target, fullscreen: true);
+                    }
+                }
                 else if (_fullscreenRequested) _output.Apply(0, fullscreen: true);
             }
             ApplyWallConfig();

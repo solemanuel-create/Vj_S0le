@@ -7,7 +7,7 @@
         Icon="pack://application:,,,/Assets/VjS0le.ico"
         Background="#FF07090C" Foreground="#FFDFE8F2"
         FontFamily="Segoe UI" FontSize="12"
-        WindowStartupLocation="CenterScreen"
+        WindowStartupLocation="Manual"
         Loaded="Window_Loaded" Closed="Window_Closed">
     <Window.Resources>
         <SolidColorBrush x:Key="Bg" Color="#07090C"/>
