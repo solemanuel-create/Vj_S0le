@@ -2083,6 +2083,9 @@ public partial class MainWindow : System.Windows.Window
     {
         var logDir = Path.Combine(DataDir, "logs");
         _logger = new FileLogger(logDir);
+        // Hot-plug/resolution changes: OutputModule re-applies the console
+        // window; this handler re-resolves the program-out target display.
+        Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnSystemDisplaySettingsChanged;
         _startedAt = DateTimeOffset.Now;
         _logger.Info("=== Vj_S0le_0 Phase 12 startup ===");
         _logger.Info($"OS: {Environment.OSVersion}");
@@ -8606,6 +8609,23 @@ void main()
 
     /// <summary>Open (or re-target) the dedicated clean-feed window and push
     /// the program resolution into the renderer.</summary>
+    /// <summary>Resolve the program-out target screen index: prefer the
+    /// persisted DeviceName (stable across hot-plug index reshuffles), then
+    /// the stored index, then the first non-primary display, then primary.</summary>
+    private static int ResolveProgramOutScreenIndex(ProgramOutSettings? po, System.Windows.Forms.Screen[] screens)
+    {
+        if (screens.Length == 0) return -1;
+        if (po?.ScreenDevice is { Length: > 0 } dev)
+        {
+            var byName = Array.FindIndex(screens, s =>
+                string.Equals(s.DeviceName, dev, StringComparison.OrdinalIgnoreCase));
+            if (byName >= 0) return byName;
+        }
+        if (po != null && po.Screen >= 0 && po.Screen < screens.Length) return po.Screen;
+        var nonPrimary = Array.FindIndex(screens, s => !s.Primary);
+        return nonPrimary >= 0 ? nonPrimary : 0;
+    }
+
     private void OpenProgramOut(int screenIndex, int width, int height)
     {
         if (_render == null) return;
@@ -8617,7 +8637,8 @@ void main()
         var idx = screenIndex;
         if (idx < 0 || idx >= screens.Length)
         {
-            idx = Array.FindIndex(screens, s => !s.Primary);
+            var poIn = _project?.Current.ProgramOut;
+            idx = ResolveProgramOutScreenIndex(poIn, screens);
             if (idx < 0) idx = 0;
         }
         var screen = screens[idx];
@@ -8630,12 +8651,94 @@ void main()
         _programOutWindow.ShowFullscreenOn(screen);
 
         var po = _project?.Current.ProgramOut;
-        if (po != null) { po.Screen = idx; po.Width = width; po.Height = height; }
+        if (po != null)
+        {
+            po.Screen = idx;
+            po.ScreenDevice = screen.DeviceName;
+            po.Width = width; po.Height = height;
+        }
         ApplyProgramOutRenderSize();
         _project?.MarkDirty("program-out");
         _logger?.Info($"[Output] program-out on {screen.DeviceName} {screen.Bounds.Width}x{screen.Bounds.Height} res={width}x{height}");
         StatusText.Text = $"Status: PROGRAM OUT → {screen.DeviceName} ({width}x{height})";
         RefreshProgramOutPanel();
+    }
+
+    /// <summary>Display topology changed (hot-plug / resolution / arrangement):
+    /// re-resolve the program-out target by DeviceName and re-cover the screen.
+    /// If the persisted target display vanished, suspend the window (the feed
+    /// must never jump onto the console screen) and re-open automatically when
+    /// the display comes back.</summary>
+    private void OnDisplayTopologyChanged()
+    {
+        try
+        {
+            _logger?.Info("[Output] Display topology changed; re-resolving program-out");
+            RefreshProgramOutPanel();
+            var po = _project?.Current.ProgramOut;
+            if (po == null || _render == null || !po.Enabled) return;
+
+            System.Windows.Forms.Screen[] screens;
+            try { screens = System.Windows.Forms.Screen.AllScreens; }
+            catch { return; }
+            if (screens.Length == 0) return;
+
+            int targetIdx;
+            if (po.ScreenDevice is { Length: > 0 } dev)
+            {
+                // Strict mode: the physical target is gone -> suspend, do NOT
+                // fall back to the console/primary screen mid-show.
+                targetIdx = Array.FindIndex(screens, s =>
+                    string.Equals(s.DeviceName, dev, StringComparison.OrdinalIgnoreCase));
+                if (targetIdx < 0)
+                {
+                    if (_programOutWindow != null)
+                    {
+                        _logger?.Warn($"[Output] program-out target {dev} disconnected; feed suspended");
+                        _programOutWindow.CloseFromOwner();
+                        _programOutWindow = null;
+                        StatusText.Text = "Status: PROGRAM OUT suspenso (display removido)";
+                    }
+                    return;
+                }
+            }
+            else
+            {
+                targetIdx = ResolveProgramOutScreenIndex(po, screens);
+                if (targetIdx < 0) return;
+            }
+            var target = screens[targetIdx];
+
+            if (_programOutWindow == null)
+            {
+                OpenProgramOut(targetIdx, po.Width, po.Height);
+                return;
+            }
+
+            // Same device but bounds/resolution may have changed.
+            var b = target.Bounds;
+            var scale = OutputModule.DpiScaleAt(b.Left + b.Width / 2, b.Top + b.Height / 2);
+            var needMove = Math.Abs(_programOutWindow.Left - b.Left / scale) > 0.5
+                || Math.Abs(_programOutWindow.Top - b.Top / scale) > 0.5
+                || Math.Abs(_programOutWindow.Width - b.Width / scale) > 0.5
+                || Math.Abs(_programOutWindow.Height - b.Height / scale) > 0.5;
+            var changed = po.Screen != targetIdx
+                || !string.Equals(po.ScreenDevice, target.DeviceName, StringComparison.OrdinalIgnoreCase);
+            if (!needMove && !changed) return;
+
+            _programOutWindow.ShowFullscreenOn(target);
+            po.Screen = targetIdx;
+            po.ScreenDevice = target.DeviceName;
+            ApplyProgramOutRenderSize(); // native res (0x0) may follow the new display
+            if (changed) _project?.MarkDirty("program-out");
+            _logger?.Info($"[Output] program-out retargeted -> {target.DeviceName} {b.Width}x{b.Height}");
+            StatusText.Text = $"Status: PROGRAM OUT → {target.DeviceName}";
+            RefreshProgramOutPanel();
+        }
+        catch (Exception ex)
+        {
+            _logger?.Warn($"[Output] display topology handling failed: {ex.Message}");
+        }
     }
 
     private void OnProgramOutClosedExternally()
@@ -8679,7 +8782,16 @@ void main()
             else _render.SetProgramOutput(0, 0);
             return;
         }
-        OpenProgramOut(po.Screen, po.Width, po.Height);
+        // Resolve via DeviceName first so a persisted target survives display
+        // index reshuffles across reboots/hot-plugs.
+        int idx = po.Screen;
+        try
+        {
+            var screens = System.Windows.Forms.Screen.AllScreens;
+            idx = ResolveProgramOutScreenIndex(po, screens);
+        }
+        catch { /* fall back to stored index */ }
+        OpenProgramOut(idx, po.Width, po.Height);
     }
 
     private void ProgramOutBtn_Click(object sender, RoutedEventArgs e)
@@ -9203,10 +9315,18 @@ void main()
         }
     }
 
+    private void OnSystemDisplaySettingsChanged(object? sender, EventArgs e)
+    {
+        // Defer past the OS settle time (same pattern as OutputModule) so
+        // Screen.AllScreens reflects the final topology, and stay on UI thread.
+        Dispatcher.BeginInvoke(new Action(OnDisplayTopologyChanged), DispatcherPriority.Background);
+    }
+
     private void Window_Closed(object sender, EventArgs e)
     {
         try
         {
+            Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnSystemDisplaySettingsChanged;
             StopRenderLoop();
             // The program-out window cancels external closes by design —
             // close it through the owner path before the app tears down.

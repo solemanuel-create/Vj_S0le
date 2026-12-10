@@ -55,10 +55,13 @@ Checklist original (quando houver projetor):
      c) **Estimativa conservadora**: `render_ms_max` + 2×(1000/fps_min)
         já cobre DWM compose + 1 frame de scanout; se ficar < 50ms o gate
         passa por margem.
-4. Hot-unplug físico: com `--screen 1 --fullscreen`, puxar o cabo do
-   projetor por ~5s e reconectar.
-   - [ ] Sem crash; log mostra `[Output] Display settings changed` e
-     fallback para a primária; reconexão reaplica `--screen 1` sozinho
+4. Hot-unplug físico: com `--screen 1 --fullscreen` (ou program-out na TV),
+   puxar o cabo por ~5s e reconectar.
+   - [ ] Sem crash; log mostra `[Output] Display settings changed` /
+     `Display topology changed`; reconexão reaplica o alvo sozinho.
+     **Software (2026-12-10):** program-out agora re-resolve por
+     `screen_device` (DeviceName), **suspende** o feed se o display sumir
+     (nunca cobre o console) e reabre na reconexão — validar no hardware.
 
 ## Gate B — Controlador MIDI físico ✅ APROVADO 2026-12-08 (APC40)
 

@@ -1165,3 +1165,21 @@ adaptada ao `webcam_motion` — apenas as partes compativeis com a arquitetura.
 **Validacao:** 7 testes unitarios do core (aprendizado de fundo, blob unico/
 duplos, min-area, IDs estaveis, absorcao de parado, reset) + smoke live
 30s com webcam real (blobs 2-6 detectados, fps saudavel).
+
+### Adendo 10 - Hot-plug de displays: program-out re-target por DeviceName (2026-12-10)
+
+Fontes consultadas ao investigar o gap de hot-unplug do program-out:
+
+| Fonte | O que foi observado | Aplicacao no Vj_S0le_0 |
+|---|---|---|
+| StackOverflow #35006524 (WPF keep maximized on screen switch) | Reagir a DisplaySettingsChanged imediatamente falha; resposta deve ir para o Dispatcher com prioridade baixa para rodar depois que o OS assenta | `OnSystemDisplaySettingsChanged` -> `Dispatcher.BeginInvoke(..., Background)` antes de re-resolver telas |
+| dotnet/wpf issue #9042 | Monitores desligados podem derrubar render thread (UCEERR_RENDERTHREADFAILURE) com D3DImage; workaround = ouvir DisplaySettingsChanging/Changed | Nao aplicavel diretamente (program-out usa WriteableBitmap, nao D3DImage; GL e' SharpGL/OpenGL), mas reforca a necessidade de re-resolver no evento em vez de confiar em estado stale |
+| SciChart blog "Window Positioning and DPI in WPF" | Bounds/posicao em pixels fisicos; dividir por DPI scale por monitor; MoveWindow como alternativa a Left/Top | `ShowFullscreenOn` ja divide por `DpiScaleAt` — reuso no retarget; sem mudanca necessaria |
+| Resolume forum t=20248/t=17969/t=10538 | Indices de display do OS mudam entre reboot/hotplug de forma imprevisivel — dor conhecida da industria; workaround de hardware = EDID manager | Persistir `screen_device` (DeviceName estavel, ex. \.\DISPLAY5) alem do indice; resolver por nome primeiro, indice so' como fallback |
+| OutputModule.OnDisplaySettingsChanged (interno) | Ja re-aplica a janela principal no evento — o gap era so' o program-out | Novo handler no MainWindow cobre o program-out; OutputModule inalterado |
+
+**Bug corrigido:** program-out nao reposicionava/reabria quando um display
+saia ou entrava — a janela ficava stale no desktop virtual e o feed podia
+cair na tela errada. Agora: DeviceName persistido, suspensao quando o alvo
+some (nunca cobre o console no meio de um set) e reabertura automatica na
+reconexao.

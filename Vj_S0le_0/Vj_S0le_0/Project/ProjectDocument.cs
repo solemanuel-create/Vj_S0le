@@ -904,6 +904,12 @@ public sealed class ProgramOutSettings
     [JsonPropertyName("screen")]
     public int Screen { get; set; } = -1;
 
+    /// <summary>Stable display identity (Forms.Screen.DeviceName, e.g.
+    /// "\\.\DISPLAY5"). Preferred over the volatile index when re-resolving
+    /// the target after hot-plug / display topology changes.</summary>
+    [JsonPropertyName("screen_device")]
+    public string? ScreenDevice { get; set; }
+
     /// <summary>Program render resolution in pixels; 0x0 = native
     /// resolution of the target display.</summary>
     [JsonPropertyName("width")]

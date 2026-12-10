@@ -745,3 +745,27 @@ UI mostra `b=`; `--smoke-tracking` estendido (`webcam=ok` exige b>=1).
 
 **Validacao:** 7 testes unitarios + smoke live 30s com `webcam:HD` real
 (321 frames, blobs 2-6, fps_avg=31,3).
+
+## ADR — program-out: re-target por DeviceName + suspensao em hot-unplug (2026-12-10)
+
+**Contexto:** Gate A pedia hot-unplug do cabo de display. O OutputModule ja'
+re-aplica a janela principal em DisplaySettingsChanged, mas o program-out
+(ProgramOutWindow) nunca era reposicionado — gap estrutural confirmado em
+codigo (nao foi possivel confirmar se o usuario de fato desconectou na
+rodada de 120s; o log nao registrou o evento).
+
+**Decisao:**
+- `ProgramOutSettings.screen_device` (DeviceName, ex. \.\DISPLAY5) persistido
+  ao lado do indice `screen` — indices do Windows sao volateis entre
+  hot-plug/reboot (problema documentado ate no forum do Resolume).
+- Resolucao de alvo: DeviceName -> indice -> primeiro nao-primario -> primario.
+- `MainWindow` assina `SystemEvents.DisplaySettingsChanged` e despacha com
+  prioridade Background (padrao SO/WPF para deixar o OS assentar a topologia).
+- Se o display alvo some: **suspende** o program-out (fecha a janela, mantem
+  `enabled=true`) em vez de mover o feed para o console — cobrir a UI no meio
+  de um set seria pior que ficar sem saida. Reconexao reabre
+  automaticamente no display correto.
+- Resolucao nativa (0x0) re-derivada do novo display no retarget.
+
+**Validacao:** build Release 0 avisos; teste fisico de hot-unplug pendente
+(repetir rodada de 120s com o build novo).
