@@ -4,6 +4,9 @@ Historico de mudancas no formato Keep a Changelog.
 
 ## [Unreleased]
 
+### Fixed
+- **KinectSensorAccess — heartbeat/ready:false:** `{"ready":true,"heartbeat":true}` a cada 3s nao e' mais logado como "sensor online" (vai p/ DEBUG com frames/seen); e `ready:false` nao marcava mais Ready=true (bug latente — linhas de erro sem campo `error` ligavam o sensor fantasma).
+
 ### Added
 - **Arbitragem USB webcam×kinect (MediaModule):** `webcam:*` e `kinect:*` sao mutuamente exclusivos — resolver uma classe ejeta as fontes da outra ("ultimo pedido vence"). Elimina o E_NUI_NOTPOWERED por contencao de banda/energia USB (validado no host de referencia). Sources de layers ja' resolvidas congelam ate' o proximo rebuild de cena.
 - **Skeleton cede USB automaticamente (KinectModule):** `UsbCompetitorActive` (poll de `MediaModule.HasCameraDeviceSources`) suspende o bridge do skeleton enquanto qualquer fonte de camera existir no cache e retoma sozinho ao liberar; `MediaModule.DeviceClaimed` suspende o skeleton ANTES do Open do webcam (zero janela de contencao).

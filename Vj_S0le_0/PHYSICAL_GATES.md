@@ -177,7 +177,7 @@ Hardware: +2 monitores/projetores (hoje só 2 telas: DISPLAY1 + DISPLAY5).
   `kinect:player` na mesma cena — convergiu para kinect:player, skeleton
   suspenso antes do Open, 45s de stream 640x480 sem `E_NUI_NOTPOWERED`,
   fps~32, shutdown limpo.
-- [ ] `kinect_skeleton` tracking com pessoa real (gate Fase 14).
+- [x] `kinect_skeleton` tracking com pessoa real: smoke 40s, `frames=1133` (~27fps de joints rastreados), sensor estavel, shutdown limpo. Obs: skeleton so' roda sem layers webcam:/kinect: na cena (arbitragem USB).
 - [ ] Botão REC / `tools/kinect-recover.ps1`: testar quando um driver
   realmente travar (hoje só testado o fluxo de elevação).
 

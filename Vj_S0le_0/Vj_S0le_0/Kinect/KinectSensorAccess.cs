@@ -157,11 +157,28 @@ internal sealed class KinectSensorAccess : IDisposable
                 _logger.Warn("[Kinect] bridge: " + Error);
                 return;
             }
-            if (root.TryGetProperty("ready", out _))
+            if (root.TryGetProperty("ready", out var ready) &&
+                ready.ValueKind == JsonValueKind.True)
             {
                 Ready = true;
                 Error = null;
-                _logger.Info("[Kinect] sensor online");
+                // O bridge emite {"ready":true,"heartbeat":true,...} a cada 3s —
+                // não é uma reconexão. Logar como "sensor online" enchia a
+                // sessão de falsos positivos; heartbeat vai para DEBUG com
+                // os contadores de frames que ele carrega.
+                if (root.TryGetProperty("heartbeat", out var hb) &&
+                    hb.ValueKind == JsonValueKind.True)
+                {
+                    var fr = root.TryGetProperty("frames", out var f) && f.ValueKind == JsonValueKind.Number
+                        ? f.GetInt64() : Frames;
+                    var sn = root.TryGetProperty("seen", out var s) && s.ValueKind == JsonValueKind.Number
+                        ? s.GetInt64() : 0;
+                    _logger.Debug($"[Kinect] heartbeat frames={fr} seen={sn}");
+                }
+                else
+                {
+                    _logger.Info("[Kinect] sensor online");
+                }
                 return;
             }
             if (root.TryGetProperty("joints", out var joints) && joints.ValueKind == JsonValueKind.Array)
