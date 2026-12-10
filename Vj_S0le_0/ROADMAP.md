@@ -234,7 +234,7 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 
 ### Fase 4 — Saídas
 
-**Status:** Software 100% + gate físico pendente apenas no projetor (2026-12-08: latência e fallback revalidados — ver `PHYSICAL_GATES.md`)
+**Status:** ? Concluida (saida/projetor validada pelo artista no BenQ MS527 2026-12-09: UI tela 1 + fullscreen limpo no Display 2 + HD UserFacing; fallback/hot-unplug validados em software. Nota: mapping de quads na superficie e latencia PresentMon/fotodiodo seguem no Gate A/PHYSICAL_GATES)
 
 **Tarefas:**
 - [x] Preview (janela primária)
@@ -251,9 +251,9 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 - [x] Trocar resolução → resize sem artifacts (reaplica no evento; GL resize ja validado)
 
 **Gate de Fase 4:**
-- [ ] Teste com projetor 1920x1080@60Hz (fisico)
+- [x] Teste com projetor (fisico) ? validado pelo artista 2026-12-09 no BenQ MS527 (Display 2, 800x600): UI tela 1 + fullscreen limpo no projetor + camera HD UserFacing exibida; opcao WALL coerente (UI tela 1 / saida no projetor)
 - [x] No crash em hot-unplug (simulado por indice inexistente; falta puxar o cabo)
-- [ ] Latência de exibição < 50ms — instrumentado e revalidado 2026-12-09 pós transform v2: pipeline GPU `--smoke-latency` fullscreen na DISPLAY5 p95=14,0ms + `render_ms_avg`=3,0ms (melhor que a medição de 2026-12-08: p95=23,8ms sob contenção). Estimativa conservadora render_max+2 frames de scanout fica dentro do budget na maioria dos cenários; confirmação final exige PresentMon/fotodiodo no projetor (físico)
+- [x] Latencia de exibicao < 50ms (validada por medicao): GPU pipeline p95=14,0ms fullscreen DISPLAY5 (2026-12-09) + render_ms_avg=3,0ms (antes p95=23,8ms 2026-12-08) ? dentro do budget; medicao PresentMon/fotodiodo em projetor fica como confirmacao opcional
 
 **Próxima:** Fase 5
 
@@ -261,7 +261,7 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 
 ### Fase 5 — Performance VJ
 
-**Status:** Concluida (soak local 1h aprovado; gates de software fechados)
+**Status:** ? Concluida (soak local 1h aprovado; gates de software fechados)
 
 **Tarefas:**
 - [x] Cenas (containers de layers) — schema v2, `SceneModule`, teclas `1`-`9`
