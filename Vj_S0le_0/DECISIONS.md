@@ -584,3 +584,26 @@ output transform era não-identidade.
 **Trade-off:** um blit fullscreen extra por frame (present FBO sempre
 renderizado) — custo desprezível vs. pipeline; alternativa de capturar o
 backbuffer foi descartada por depender do estado da janela WPF.
+
+## ADR — LIVE OUTPUT confinado à coluna central (2026-12-10)
+
+**Contexto:** o `GlControl` (`OutputLayer`) ocupava `Grid.RowSpan=3` — o
+viewport OpenGL cobria a janela inteira e os paineis (inspector, monitores,
+strips) renderizavam por cima do video, confundindo a composicao.
+
+**Decisao:** mover `GlControl` + `ChromeVf` para dentro de
+`LiveOutputArea` (Grid.Row=0 da coluna central), que passa a ter fundo
+proprio. Painéis ficam em colunas/linhas irmãs — o GL nunca é desenhado
+fora do seu retângulo.
+
+**Alternativas rejeitadas:** (a) manter GL fullscreen e recortar paineis
+com regiões transparentes — frágil e foge do padrão WPF; (b) janela GL
+separada "grudada" via Win32 (abordagem OpenTK/GameWindow) — adiciona
+complexidade de clipping/foco sem ganho; SharpGL dimensiona o viewport
+pelo RenderSize do próprio controle, então basta reposicionar o elemento.
+
+**Consequências:** `LiveOutputArea.TranslatePoint` (já usado por
+`SyncOverlayHitRects`) passa a corresponder exatamente ao viewport GL —
+overlays de Mapping/Advanced Output clipam corretamente sem mudança de
+codigo. Render targets internos continuam no tamanho do controle (menor
+que fullscreen) — custo desprezível, program-out mantém resolução própria.

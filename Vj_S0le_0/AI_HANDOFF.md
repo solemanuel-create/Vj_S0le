@@ -10,8 +10,8 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 |-------|-------|
 | **Data/Sessao** | 2026-12-09 |
 | **Fase Atual** | **Fase 12 (Live Cinema) CONCLUÍDA** — timeline/cues/setlist+auto-next/speed/MIDI Clock/MTC/LTC todos implementados e validados; gate de equipamento LTC real fica como nota externa. Próxima: Fases 14+ ou gates físicos do MVP |
-| **Branch/Commits locais** | `main`; pushes periódicos em `origin/main` (último: `c72fdb5` máscaras poligonais) |
-| **Status** | Build limpo, suíte 39/39. **Bloco P1 quase fechado:** máscaras poligonais (`c72fdb5`) + fontes independentes por slice (`source_mode`/`source_surface_id`, combo SLICE SOURCE). **Fixes de coerência:** homografia NDC→UV estava invertida (slices não desenhavam — DLT no sentido errado, `AdvancedOutputMathTests` cobre) e o monitor COMPOSITION passou a ler o `_programPresentFbo` (pixel-idêntico ao program-out; antes lia o FBO cru sem output transform). P1 resta só validação física com projetor. |
+| **Branch/Commits locais** | `main`; pushes periódicos em `origin/main` (último: `bed5a23` fontes independentes + fixes de coerência) |
+| **Status** | Build limpo, suíte 39/39. **Bloco P1 quase fechado:** máscaras poligonais + fontes independentes por slice (`source_mode`/`source_surface_id`, combo SLICE SOURCE). **Fixes de coerência:** homografia NDC→UV (slices não desenhavam), monitor COMPOSITION lê `_programPresentFbo` (pixel-idêntico ao program-out). **Layout:** `GlControl`+`ChromeVf` movidos para dentro de `LiveOutputArea` (coluna central) — GL não cobre mais os paineis; overlays de mapping clipam no rect correto. P1 resta só validação física com projetor. |
 
 ### ⏸️ Retomar depois — pendências Kinect (ver KNOWN_ISSUES.md)
 

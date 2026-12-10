@@ -23,6 +23,7 @@ Historico de mudancas no formato Keep a Changelog.
 - **Program-out preto com UV Remap ativo:** `RenderProgramPresent` só era chamado no branch `compBound`; no caminho `remapPath` (Advanced Output + UV lookup) o FBO de present nunca era renderizado e a janela dedicada ficava preta. Agora o present do program-out roda também no branch remap.
 - **Slices do Advanced Output invisíveis (homografia invertida):** `TryComputeInverseHomography` resolvia a DLT no sentido UV→NDC, mas o shader precisa de NDC→UV — todo fragment caía no `discard` de UV fora de [0,1]. Corrigido trocando as correspondências na DLT; teste de regressão `AdvancedOutputMathTests` adicionado.
 - **COMPOSITION monitor incoerente com a saída:** o card lia o `_compositionFbo` cru (sem output transform) enquanto o program-out e o present local mostram o frame transformado. O monitor agora lê o `_programPresentFbo` — o mesmo FBO do program-out, pixel-idêntico por construção; o present é renderizado todo frame para alimentar o monitor (fallback para o FBO cru se o present falhar; blackout limpa o target).
+- **Painéis sobrepostos ao LIVE OUTPUT:** o `GlControl` cobria a janela inteira (`RowSpan=3`) e os paineis renderizavam por cima do vídeo. O controle GL + viewfinder (`ChromeVf`) agora vivem dentro de `LiveOutputArea`, na coluna central do workspace — o viewport OpenGL fica confinado à área de vídeo e os overlays de mapping clipam corretamente (SharpGL dimensiona o viewport pelo RenderSize do próprio controle).
 
 ## [0.14.1-phase1-gate] - 2026-12-07
 

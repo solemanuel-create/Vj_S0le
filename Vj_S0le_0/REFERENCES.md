@@ -1061,3 +1061,20 @@ e a causa raiz do slice invisível (regra de ouro):
 onde o shader espera a inversa — todo fragment caía no `discard` de UV fora
 de [0,1]) e de fonte de captura (monitor lia o FBO pré-transform). Ambos
 corrigidos na fonte, não com workaround visual.
+
+### Adendo 5 — Viewport GL confinado a um container dedicado (2026-12-10)
+
+Pesquisa antes de corrigir o bug "menus/painéis aparecem sobre o LIVE
+OUTPUT" (regra de ouro):
+
+| Fonte | O que foi observado | Aplicacao |
+|---|---|---|
+| [SharpGL — OpenGLControl.xaml.cs](https://github.com/dwmkerr/sharpgl/blob/master/source/SharpGL/Core/SharpGL.WPF/OpenGLControl.xaml.cs) | O controle faz `gl.SetDimensions(w,h)` + `Viewport(0,0,w,h)` com o **seu próprio RenderSize** no `Loaded`/`SizeChanged` — ou seja, o viewport GL é sempre o retângulo do controle, não o da janela. | Move-lo para dentro da célula `LiveOutputArea` (Grid `*` da coluna central) faz o viewport encolher junto — sem código extra de viewport. |
+| [CodeProject — OpenGL in .NET Getting Started](https://www.codeproject.com/Articles/749543/OpenGL-in-NET-Getting-Started) e [OpenTK/WPF integration](https://www.codeproject.com/Articles/5378432/OpenGL-and-WPF-Integrating-an-OpenGL-Window-inside) | Todos os exemplos hospedam o controle GL dentro de um container de layout (Grid/DockPanel cell); a alternativa de janela GL "por cima" exige clipping manual e fica "glued" à área designada — reinventar isso em WPF não compensa. | O padrão da comunidade é exatamente o que foi aplicado: GL como filho da área de vídeo, painéis como irmãos no Grid — nunca `RowSpan` sobre a janela toda. |
+
+**Conclusao:** o bug era arquitetural — `OutputLayer` com `RowSpan=3`
+desenhava o GL atras de todos os paineis e a coluna central ficava vazia.
+A correcao segue o padrao SharpGL/WPF: controle dentro do proprio
+retangulo de video. Os overlays de mapping (`GetOverlayRegions` /
+`SyncOverlayHitRects`) ja clipavam em `LiveOutputArea` — agora o rect
+coincide de fato com o viewport GL.

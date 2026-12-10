@@ -342,38 +342,6 @@
             <RowDefinition Height="20"/>
         </Grid.RowDefinitions>
 
-        <!-- ================= OUTPUT LAYER (GL cobre a janela inteira) ================= -->
-        <Grid x:Name="OutputLayer" Grid.Row="0" Grid.RowSpan="3">
-            <gl:OpenGLControl x:Name="GlControl"
-                              OpenGLInitialized="GlControl_OpenGLInitialized"
-                              OpenGLDraw="GlControl_OpenGLDraw"
-                              Resized="GlControl_Resized"
-                              RenderContextType="FBO"
-                              RenderTrigger="Manual"
-                              DrawFPS="False"/>
-            <Grid x:Name="ChromeVf" IsHitTestVisible="False">
-                <Border x:Name="VfTl" Width="14" Height="14" HorizontalAlignment="Left" VerticalAlignment="Top"
-                        Margin="10,8,0,0" BorderBrush="{StaticResource Acc}" BorderThickness="1,0,0,1"/>
-                <Border x:Name="VfTr" Width="14" Height="14" HorizontalAlignment="Right" VerticalAlignment="Top"
-                        Margin="0,8,10,0" BorderBrush="{StaticResource Acc}" BorderThickness="0,0,1,1"/>
-                <Border x:Name="VfBl" Width="14" Height="14" HorizontalAlignment="Left" VerticalAlignment="Bottom"
-                        Margin="10,0,0,8" BorderBrush="{StaticResource Acc}" BorderThickness="1,0,0,0"/>
-                <Border x:Name="VfBr" Width="14" Height="14" HorizontalAlignment="Right" VerticalAlignment="Bottom"
-                        Margin="0,0,10,8" BorderBrush="{StaticResource Acc}" BorderThickness="0,0,1,0"/>
-                <TextBlock x:Name="VpTagText" Style="{StaticResource Mono}" FontSize="10"
-                           Foreground="{StaticResource Muted}" Margin="18,34,0,0"
-                           HorizontalAlignment="Left" VerticalAlignment="Top">
-                    <Run Text="SCENE --"/><Run Text=" · standby" Foreground="{StaticResource Faint}"/>
-                </TextBlock>
-                <TextBlock x:Name="VpHudText" Style="{StaticResource Mono}" FontSize="9"
-                           Foreground="{StaticResource Acc}" Opacity="0.6" Margin="0,0,18,26"
-                           HorizontalAlignment="Right" VerticalAlignment="Bottom" Text="OUT·AUX1"/>
-                <TextBlock x:Name="VpResText" Style="{StaticResource Mono}" FontSize="9"
-                           Foreground="{StaticResource Faint}" Margin="0,34,18,0"
-                           HorizontalAlignment="Right" VerticalAlignment="Top" Text=""/>
-            </Grid>
-        </Grid>
-
         <!-- ================= TOP BAR ================= -->
         <Border x:Name="ChromeTop" Grid.Row="0" Background="#E60E1218" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1">
             <Grid>
@@ -590,8 +558,38 @@
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
-                <!-- video vem do OutputLayer atras; aqui fica so o header flutuante -->
-                <Grid x:Name="LiveOutputArea" Grid.Row="0" IsHitTestVisible="False"/>
+                <!-- LIVE OUTPUT: o GL renderiza somente dentro desta area —
+                     painéis laterais/inferiores nunca sobrepõem o programa. -->
+                <Grid x:Name="LiveOutputArea" Grid.Row="0" Background="#FF2020">
+                    <gl:OpenGLControl x:Name="GlControl"
+                                      OpenGLInitialized="GlControl_OpenGLInitialized"
+                                      OpenGLDraw="GlControl_OpenGLDraw"
+                                      Resized="GlControl_Resized"
+                                      RenderContextType="FBO"
+                                      RenderTrigger="Manual"
+                                      DrawFPS="False"/>
+                    <Grid x:Name="ChromeVf" IsHitTestVisible="False">
+                        <Border x:Name="VfTl" Width="14" Height="14" HorizontalAlignment="Left" VerticalAlignment="Top"
+                                Margin="10,8,0,0" BorderBrush="{StaticResource Acc}" BorderThickness="1,0,0,1"/>
+                        <Border x:Name="VfTr" Width="14" Height="14" HorizontalAlignment="Right" VerticalAlignment="Top"
+                                Margin="0,8,10,0" BorderBrush="{StaticResource Acc}" BorderThickness="0,0,1,1"/>
+                        <Border x:Name="VfBl" Width="14" Height="14" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                                Margin="10,0,0,8" BorderBrush="{StaticResource Acc}" BorderThickness="1,0,0,0"/>
+                        <Border x:Name="VfBr" Width="14" Height="14" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                Margin="0,0,10,8" BorderBrush="{StaticResource Acc}" BorderThickness="0,0,1,0"/>
+                        <TextBlock x:Name="VpTagText" Style="{StaticResource Mono}" FontSize="10"
+                                   Foreground="{StaticResource Muted}" Margin="18,34,0,0"
+                                   HorizontalAlignment="Left" VerticalAlignment="Top">
+                            <Run Text="SCENE --"/><Run Text=" · standby" Foreground="{StaticResource Faint}"/>
+                        </TextBlock>
+                        <TextBlock x:Name="VpHudText" Style="{StaticResource Mono}" FontSize="9"
+                                   Foreground="{StaticResource Acc}" Opacity="0.6" Margin="0,0,18,26"
+                                   HorizontalAlignment="Right" VerticalAlignment="Bottom" Text="OUT·AUX1"/>
+                        <TextBlock x:Name="VpResText" Style="{StaticResource Mono}" FontSize="9"
+                                   Foreground="{StaticResource Faint}" Margin="0,34,18,0"
+                                   HorizontalAlignment="Right" VerticalAlignment="Top" Text=""/>
+                    </Grid>
+                </Grid>
                 <Border VerticalAlignment="Top" Background="#B30E1218" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1">
                     <DockPanel Margin="12,7">
                                     <TextBlock x:Name="WorkspaceModeText" Text="LIVE OUTPUT" FontSize="10" FontWeight="Bold"
