@@ -5721,6 +5721,7 @@ void main()
 
     private Audio.AudioOutputDevice? _audioOut;
     private bool _audioOutDevicesLoaded;
+    private string _audioOutDevicesBackend = "";
 
     /// <summary>Lazy: WASAPI so' sobe quando ha settings/midia para tocar.</summary>
     private Audio.AudioOutputDevice AudioOut
@@ -5741,6 +5742,7 @@ void main()
         var s = _project?.Current?.Audio;
         if (s == null) return;
         var o = AudioOut;
+        o.SetBackend(s.OutputDriver ?? "wasapi");
         o.SetDevice(s.OutputDevice ?? "");
         o.Volume = (float)s.OutputVolume;
         o.EqLowDb = (float)s.EqLowDb;
@@ -5748,13 +5750,24 @@ void main()
         o.EqHiDb = (float)s.EqHiDb;
     }
 
+    private string CurrentAudioBackend =>
+        Audio.AudioOutputDevice.IsValidBackend(_project?.Current?.Audio?.OutputDriver)
+            ? _project!.Current.Audio.OutputDriver! : "wasapi";
+
     private void RefreshAudioOutDevices()
     {
         if (AudioOutCombo == null) return;
+        var backend = CurrentAudioBackend;
         var selected = AudioOutCombo.SelectedItem is ComboBoxItem ci ? ci.Tag as string : "";
         AudioOutCombo.Items.Clear();
-        AudioOutCombo.Items.Add(new ComboBoxItem { Content = "(padrao do Windows)", Tag = "" });
-        foreach (var ep in Audio.AudioOutputDevice.EnumerateDevices())
+        var defLabel = backend switch
+        {
+            "asio" => "(primeiro driver ASIO)",
+            "mme" => "(padrao do Windows)",
+            _ => "(padrao do Windows)"
+        };
+        AudioOutCombo.Items.Add(new ComboBoxItem { Content = defLabel, Tag = "" });
+        foreach (var ep in Audio.AudioOutputDevice.EnumerateDevices(backend))
         {
             var name = ep.Name.Length > 44 ? ep.Name[..44] + "…" : ep.Name;
             AudioOutCombo.Items.Add(new ComboBoxItem { Content = name, Tag = ep.Id, ToolTip = ep.Name });
@@ -5762,10 +5775,34 @@ void main()
         foreach (ComboBoxItem item in AudioOutCombo.Items)
             if (string.Equals(item.Tag as string, selected, StringComparison.Ordinal))
             { item.IsSelected = true; break; }
+        _audioOutDevicesBackend = backend;
         _audioOutDevicesLoaded = true;
     }
 
-    private void AudioOutRefresh_Click(object sender, RoutedEventArgs e) => RefreshAudioOutDevices();
+    private void AudioDriverCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_syncingAudioUi || _project == null || AudioDriverCombo.SelectedItem is not ComboBoxItem item) return;
+        var driver = item.Tag as string ?? "wasapi";
+        var audio = _project.Current.Audio;
+        if (string.Equals(audio.OutputDriver, driver, StringComparison.Ordinal)) return;
+        audio.OutputDriver = driver;
+        audio.OutputDevice = ""; // id do backend anterior nao vale no novo
+        _project.MarkDirty("audio-out");
+        AudioOut.SetBackend(driver);
+        AudioOut.SetDevice("");
+        _audioOutDevicesLoaded = false;
+        RefreshAudioOutDevices();
+        if (AudioOutCombo != null)
+            foreach (ComboBoxItem ci in AudioOutCombo.Items)
+                if (string.Equals(ci.Tag as string, "", StringComparison.Ordinal)) { ci.IsSelected = true; break; }
+        StatusText.Text = $"Status: driver de saida '{item.Content}' — dispositivo: padrao";
+    }
+
+    private void AudioOutRefresh_Click(object sender, RoutedEventArgs e)
+    {
+        _audioOutDevicesLoaded = false;
+        RefreshAudioOutDevices();
+    }
 
     private void AudioOutCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -5839,10 +5876,15 @@ void main()
         var ps = _project?.Current?.Audio;
         if (ps != null)
         {
-            if (!_audioOutDevicesLoaded) RefreshAudioOutDevices();
+            if (!_audioOutDevicesLoaded || _audioOutDevicesBackend != CurrentAudioBackend)
+                RefreshAudioOutDevices();
             _syncingAudioUi = true;
             try
             {
+                if (AudioDriverCombo != null)
+                    foreach (ComboBoxItem item in AudioDriverCombo.Items)
+                        if (string.Equals(item.Tag as string, ps.OutputDriver ?? "wasapi", StringComparison.Ordinal))
+                        { item.IsSelected = true; break; }
                 if (AudioOutCombo != null)
                     foreach (ComboBoxItem item in AudioOutCombo.Items)
                         if (string.Equals(item.Tag as string, ps.OutputDevice ?? "", StringComparison.Ordinal))

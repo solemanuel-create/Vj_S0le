@@ -247,9 +247,12 @@ public sealed class ProjectStore
             // (disabled, 127.0.0.1:9000 out / :9001 in @30Hz), so nothing to backfill.
             // v18 -> v19: layer audio_enabled defaults false through the
             // deserializer (silent clips stay silent), so nothing to backfill.
+            // v19 -> v20: audio.output_driver defaults "wasapi" through the
+            // deserializer (existing projects keep WASAPI endpoints), so
+            // nothing to backfill.
             doc.SchemaVersion++;
         }
-        doc.AppVersion = "0.19.0-installations";
+        doc.AppVersion = "0.20.0-audio-drivers";
         return doc;
     }
 

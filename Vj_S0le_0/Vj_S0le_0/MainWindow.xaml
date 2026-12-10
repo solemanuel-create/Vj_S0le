@@ -1686,7 +1686,7 @@
                                 <Expander IsExpanded="False" BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,0" Margin="0,8,0,0" Padding="0">
                                     <Expander.Header>
                                         <DockPanel Margin="0,8,0,0">
-                                            <TextBlock Text="MONITOR OUT (WASAPI)" FontSize="8" FontWeight="SemiBold"
+                                            <TextBlock Text="MONITOR OUT (driver)" FontSize="8" FontWeight="SemiBold"
                                                        Foreground="{StaticResource Muted}" VerticalAlignment="Center"/>
                                             <Button x:Name="AudioOutRefreshBtn" Content="↻" Padding="4,0" FontSize="9"
                                                     Style="{StaticResource SegBtn}" DockPanel.Dock="Right"
@@ -1695,9 +1695,19 @@
                                         </DockPanel>
                                     </Expander.Header>
                                     <StackPanel Margin="0,4,0,8">
+                                <DockPanel Margin="0,0,0,2">
+                                    <TextBlock Text="DRIVER" FontSize="8" FontWeight="SemiBold" Foreground="{StaticResource Muted}"/>
+                                </DockPanel>
+                                <ComboBox x:Name="AudioDriverCombo" FontSize="9" Margin="0,0,0,4"
+                                          SelectionChanged="AudioDriverCombo_SelectionChanged"
+                                          ToolTip="Backend do driver de saida: WASAPI (recomendado, qualquer interface Windows), MME/waveOut (legado), ASIO (baixa latencia — requer driver ASIO instalado, ex.: Focusrite/Behringer/ASIO4ALL)">
+                                    <ComboBoxItem Content="WASAPI (Windows)" Tag="wasapi"/>
+                                    <ComboBoxItem Content="MME / waveOut" Tag="mme"/>
+                                    <ComboBoxItem Content="ASIO" Tag="asio"/>
+                                </ComboBox>
                                 <ComboBox x:Name="AudioOutCombo" FontSize="9" Margin="0,4,0,0"
                                           SelectionChanged="AudioOutCombo_SelectionChanged"
-                                          ToolTip="Dispositivo de saida para monitorar a midia local (qualquer interface com driver Windows)">
+                                          ToolTip="Dispositivo de saida para monitorar a midia local — endpoints do driver escolhido (interface fisica, cabo virtual, driver ASIO)">
                                     <ComboBoxItem Content="(padrao do Windows)" Tag=""/>
                                 </ComboBox>
                                 <DockPanel Margin="0,6,0,2">

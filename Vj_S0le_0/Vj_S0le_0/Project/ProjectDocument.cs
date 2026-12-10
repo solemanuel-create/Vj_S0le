@@ -10,13 +10,13 @@ namespace Vj_S0le_0.Project;
 
 public sealed class ProjectDocument
 {
-    public const int CurrentSchemaVersion = 19;
+    public const int CurrentSchemaVersion = 20;
 
     [JsonPropertyName("schema_version")]
     public int SchemaVersion { get; set; } = CurrentSchemaVersion;
 
     [JsonPropertyName("app_version")]
-    public string AppVersion { get; set; } = "0.19.0-installations";
+    public string AppVersion { get; set; } = "0.20.0-audio-drivers";
 
     [JsonPropertyName("created_at")]
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
@@ -661,8 +661,13 @@ public sealed class AudioSettings
     [JsonPropertyName("show_overlay")]
     public bool ShowOverlay { get; set; } = true;
 
-    /// <summary>Endpoint WASAPI de render (MMDevice.ID) para monitorar o
-    /// arquivo local — vazio = dispositivo default do Windows.</summary>
+    /// <summary>Backend do driver de saida: "wasapi" (endpoints MMDevice),
+    /// "mme" (waveOut legado, ids "mme:{i}") ou "asio" (drivers ASIO por nome).</summary>
+    [JsonPropertyName("output_driver")]
+    public string OutputDriver { get; set; } = "wasapi";
+
+    /// <summary>Endpoint do backend escolhido para monitorar o arquivo local —
+    /// vazio = dispositivo default do Windows / primeiro driver ASIO.</summary>
     [JsonPropertyName("output_device")]
     public string OutputDevice { get; set; } = "";
 

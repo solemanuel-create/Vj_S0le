@@ -22,6 +22,11 @@ Historico de mudancas no formato Keep a Changelog.
     - **Pendente (rodada 5+):** medir scroll do inspector em 768p, estados vazios do MAPPING CONTEXT já existem ("sem surfaces"/"--"), considerar colapsar `// CAMERA` (lista+NDI+vídeo) quando a cena já tem fontes suficientes.
 
 ### Added
+- **Saída de áudio com driver selecionável (schema v20; validação ASIO pendente):**
+  - **`AudioOutputDevice` multi-backend:** `wasapi` (default, endpoints MMDevice — qualquer interface Windows), `mme` (waveOut legado p/ devices que o WASAPI não expõe bem) e `asio` (**NAudio.Asio 3.3.0** — `AsioOut`/`AsioDevice`, baixa latência em interfaces com driver ASIO: Focusrite, Behringer, ASIO4ALL). Todos implementam `IWavePlayer` → mesmo pipeline PCM→EQ→volume→BufferedWaveProvider.
+  - **UI `MONITOR OUT`:** combo `DRIVER` (WASAPI/MME/ASIO) + combo de dispositivo re-enumerado por backend (ASIO lista nomes de driver; MME lista waveOut; ids `mme:{i}`). Troca de driver reseta o device para o default do backend novo.
+  - **Schema v20:** `audio.output_driver` (default `"wasapi"` — projetos antigos migram sem backfill).
+  - **Validação MIDI ao vivo:** piano por câmera → `MIDI OUTPUT` → porta virtual `Live TD` → listener python-rtmidi capturou **1.588 note on/off** (pentatônica, velocity∝movimento). **Descoberta:** `LoopBe Internal MIDI` está morta — driver existe mas o app LoopBe1 não está rodando (`loopBEMon.exe` sim); `Live TD` e `loopMIDI.exe` funcionam como loopback. CCs do tracking exigem `tracking.midi_channel >= 0` (opt-in, default -1).
 - **Fase 22 — Video local com áudio / clip A/V (schema v19; validação ao vivo pendente):**
   - **`VideoAudioBus`** (`Media/`): áudio das trilhas de vídeo locais segue o playhead do clipe — decode PCM único por arquivo (async) e janela cortada por frame em `PositionSeconds` do transporte; seek/loop/in-out/ping-pong/speed sincronizam de graça. `fileRate` estimado por layer (posição/Δt suavizado); clip "once" parado → silêncio. Mix único → WASAPI out + `InjectExternalPcm` (shaders reativos leem o mesmo sinal).
   - **`VideoAudioCore.MixInto`** (puro): PCM indexado por posição absoluta com interpolação; fileRate negativo = ping-pong ao contrário.

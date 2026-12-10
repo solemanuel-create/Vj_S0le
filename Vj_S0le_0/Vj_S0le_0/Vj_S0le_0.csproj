@@ -21,6 +21,7 @@
 
   <ItemGroup>
     <PackageReference Include="NAudio" Version="3.3.0" />
+    <PackageReference Include="NAudio.Asio" Version="3.3.0" />
     <PackageReference Include="SharpGL" Version="3.1.1" />
     <PackageReference Include="SharpGL.WPF" Version="3.1.1" />
     <PackageReference Include="System.IO.Ports" Version="9.0.0" />

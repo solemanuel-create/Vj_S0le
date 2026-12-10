@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using NAudio.CoreAudioApi;
 using NAudio.Wave;
 using Vj_S0le_0.Core;
@@ -7,10 +8,15 @@ using Vj_S0le_0.Core;
 namespace Vj_S0le_0.Audio;
 
 /// <summary>
-/// Saida de audio monitorada: toca o PCM do LocalAudioPlayer em qualquer
-/// endpoint WASAPI do Windows (Studio 24c, HDMI, speakers — qualquer interface
-/// com driver nativo). NAudio WasapiPlayer em shared mode faz o resample para
-/// a taxa nativa do dispositivo; nos entregamos float mono 48 kHz.
+/// Saida de audio monitorada com driver selecionavel:
+/// - "wasapi" (default): endpoints WASAPI via MMDeviceEnumerator — qualquer
+///   interface com driver Windows (Studio 24c, HDMI, speakers, cabos virtuais).
+/// - "mme": waveOut legado (winmm) — fallback para devices que o WASAPI
+///   nao expoe bem; ids "mme:{indice}".
+/// - "asio": drivers ASIO via NAudio.Asio (AsioOut, IWavePlayer) — baixa
+///   latencia em interfaces com driver ASIO (Focusrite, Behringer, ASIO4ALL).
+/// NAudio faz o resample para a taxa nativa em shared mode; nos entregamos
+/// float mono 48 kHz.
 ///
 /// Cadeia por amostra: resample linear -> volume -> EQ 3 bandas (biquads RBJ:
 /// low-shelf 200 Hz, peaking 1 kHz, high-shelf 4 kHz) -> BufferedWaveProvider.
@@ -27,10 +33,11 @@ public sealed class AudioOutputDevice : IDisposable
     private readonly ILogger? _logger;
     private readonly object _gate = new();
 
-    private WasapiPlayer? _player;
+    private IWavePlayer? _player;
     private BufferedWaveProvider? _buffer;
     private MMDevice? _device;
     private string _deviceId = "";
+    private string _backend = "wasapi";
     private float _volume = 0.8f;
     private readonly Biquad _low = new();
     private readonly Biquad _mid = new();
@@ -49,6 +56,12 @@ public sealed class AudioOutputDevice : IDisposable
     public AudioOutputDevice(ILogger? logger = null) => _logger = logger;
 
     public string DeviceId { get => _deviceId; private set => _deviceId = value; }
+    public string Backend { get => _backend; private set => _backend = value; }
+
+    public static readonly string[] Backends = { "wasapi", "mme", "asio" };
+
+    public static bool IsValidBackend(string? b) =>
+        b is "wasapi" or "mme" or "asio";
     public float Volume { get => _volume; set => _volume = Math.Clamp(value, 0f, 1.25f); }
     public bool IsPlaying => _player?.PlaybackState == PlaybackState.Playing;
 
@@ -56,18 +69,49 @@ public sealed class AudioOutputDevice : IDisposable
     public float EqMidDb { get => _eqMidDb; set { _eqMidDb = value; _eqDirty = true; } }
     public float EqHiDb  { get => _eqHiDb;  set { _eqHiDb  = value; _eqDirty = true; } }
 
-    /// <summary>Enderecos de render ativos (DataFlow.Render, DeviceState.Active).</summary>
-    public static List<Endpoint> EnumerateDevices()
+    /// <summary>Enderecos de render do backend: WASAPI = endpoints MMDevice,
+    /// MME = waveOut (id "mme:{i}"), ASIO = nomes de driver instalados.</summary>
+    public static List<Endpoint> EnumerateDevices(string backend = "wasapi")
     {
         var list = new List<Endpoint>();
         try
         {
-            using var en = new MMDeviceEnumerator();
-            foreach (var d in en.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active))
-                list.Add(new Endpoint(d.ID, d.FriendlyName));
+            switch (backend)
+            {
+                case "mme":
+                    for (var i = 0; i < WaveOut.DeviceCount; i++)
+                    {
+                        var caps = WaveOut.GetCapabilities(i);
+                        list.Add(new Endpoint($"mme:{i}", caps.ProductName));
+                    }
+                    break;
+                case "asio":
+                    foreach (var name in AsioDevice.GetDriverNames())
+                        list.Add(new Endpoint(name, name));
+                    break;
+                default:
+                    using (var en = new MMDeviceEnumerator())
+                        foreach (var d in en.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active))
+                            list.Add(new Endpoint(d.ID, d.FriendlyName));
+                    break;
+            }
         }
         catch { }
         return list;
+    }
+
+    /// <summary>Troca o backend de driver — reinicia o player com a mesma
+    /// fila se o deviceId ainda existir no novo backend.</summary>
+    public void SetBackend(string backend)
+    {
+        if (!IsValidBackend(backend)) backend = "wasapi";
+        lock (_gate)
+        {
+            if (_backend == backend) return;
+            _backend = backend;
+            _deviceId = "";
+            StopLocked();
+        }
     }
 
     /// <summary>Seleciona endpoint por ID (vazio = default do Windows).</summary>
@@ -118,6 +162,54 @@ public sealed class AudioOutputDevice : IDisposable
             if (_player != null) return;
             try
             {
+                var fmt = new WaveFormat(Rate, 16, 1);
+                _buffer = new BufferedWaveProvider(fmt, TimeSpan.FromSeconds(3))
+                {
+                    DiscardOnBufferOverflow = true
+                };
+                _player = CreatePlayerLocked();
+                _player.Init(_buffer);
+                _player.Play();
+                _logger?.Info($"[AudioOut] {_backend} playing device='{_device?.FriendlyName ?? DeviceLabel}' id='{_deviceId}'");
+            }
+            catch (Exception ex)
+            {
+                _logger?.Warn($"[AudioOut] open failed ({_backend}): {ex.Message}");
+                _player = null;
+                _buffer = null;
+            }
+        }
+    }
+
+    private string DeviceLabel => _backend switch
+    {
+        "mme" => _deviceId.StartsWith("mme:", StringComparison.Ordinal) && int.TryParse(_deviceId.AsSpan(4), out var n) && n >= 0 && n < WaveOut.DeviceCount
+            ? WaveOut.GetCapabilities(n).ProductName : "default",
+        "asio" => _deviceId.Length > 0 ? _deviceId : "default",
+        _ => _device?.FriendlyName ?? "default"
+    };
+
+    private IWavePlayer CreatePlayerLocked()
+    {
+        switch (_backend)
+        {
+            case "mme":
+            {
+                var num = -1;
+                if (_deviceId.StartsWith("mme:", StringComparison.Ordinal)
+                    && int.TryParse(_deviceId.AsSpan(4), out var n))
+                    num = n;
+                return new WaveOut { DeviceNumber = num, NumberOfBuffers = 4 };
+            }
+            case "asio":
+            {
+                var names = AsioDevice.GetDriverNames();
+                if (_deviceId.Length > 0 && names.Contains(_deviceId))
+                    return new AsioOut(_deviceId);
+                return names.Length > 0 ? new AsioOut(names[0]) : new AsioOut();
+            }
+            default:
+            {
                 MMDevice? dev = null;
                 if (_deviceId.Length > 0)
                 {
@@ -126,25 +218,11 @@ public sealed class AudioOutputDevice : IDisposable
                         if (d.ID == _deviceId) { dev = d; break; }
                 }
                 _device = dev; // null => default endpoint
-                var fmt = new WaveFormat(Rate, 16, 1);
-                _buffer = new BufferedWaveProvider(fmt, TimeSpan.FromSeconds(3))
-                {
-                    DiscardOnBufferOverflow = true
-                };
                 var builder = new WasapiPlayerBuilder()
                     .WithEventSync()
                     .WithLatency(80);
                 if (dev != null) builder = builder.WithDevice(dev);
-                _player = builder.Build();
-                _player.Init(_buffer);
-                _player.Play();
-                _logger?.Info($"[AudioOut] WASAPI playing device='{_device?.FriendlyName ?? "default"}' id='{_deviceId}'");
-            }
-            catch (Exception ex)
-            {
-                _logger?.Warn($"[AudioOut] open failed: {ex.Message}");
-                _player = null;
-                _buffer = null;
+                return builder.Build();
             }
         }
     }

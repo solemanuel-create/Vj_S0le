@@ -153,6 +153,9 @@ Referências de comunidades, software, workflows e recursos para VJ, videoarte, 
 |---------|-----------|
 | **NAudio .NET** | https://github.com/naudio/NAudio |
 | **NAudio WasapiPlayer / MMDeviceEnumerator** | Shared-mode WASAPI render: enumera endpoints por FriendlyName/ID e resample automático para a taxa nativa do device — escolhido para o MONITOR OUT (schema v15) no lugar de waveOut P/Invoke manual. https://github.com/naudio/NAudio/blob/master/Docs/Wasapi.md |
+| **NAudio WaveOut (winmm)** | Backend MME legado estável para devices que o WASAPI não expõe bem; `WaveOut.DeviceCount`/`GetCapabilities` enumeram por índice (ids `mme:{i}`). https://naudio.github.io/NAudio/api/NAudio.Wave.WaveOut.html |
+| **NAudio.Asio 3.3.0** | Pacote oficial NAudio 3 p/ drivers ASIO (`AsioOut`/`AsioDevice`, `IWavePlayer`); `GetDriverNames()` lista drivers instalados. Usado no backend `asio` do MONITOR OUT (schema v20). https://www.nuget.org/packages/NAudio.Asio/ + https://naudio.github.io/NAudio/docs/AsioPlayback.html |
+| **loopMIDI / LoopBe1 / loopBEMon** | Cabos MIDI virtuais Windows. Achado de validação: porta enumera ≠ porta roteia — LoopBe1 precisa do app rodando; `Live TD` e loopMIDI funcionam como loopback imediato. Útil p/ Vital/Ableton/TouchDesigner. |
 | **RBJ Audio EQ Cookbook** | Biquads low-shelf/peaking/high-shelf com coeficientes fechados (gain em dB) — base do EQ LOW/MID/HI da saída monitorada. https://www.w3.org/TR/webaudio/#BiquadFilterNode |
 | **ManagedBass** | https://github.com/ManagedBass/ManagedBass |
 | **WebAudio API Spec** | https://www.w3.org/TR/webaudio/ |

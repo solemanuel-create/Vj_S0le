@@ -1112,3 +1112,35 @@ UI de entrada e o áudio da trilha.
 de ~20-40ms por frame pode clicar na borda de loop (imperceptível na
 prática); offset de sincronia manual (parâmetro `syncoffset` do TD) fica
 como pendente se surgir latência.
+
+## ADR — Saída de áudio multi-driver (schema v20) + validação MIDI
+
+**Contexto:** usuário pediu seleção de driver de saída (ASIO / cabo virtual /
+físico) e confirmou que Vital/Ableton consomem MIDI via portas virtuais e
+interface física.
+
+**Pesquisa (regra de ouro):** docs NAudio 3 — `WasapiPlayer` (recomendado,
+shared mode com resample automático), `WaveOut` (winmm legado, estavel para
+devices que o WASAPI não expõe), e **`NAudio.Asio` 3.3.0** — pacote oficial
+recém-estável (`net9.0`), `AsioOut`/`AsioDevice` implementam `IWavePlayer`
+→ encaixa no pipeline `BufferedWaveProvider` existente sem reescrever nada.
+
+**Decisão:**
+1. `AudioOutputDevice.Backend` ∈ {wasapi, mme, asio} atrás de `IWavePlayer`;
+   `EnumerateDevices(backend)` retorna endpoints por backend (MMDevice.ID /
+   `mme:{i}` / nome do driver ASIO). Troca de backend zera o device — ids
+   não são portáveis entre drivers.
+2. ASIO **não** usa ASIO4ALL por padrão nem driver próprio — lista o que o
+   usuário instalou; sem driver ASIO a lista vem vazia e o default falha
+   com log claro (`[AudioOut] open failed (asio)`).
+3. MIDI: validação ao vivo provou o caminho (piano→LoopBe/Live TD→listener).
+   **Achado de ambiente, não de código:** `LoopBe Internal MIDI` enumera mas
+   não roteia — o app LoopBe1 não está em execução (só `loopBEMon.exe`);
+   `Live TD` e `loopMIDI.exe` funcionam. Documentado para não confundir
+   "porta existe" com "porta roteia".
+
+**Trade-offs:** ASIO em shared-buffer (BufferedWaveProvider 3s) não é o modo
+"bit-perfect/exclusivo" do driver — latência típica de monitor (~80ms+),
+não de tracking ao vivo; `AsioDevice.InitDuplex` ficaria para uso DSP real.
+MME mantido como fallback, não como caminho principal (WASAPI cobre quase
+tudo em Win10/11).
