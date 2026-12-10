@@ -510,7 +510,7 @@ Tracking de corpo, rosto, mãos.
 ### Fase 15 — Instalações Interativas
 Sensores, estados persistentes, watchdog, boot automático.
 
-**Status:** 🚧 Em implementação (2026-12-10).
+**Status:** ✅ Software concluído (2026-12-10) — pendente apenas gate físico de boot (`--install-register` + reboot em máquina limpa).
 
 **Implementado (schema v16):**
 - [x] Heartbeat `heartbeat.json` ~1 Hz (pid/frames/fps/health/scene) — detecta morto e congelado

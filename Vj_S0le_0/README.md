@@ -2,7 +2,7 @@
 
 **Plataforma audiovisual modular profissional para VJ, videoarte, videodanca, performance, instalacoes interativas, iluminacao cenica, Video Mapping e cinema ao vivo.**
 
-**Status atual (2026-12-10):** Fases 0-14 concluídas no software e com gates físicos validados (projetor/mapping, MIDI APC40, piano+câmera, áudio real + saída monitorada WASAPI com EQ, shaders no projetor, tracking `webcam_motion` e `kinect_skeleton` validados fisicamente, soak de 1h aprovado — ver ROADMAP). Extensao 20 (Video Wall) e fundacao do Advanced Output implementadas. Fase 15 (Instalações Interativas) implementada: heartbeat `heartbeat.json`, watchdog headless com backoff, modo kiosk `--install` + registro no startup do Windows, `SchedulerModule` por relógio de parede (schema v16; suíte 58/58) — pendente stress-test do stall real e UI do scheduler. Gates fisicos externos opcionais pendentes: Gate A medicao fisica (PresentMon/fotodiodo/quads), Gate E 2x2 com 4 telas e checklist fisico do Gate D (pads/son do piano). Fases 16-19 planejadas. Consulte o [ROADMAP.md](ROADMAP.md) para o estado canonico.  
+**Status atual (2026-12-10):** Fases 0-14 concluídas no software e com gates físicos validados (projetor/mapping, MIDI APC40, piano+câmera, áudio real + saída monitorada WASAPI com EQ, shaders no projetor, tracking `webcam_motion` e `kinect_skeleton` validados fisicamente, soak de 1h aprovado — ver ROADMAP). Extensao 20 (Video Wall) e fundacao do Advanced Output implementadas. Fase 15 (Instalações Interativas) implementada: heartbeat `heartbeat.json`, watchdog headless com backoff, modo kiosk `--install` + registro no startup do Windows, `SchedulerModule` por relógio de parede com UI `// SCHEDULE` (schema v16; suíte 58/58) — stress-test do watchdog com freeze real validado; pendente só o gate físico de boot via `--install-register` em máquina limpa. Gates fisicos externos opcionais pendentes: Gate A medicao fisica (PresentMon/fotodiodo/quads), Gate E 2x2 com 4 telas e checklist fisico do Gate D (pads/son do piano). Fases 16-19 planejadas. Consulte o [ROADMAP.md](ROADMAP.md) para o estado canonico.  
 **Stack:** C# / .NET 9.0 / WPF / SharpGL 3.1.1 / OpenGL 4.5+ / Windows 11 / GPL-3.0.
 
 **Regra de ouro:** antes de decisões de arquitetura, UX, protocolos ou performance,
@@ -111,14 +111,14 @@ Se alguma resposta for ?n?o?, reescreva a solu??o.
 | 12 | Live Cinema | ✅ Concluída | Timeline, cues, setlist+auto-next, speed, MIDI Clock/MTC/LTC validados ao vivo |
 | 13 | Videoarte | ✅ Concluida | Transporte once/loop/pingpong, in/out, velocidade e seek (smoke videoart ok) |
 | 14 | Videodanca | ✅ Concluída (base) | Tracking `webcam_motion` (blob tracker) + `kinect_skeleton` validados fisicamente; uniforms `u_tracking_*`, MIDI CC, smoke ok |
-| 15 | Instalacoes Interativas | 🚧 Implementada (software) | Heartbeat + watchdog headless + kiosk `--install` + startup Windows + scheduler por relógio (schema v16); pendente stress-test/UI |
+| 15 | Instalacoes Interativas | 🚧 Implementada (software) | Heartbeat + watchdog headless + kiosk `--install` + startup Windows + scheduler por relógio (schema v16); stress-test do watchdog validado; pendente gate físico de boot (`--install-register` + reboot) |
 | 20 | Video Wall | Pronta para gate físico | Células por tela/quadrantes, console separado e persistência |
 
 ## Próximo roteiro executável
 
 1. **Fechar gates físicos restantes do MVP:** Gate A (medição PresentMon/fotodiodo/quads), Gate E (Video Wall 2x2 com 4 telas) e checklist físico do Gate D (pads/son do piano).
 2. **Registrar cada resultado** no formato `[EXECUTADO]`, `[ESCRITO]` ou `[SUPOSTO]` em `ROADMAP.md` e `AI_HANDOFF.md`.
-3. **Fase 15 (continuação):** UI do scheduler no inspector, stress-test do watchdog com freeze real e validação do boot via `--install-register` em máquina limpa.
+3. **Fase 15 (gate físico):** validação do boot via `--install-register` em máquina limpa (reboot real).
 4. **Fases 16–19** (Iluminação/DMX, Profundidade, Point Cloud, Interoperabilidade) seguem o roteiro do `ROADMAP.md` após os gates do MVP.
 
 ## Quando o Vj_S0le_0 precisa que você ligue um aparelho

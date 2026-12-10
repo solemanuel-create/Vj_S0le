@@ -2,7 +2,7 @@
 
 Repositorio do projeto **Vj_S0le_0** - plataforma audiovisual modular para VJ/performance/instalacao.
 
-- **Fase atual:** Fases 0–14 concluídas (software + gates físicos validados: projetor/mapping, MIDI, piano, áudio, shaders, tracking `webcam_motion`/`kinect_skeleton`, soak de 1h aprovado). Fase 15 (Instalações Interativas — heartbeat, watchdog, kiosk `--install`, scheduler; schema v16) implementada; pendente stress-test do watchdog e UI do scheduler. Gates externos pendentes: medição de latência (Gate A) e Video Wall 2x2 (Gate E).
+- **Fase atual:** Fases 0–14 concluídas (software + gates físicos validados: projetor/mapping, MIDI, piano, áudio, shaders, tracking `webcam_motion`/`kinect_skeleton`, soak de 1h aprovado). Fase 15 (Instalações Interativas — heartbeat, watchdog, kiosk `--install`, scheduler; schema v16) implementada e com stress-test do watchdog validado; pendente só o gate físico de boot via `--install-register` em máquina limpa. Gates externos pendentes: medição de latência (Gate A) e Video Wall 2x2 (Gate E).
 - **Codigo e docs:** [`Vj_S0le_0/`](./Vj_S0le_0/)
 - **Roteiro:** [`Vj_S0le_0/ROADMAP.md`](./Vj_S0le_0/ROADMAP.md)
 
