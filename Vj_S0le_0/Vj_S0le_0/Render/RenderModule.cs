@@ -2769,8 +2769,12 @@ void main()
         var sh = piano.SourceHeight > 0 ? piano.SourceHeight : layer.Source.Height;
         if (sw <= 0 || sh <= 0) return false;
 
-        GetQuad(sw, sh, out var qx0, out var qy0, out var qx1, out var qy1);
-        GetSourceFraming(sw, sh, out var fu0, out var fv0, out var fu1, out var fv1);
+        // Mesmo transform do DrawLayer: GetLayerQuad honra rect_x/y/w/h da
+        // layer e GetSourceFraming usa o aspect DO RECT (nao o da viewport) —
+        // sem isso os pads cobriam a tela inteira quando a camera estava num
+        // sub-retangulo (grade "desencaixada" do Live Output).
+        GetLayerQuad(sw, sh, layer.Data, out var qx0, out var qy0, out var qx1, out var qy1, out var viewAspect);
+        GetSourceFraming(sw, sh, viewAspect, out var fu0, out var fv0, out var fu1, out var fv1);
         var flip = piano.FlipHorizontal;
         float MapX(float fx)
         {
