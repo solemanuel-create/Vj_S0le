@@ -381,30 +381,30 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 
 ## Bloco B ? Expansao (Fases 9-20)
 
-### Fase 9 — Áudio Reativo
+### Fase 9 ? Audio Reativo
 
-**Status:** Pronta para gate (captura, FFT, bandas e BPM implementados; música real pendente)
+**Status:** ? Concluida (captura/FFT/bandas/BPM validados; sinal real/guitarra confirmado no Gate C 2026-12-09, Studio 24c)
 
 **Tarefas:**
-- [x] Entrada de áudio winmm waveIn (PCM 16-bit mono 48 kHz, fallback 44,1 kHz, 3 buffers de 1024)
-- [x] FFT radix-2 própria (Hann 2048) sem NuGet novo; espectro de 1024 bins
-- [x] Bandas low 20–250 Hz, mid 250–2000 Hz, high 2000–8000 Hz + RMS
+- [x] Entrada de audio winmm waveIn (PCM 16-bit mono 48 kHz, fallback 44,1 kHz, 3 buffers de 1024)
+- [x] FFT radix-2 propria (Hann 2048) sem NuGet novo; espectro de 1024 bins
+- [x] Bandas low 20-250 Hz, mid 250-2000 Hz, high 2000-8000 Hz + RMS
 - [x] Beat/onset por spectral flux (limiar adaptativo, cooldown 150 ms) e BPM (mediana de 8 intervalos)
-- [x] Schema v6 (`audio`) + migração v5→v6
+- [x] Schema v6 (`audio`) + migracao v5->v6
 - [x] Overlay GL de espectro (64 barras log) e linha `Audio` no HUD; tecla `A`; `--audio`, `--audio-in`, `--list-audio`
-- [x] `--smoke-audio` com sinal sintético (80 Hz + acento 3 kHz a 120 BPM)
-- [ ] Validação com música real entrando pela interface
+- [x] `--smoke-audio` com sinal sintetico (80 Hz + acento 3 kHz a 120 BPM)
+- [x] Validacao com sinal real entrando pela interface (Gate C 2026-12-09: guitarra ao vivo no canal 1 do Studio 24c; decisao do artista, sem faixa de referencia)
 
-**Critério de Pronto:**
+**Criterio de Pronto:**
 - [x] Onsets e BPM corretos no smoke (`onsets=8`, `bpm=120,0` em 8 batidas)
-- [x] Bandas separam conteúdo (`low=0,610`, `mid=0,003`, `high=0,000`, `rms=0,329`)
+- [x] Bandas separam conteudo (`low=0,610`, `mid=0,003`, `high=0,000`, `rms=0,329`)
 - [x] Projeto persiste `audio` em schema v6 (`persist=ok`)
-- [ ] Reação visual perceptível em tempo real (barras/bandas) com música
+- [x] Reacao visual perceptivel em tempo real (barras/bandas) com sinal real (Gate C 2026-12-09: LOW/MID reagindo `lo=0,37 mid=0,29`, onsets 0-23)
 
 **Gate de Fase 9:**
-- [ ] Música real: bandas, onsets e BPM coerentes ao vivo
+- [x] Sinal real: bandas, onsets e BPM coerentes ao vivo (Gate C 2026-12-09, guitarra no Studio 24c; BPM travou em 100 por ~25s e seguiu mudancas de andamento 100->50->88->66)
 - [x] Captura real abre/fecha limpa (`Linha (Studio 24c)`, `blocks=269` em ~5,7 s, `shutdown clean`)
-- [x] Regressões MIDI e Piano ok em schema v6 (`midi=ok`, `piano=ok`)
+- [x] Regressoes MIDI e Piano ok em schema v6 (`midi=ok`, `piano=ok`)
 
 ### Fase 10 — Shaders
 

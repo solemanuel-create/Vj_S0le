@@ -78,7 +78,7 @@ experiência real)** especializado em:
 | 6 | Video Mapping | ✅ Concluída | Homografia, máscaras, editor `M`, persistência, 8 quads a 86,6 FPS e gate projetor validado |
 | 7 | MIDI | ✅ Concluída | winmm in/out, learn, MIDI MAP, persistência, hot-plug e APC40 validado (Gate B) |
 | 8 | Webcam Piano | ✅ Concluída | Frame differencing, escalas, note on/off, smoke + câmera real/Vital confirmado (Gate D) |
-| 9 | Audio Reativo | Pronta para gate físico | waveIn, FFT, bandas, onsets, BPM e captura real sem crash |
+| 9 | Audio Reativo | ✅ Concluída | waveIn, FFT, bandas, onsets, BPM; captura real + Gate C (guitarra/Studio 24c) validados |
 | 10 | Shaders GLSL/ISF | Pronta para gate físico | GLSL/ISF, hot reload, aliases e erro isolado |
 | 11 | Arte Generativa | Pronta para gate artístico/físico | Sete modos GLSL, feedback, áudio e persistência |
 | 12 | Live Cinema | ✅ Concluída | Timeline, cues, setlist+auto-next, speed, MIDI Clock/MTC/LTC validados ao vivo |
