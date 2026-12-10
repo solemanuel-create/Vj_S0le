@@ -261,7 +261,7 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 
 ### Fase 5 — Performance VJ
 
-**Status:** ✅ Concluída em soak local (Gate 5 pronto para aprovação)
+**Status:** Concluida (soak local 1h aprovado; gates de software fechados)
 
 **Tarefas:**
 - [x] Cenas (containers de layers) — schema v2, `SceneModule`, teclas `1`-`9`
@@ -273,7 +273,7 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 **Critério de Pronto:**
 - [x] Trocar cena em < 100ms (commit/resolução medido 1,8ms)
 - [x] Transição suave sem frame drops (smoke rodou a ~111 FPS durante a troca; crossfade em 116-120 FPS)
-- [ ] 1h sessão sem intervenção, FPS estável
+- [x] 1h sessão sem intervenção, FPS estável
 - [x] Soak 1h: 3600,8s, `fps_avg=110,10`, `fps_min=55,79`, zero segundos <55
 
 **Gate de Fase 5:**
