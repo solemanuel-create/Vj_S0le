@@ -73,8 +73,8 @@ experiência real)** especializado em:
 | 1 | Motor Basico | ✅ Concluída | Smoke 10/10 `clean`, `handles_delta=0`, GPU `p50=0,38ms`, 96 FPS na GTX 1650 e validação visual na saída 2x2/4K |
 | 2 | Projetos | ✅ Concluída no software | Roundtrip UI por handlers reais, JSON versionado, backups, autosave e recovery |
 | 3 | Midia/Codecs | ✅ Concluída | PNG/JPG/BMP, webcam, MF/NV12 na GPU; 1080p medido a ~91 FPS |
-| 4 | Saidas | Pronta para gate físico | Preview/fullscreen/segunda tela, hot-plug e latência GPU p95 ~2,2ms |
-| 5 | Performance VJ | Concluída | Cenas, crossfade, presets, banco e soak de 1h (`fps_avg=110,10`) |
+| 4 | Saidas | ? Conclu?da | Preview/fullscreen/segunda tela, projetor BenQ validado (UI tela 1 + fullscreen Display 2), hot-plug e lat?ncia GPU dentro do budget |
+| 5 | Performance VJ | ? Conclu?da | Cenas, crossfade, presets, banco e soak de 1h (`fps_avg=110,10`) |
 | 6 | Video Mapping | Pronta para gate físico | Homografia, máscaras, editor `M`, persistência e 8 quads a 86,6 FPS |
 | 7 | MIDI | Pronta para gate físico | winmm in/out, learn, MIDI MAP, persistência e hot-plug |
 | 8 | Webcam Piano | Pronta para gate físico | Frame differencing, escalas, note on/off e smoke sintético |
