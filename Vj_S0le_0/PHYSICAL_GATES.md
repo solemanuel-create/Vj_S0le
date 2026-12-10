@@ -165,7 +165,7 @@ Hardware: +2 monitores/projetores (hoje só 2 telas: DISPLAY1 + DISPLAY5).
 
 ## Pendências que NÃO fechei (precisam de você)
 
-- Soak de 1h no hardware de referência (em andamento 2026-12-10)
+- ~~Soak de 1h no hardware de referência~~ **VALIDADO 2026-12-10** (re-run após fix do decode): `session-20261210-161632.log` — 3600,4s, 112.446 frames, `fps_avg=31,26` (`min=5,67`/`max=32,47` — picos pontuais, provável GC/janela do decode inicial), `render_ms_avg=2,10`, handles +44 e threads 38→39 estáveis em 1h, `Healthy`/`Healthy` o tempo todo, shutdown limpo. Ressalva: o MP3 de fundo parou no fim da faixa (playlist de 1 música não dá loop — `LocalAudioPlayer` só repete com ≥2 faixas); pipeline de áudio reativo exercitado nos primeiros minutos. Primeira tentativa do dia (`session-20261210-154923`) travou aos ~22min — decode MF do MP3 na UI thread, corrigido em `e23bf28`.
 
 - Luz real no projetor + mapping físico (Gate A)
 - Controle físico do MIDI (faders/knobs com a mão — Gate B)

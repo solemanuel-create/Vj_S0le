@@ -135,7 +135,7 @@ public sealed class LocalAudioPlayer
             var take = Math.Min(need - written, t.Pcm.Length - _pos);
             if (take <= 0)
             {
-                if (!_loop || _tracks.Count <= 1) { _playing = false; return; }
+                if (!_loop) { _playing = false; return; }
                 Next();
                 continue;
             }
@@ -149,7 +149,7 @@ public sealed class LocalAudioPlayer
             written += n;
             if (_pos >= t.Pcm.Length && written < need)
             {
-                if (!_loop || _tracks.Count <= 1) { _playing = false; return; }
+                if (!_loop) { _playing = false; return; }
                 Next();
             }
         }
