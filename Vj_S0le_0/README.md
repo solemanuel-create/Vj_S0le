@@ -2,7 +2,7 @@
 
 **Plataforma audiovisual modular profissional para VJ, videoarte, videodanca, performance, instalacoes interativas, iluminacao cenica, Video Mapping e cinema ao vivo.**
 
-**Status atual (2026-12-10):** Fases 0-13 concluidas no software (Fase 11 e 13 marcadas como concluidas; smoke/build/testes verdes), Extensao 20 (Video Wall) e fundacao do Advanced Output implementadas. Fase 14 (Videodanca) iniciada: base de tracking opcional (schema v13, TrackingModule, smoke sintético ok; gate físico Kinect/câmera pendente). Gates fisicos externos opcionais pendentes: Gate A medicao fisica (PresentMon/fotodiodo/quads) e Gate E 2x2 com 4 telas. Fases 15-19 planejadas. Consulte o [ROADMAP.md](ROADMAP.md) para o estado canonico.  
+**Status atual (2026-12-10):** Fases 0-13 concluidas no software e com gates físicos validados (projetor/mapping, MIDI APC40, piano+câmera, áudio real, shaders no projetor — ver ROADMAP). Extensao 20 (Video Wall) e fundacao do Advanced Output implementadas. Fase 14 (Videodanca) iniciada: base de tracking opcional (schema v13, `TrackingModule`, `--smoke-tracking` sintético ok, suíte 44/44; gate físico Kinect/câmera pendente). Gates fisicos externos opcionais pendentes: Gate A medicao fisica (PresentMon/fotodiodo/quads) e Gate E 2x2 com 4 telas. Fases 15-19 planejadas. Consulte o [ROADMAP.md](ROADMAP.md) para o estado canonico.  
 **Stack:** C# / .NET 9.0 / WPF / SharpGL 3.1.1 / OpenGL 4.5+ / Windows 11 / GPL-3.0.
 
 **Regra de ouro:** antes de decisões de arquitetura, UX, protocolos ou performance,
@@ -115,10 +115,10 @@ Se alguma resposta for ?n?o?, reescreva a solu??o.
 
 ## Próximo roteiro executável
 
-1. **Fechar gates físicos do MVP:** projetor/mapping, saída secundária, MIDI, webcam + sintetizador, áudio real e Video Wall.
+1. **Fechar gates físicos restantes do MVP:** Gate A (medição PresentMon/fotodiodo/quads), Gate E (Video Wall 2x2 com 4 telas) e validações Kinect físicas (seated/near-range, mic, `kinect:player` com pessoa).
 2. **Registrar cada resultado** no formato `[EXECUTADO]`, `[ESCRITO]` ou `[SUPOSTO]` em `ROADMAP.md` e `AI_HANDOFF.md`.
-3. **Implementar somente após os gates:** Console UI WPF, controller do wall e edição visual de cues/videoarte (timecode externo MTC/LTC já entregue na Fase 12).
-4. **Não iniciar as Fases 14–19** antes da aprovação do MVP e do teste de uma hora no hardware de referência.
+3. **Fase 14.2 (próximo código):** ligar os sinais do `TrackingModule` a uniforms/moduladores/UI e implementar a fonte `webcam_motion`; depois Console UI WPF, controller do wall e edição visual de cues/videoarte.
+4. **Não iniciar as Fases 15–19** antes da aprovação do MVP e do teste de uma hora no hardware de referência.
 
 ## Quando o Vj_S0le_0 precisa que você ligue um aparelho
 
@@ -323,7 +323,7 @@ Smoke automatico (abre, testa e fecha):
 dotnet run --project Vj_S0le_0\Vj_S0le_0\Vj_S0le_0.csproj -c Release -- --smoke-seconds 20 --smoke-media --screen 1 --no-dialog --smoke-exit
 ```
 
-## Fase 4 - Saidas (pronta para gate físico)
+## Fase 4 - Saidas (concluída — projetor BenQ + latência validados)
 
 - `OutputModule` cuida de onde a janela aparece: **preview** (monitor principal, com borda e controles) e **saida fullscreen** (segunda tela/projetor, sem HUD e sem botoes).
 - Na saida fullscreen o HUD de FPS e os botoes somem automaticamente, deixando so a imagem.
@@ -367,7 +367,7 @@ Para soak: `--smoke-scenes --soak-switch-seconds 30 --smoke-seconds 3600` altern
 
 Soak medido (1h): `elapsed_s=3600,8`, 396439 frames, `fps_avg=110,10`, `fps_min=55,79` (um unico segundo isolado; nenhum segundo <55), 121 trocas, 0 warnings, `shutdown clean`.
 
-## Fase 6 - Video Mapping (pronta para gate físico)
+## Fase 6 - Video Mapping (concluída — gate projetor validado)
 
 - Projeto em **schema v3**: lista `surfaces`, cada uma com `media_uri`, `opacity`, `visible`, quatro cantos normalizados (TL/TR/BR/BL) e mascara (`mask_mode` none/rect/ellipse + retangulo + feather). Projetos v2 migram automaticamente.
 - Renderer desenha cada superficie como um quad de tela e aplica a **homografia inversa** no fragment shader (GLSL 1.20), entao a midia adere exatamente aos quatro cantos (corner pin). Aceita textura BGRA e video NV12 (mesma matriz BT.601/709 do caminho normal).
@@ -391,7 +391,7 @@ Medido nesta maquina: `mapping=ok:surfaces=8:persist=ok:probe=px=255,0,0:fps8=86
 - Editor WPF de quad já disponível com handles, alternância Input/Output (`Tab`), zoom e pan; abas visuais, handles de aresta/centro e mesh Bezier permanecem como gate de UX.
 - Validação (2026-12-07): build Release com **0 erros e 0 avisos**, **23 testes aprovados** na suíte `dotnet test`, shaders UV/Remap compilados em OpenGL 4.6 e smoke de shutdown limpo (`handles_delta=0`, GL 4.6.0). O smoke de mapping foi executado, mas permanece `mapping=pending` por timing do harness e não é tratado como gate concluído.
 
-## Fase 7 - MIDI (pronta para gate físico)
+## Fase 7 - MIDI (concluída — APC40 validado, Gate B)
 
 - Projeto em **schema v4**: `midi.input_device`, `midi.output_device` e `midi.mappings` (id, controle cc/note/pc, numero, canal, acao `scene.switch`/`layer.opacity`, alvo). Projetos v3 migram automaticamente.
 - `MidiModule` usa **winmm** (P/Invoke): `midiInOpen` com callback que apenas enfileira (`MIM_DATA`), fila drenada no `Update` da UI thread; `midiOutShortMsg` para CC/note/program change. Hot-plug: poll de 2s por `midiInGetNumDevs`/`midiOutGetNumDevs`, reabre quando a contagem muda ou o handle cai.
@@ -410,7 +410,7 @@ dotnet "$out\Vj_S0le_0.dll" --smoke-midi --smoke-seconds 12 --smoke-exit --no-di
 
 Medido nesta maquina: `midi=ok:in=4:out=5:maps=2:persist=ok:scene=ok:fader=ok:learn=ok:map=ok:send=ok:lat_ms=2,657`, `shutdown clean`. O smoke injeta as mensagens na mesma fila que o callback usa (o teclado/pad fisico continua sendo o gate); `map=ok` cobre o learn generico do MIDI MAP (`ArmLearnParameter` + `RemoveMappingsFor`). Dispositivos reais detectados: `LoopBe Internal MIDI`, `Studio 24c`, `Live TD`, `Akai APC40` (entrada) e saidas correspondentes.
 
-## Fase 8 - Webcam Piano (pronta para gate físico)
+## Fase 8 - Webcam Piano (concluída — câmera real + Vital, Gate D)
 
 - Projeto em **schema v5**: bloco `piano` com `enabled`, `webcam`, `grid_x`/`grid_y` (8x6), `root_note` (36), `scale` (pentatonic), `threshold` (0,02), `decay` (0,5), `velocity_mult` (20), `channel` (0) e `flip_horizontal` (true). Projetos v4 migram automaticamente.
 - `PianoModule` porta o algoritmo do Webcam Piano v1.5 (Memo Akten, GPL-3.0): webcam reduzida a 160x120, cinza pela media RGB, blur 3x3 separavel, **frame differencing** contra o frame anterior, acumulo por celula da grade e normalizacao pela area; roda a **15 Hz** (mesmo tick do original).
@@ -428,7 +428,7 @@ dotnet "$out\Vj_S0le_0.dll" --smoke-piano --smoke-seconds 10 --smoke-exit --no-d
 
 Medido nesta maquina: `piano=ok:grid=8x6:scale=pentatonic:note=36:on=ok:off=ok:retrigger=ok:alloff=ok:persist=ok:send=ok:on_count=4:off_count=4:decay_ticks=6`, `fps_avg=93,43`, `shutdown clean`. O smoke injeta quadros preto/branco sinteticos (o gate fisico continua sendo camera real + sintetizador/DAW); a regressao `--smoke-midi` em schema v5 segue `midi=ok:...:name=ok:send=ok`.
 
-## Fase 9 - Audio Reativo (pronta para gate físico)
+## Fase 9 - Audio Reativo (concluída — captura real + Gate C)
 
 - Projeto em **schema v6**: bloco `audio` com `enabled`, `input_device`, `gain`, `smoothing`, `fft_size` (2048) e `show_overlay`. Projetos v5 migram automaticamente.
 - `Audio/AudioInterop.cs` + `Audio/AudioModule.cs`: captura **winmm waveIn** (PCM 16-bit mono, 48 kHz com fallback para 44,1 kHz, 3 buffers de 1024 amostras ~21 ms). O callback so copia para um ring protegido; a analise roda na thread de UI.
@@ -444,7 +444,7 @@ dotnet "$out\Vj_S0le_0.dll" --smoke-audio --smoke-seconds 12 --smoke-exit --no-d
 
 Medido nesta maquina: `audio=ok:rate=48000:fft=2048:onsets=8:bpm=120,0:low=0,610:mid=0,003:high=0,000:rms=0,329:persist=ok:dev=synthetic`, `fps_avg=94,90`, `shutdown clean`. Abertura real da entrada `Linha (Studio 24c)` entregou 269 buffers em ~5,7 s e fechou limpa (linha sem sinal -> `onsets=0`, esperado). O gate fisico continua sendo musica de verdade entrando (bandas/onsets/BPM ao vivo). Regressoes `--smoke-midi` e `--smoke-piano` seguem `ok` em schema v6.
 
-## Fase 10 - Shaders GLSL/ISF (pronta para gate físico)
+## Fase 10 - Shaders GLSL/ISF (concluída — validação visual no projetor)
 
 - Projeto em **schema v7**: bloco `shader` com `enabled`, `file` e `alpha`. Projetos v6 migram automaticamente.
 - `Shaders/ShaderModule.cs`: biblioteca em `BaseDirectory/shaders` com `.fs`, `.frag`, `.glsl` e `.isf`; lida na abertura e recarregavel. A varredura e recursiva (subpastas/packs contam) e o arquivo ativo e religado pelo caminho relativo. **Hot reload** de ~1 s: salvar o arquivo em disco recompila e a cena segue rodando. A pasta de exemplo vai junto no build (`shaders/plasma.fs`, `audio-rings.fs`, `isf-gradient.isf`).
@@ -507,6 +507,14 @@ dotnet "$out\Vj_S0le_0.dll" --smoke-cinema --smoke-seconds 14 --smoke-exit --no-
 ```
 
 Medido nesta maquina: `cinema=ok:...:setlist=ok:speed=ok:clock=ok:autonext=ok:ltc=ok`, `fps_avg~106`, `shutdown clean`. **Gate executado (2026-12-09):** `--ltc-demo` alimenta LTC sintético pelo funil real de PCM → decoder contou 30fps ao vivo e o playhead seguiu o timecode — confirmado visualmente. Nota externa: validar com LTC de câmera/mesa de som quando houver equipamento.
+
+## Fase 14 - Videodanca (base — schema v13)
+
+- Projeto em **schema v13**: bloco `tracking` com `enabled`, `source` (`kinect_skeleton`|`webcam_motion`), `webcam` e `smoothing` (0–0,95). Projetos v12 migram automaticamente; default é desligado/neutro.
+- `Tracking/TrackingModule.cs`: módulo opcional que **reaproveita o `KinectBridge`/esqueleto v1** (sem pipeline novo). Sinais normalizados 0..1: `Presence`, `Motion`, `CenterX/Y` e `HandLeftUp`/`HandRightUp` (mão acima da referência do ombro/cabeça). Fonte `synthetic` existe só para smoke; `webcam_motion` ainda responde `source-unavailable` → neutro, por design.
+- `KinectSensorAccess` expõe `GetJointsSnapshot()` thread-safe (joints SDK v1: HipCenter=0 … HandRight=11). Desligado ou sem corpo = sinais neutros, nunca bloqueia o app.
+- Smoke: `--smoke-tracking` injeta um esqueleto sintético e verifica presença/mãos/centro — medido `tracking=ok:presence=1,00:...:status=synthetic` sem hardware.
+- **Pendente (Fase 14.2):** consumir os sinais como moduladores (`u_tracking_*` em render/generativo/shader), UI on/off/fonte e fonte `webcam_motion` real; depois rosto/mãos finas (câmera/MediaPipe, decisão separada) e gate físico com Kinect.
 
 ## Testes periodicos
 
