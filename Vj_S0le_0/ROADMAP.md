@@ -520,7 +520,7 @@ DMX, Art-Net, sACN, pixel mapping, ESP32.
 ### Fase 17 — Profundidade
 Estudo de viabilidade de RealSense, Kinect, etc.
   - [x] **Kinect v1 1473 (SDK 1.8) ? upcycle inicial implementado (2026-12-09):** 7 modos visuais como camada (Color/Depth/Raw Depth/Infrared/Player Index/Color Point Cloud/Depth Point Cloud) via bridge nativa `KinectBridge.exe --stream` (BGRA) + `KinectMediaSource`; menu `Kinect (v1 1473)` + painel plegavel; 1 stream por vez (realista 1473/USB/banda); skeleton bridge pausado enquanto stream visual ativo (SDK v1 single-owner). Smoke `--kinect test` ok no build.
-  - [ ] **Conflito de drivers Kinect 1473 x HD UserFacing x audio (pendente validar):** pode derrubar webcam integrada e/ou capturar/trocar audio (Kinect Mic Array). Mitigacoes: 1 fonte por vez + OFF; desabilitar mic do Kinect e fixar entrada manual; USB separado; reativar HD UserFacing no Gerenciador de Dispositivos; fechar apps concorrentes; SDK 1.8 + fonte. Solucao de fundo: selecao explicita de dispositivos + perfil show; avaliar libfreenect/OpenNI s? se SDK 1.8 bloquear.
+  - [x] **Conflito Kinect 1473 x HD UserFacing — VALIDADO (2026-12-10):** a webcam integrada tambem e' USB interna; webcam+Kinect simultaneos no app causam `E_NUI_NOTPOWERED` (0x8301027F) e o sensor se desliga (LED apaga, sai do barramento — `present=False` no PnP). **Prova de hardware integro:** `KinectBridge.exe --stream color`/`player` standalone streamou ~650MB/20s sem erros; no app sem a layer webcam, `kinect:player` rodou 45s com zero erros. Mitigacao atual: 1 fonte por vez (webcam OU kinect) — fluxo manual do usuario ja cobre; arbitragem automatica no MediaModule registrada em Sugestoes.
 
 **Status:** Planejada; não iniciada.
 

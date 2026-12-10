@@ -211,3 +211,12 @@ O que precisa ser investigado/fixado.
 
 **Última atualização:** 2026-12-10  
 **Mantido por:** @sole87
+
+
+## Kinect 1473 — E_NUI_NOTPOWERED com webcam integrada (2026-12-10)
+
+Sintoma: Kinect enumerado (LED aceso) mas `NuiInitialize` falha com
+0x8301027F e o sensor desliga (some do PnP). Causa: a webcam integrada
+HD UserFacing tambem e' USB interna — webcam+kinect simultaneos excedem
+banda/energia. Nao e' defeito do hardware: `KinectBridge.exe --stream`
+standalone funciona. Workaround: 1 fonte de camera por vez.

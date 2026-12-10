@@ -63,6 +63,7 @@ static const char* hrText(HRESULT hr) {
     if (hr == E_NUI_FEATURE_NOT_INITIALIZED) return "esqueleto nao inicializado";
     if (hr == E_NUI_DATABASE_NOT_FOUND)      return "instalacao do SDK v1.8 incompleta";
     if (hr == E_NUI_NOTGENUINE)              return "o SDK nao reconhece este hardware";
+    if (hr == E_NUI_NOTPOWERED)               return "sensor sem energia suficiente (E_NUI_NOTPOWERED)";
     return "erro NUI";
 }
 
@@ -353,7 +354,13 @@ static int runStream(const std::string& modeStr, bool wantMic) {
         if (hr != (HRESULT)0x83010009) break; // not "device in use" -> real error
         Sleep(100);
     }
-    if (FAILED(hr)) { fprintf(stderr, "{\"error\":\"NuiInitialize: %s\"}\n", hrText(hr)); return 3; }
+    if (FAILED(hr)) {
+        // Raw HRESULT in hex: hrText only names the common cases — the exact
+        // code is needed to diagnose sensor/firmware states on real hardware.
+        fprintf(stderr, "{\"error\":\"NuiInitialize: %s\",\"hr\":\"0x%08lX\"}\n",
+                hrText(hr), (unsigned long)hr);
+        return 3;
+    }
 
     HANDLE colorStream = nullptr;
     HANDLE depthStream = nullptr;

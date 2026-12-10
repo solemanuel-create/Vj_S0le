@@ -8,7 +8,7 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 
 | Campo | Valor |
 |-------|-------|
-| **Data/Sessao** | 2026-12-10 (Fase 14.2b — webcam_motion vira blob tracker + validação física) |
+| **Data/Sessao** | 2026-12-10 (tarde — Gate A hot-unplug validado + Kinect fisico diagnosticado) |
 | **Fase Atual** | **Fase 14 (Videodança) — CONCLUÍDA (software + validação física webcam)** — `webcam_motion` agora usa `BlobTrackerCore` (fundo aprendido EMA + BFS componentes + IDs estáveis, buffers reutilizados — ideia BlobTrack adaptada); uniforms `u_tracking_*` + `u_tracking_blobs`; MIDI CC opcional; UI `// TRACKING`. **Validação física executada:** smoke live 30s `webcam:HD` — 321 frames, blobs 2–6 em movimento real, fps_avg=31,3. Resta só o gate físico do `kinect_skeleton` (Kinect 1473 real) e decisões separadas (rosto/mãos finas). |
 | **Branch/Commits locais** | `main`; commits `[IA-devin]` desta sessão em push |
 | **Status** | Build Release limpo, suíte **52/52** (7 testes novos do `BlobTrackerCore`). `--smoke-tracking`: `synthetic` + `webcam=ok` (b=1 blob detectado). **Validação física webcam_motion executada (2026-12-10):** 30s live com `webcam:HD` — transições `idle→motion` reais, p=0,46–0,55, b=2–6, fps_avg=31,3, render_ms_avg=2,28. Projeto do usuário restaurado com tracking OFF. Pendentes: gate físico Kinect esquelético (1473 real), Gates A/E, validações Kinect (seated/near-range `26f35e0`, mic). |
@@ -529,6 +529,7 @@ _(Registro de melhorias/otimizações propostas por qualquer IA — implementar 
 - Sugestão de processo: prefixo `[IA-nome]` nos commits (regra Multi-IA já ativa em `AGENTS.md`) — verificar se o histórico anterior deve ser reescrito ou se a regra vale só daqui pra frente.
 - Nova sugestão: hands do `webcam_motion` são quadrantes de energia — se um dia houver MediaPipe/rostro, mapear `hand_l/r` para confiança de landmarks em vez dos quadrantes, mantendo o mesmo contrato de uniforms.
 - ~~Sugestão: background estático pro webcam_motion~~ **SUPERADO** — o `BlobTrackerCore` já tem fundo aprendido EMA (melhor que background fixo: absorve mudanças de cena e deriva de luz).
+- **Sugestão (2026-12-10): arbitragem USB webcam×kinect no MediaModule** — hoje o usuário resolve manualmente (testar Kinect só). Se um dia quiser automático: ao resolver `kinect:*`, liberar fontes `webcam:*` (e vice-versa ou kinect-prioridade), com aviso claro de conflito. Adiado: o workflow manual já funciona e o usuário prefere controle.
 
 ## ⚔️ Conflitos
 
