@@ -548,3 +548,39 @@ editor can reshape it later".
 concavidade exótica melhor que qualquer rasterizador par; sem Béziers
 (curvas ficam para iteração futura, como no NawsMapper pen tool).
 Auto-intersect polygons renderizam pela regra even-odd — previsível.
+
+## ADR — Homografia NDC→UV corrigida + monitor COMPOSITION lê o frame de saída (2026-12-10)
+
+**Contexto:** duas divergências reportadas na validação visual do Bloco P1:
+(1) slices do Advanced Output não renderizavam nada no path não-remap nem
+no draw de fontes independentes do UV remap; (2) o card COMPOSITION da UI
+mostrava imagem sem relação com o program-out (Display 2) sempre que o
+output transform era não-identidade.
+
+**Decisão:**
+1. **Homografia:** `TryComputeInverseHomography` resolvia a DLT como
+   UV→NDC (direta) apesar do nome e do contrato do shader, que precisa de
+   NDC→UV. Corrigido trocando as correspondências na montagem do sistema
+   (output quad NDC = fonte, quadrado unitário = destino) — matematicamente
+   idêntico a inverter H, sem custo extra. Teste de regressão
+   `AdvancedOutputMathTests` cobre quad parcial e full-quad.
+2. **Monitor COMPOSITION = frame apresentado:** o card é documentado como
+   "o que está saindo no projetor". O readback passou a ler
+   `_programPresentFbo` (composição + output transform na resolução de
+   saída) em vez do `_compositionFbo` cru — o mesmo FBO que alimenta a
+   janela program-out, então os pixels são idênticos por construção. O
+   present passou a ser renderizado todo frame (antes só com program-out
+   ativo) para servir também o monitor; sem program-out usa o tamanho da
+   composição. Fallback para `_compositionFbo` se o present falhar.
+   Blackout limpa o present FBO para o monitor não ficar stale.
+3. **Fontes independentes por slice:** `source_mode` ("program"|"surface")
+   + `source_surface_id` por slice — mode `surface` desenha a mídia da
+   mapping surface indicada por cima do resultado do UV remap (path
+   `DrawIndependentOutputSlices`), e o bake UV pula essas slices. Path
+   não-remap já usava `SourceSurfaceId`. UI: combo SLICE SOURCE no
+   inspector. Limitação registrada: mesh warp não se aplica ao draw
+   independente (homografia de quad apenas).
+
+**Trade-off:** um blit fullscreen extra por frame (present FBO sempre
+renderizado) — custo desprezível vs. pipeline; alternativa de capturar o
+backbuffer foi descartada por depender do estado da janela WPF.

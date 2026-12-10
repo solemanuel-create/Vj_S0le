@@ -6945,6 +6945,52 @@ void main()
         RefreshMappingInspector();
     }
 
+    private string _sliceSourceSig = "";
+
+    /// <summary>
+    /// Fills the SLICE SOURCE combo: PROGRAM (scene feed through the UV
+    /// lookup) plus one entry per mapping surface (independent media source).
+    /// Rebuilt only when the surface list or selected slice changes — this
+    /// runs inside RefreshMappingInspector which fires on every slider tick.
+    /// </summary>
+    private void PopulateSliceSourceCombo(AdvancedSliceData? slice)
+    {
+        var surfaces = _mapping?.Surfaces ?? (IReadOnlyList<SurfaceData>)Array.Empty<SurfaceData>();
+        var sig = string.Join("|", surfaces.Select(s => s.Id + ":" + s.Name)) +
+                  "##" + (slice?.Id ?? "-") + "##" + (_advancedOutput?.SelectedSliceIndex.ToString() ?? "-");
+        if (sig == _sliceSourceSig) return;
+        _sliceSourceSig = sig;
+
+        SliceSourceCombo.Items.Clear();
+        SliceSourceCombo.Items.Add(new ComboBoxItem { Content = "PROGRAM — feed da cena", Tag = "program" });
+        foreach (var surface in surfaces)
+            SliceSourceCombo.Items.Add(new ComboBoxItem { Content = $"SURFACE — {surface.Name}", Tag = surface.Id });
+
+        var selected = 0;
+        if (AdvancedOutputModule.SliceUsesIndependentSource(slice) &&
+            !string.IsNullOrEmpty(slice?.SourceSurfaceId))
+        {
+            for (var i = 0; i < surfaces.Count; i++)
+            {
+                if (surfaces[i].Id != slice!.SourceSurfaceId) continue;
+                selected = i + 1;
+                break;
+            }
+        }
+        SliceSourceCombo.SelectedIndex = selected;
+    }
+
+    private void SliceSourceCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_uiSync || _advancedOutput?.SelectedSlice is not { } slice) return;
+        if (SliceSourceCombo.SelectedItem is not ComboBoxItem { Tag: string tag }) return;
+        _advancedOutput.SetSliceSource(slice,
+            tag == "program" ? "program" : "surface",
+            tag == "program" ? null : tag);
+        RefreshMappingContext();
+        if (AdvancedOutputOverlay.Visibility == Visibility.Visible) RefreshAdvancedOutputOverlay();
+    }
+
     private void RefreshMappingInspector()
     {
         var surface = _mapping?.Surfaces.ElementAtOrDefault(_mapping.SelectedIndex);
@@ -7009,6 +7055,8 @@ void main()
             MaskFeatherSlider.IsEnabled = hasSlice;
             MaskFeatherSlider.Value = slice?.Mask?.Feather ?? 0.02;
             MaskFeatherText.Text = hasSlice ? $"{slice!.Mask?.Feather ?? 0.02:0%}" : "--";
+            SliceSourceCombo.IsEnabled = hasSlice;
+            PopulateSliceSourceCombo(slice);
             SliceOpacitySlider.Value = slice?.Opacity ?? 0;
             SliceOpacityText.Text = hasSlice ? $"{slice!.Opacity:0%}" : "--";
             GridColumnsSlider.Value = slice?.OutputMesh?.Columns ?? 2;

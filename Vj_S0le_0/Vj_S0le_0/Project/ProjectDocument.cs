@@ -193,6 +193,10 @@ public sealed class AdvancedSliceData
     [JsonPropertyName("source_surface_id")]
     public string SourceSurfaceId { get; set; } = "";
 
+    /// <summary>"program" = feed do programa da cena (UV remap); "surface" = fonte independente (mapping surface).</summary>
+    [JsonPropertyName("source_mode")]
+    public string SourceMode { get; set; } = "program";
+
     [JsonPropertyName("input_rect")]
     public AdvancedRect InputRect { get; set; } = new();
 

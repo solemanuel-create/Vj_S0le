@@ -343,6 +343,7 @@ public class ProjectStoreTests : IDisposable
           "advanced_output": {
             "screens": [{
               "slices": [{
+                "source_mode": "bogus",
                 "mask": {
                   "enabled": true,
                   "feather": 9,
@@ -360,8 +361,10 @@ public class ProjectStoreTests : IDisposable
         File.WriteAllText(path, json, new UTF8Encoding(false));
 
         var loaded = store.Load(path);
-        var mask = Assert.Single(Assert.Single(loaded.AdvancedOutput.Screens).Slices).Mask;
+        var slice = Assert.Single(Assert.Single(loaded.AdvancedOutput.Screens).Slices);
+        var mask = slice.Mask;
 
+        Assert.Equal("program", slice.SourceMode);
         Assert.True(mask.Enabled);
         Assert.Equal(1.0, mask.Feather);
         Assert.Equal(3, mask.Polygon.Count);

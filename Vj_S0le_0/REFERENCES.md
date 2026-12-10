@@ -1045,3 +1045,19 @@ render usa point-in-polygon analitico em GLSL 120 — mesmo truque do
 `glPolygonStipple` moderno, sem textura intermediaria. Limite de 32
 vertices por slice (uniform array) e documentado; poligonos maiores sao
 truncados no upload.
+
+### Adendo 4 — Homografia inversa + coerência output↔monitor (2026-12-10)
+
+Pesquisa antes de corrigir o bug "OUTPUT LIVE não encaixa com o Display 2"
+e a causa raiz do slice invisível (regra de ouro):
+
+| Fonte | O que foi observado | Aplicacao |
+|---|---|---|
+| [McGill 557 — lecture 16 Texture mapping](https://cim.mcgill.ca/~langer/557/16-slides.pdf) | Texture mapping por projeção: "for each pixel in the image projection of the polygon, use the **(inverse) homography** to compute the corresponding texel position" — o shader precisa da homografia **tela→textura**, não da direta. | `AdvancedOutputMath.TryComputeInverseHomography` resolvia a DLT no sentido UV→NDC apesar do nome; corrigido alimentando as correspondências trocadas (NDC como fonte, quadrado unitário como destino) — mesmo resultado de inverter a matriz 3x3, sem segunda inversão numérica. |
+| [Resolume Forum — "set preview monitor to display advanced output?"](https://resolume.com/forum/viewtopic.php?t=11535) | No Resolume o output monitor mostra a master texture **antes** do Advanced Output — limitação conhecida e documentada pelo próprio Joris (Res 4 não muda a fundação). | Nosso caso é diferente por design: o card COMPOSITION é rotulado "o que está saindo no projetor", então a referência correta é o **frame apresentado** (composição + output transform), não a textura intermediária. Resolume valida a leitura de que monitor de saída deve espelhar o programa, não o pré-processamento. |
+| [CMU — Projective Mappings for Image Warping](http://www.cs.cmu.edu/%7Eph/869/www/notes/proj/proj.pdf) | "The inverse of a projective mapping is a projective mapping" — a matriz inversa existe e é única (adjunta/determinante). | Confirma que trocar src/dst na DLT produz exatamente H⁻¹; não é aproximação. |
+
+**Conclusao:** o bug era de direção matemática (homografia direta alimentada
+onde o shader espera a inversa — todo fragment caía no `discard` de UV fora
+de [0,1]) e de fonte de captura (monitor lia o FBO pré-transform). Ambos
+corrigidos na fonte, não com workaround visual.

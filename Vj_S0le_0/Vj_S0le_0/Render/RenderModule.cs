@@ -1067,6 +1067,24 @@ void main()
             if (Blackout)
             {
                 _compositionFrameActive = false;
+                // Keep the output-present target honest during blackout: the
+                // program window goes black via CaptureProgramFrame, so the
+                // FBO the COMPOSITION monitor reads must go black too.
+                if (_programPresentFbo[0] != 0)
+                {
+                    var prev = new int[1];
+                    gl.GetInteger(OpenGL.GL_FRAMEBUFFER_BINDING_EXT, prev);
+                    try
+                    {
+                        gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, _programPresentFbo[0]);
+                        gl.ClearColor(0f, 0f, 0f, 1f);
+                        gl.Clear(OpenGL.GL_COLOR_BUFFER_BIT);
+                    }
+                    finally
+                    {
+                        gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, (uint)prev[0]);
+                    }
+                }
                 return;
             }
 
@@ -1169,7 +1187,7 @@ void main()
                 gl.MatrixMode(OpenGL.GL_MODELVIEW);
                 gl.LoadIdentity();
                 DrawCompositionPresent(gl);
-                if (ProgramOutEnabled) RenderProgramPresent(gl);
+                RenderProgramPresent(gl);
                 // Operator-only overlays: drawn after the composition is
                 // presented/mirrored so they never leak into the recorded file
                 // or the PREVIEW/COMPOSITION monitors.
@@ -1203,7 +1221,7 @@ void main()
                 // The UV-remap path also fills _compositionFbo — the program-out
                 // feed must be fed here too, otherwise the dedicated window
                 // freezes on black whenever remap is active.
-                if (ProgramOutEnabled) RenderProgramPresent(gl);
+                RenderProgramPresent(gl);
                 DrawDiagnosticOverlays(gl);
             }
 
@@ -1243,6 +1261,14 @@ void main()
             _logger.Error("Render failed", ex);
         }
     }
+
+    /// <summary>
+    /// FBO that holds the frame the outputs actually display: the composition
+    /// after the output transform at output resolution. Falls back to the raw
+    /// composition FBO if the present target is unavailable.
+    /// </summary>
+    private uint CompositionPresentFbo()
+        => _programPresentFbo[0] != 0 ? _programPresentFbo[0] : _compositionFbo[0];
 
     private void CaptureMonitorFrames(OpenGL gl)
     {
@@ -1293,7 +1319,13 @@ void main()
             gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, _masterFbo[0]);
             gl.ReadPixels(0, 0, mw, mh, OpenGL.GL_BGRA,
                 OpenGL.GL_UNSIGNED_BYTE, _monitorPreviewBuffer);
-            gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, _compositionFbo[0]);
+            // The COMPOSITION monitor is documented as "what goes to the
+            // projector" — capture the output-present frame (composition +
+            // output transform at output resolution), the same texture the
+            // program-out window and local present display. Fall back to the
+            // raw composition FBO only if the present target failed to build.
+            gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT,
+                CompositionPresentFbo());
             gl.ReadPixels(0, 0, cw, ch, OpenGL.GL_BGRA,
                 OpenGL.GL_UNSIGNED_BYTE, _monitorCompositionBuffer);
         }
@@ -1349,7 +1381,7 @@ void main()
                 gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, _masterFbo[0]);
                 gl.BindBuffer(OpenGL.GL_PIXEL_PACK_BUFFER, _monitorPreviewPbos[write]);
                 gl.ReadPixels(0, 0, mw, mh, OpenGL.GL_BGRA, OpenGL.GL_UNSIGNED_BYTE, IntPtr.Zero);
-                gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, _compositionFbo[0]);
+                gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, CompositionPresentFbo());
                 gl.BindBuffer(OpenGL.GL_PIXEL_PACK_BUFFER, _monitorCompositionPbos[write]);
                 gl.ReadPixels(0, 0, cw, ch, OpenGL.GL_BGRA, OpenGL.GL_UNSIGNED_BYTE, IntPtr.Zero);
             }
@@ -1418,8 +1450,13 @@ void main()
     /// identical to what the local present shows, transform included.</summary>
     private void RenderProgramPresent(OpenGL gl)
     {
-        var w = _programW;
-        var h = _programH;
+        // Output present target: program resolution when a dedicated output is
+        // configured, otherwise the composition's own size. It is rendered
+        // every frame (not only when the program-out window is enabled) so the
+        // COMPOSITION monitor can show exactly what the output sees — the
+        // composition after the output transform — instead of the raw FBO.
+        var w = _programW > 0 ? _programW : _compositionW;
+        var h = _programH > 0 ? _programH : _compositionH;
         if (w <= 0 || h <= 0 || _compositionTex[0] == 0) return;
         if (!EnsureProgramPresent(gl, w, h)) return;
 
@@ -2703,6 +2740,7 @@ void main()
             gl.ClearColor(0f, 0f, 0f, 0f);
             gl.Clear(OpenGL.GL_COLOR_BUFFER_BIT);
             DrawUvRemapPass(gl, advanced);
+            DrawIndependentOutputSlices(gl, advanced, mapping);
             LastCompositionFrame++;
         }
         finally
@@ -3193,6 +3231,11 @@ void main()
                 foreach (var slice in screen.Slices)
                 {
                     if (!slice.Visible || slice.Opacity <= 0.001 || slice.OutputQuad.Count != 4) continue;
+                    // Independent-source slices are drawn by
+                    // DrawIndependentOutputSlices after the remap pass — they
+                    // must not claim lookup pixels (that would show the
+                    // program feed underneath their own media).
+                    if (AdvancedOutputModule.SliceUsesIndependentSource(slice)) continue;
                     var mask = slice.Mask;
                     var maskOn = mask is { Enabled: true } && mask.Polygon is { Count: >= 3 };
                     var maskRect = maskOn
@@ -3395,12 +3438,38 @@ void main()
             foreach (var slice in screen.Slices)
             {
                 if (!slice.Visible || slice.Opacity <= 0.001 || slice.OutputQuad.Count != 4) continue;
-                var source = FindMappingLayer(mapping, slice.SourceSurfaceId) ?? fallback;
+                var source = AdvancedOutputModule.SliceUsesIndependentSource(slice)
+                    ? FindMappingLayer(mapping, slice.SourceSurfaceId) ?? fallback
+                    : fallback;
                 DrawAdvancedSlice(gl, slice, source.Source, (float)slice.Opacity);
             }
         }
 
         if (advanced.TestCardEnabled) DrawAdvancedTestCard(gl);
+    }
+
+    /// <summary>
+    /// Slices with source_mode="surface" draw their own mapping-surface media
+    /// on top of the UV-remap result — the independent-source path that lets
+    /// each mapping cell show different content (video-wall style) while the
+    /// rest of the frame still comes from the scene program lookup.
+    /// Runs inside the composition FBO right after the remap pass.
+    /// Limitation: mesh warp does not apply here (homography quad only).
+    /// </summary>
+    private void DrawIndependentOutputSlices(OpenGL gl, AdvancedOutputModule advanced, MappingModule mapping)
+    {
+        var fallback = FindFirstVisibleMappingLayer(mapping);
+        if (fallback == null) return;
+        foreach (var screen in advanced.Settings.Screens)
+        {
+            foreach (var slice in screen.Slices)
+            {
+                if (!AdvancedOutputModule.SliceUsesIndependentSource(slice) ||
+                    !slice.Visible || slice.Opacity <= 0.001 || slice.OutputQuad.Count != 4) continue;
+                var source = FindMappingLayer(mapping, slice.SourceSurfaceId) ?? fallback;
+                DrawAdvancedSlice(gl, slice, source.Source, (float)slice.Opacity);
+            }
+        }
     }
 
     private static MappingLayer? FindFirstVisibleMappingLayer(MappingModule mapping)

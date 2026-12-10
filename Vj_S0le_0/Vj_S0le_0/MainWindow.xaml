@@ -1243,6 +1243,13 @@
                                         <Button x:Name="MaskDelBtn" Style="{StaticResource SegBtn}" Padding="6,2"
                                                 Click="MappingInspectorBtn_Click" Tag="mask-del" ToolTip="Remove o vértice de máscara selecionado (último arrastado)"><TextBlock Text="−" FontSize="8"/></Button>
                                     </StackPanel>
+                                    <DockPanel Margin="0,4,0,2">
+                                        <TextBlock Text="SLICE SOURCE" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/>
+                                        <TextBlock x:Name="SliceSourceHint" Text="program = feed da cena" Style="{StaticResource Mono}" FontSize="8"
+                                                   Foreground="{StaticResource Faint}" HorizontalAlignment="Right"/>
+                                    </DockPanel>
+                                    <ComboBox x:Name="SliceSourceCombo" FontSize="9" Margin="0,0,0,4"
+                                              SelectionChanged="SliceSourceCombo_SelectionChanged"/>
                                     <DockPanel Margin="0,6,0,2">
                                         <TextBlock Text="MASK FEATHER" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/>
                                         <TextBlock x:Name="MaskFeatherText" Text="--" Style="{StaticResource Mono}" FontSize="8" HorizontalAlignment="Right"/>

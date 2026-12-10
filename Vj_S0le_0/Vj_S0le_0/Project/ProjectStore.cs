@@ -454,6 +454,11 @@ public sealed class ProjectStore
                     fixes.Add("advanced_output.source_surface_id truncated");
                     slice.SourceSurfaceId = slice.SourceSurfaceId[..128];
                 }
+                if (slice.SourceMode != "program" && slice.SourceMode != "surface")
+                {
+                    fixes.Add($"advanced_output.source_mode '{slice.SourceMode}' -> program");
+                    slice.SourceMode = "program";
+                }
                 slice.Opacity = ClampV("advanced_output.slice.opacity", slice.Opacity, 0.0, 1.0, 1.0);
                 slice.InputRect.X = ClampV("advanced_output.input_rect.x", slice.InputRect.X, 0.0, 1.0, 0.0);
                 slice.InputRect.Y = ClampV("advanced_output.input_rect.y", slice.InputRect.Y, 0.0, 1.0, 0.0);

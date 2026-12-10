@@ -164,6 +164,25 @@ public sealed class AdvancedOutputModule : IModule
         BakeRevision++;
     }
 
+    /// <summary>
+    /// Slice feed source: "program" samples the scene program through the UV
+    /// lookup (remap path); "surface" draws the slice from its own mapping
+    /// surface media — the independent-source path used by video walls.
+    /// </summary>
+    public void SetSliceSource(AdvancedSliceData slice, string sourceMode, string? surfaceId)
+    {
+        if (slice == null) return;
+        slice.SourceMode = sourceMode == "surface" ? "surface" : "program";
+        slice.SourceSurfaceId = slice.SourceMode == "surface"
+            ? (surfaceId ?? "")[..Math.Min(surfaceId?.Length ?? 0, 128)]
+            : "";
+        _project.MarkDirty("advanced-output-slice-source");
+        BakeRevision++;
+    }
+
+    public static bool SliceUsesIndependentSource(AdvancedSliceData? slice)
+        => string.Equals(slice?.SourceMode, "surface", StringComparison.OrdinalIgnoreCase);
+
     public void SetSliceMaskFeather(AdvancedSliceData slice, double feather)
     {
         if (slice?.Mask == null) return;
@@ -427,19 +446,26 @@ public static class AdvancedOutputMath
         return best;
     }
 
-    /// <summary>Returns inverse homography from normalized output quad to input UV.</summary>
+    /// <summary>
+    /// Returns inverse homography from normalized output quad (NDC) to input UV.
+    /// The DLT below is fed with the correspondences swapped (output NDC as
+    /// source, unit square as destination) so the solved matrix maps screen
+    /// position -> texture coordinate — the direction the fragment shader
+    /// needs. Solving the forward direction and inverting numerically is
+    /// equivalent but this avoids a second 3x3 inversion.
+    /// </summary>
     public static bool TryComputeInverseHomography(IReadOnlyList<AdvancedPoint> outputQuad, out float[] inverse)
     {
         inverse = new float[9];
         if (outputQuad.Count != 4) return false;
-        var src = new[] { (0d, 0d), (1d, 0d), (1d, 1d), (0d, 1d) };
+        var dst = new[] { (0d, 0d), (1d, 0d), (1d, 1d), (0d, 1d) };
         var matrix = new double[8, 9];
         for (var i = 0; i < 4; i++)
         {
-            var x = outputQuad[i].X * 2 - 1;
-            var y = 1 - outputQuad[i].Y * 2;
-            var u = src[i].Item1;
-            var v = src[i].Item2;
+            var u = outputQuad[i].X * 2 - 1;
+            var v = 1 - outputQuad[i].Y * 2;
+            var x = dst[i].Item1;
+            var y = dst[i].Item2;
             var row = i * 2;
             matrix[row, 0] = u; matrix[row, 1] = v; matrix[row, 2] = 1;
             matrix[row, 6] = -u * x; matrix[row, 7] = -v * x; matrix[row, 8] = x;

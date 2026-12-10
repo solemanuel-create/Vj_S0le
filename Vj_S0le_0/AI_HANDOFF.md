@@ -10,8 +10,8 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 |-------|-------|
 | **Data/Sessao** | 2026-12-09 |
 | **Fase Atual** | **Fase 12 (Live Cinema) CONCLUÍDA** — timeline/cues/setlist+auto-next/speed/MIDI Clock/MTC/LTC todos implementados e validados; gate de equipamento LTC real fica como nota externa. Próxima: Fases 14+ ou gates físicos do MVP |
-| **Branch/Commits locais** | `main`; pushes periódicos em `origin/main` (último: `cc8b138` LTC demo+fix encoder) |
-| **Status** | Build limpo, suíte 36/36. **Output transform v2 entregue:** rotation/mirror/crop no `OutputTransform` + `DrawOutputTransformed` em todos os alvos + `_programPresentFbo` (program-out agora mostra o frame transformado). **Bug corrigido:** program-out ficava preto com UV Remap ativo (`RenderProgramPresent` não rodava no branch `remapPath`). Validado em tela real (DISPLAY5): feed com transform visível. |
+| **Branch/Commits locais** | `main`; pushes periódicos em `origin/main` (último: `c72fdb5` máscaras poligonais) |
+| **Status** | Build limpo, suíte 39/39. **Bloco P1 quase fechado:** máscaras poligonais (`c72fdb5`) + fontes independentes por slice (`source_mode`/`source_surface_id`, combo SLICE SOURCE). **Fixes de coerência:** homografia NDC→UV estava invertida (slices não desenhavam — DLT no sentido errado, `AdvancedOutputMathTests` cobre) e o monitor COMPOSITION passou a ler o `_programPresentFbo` (pixel-idêntico ao program-out; antes lia o FBO cru sem output transform). P1 resta só validação física com projetor. |
 
 ### ⏸️ Retomar depois — pendências Kinect (ver KNOWN_ISSUES.md)
 
