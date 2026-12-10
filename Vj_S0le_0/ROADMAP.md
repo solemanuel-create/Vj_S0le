@@ -510,7 +510,7 @@ Tracking de corpo, rosto, mãos.
 ### Fase 15 — Instalações Interativas
 Sensores, estados persistentes, watchdog, boot automático.
 
-**Status:** ✅ Software concluído (2026-12-10) — pendente apenas gate físico de boot (`--install-register` + reboot em máquina limpa).
+**Status:** ✅ Concluída (2026-12-10) — software + gate físico de boot validados.
 
 **Implementado (schema v16):**
 - [x] Heartbeat `heartbeat.json` ~1 Hz (pid/frames/fps/health/scene) — detecta morto e congelado
@@ -522,7 +522,7 @@ Sensores, estados persistentes, watchdog, boot automático.
 - [x] Estados persistentes: auditados — autosave do projeto já cobre cena/layers/rect/transform/wall/generative/shader/áudio/piano/cinema
 - [x] Stress-test do watchdog com freeze real (`--freeze-at`): stall detectado ~11s, kill + relaunch, backoff 30s→60s; corrigido falso stall no boot (heartbeat de pid anterior)
 
-**Pendente:** validar boot no startup em máquina limpa (`--install-register` + reboot real).
+- [x] **Gate físico de boot validado (2026-12-10):** `--install-register` gravou HKCU Run → reboot real → app subiu sozinho com `--install --no-dialog` (`Install=True`), projeto migrado para schema 16, program-out em `\\.\DISPLAY5` 1920x1080, Wall ligado, heartbeat ~30 fps `Healthy`. Observação: registro apontava para `bin\Release` (rebuild troca o exe — re-registrar a partir do portable estável em instalações reais).
 
 ### Fase 16 — Iluminação
 DMX, Art-Net, sACN, pixel mapping, ESP32.
