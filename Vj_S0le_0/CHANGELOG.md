@@ -9,7 +9,12 @@ Historico de mudancas no formato Keep a Changelog.
   - **Inspector direito:** seções secundárias viraram `Expander` colapsáveis por padrão — `// SCHEDULE`, `// LIGHT`, `// OSC`, `// WALL`, `// PROGRAM OUT`. O header do Expander mantém label + status ("on/off"), então o estado do módulo segue visível recolhido; **auto-expansão quando o módulo liga** (scheduler/lighting/osc/program-out/wall habilitados abrem sozinhos no refresh). Fontes (CAMERA/NDI/VIDEO/KINECT), `// TRACKING`, `// LAYERS`, `// MATRIX` e `// MAPPING CONTEXT` seguem sempre abertos — trabalho diário no primeiro plano.
   - **Dedup de menus:** removidos "Tamanho dos monitores" (duplicava botões S/M/L/XL do header `// SCENES` — agora 1 clique em vez de 2) e "Painel de dispositivos…" (duplicava o menu top-level Dispositivos). Handler `OptMonitorSize_Click` removido (botões usam `MonitorSizeBtn_Click`).
   - **Decisão registrada:** PANIC duplicado (topbar + deck) mantido — redundância intencional de segurança em show.
-  - **Pendente (próximas rodadas):** colapsar parâmetros avançados de `// AUDIO` (EQ/MONITOR OUT) e `EFEITOS VISUAIS` (8 sliders), transport strip condicional (some sem vídeo), agrupamento visual do menu Opções, toggle de áudio por layer na lista.
+  - **UI — rodada 2 de coerência:**
+    - **`// AUDIO` avançado colapsável:** `MONITOR OUT` e `SAIDA / PROJETOR` viraram `Expander` fechados por padrão — EQ/level e setup de saída só ocupam espaço quando abertos (frequente = mixer principal; raro = routing de monitor/projetor).
+    - **Parâmetros do generativo ocultos quando desligado:** `GenParamsBox` (8 sliders) some com o modo off — visível só com `G`/botão ligado; volta sozinho no refresh.
+    - **Transport strip condicional:** `ChromeVt` só aparece quando há layer de vídeo na cena (resolve "barra de transporte vazia poluindo" em shows sem clipes).
+    - **`PIANO POR CAMERA` colapsável:** box virou `Expander` fechado; auto-expande quando o piano liga (tecla P / toggle). Threshold/sustain/force/root/grid/escala dentro dele.
+    - **Pendente (rodada 3+):** toggle de áudio por layer na lista, agrupamento visual do menu Opções, EQ do AUDIO ainda aberto (é o controle principal — manter), dedup PANIC intencional mantido.
 
 ### Added
 - **Fase 22 — Video local com áudio / clip A/V (schema v19; validação ao vivo pendente):**

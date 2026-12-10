@@ -845,6 +845,7 @@
                             </DockPanel>
                             <TextBlock Text="Modo visual (clique para escolher):" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}" Margin="0,0,0,4"/>
                             <WrapPanel x:Name="GenModePanel" Margin="0,0,0,6"/>
+                            <StackPanel x:Name="GenParamsBox">
                             <TextBlock Text="Parametros (arraste os controles):" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}" Margin="0,2,0,4"/>
                             <Grid Margin="0,0,0,0">
                                 <Grid.ColumnDefinitions>
@@ -895,6 +896,7 @@
                                 </StackPanel>
                             </Grid>
                             <TextBlock Text="Dica: REACT 0 = neutro (sem modular). SO VIDEO = desliga o efeito. Cores/formas = COLOR/DETAIL." Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                            </StackPanel>
                         </StackPanel>
                         </ScrollViewer>
                     </Border>
@@ -1673,16 +1675,18 @@
                                         <TextBlock x:Name="AudioRmsText" Text="-" Style="{StaticResource Mono}" FontSize="11"/>
                                     </StackPanel>
                                 </Grid>
-                                <Border Padding="0,8,0,0" BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,0" Margin="0,8,0,0">
-                                    <DockPanel>
-                                        <TextBlock Text="MONITOR OUT (WASAPI)" FontSize="8" FontWeight="SemiBold"
-                                                   Foreground="{StaticResource Muted}" VerticalAlignment="Center"/>
-                                        <Button x:Name="AudioOutRefreshBtn" Content="↻" Padding="4,0" FontSize="9"
-                                                Style="{StaticResource SegBtn}" DockPanel.Dock="Right"
-                                                Click="AudioOutRefresh_Click"
-                                                ToolTip="Re-enumerar dispositivos de saida"/>
-                                    </DockPanel>
-                                </Border>
+                                <Expander IsExpanded="False" BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,0" Margin="0,8,0,0" Padding="0">
+                                    <Expander.Header>
+                                        <DockPanel Margin="0,8,0,0">
+                                            <TextBlock Text="MONITOR OUT (WASAPI)" FontSize="8" FontWeight="SemiBold"
+                                                       Foreground="{StaticResource Muted}" VerticalAlignment="Center"/>
+                                            <Button x:Name="AudioOutRefreshBtn" Content="↻" Padding="4,0" FontSize="9"
+                                                    Style="{StaticResource SegBtn}" DockPanel.Dock="Right"
+                                                    Click="AudioOutRefresh_Click"
+                                                    ToolTip="Re-enumerar dispositivos de saida"/>
+                                        </DockPanel>
+                                    </Expander.Header>
+                                    <StackPanel Margin="0,4,0,8">
                                 <ComboBox x:Name="AudioOutCombo" FontSize="9" Margin="0,4,0,0"
                                           SelectionChanged="AudioOutCombo_SelectionChanged"
                                           ToolTip="Dispositivo de saida para monitorar a midia local (qualquer interface com driver Windows)">
@@ -1723,16 +1727,19 @@
                                                 TickFrequency="1" IsSnapToTickEnabled="False" Value="0" ValueChanged="AudioEqHi_ValueChanged"/>
                                     </StackPanel>
                                 </Grid>
+                                    </StackPanel>
+                                </Expander>
                             </StackPanel>
 
-                            <Border Padding="12,9" BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,1" Background="#121821">
-                                <DockPanel>
-                                    <TextBlock Text="SAIDA / PROJETOR (posicao e corte)" Style="{StaticResource Lbl}"/>
-                                    <TextBlock x:Name="OutTransformHint" Text="scale/pos" Style="{StaticResource Mono}"
-                                               FontSize="8" Foreground="{StaticResource Faint}" HorizontalAlignment="Right"/>
-                                </DockPanel>
-                            </Border>
-                            <StackPanel Margin="12,8">
+                            <Expander IsExpanded="False" BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,1" Padding="0">
+                                <Expander.Header>
+                                    <DockPanel Margin="12,4,12,0">
+                                        <TextBlock Text="SAIDA / PROJETOR (posicao e corte)" Style="{StaticResource Lbl}"/>
+                                        <TextBlock x:Name="OutTransformHint" Text="scale/pos" Style="{StaticResource Mono}"
+                                                   FontSize="8" Foreground="{StaticResource Faint}" HorizontalAlignment="Right"/>
+                                    </DockPanel>
+                                </Expander.Header>
+                                <StackPanel Margin="12,4,12,8">
                                 <DockPanel Margin="0,0,0,2">
                                     <TextBlock Text="SCALE" FontSize="9" FontWeight="SemiBold" Foreground="{StaticResource Muted}"/>
                                     <TextBlock x:Name="OutScaleText" Text="1.00" Style="{StaticResource Mono}" FontSize="9" HorizontalAlignment="Right"/>
@@ -1785,7 +1792,8 @@
                                     <TextBlock Text="RESET" FontFamily="Consolas" FontSize="9" FontWeight="Bold"
                                                Foreground="{StaticResource Muted}"/>
                                 </Button>
-                            </StackPanel>
+                                </StackPanel>
+                            </Expander>
                         </StackPanel>
                     </ScrollViewer>
 
@@ -1797,9 +1805,11 @@
                                        Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
                             <TextBlock x:Name="MidiText" Text="MIDI: --" Style="{StaticResource Mono}" FontSize="9"
                                        Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,2,0,0"/>
-                            <Border Margin="0,8,0,0" Padding="8,6" BorderBrush="{StaticResource Hairline}" BorderThickness="1" CornerRadius="2" Background="#0B0F14">
-                                <StackPanel>
-                                    <TextBlock Text="PIANO POR CAMERA (movimento -> notas)" Style="{StaticResource Lbl}" Margin="0,0,0,4"/>
+                            <Expander x:Name="PianoSectionExp" IsExpanded="False" BorderBrush="{StaticResource Hairline}" BorderThickness="1" Margin="0,8,0,0" Padding="0" Background="#0B0F14">
+                                <Expander.Header>
+                                    <TextBlock Text="PIANO POR CAMERA (movimento -> notas)" Style="{StaticResource Lbl}" Margin="0,4,0,0"/>
+                                </Expander.Header>
+                                <StackPanel Margin="8,2,8,6">
                                     <TextBlock x:Name="PianoText" Text="PIANO: desligado (tecla P liga)" Style="{StaticResource Mono}" FontSize="9"
                                                Foreground="{StaticResource Amber}" TextWrapping="Wrap" Margin="0,0,0,4"/>
                             <DockPanel Margin="0,2,0,0">
@@ -1822,8 +1832,6 @@
                             </DockPanel>
                             <Slider x:Name="PianoVelocitySlider" Style="{StaticResource ThinSlider}" Minimum="1" Maximum="100" Value="20"
                                     ValueChanged="PianoParamSlider_ValueChanged" Tag="velocity"/>
-                                </StackPanel>
-                            </Border>
                             <DockPanel Margin="0,2,0,0">
                                 <TextBlock Text="ROOT" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}" ToolTip="Nota base do pad de baixo-esquerda (MIDI 36 = C2, 60 = C4 meio)"/>
                                 <TextBlock x:Name="PianoRootText" Text="36 C2" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Amber}" HorizontalAlignment="Right"/>
@@ -1841,6 +1849,8 @@
                             </DockPanel>
                             <Button x:Name="PianoScaleBtn" Content="ESCALA: pentatonic" Style="{StaticResource PanelBtn}" Padding="6,2" Margin="0,4,0,0" FontSize="9" Click="PianoScaleBtn_Click"
                                     ToolTip="Trocar a escala do piano (pentatonic, dorian, harmonic minor, yaman/indiana...) — ou teclas [ ] com o piano ligado"/>
+                                </StackPanel>
+                            </Expander>
                             <TextBlock x:Name="AudioText" Text="AUDIO: off (A liga)" Style="{StaticResource Mono}" FontSize="9"
                                        Foreground="{StaticResource Acc}" TextWrapping="Wrap" Margin="0,2,0,0"/>
                             <TextBlock x:Name="ShaderText" Text="SHADER: off (S liga)" Style="{StaticResource Mono}" FontSize="9"

@@ -7000,6 +7000,10 @@ void main()
                 var proj = _project != null ? $" | proj {(_project.IsDirty ? "dirty" : "saved")}" : "";
                 var rec = _recorder is { IsRecording: true } recording ? $" | REC {recording.Seconds:F0}s" : "";
                 StatusText.Text = (_render?.Health == ModuleHealth.Healthy ? "Status: rodando" : $"Status: {_render?.Health} {_render?.LastError}") + rec + smoke + proj;
+                // Transport strip: aparece/some conforme ha clip de video na
+                // cena ativa (RefreshTransport nao e' chamado a cada frame).
+                var hasVt = FindVideoLayer() != null;
+                if (hasVt != _vtStripVisible) RefreshTransport();
                 if (MidiText != null)
                 {
                     var learn = _midi is { Learn: not MidiLearnTarget.None } ? " | LEARN" : "";
@@ -7019,6 +7023,8 @@ void main()
                         PianoText.Text = "PIANO: off (P liga)";
                     else
                     {
+                        if (PianoSectionExp is { IsExpanded: false })
+                            PianoSectionExp.IsExpanded = true;
                         var eventText = string.IsNullOrEmpty(p.LastEvent) ? "" : $" | {p.LastEvent}";
                         var active = p.ActiveNoteCount > 0 ? $" | ativos {p.ActiveNoteCount}" : "";
                         PianoText.Text = $"PIANO: on {p.GridX}x{p.GridY} {p.ScaleName} root {p.Settings.RootNote}"
@@ -7087,6 +7093,8 @@ void main()
                 if (GenerativeText != null)
                 {
                     var g = _generative;
+                    if (GenParamsBox != null && g != null)
+                        GenParamsBox.Visibility = g.Enabled ? Visibility.Visible : Visibility.Collapsed;
                     if (g == null)
                         GenerativeText.Text = "GENERATIVE: --";
                     else if (!g.Enabled)
@@ -9444,9 +9452,17 @@ void main()
         return null;
     }
 
+    private bool _vtStripVisible;
+
     private void RefreshTransport()
     {
         var found = FindVideoLayer();
+        // A faixa de transporte so existe para clips de video — sem nenhum,
+        // ela some e devolve ~70px de altura para o canvas.
+        var wantVisible = found != null;
+        if (ChromeVt != null && ChromeVt.Visibility != (wantVisible ? Visibility.Visible : Visibility.Collapsed))
+            ChromeVt.Visibility = wantVisible ? Visibility.Visible : Visibility.Collapsed;
+        _vtStripVisible = wantVisible;
         if (found == null)
         {
             VtStateText.Text = "sem video";
@@ -9496,6 +9512,10 @@ void main()
     {
         var g = _generative;
         if (g == null) { GenStateText.Text = "--"; return; }
+        // Os 9 sliders de parametros so interessam com o generativo ligado —
+        // desligado, a faixa encolhe e devolve espaco ao canvas.
+        if (GenParamsBox != null)
+            GenParamsBox.Visibility = g.Enabled ? Visibility.Visible : Visibility.Collapsed;
         var s = g.Settings;
         GenStateText.Text = g.Enabled ? $"{g.Mode} · {(g.ActiveCompiled ? "ok" : "...")}" : "off";
         if (!_genModesBuilt)
