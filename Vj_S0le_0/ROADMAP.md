@@ -495,9 +495,16 @@ Tracking de corpo, rosto, mãos.
 
 **Status:** 🚧 Em andamento (base software iniciada em 2026-12-10).
 
-**Implementado (schema v13):** `TrackingSettings` (`enabled`, `source=kinect_skeleton|webcam_motion`, `webcam`, `smoothing`) com default neutro/off. `TrackingModule` opcional (reaproveita `KinectBridge`/skeleton do Kinect v1; sem pipeline novo) expondo sinais normalizados (presença, movimento, centro X/Y, mão esquerda/direita acima da cabeça). Desligado/fonte indisponível = pass-through/neutro. `KinectSensorAccess` agora expõe snapshot de joints. Smoke `--smoke-tracking` sintético (sem hardware) ok.
+**Implementado (schema v13):** `TrackingSettings` (`enabled`, `source=kinect_skeleton|webcam_motion`, `webcam`, `smoothing`, `midi_channel`) com default neutro/off. `TrackingModule` opcional expondo sinais normalizados (presença, movimento, centro X/Y, mão esquerda/direita). Desligado/fonte indisponível = pass-through/neutro. `KinectSensorAccess` expõe snapshot de joints. Smoke `--smoke-tracking` (`synthetic` + `webcam` injetado) ok.
 
-**Pendente:** consumir sinais como moduladores opcionais (Render/Generative/MIDI mapping) + UI on/off/fonte; fonte `webcam_motion`; rosto/mãos finas (câmera/MediaPipe, decisão separada); gate físico com Kinect 1473 real (avisar antes de ligar; não usar junto com HD UserFacing por conflito de driver).
+**Implementado (Fase 14.2, 2026-12-10):**
+- [x] Fonte `webcam_motion` real: frame-diff em grade 80x60 a ~15 Hz sobre a câmera do palco (mesma `IMediaSource` via `MediaModule.Resolve` — sem device extra, sem OpenCV); presença/movimento/centroide/mãos-quadrante derivados da energia de dif.
+- [x] Sinais consumidos como moduladores: uniforms `u_tracking_presence/motion/cx/cy/hand_l/hand_r` nos 3 caminhos (shader custom .fs/.isf, generativo com helpers `t_drive()`/`t_presence()`, wall por célula); modos `particles`/`signals`/`acid` reagem.
+- [x] UI `// TRACKING` no inspector: ON/OFF, fonte, canal MIDI, SMOOTH, status ao vivo.
+- [x] MIDI out opcional: `midi_channel` emite CC20-23 (presença/movimento/mãoE/mãoD) a ~10 Hz.
+- [x] `RetargetCamera` segue a câmera do palco (mesmo hook do PianoModule).
+
+**Pendente:** gate físico com Kinect 1473 real (avisar antes de ligar; não usar junto com HD UserFacing por conflito de driver) e validação visual do `webcam_motion` com movimento real; rosto/mãos finas (câmera/MediaPipe, decisão separada — dependência nativa); eventual ponte OSC para software externo (Fase 19).
 
 ### Fase 15 — Instalações Interativas
 Sensores, estados persistentes, watchdog, boot automático.

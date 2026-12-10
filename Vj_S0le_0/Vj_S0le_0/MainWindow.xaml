@@ -1108,6 +1108,60 @@
                                 </Expander>
                             </StackPanel>
                             <Border Padding="12,8" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1">
+                                <StackPanel>
+                                    <DockPanel>
+                                        <TextBlock Text="// TRACKING" Style="{StaticResource Lbl}"/>
+                                        <TextBlock x:Name="TrackingInfoText" Text="off" Style="{StaticResource Mono}" FontSize="9"
+                                                   Foreground="{StaticResource Faint}" HorizontalAlignment="Right"/>
+                                    </DockPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
+                                        <Button x:Name="TrackingBtn" Style="{StaticResource SegBtn}" Padding="8,2" Margin="0,0,6,0"
+                                                Click="TrackingBtn_Click"
+                                                ToolTip="Tracking corporal opcional (Fase 14): sinais alimentam uniforms u_tracking_* nos shaders/generativos e, se configurado, CCs MIDI">
+                                            <TextBlock x:Name="TrackingBtnText" Text="OFF" FontSize="8" FontWeight="Bold"/>
+                                        </Button>
+                                        <ComboBox x:Name="TrackingSourceCombo" Width="112" FontSize="8" Margin="0,0,6,0"
+                                                  VerticalAlignment="Center" SelectionChanged="TrackingSource_SelectionChanged"
+                                                  ToolTip="Fonte dos sinais: kinect_skeleton (corpo via Kinect v1) ou webcam_motion (diferença de frames na câmera do palco)">
+                                            <ComboBoxItem Content="kinect: body" Tag="kinect_skeleton"/>
+                                            <ComboBoxItem Content="webcam: motion" Tag="webcam_motion"/>
+                                        </ComboBox>
+                                        <ComboBox x:Name="TrackingMidiCombo" Width="86" FontSize="8"
+                                                  VerticalAlignment="Center" SelectionChanged="TrackingMidi_SelectionChanged"
+                                                  ToolTip="Saída MIDI dos sinais (se houver device out): CC20=presença CC21=movimento CC22=mãoE CC23=mãoD">
+                                            <ComboBoxItem Content="midi: off" Tag="-1" IsSelected="True"/>
+                                            <ComboBoxItem Content="midi ch 1" Tag="0"/>
+                                            <ComboBoxItem Content="midi ch 2" Tag="1"/>
+                                            <ComboBoxItem Content="midi ch 3" Tag="2"/>
+                                            <ComboBoxItem Content="midi ch 4" Tag="3"/>
+                                            <ComboBoxItem Content="midi ch 5" Tag="4"/>
+                                            <ComboBoxItem Content="midi ch 6" Tag="5"/>
+                                            <ComboBoxItem Content="midi ch 7" Tag="6"/>
+                                            <ComboBoxItem Content="midi ch 8" Tag="7"/>
+                                            <ComboBoxItem Content="midi ch 9" Tag="8"/>
+                                            <ComboBoxItem Content="midi ch 10" Tag="9"/>
+                                            <ComboBoxItem Content="midi ch 11" Tag="10"/>
+                                            <ComboBoxItem Content="midi ch 12" Tag="11"/>
+                                            <ComboBoxItem Content="midi ch 13" Tag="12"/>
+                                            <ComboBoxItem Content="midi ch 14" Tag="13"/>
+                                            <ComboBoxItem Content="midi ch 15" Tag="14"/>
+                                            <ComboBoxItem Content="midi ch 16" Tag="15"/>
+                                        </ComboBox>
+                                    </StackPanel>
+                                    <DockPanel Margin="0,5,0,0">
+                                        <TextBlock Text="SMOOTH" Style="{StaticResource Mono}" FontSize="8"
+                                                   Foreground="{StaticResource Faint}"/>
+                                        <TextBlock x:Name="TrackingSmoothText" Text="0.35" Style="{StaticResource Mono}" FontSize="8"
+                                                   HorizontalAlignment="Right"/>
+                                    </DockPanel>
+                                    <Slider x:Name="TrackingSmoothSlider" Style="{StaticResource ThinSlider}" Minimum="0" Maximum="0.95"
+                                            ValueChanged="TrackingSmooth_ValueChanged"
+                                            ToolTip="Suavização dos sinais de tracking (0 = cru, 0.95 = muito lento)"/>
+                                    <TextBlock x:Name="TrackingStatusText" Text="" Style="{StaticResource Mono}" FontSize="8"
+                                               Foreground="{StaticResource Muted}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Padding="12,8" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1">
                                 <DockPanel>
                                     <TextBlock Text="// WALL" Style="{StaticResource Lbl}"/>
                                     <TextBlock x:Name="WallInfoText" Text="off" Style="{StaticResource Mono}" FontSize="9"

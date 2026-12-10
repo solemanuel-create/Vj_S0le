@@ -2,7 +2,7 @@
 
 **Plataforma audiovisual modular profissional para VJ, videoarte, videodanca, performance, instalacoes interativas, iluminacao cenica, Video Mapping e cinema ao vivo.**
 
-**Status atual (2026-12-10):** Fases 0-13 concluidas no software e com gates físicos validados (projetor/mapping, MIDI APC40, piano+câmera, áudio real, shaders no projetor — ver ROADMAP). Extensao 20 (Video Wall) e fundacao do Advanced Output implementadas. Fase 14 (Videodanca) iniciada: base de tracking opcional (schema v13, `TrackingModule`, `--smoke-tracking` sintético ok, suíte 44/44; gate físico Kinect/câmera pendente). Gates fisicos externos opcionais pendentes: Gate A medicao fisica (PresentMon/fotodiodo/quads) e Gate E 2x2 com 4 telas. Fases 15-19 planejadas. Consulte o [ROADMAP.md](ROADMAP.md) para o estado canonico.  
+**Status atual (2026-12-10):** Fases 0-13 concluidas no software e com gates físicos validados (projetor/mapping, MIDI APC40, piano+câmera, áudio real, shaders no projetor — ver ROADMAP). Extensao 20 (Video Wall) e fundacao do Advanced Output implementadas. Fase 14 (Videodanca) iniciada: base de tracking opcional (schema v13, `TrackingModule`, fonte `webcam_motion` + uniforms `u_tracking_*` + MIDI CC, smoke sintético ok, suíte 45/45; gate físico Kinect/câmera pendente). Gates fisicos externos opcionais pendentes: Gate A medicao fisica (PresentMon/fotodiodo/quads) e Gate E 2x2 com 4 telas. Fases 15-19 planejadas. Consulte o [ROADMAP.md](ROADMAP.md) para o estado canonico.  
 **Stack:** C# / .NET 9.0 / WPF / SharpGL 3.1.1 / OpenGL 4.5+ / Windows 11 / GPL-3.0.
 
 **Regra de ouro:** antes de decisões de arquitetura, UX, protocolos ou performance,
@@ -511,10 +511,14 @@ Medido nesta maquina: `cinema=ok:...:setlist=ok:speed=ok:clock=ok:autonext=ok:lt
 ## Fase 14 - Videodanca (base — schema v13)
 
 - Projeto em **schema v13**: bloco `tracking` com `enabled`, `source` (`kinect_skeleton`|`webcam_motion`), `webcam` e `smoothing` (0–0,95). Projetos v12 migram automaticamente; default é desligado/neutro.
-- `Tracking/TrackingModule.cs`: módulo opcional que **reaproveita o `KinectBridge`/esqueleto v1** (sem pipeline novo). Sinais normalizados 0..1: `Presence`, `Motion`, `CenterX/Y` e `HandLeftUp`/`HandRightUp` (mão acima da referência do ombro/cabeça). Fonte `synthetic` existe só para smoke; `webcam_motion` ainda responde `source-unavailable` → neutro, por design.
-- `KinectSensorAccess` expõe `GetJointsSnapshot()` thread-safe (joints SDK v1: HipCenter=0 … HandRight=11). Desligado ou sem corpo = sinais neutros, nunca bloqueia o app.
-- Smoke: `--smoke-tracking` injeta um esqueleto sintético e verifica presença/mãos/centro — medido `tracking=ok:presence=1,00:...:status=synthetic` sem hardware.
-- **Pendente (Fase 14.2):** consumir os sinais como moduladores (`u_tracking_*` em render/generativo/shader), UI on/off/fonte e fonte `webcam_motion` real; depois rosto/mãos finas (câmera/MediaPipe, decisão separada) e gate físico com Kinect.
+- `Tracking/TrackingModule.cs`: módulo opcional que **reaproveita o `KinectBridge`/esqueleto v1** (sem pipeline novo). Sinais normalizados 0..1: `Presence`, `Motion`, `CenterX/Y` e `HandLeftUp`/`HandRightUp` (mão acima da referência do ombro/cabeça). Fonte `synthetic` existe só para smoke; desligado ou sem corpo = sinais neutros, nunca bloqueia o app.
+- `KinectSensorAccess` expõe `GetJointsSnapshot()` thread-safe (joints SDK v1: HipCenter=0 … HandRight=11).
+- **Fonte `webcam_motion` (Fase 14.2):** frame-differencing em grade 80x60 a ~15 Hz sobre a câmera do palco (mesma `IMediaSource` — sem device extra, sem OpenCV). Presença/movimento/centroide vêm da energia de dif; "mãos" = energia nos quadrantes superiores E/D (aproximação sem esqueleto).
+- **Sinais consumidos:** uniforms `u_tracking_presence`, `u_tracking_motion`, `u_tracking_cx`, `u_tracking_cy`, `u_tracking_hand_l`, `u_tracking_hand_r` disponíveis para shaders custom (.fs/.isf), todos os modos generativos (helpers `t_drive()`/`t_presence()`; `particles`/`signals`/`acid` já reagem) e wall por célula. Neutro = 0 quando off.
+- **MIDI out opcional:** `tracking.midi_channel` (-1 = off; 0–15 = canal) emite CC20=presença, CC21=movimento, CC22=mãoE, CC23=mãoD a ~10 Hz — mapear no synth/VJ sem código.
+- **UI:** seção `// TRACKING` no inspector (após KINECT): ON/OFF, fonte (`kinect: body`/`webcam: motion`), canal MIDI, slider SMOOTH e status ao vivo dos sinais. A fonte webcam segue a câmera escolhida no painel (mesmo retarget do Piano).
+- Smoke: `--smoke-tracking` injeta esqueleto sintético **e** frames BGRA sintéticos para `webcam_motion` — medido `tracking=ok:...:status=synthetic:webcam=ok` sem hardware.
+- **Pendente:** gate físico com Kinect 1473 real; validação visual do `webcam_motion` com movimento real; rosto/mãos finas (MediaPipe — decisão separada); ponte OSC externa (Fase 19).
 
 ## Testes periodicos
 

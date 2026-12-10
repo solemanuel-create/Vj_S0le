@@ -411,6 +411,16 @@ public sealed class ProjectStore
             g.Mode = "noise";
         }
 
+        var tr = doc.Tracking ??= new TrackingSettings();
+        tr.Smoothing = ClampV("tracking.smoothing", tr.Smoothing, 0.0, 0.95, 0.35);
+        tr.MidiChannel = Math.Clamp(tr.MidiChannel, -1, 15);
+        var trSource = (tr.Source ?? "").Trim().ToLowerInvariant();
+        if (trSource is not ("kinect_skeleton" or "webcam_motion" or "synthetic"))
+        {
+            fixes.Add($"tracking.source '{tr.Source}' -> kinect_skeleton");
+            tr.Source = "kinect_skeleton";
+        }
+
         var ot = doc.OutputTransform ??= new OutputTransformSettings();
         ot.Scale = ClampV("output_transform.scale", ot.Scale, 0.05, 8.0, 1.0);
         ot.OffsetX = ClampV("output_transform.offset_x", ot.OffsetX, -1.0, 1.0, 0.0);

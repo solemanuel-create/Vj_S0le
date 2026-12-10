@@ -215,8 +215,18 @@ uniform float u_kinect_presence;
 uniform float u_kinect_peak;
 uniform float u_kinect_cx;
 uniform float u_kinect_cy;
+uniform float u_tracking_presence;
+uniform float u_tracking_motion;
+uniform float u_tracking_cx;
+uniform float u_tracking_cy;
+uniform float u_tracking_hand_l;
+uniform float u_tracking_hand_r;
 float k_beat() { return clamp(u_kinect_motion * 1.4 + u_kinect_peak * 0.8, 0.0, 1.5); }
 float k_energy() { return clamp(u_kinect_level * 0.8 + u_kinect_motion * 1.2 + u_kinect_presence * 0.4, 0.0, 2.0); }
+// Fase 14: tracking corporal/webcam (neutro = 0 quando off). t_drive combina
+// movimento+presenca+maos; o centro do corpo desloca a cena para onde ele esta.
+float t_drive() { return clamp(u_tracking_motion * 1.3 + u_tracking_presence * 0.25 + max(u_tracking_hand_l, u_tracking_hand_r) * 0.9, 0.0, 1.6); }
+float t_presence() { return clamp(u_tracking_presence, 0.0, 1.0); }
 float R(float x) { return clamp(x * u_react, 0.0, 2.0); }
 float A(){ return clamp((u_audio_low*0.45+u_audio_mid*0.35+u_audio_high*0.25+u_beat*0.8+u_onset*0.5) * u_react, 0.0, 3.0); }
 vec2 rot2(vec2 p, float a){ float c=cos(a), s=sin(a); return vec2(c*p.x-s*p.y, s*p.x+c*p.y); }
@@ -349,7 +359,7 @@ void main(){
   vec2 cellUV = uv * cells;
   vec2 cell = floor(cellUV);
   float t = u_time * u_speed + u_seed * 0.149;
-  float drive = clamp(R(u_audio_level)*0.8 + R(u_beat)*1.8 + R(u_onset)*1.0 + k_energy()*0.6 + k_beat()*0.8, 0.0, 3.0);
+  float drive = clamp(R(u_audio_level)*0.8 + R(u_beat)*1.8 + R(u_onset)*1.0 + k_energy()*0.6 + k_beat()*0.8 + t_drive()*1.2, 0.0, 3.0);
   vec2 home = (cell + 0.5) / cells;
   vec3 vid = texture2D(u_video, clamp(home, 0.0, 1.0)).rgb;
   float luma = dot(vid, vec3(0.299,0.587,0.114));
@@ -594,9 +604,10 @@ void main(){
   vec2 uv=gl_FragCoord.xy/u_resolution; vec2 aspect=vec2(u_resolution.x/u_resolution.y,1.0);
   vec2 p=(uv-0.5)*aspect*u_scale*2.0; p=kaleido(p, u_symmetry);
   float t=u_time*u_speed+u_seed*0.127;
-  float energy = clamp(0.2 + R(u_audio_low)*0.5 + R(u_audio_mid)*0.35 + R(u_audio_high)*0.25 + R(u_beat)*0.6 + k_energy()*0.5 + R(u_kinect_motion)*0.35, 0.0, 1.6);
+  float energy = clamp(0.2 + R(u_audio_low)*0.5 + R(u_audio_mid)*0.35 + R(u_audio_high)*0.25 + R(u_beat)*0.6 + k_energy()*0.5 + R(u_kinect_motion)*0.35 + t_drive()*0.4, 0.0, 1.6);
   vec2 center = vec2(0.06*sin(t*0.7+R(u_audio_mid)*2.0), 0.04*cos(t*0.53+R(u_audio_high)*2.0))
-      + vec2(u_kinect_cx, u_kinect_cy)*0.4*R(u_kinect_presence);
+      + vec2(u_kinect_cx, u_kinect_cy)*0.4*R(u_kinect_presence)
+      + (vec2(u_tracking_cx, u_tracking_cy) - 0.5) * 0.8 * t_presence();
   vec2 body = p - center;
   // silhouette driven by bands
   float angB = atan(body.y, body.x);
@@ -633,7 +644,7 @@ void main(){
   vec2 uv=gl_FragCoord.xy/u_resolution; vec2 aspect=vec2(u_resolution.x/u_resolution.y,1.0);
   vec2 p=(uv-0.5)*aspect*u_scale*2.0; p=kaleido(p,u_symmetry);
   float t=u_time*u_speed+u_seed*0.113;
-  float stir = 0.5 + 0.6*R(u_kinect_motion) + 0.35*R(u_audio_mid) + 0.25*R(u_beat);
+  float stir = 0.5 + 0.6*R(u_kinect_motion) + 0.35*R(u_audio_mid) + 0.25*R(u_beat) + t_drive()*0.8;
   float energy = k_energy() + R(u_audio_low)*0.7 + R(u_audio_high)*0.4;
   float warp = 1.0 + R(k_beat())*1.8 + R(u_kinect_presence)*0.8 + u_detail*0.4;
   // multi-iteration domain warp (fractalized)

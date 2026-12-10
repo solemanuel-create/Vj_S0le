@@ -571,6 +571,12 @@ public sealed class TrackingSettings
     /// <summary>Smoothing 0..0.95 applied to normalized signals.</summary>
     [JsonPropertyName("smoothing")]
     public double Smoothing { get; set; } = 0.35;
+
+    /// <summary>MIDI out channel for tracking CCs (-1 = off; 0-15 = channel).
+    /// Emits presence/motion/handL/handR as CC 20-23 so operators can map
+    /// body motion to synth/VJ params without touching code.</summary>
+    [JsonPropertyName("midi_channel")]
+    public int MidiChannel { get; set; } = -1;
 }
 
 /// <summary>Reactive audio input: winmm capture + FFT band analysis.</summary>

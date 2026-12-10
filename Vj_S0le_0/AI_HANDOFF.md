@@ -8,10 +8,10 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 
 | Campo | Valor |
 |-------|-------|
-| **Data/Sessao** | 2026-12-10 (diagnóstico cirúrgico pós-alterações do usuário) |
-| **Fase Atual** | **Fase 14.1 (Videodança — base) em andamento** — Fases 0–13 concluídas no software e com gates físicos validados (projetor/mapping, Gates C/D etc. — ver commits `114460b`..`0cd7680`). `TrackingModule` + schema v13 + `--smoke-tracking` sintético ok; sinais ainda não modulam render (Fase 14.2 pendente). |
-| **Branch/Commits locais** | `main`; `origin/main` em `9596127`; local à frente com `26f35e0` (fix encoding/BOM/EOL + pin System.Drawing.Common) |
-| **Status** | Build Release limpo, suíte **44/44**. Diagnóstico de 2026-12-10: código das novas alterações íntegro (features de ontem preservadas — histórico reescrito mas tree ok); sem TEMP-DEBUG; órfãos de build removidos (`*.old`, `h.log`/`n.log`). Contradições achadas e corrigidas: `AI_HANDOFF.md` estava uma sessão atrás (39 testes, P1 pendente) e `CHANGELOG.md` sem entrada da Fase 14.1. Pendentes: Fase 14.2 (uniforms/UI do tracking + fonte `webcam_motion`), Gates físicos A (medição) e E (wall 2x2), validações Kinect físicas (seated/near-range, mic). |
+| **Data/Sessao** | 2026-12-10 (Fase 14.2 — webcam_motion + uniforms + MIDI) |
+| **Fase Atual** | **Fase 14 (Videodança) — software concluído** — Fases 0–13 concluídas no software e com gates físicos validados. `TrackingModule` agora tem fonte `webcam_motion` real (frame-diff 80x60 na câmera do palco), sinais fluem como uniforms `u_tracking_*` (shader custom, generativo, wall) e MIDI CC opcional; UI `// TRACKING` no inspector. Restam só gates físicos (Kinect real, validação visual webcam_motion) e decisões separadas (rosto/mãos finas). |
+| **Branch/Commits locais** | `main`; commits `[IA-devin]` desta sessão em push |
+| **Status** | Build Release limpo, suíte **45/45**. `--smoke-tracking` cobre `synthetic` + `webcam` injetado (`webcam=ok`: p=1,00 m=1,00 cx=0,74 hR=1,00). Smoke live 20s com `webcam:HD` real: 211 frames analisados, fps_avg=30,5. Bug achado/corrigido: modo injeção resolvia a câmera real em ticks vazios (`_injectedMode`). Projeto do usuário restaurado com tracking OFF. Pendentes: gates físicos A (medição) e E (wall 2x2), validações Kinect físicas (seated/near-range `26f35e0`, mic), gate físico Kinect p/ tracking esquelético. |
 
 ### ⏸️ Retomar depois — pendências Kinect (ver KNOWN_ISSUES.md)
 
@@ -37,7 +37,7 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 ### Mapa canônico de prontidão
 
 - **Concluídas (software + gates validados):** Fases 0–13 — fundação, motor, projetos, mapping/Advanced Output (incl. P1: máscaras poligonais, fontes independentes, homografia, layout GL confinado), MIDI, piano, áudio, shaders, arte generativa (particles=video-to-particles), cinema/LTC, videoarte, video wall (base). Ver commits `114460b`..`68a31d8` para os gates físicos já executados.
-- **Em andamento:** Fase 14.1 — `TrackingModule` base (schema v13, sinais normalizados presence/motion/centerX/Y/handL/R via joints do `KinectSensorAccess`, fonte `synthetic` para smoke). Sinais ainda **não** alimentam render/MIDI/UI — é o incremento seguinte (Fase 14.2).
+- **Em andamento:** Fase 14 (Videodança) — software **concluído** em 2026-12-10: `webcam_motion` (frame-diff 80x60 na câmera do palco), uniforms `u_tracking_*` nos 3 caminhos de shader, generativo reagindo (`t_drive()`/`t_presence()`), MIDI CC20-23 opcional, UI `// TRACKING`. Pendente só gate físico (Kinect real + validação visual com movimento real).
 - **Extensão pronta para gate:** Fase 20 — Video Wall; faltam 3–4 telas e controller dedicado.
 - **Planejadas:** Fases 15–19; não iniciar antes de fechar o MVP.
 - **Gates físicos prioritários:** Gate A (medição PresentMon/fotodiodo/quads), Gate E (wall 2x2 com 4 telas), Kinect físico (seated/near-range + mic), câmera + sintetizador, áudio real, LTC de equipamento real.
@@ -511,7 +511,7 @@ dotnet run --project Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release -- --smoke-
 2. **[EXECUTADO — dual monitor técnico]** Monitores `PREVIEW` privado e `COMPOSITION` master ficam abaixo de `// SCENES / COLUMNS`, na coluna esquerda do workspace `LIVE`, sem sobrepor o Live Output; o caminho UV Remap usa FBO/textura de composição separados do FBO mestre, com fallback explícito e cleanup no shutdown.
 3. **[EXECUTADO — frames nos monitores]** Cards WPF exibem o FBO mestre no `PREVIEW` e o FBO de composição no `COMPOSITION`, com escala `S/M/L`; a captura atual é limitada a 4 Hz para proteger o FPS do Live Output.
 4. **Bloco P1 — CONCLUÍDO:** fontes independentes, máscaras poligonais, homografia NDC→UV, monitor COMPOSITION = frame de saída, layout GL confinado — tudo validado; gate de projetor executado (commit `114460b`). Bônus: `particles` = video-to-particles (`u_video` snapshot FBO).
-5. **Fase 14.2 (próximo código):** consumir sinais do `TrackingModule` — uniforms `u_tracking_*` no RenderModule/Generative/Shader, moduladores opcionais, UI on/off/fonte; implementar fonte `webcam_motion` (hoje `source-unavailable` → neutro, por design).
+5. **Fase 14 — concluída no software (2026-12-10):** `webcam_motion` implementado (frame-diff 80x60 ~15 Hz na câmera do palco via `MediaModule.Resolve`), uniforms `u_tracking_*` em shader custom/generativo/wall, MIDI CC20-23 opcional (`tracking.midi_channel`), UI `// TRACKING` no inspector. Restam: gate físico Kinect esquelético + validação visual `webcam_motion` com movimento real; rosto/mãos finas = decisão separada (MediaPipe); ponte OSC externa = Fase 19.
 6. Gates físicos restantes: Gate A (medição PresentMon/fotodiodo/quads), Gate E (wall 2x2/4 telas), Kinect físico (seated/near-range `26f35e0` + mic), câmera+sintetizador, áudio real, LTC de equipamento real.
 7. Registrar cada execução em `ROADMAP.md` e neste arquivo com `[EXECUTADO]`, `[ESCRITO]` ou `[SUPOSTO]`.
 8. Próximos itens de código pós-gates: controller do wall, edição visual de cues/videoarte, timecode externo, abas visuais/mesh Bezier do Advanced Output e múltiplas saídas.
@@ -524,9 +524,11 @@ dotnet run --project Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release -- --smoke-
 
 _(Registro de melhorias/otimizações propostas por qualquer IA — implementar só após avaliação humana ou quando fizer sentido no roteiro.)_
 
-- Fase 14.2: além dos uniforms `u_tracking_*`, avaliar expor os sinais de tracking como **moduladores genéricos** (ex.: envelope extra no `AudioModule`-like ou slot `u_motion_*` já existente) para não duplicar plumbing — verificar como `u_kinect_cx/cy` já fluem antes de criar caminho novo.
-- `webcam_motion`: avaliar reusar o pipeline de frame-diff já existente em algum módulo (verificar `WebcamSource`/`KinectMediaSource`) em vez de criar detector paralelo.
+- ~~Fase 14.2: avaliar expor sinais como moduladores genéricos~~ **FEITO** — `u_tracking_*` seguem o padrão `u_kinect_*` (uniformes diretos, sem slot extra).
+- ~~`webcam_motion`: reusar pipeline de frame-diff~~ **FEITO** — frame-diff próprio 80x60 no `TrackingModule` (menor que os 160x120 do Piano; compartilha a mesma `IMediaSource`, sem device duplo).
 - Sugestão de processo: prefixo `[IA-nome]` nos commits (regra Multi-IA já ativa em `AGENTS.md`) — verificar se o histórico anterior deve ser reescrito ou se a regra vale só daqui pra frente.
+- Nova sugestão: `webcam_motion` pode ganhar **background estático** (primeiro N frames como referência, estilo Difference TOP do TD) para ignorar cenário parado e detectar só o sujeito — melhora presence/centroide em ambientes com movimento de fundo.
+- Nova sugestão: hands do `webcam_motion` são quadrantes de energia — se um dia houver MediaPipe/rostro, mapear `hand_l/r` para confiança de landmarks em vez dos quadrantes, mantendo o mesmo contrato de uniforms.
 
 ## ⚔️ Conflitos
 

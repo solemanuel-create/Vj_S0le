@@ -1,19 +1,34 @@
 using System;
 using Vj_S0le_0.Core;
 using Vj_S0le_0.Kinect;
+using Vj_S0le_0.Media;
+using Vj_S0le_0.Midi;
 using Vj_S0le_0.Project;
 
 namespace Vj_S0le_0.Tracking;
 
 /// <summary>
-/// Fase 14 - Videodança (base). Módulo opcional: quando desligado, sinais neutros.
-/// Reaproveita o bridge Kinect v1 (skeleton) já existente; não cria pipeline novo.
+/// Fase 14 - Videodança. Módulo opcional: quando desligado, sinais neutros.
+/// Fontes: "kinect_skeleton" (bridge Kinect v1, joints) e "webcam_motion"
+/// (frame-diff em baixa resolução sobre a câmera do palco — mesmo princípio
+/// do blob tracking do TouchDesigner/PianoModule, sem OpenCV).
+/// Sinais normalizados alimentam uniforms u_tracking_* e, opcionalmente,
+/// CCs MIDI (presence/motion/handL/handR -> CC 20-23).
 /// </summary>
 public sealed class TrackingModule : IModule
 {
+    /// <summary>Resolução da grade de análise webcam_motion (mesma ordem do PianoModule: 160x120; aqui menor para custo).</summary>
+    public const int MotionWidth = 80;
+    public const int MotionHeight = 60;
+    private const double WebcamTickSeconds = 1.0 / 15.0;
+    private const double MidiSendSeconds = 1.0 / 10.0;
+    private const int DiffThreshold = 14; // /255 — abaixo disso é ruído de compressão/luz
+
     private readonly ProjectModule _project;
     private readonly ILogger _logger;
     private readonly KinectModule _kinect;
+    private readonly MediaModule _media;
+    private readonly MidiModule? _midi;
     private long _lastFrame = -1;
     private float _prevCx;
     private float _prevCy;
@@ -24,11 +39,30 @@ public sealed class TrackingModule : IModule
     private float _smoothedHandL;
     private float _smoothedHandR;
 
-    public TrackingModule(ProjectModule project, ILogger logger, KinectModule kinect)
+    // webcam_motion state
+    private readonly byte[] _grey = new byte[MotionWidth * MotionHeight];
+    private readonly byte[] _prevGrey = new byte[MotionWidth * MotionHeight];
+    private readonly byte[] _diff = new byte[MotionWidth * MotionHeight];
+    private bool _hasPrevGrey;
+    private bool _webcamResolveFailed;
+    private IMediaSource? _source;
+    private byte[]? _lastPixels;
+    private byte[]? _injected;
+    private int _injectW, _injectH;
+    private bool _injectedMode;
+    private int _injectedEmptyTicks;
+    private double _tickAccum;
+    private double _midiAccum;
+    private int _lastMidiPresence = -1, _lastMidiMotion = -1, _lastMidiHandL = -1, _lastMidiHandR = -1;
+
+    public TrackingModule(ProjectModule project, ILogger logger, KinectModule kinect,
+        MediaModule media, MidiModule? midi = null)
     {
         _project = project;
         _logger = logger;
         _kinect = kinect;
+        _media = media ?? throw new ArgumentNullException(nameof(media));
+        _midi = midi;
     }
 
     public TrackingSettings Settings => _project.Current.Tracking;
@@ -72,23 +106,25 @@ public sealed class TrackingModule : IModule
             return;
         }
 
-        if (Source == "kinect_skeleton")
+        switch (Source)
         {
-            UpdateFromKinectSkeleton();
-            return;
+            case "kinect_skeleton":
+                UpdateFromKinectSkeleton();
+                break;
+            case "webcam_motion":
+                UpdateFromWebcamMotion(deltaTime);
+                break;
+            case "synthetic":
+                // Smoke/test: keep injected values (already smoothed).
+                Status = "synthetic";
+                break;
+            default:
+                Status = $"source-unavailable:{Source}";
+                ApplySmoothed(0f, 0f, 0.5f, 0.5f, 0f, 0f);
+                break;
         }
 
-        if (Source == "synthetic")
-        {
-            // Smoke/test: keep injected values (already smoothed).
-            Status = "synthetic";
-            return;
-        }
-
-        // webcam_motion / unknown: keep neutral (no fake signal). Real webcam motion
-        // path can be wired in a next increment; this preserves pass-through safety.
-        Status = $"source-unavailable:{Source}";
-        ApplySmoothed(0f, 0f, 0.5f, 0.5f, 0f, 0f);
+        SendMidiIfDue(deltaTime);
     }
 
     private void UpdateFromKinectSkeleton()
@@ -134,6 +170,233 @@ public sealed class TrackingModule : IModule
         ApplySmoothed(presence, motion, cx, cy, handLUp, handRUp);
         Status = "kinect:tracking";
     }
+
+    // ---- webcam_motion: frame-diff em baixa resolução ---------------------
+    // Mesmo princípio do blob tracking (TD Difference TOP / PianoModule):
+    // downsample para grade pequena, absdiff contra o frame anterior,
+    // energia por célula -> presença/movimento/centroide. Sem OpenCV.
+
+    private void UpdateFromWebcamMotion(double deltaTime)
+    {
+        _tickAccum += Math.Max(0, deltaTime);
+        if (_tickAccum < WebcamTickSeconds) return;
+        _tickAccum = 0;
+
+        byte[]? frame = null;
+        var fw = 0;
+        var fh = 0;
+
+        if (_injected != null)
+        {
+            frame = _injected;
+            fw = _injectW;
+            fh = _injectH;
+            _injected = null;
+        }
+        else if (!_injectedMode)
+        {
+            if (_source == null)
+            {
+                if (_webcamResolveFailed) { Status = "webcam:unavailable"; ApplySmoothed(0f,0f,0.5f,0.5f,0f,0f); return; }
+                var uri = ResolveWebcamUri();
+                try { _source = _media.Resolve(uri); }
+                catch (Exception ex)
+                {
+                    _source = null;
+                    _webcamResolveFailed = true;
+                    Health = ModuleHealth.Degraded;
+                    LastError = ex.Message;
+                    _logger.Error($"[Tracking] webcam resolve failed: {uri}", ex);
+                }
+            }
+            if (_source is { State: MediaSourceState.Ready } src)
+            {
+                var pixels = src.PixelsBgra;
+                if (pixels != null && !ReferenceEquals(pixels, _lastPixels))
+                {
+                    frame = pixels;
+                    fw = src.Width;
+                    fh = src.Height;
+                    _lastPixels = pixels;
+                }
+            }
+        }
+
+        // Modo injeção (smoke/testes): sem frame novo, mantém os últimos
+        // sinais e NUNCA resolve a câmera real — senão o smoke abriria o
+        // device (e conflitaria com a webcam do palco). Auto-reset após ~2s
+        // sem injeção para não travar o modo real se o app continuar aberto.
+        if (frame == null && _injectedMode)
+        {
+            if (++_injectedEmptyTicks > 30)
+            {
+                _injectedMode = false;
+                _injectedEmptyTicks = 0;
+            }
+            Status = _injectedMode ? "webcam:smoke" : "webcam:starting";
+            return;
+        }
+
+        if (frame == null || fw <= 0 || fh <= 0)
+        {
+            Status = _source?.State == MediaSourceState.Ready ? "webcam:waiting-frame" : "webcam:starting";
+            ApplySmoothed(0f, 0f, 0.5f, 0.5f, 0f, 0f);
+            return;
+        }
+
+        AnalyzeFrame(frame, fw, fh);
+        Frames++;
+
+        // Agregados da grade de dif
+        long sum = 0, changed = 0, wsumX = 0, wsumY = 0;
+        long handLE = 0, handRE = 0; // quadrantes superiores E/D
+        for (int y = 0; y < MotionHeight; y++)
+        {
+            int row = y * MotionWidth;
+            bool topHalf = y < MotionHeight / 2;
+            for (int x = 0; x < MotionWidth; x++)
+            {
+                int d = _diff[row + x];
+                if (d <= 0) continue;
+                sum += d;
+                if (d >= DiffThreshold) changed++;
+                wsumX += (long)d * x;
+                wsumY += (long)d * y;
+                if (topHalf)
+                {
+                    if (x < MotionWidth / 2) handLE += d; else handRE += d;
+                }
+            }
+        }
+
+        float motionRaw = Clamp01((float)sum / (MotionWidth * MotionHeight * 255f) * 6f);
+        float presenceRaw = Clamp01((float)changed / (MotionWidth * MotionHeight) * 4f);
+        float cx = sum > 0 ? Clamp01((float)wsumX / (float)sum / MotionWidth) : 0.5f;
+        float cy = sum > 0 ? Clamp01((float)wsumY / (float)sum / MotionHeight) : 0.5f;
+        // "mãos" no modo webcam = energia nos quadrantes superiores E/D
+        // (aproximação deliberada: sem esqueleto não há punho/cotovelo).
+        float handScale = 1f / (MotionWidth * MotionHeight / 4f * 60f);
+        float handL = Clamp01((float)handLE * handScale);
+        float handR = Clamp01((float)handRE * handScale);
+
+        float dx = cx - _prevCx, dy = cy - _prevCy;
+        _prevCx = cx; _prevCy = cy;
+        // centroid já liso via ApplySmoothed; motion extra do deslocamento do centro
+        float motion = Clamp01(motionRaw + (float)Math.Sqrt(dx * dx + dy * dy) * 2f);
+
+        ApplySmoothed(presenceRaw, motion, cx, cy, handL, handR);
+        Status = presenceRaw > 0.02f ? "webcam:motion" : "webcam:idle";
+    }
+
+    private void AnalyzeFrame(byte[] pixels, int width, int height)
+    {
+        // Block-average BGRA -> grey (mesmo padrão do PianoModule.Analyze).
+        if (width <= 0 || height <= 0 || pixels.Length < (long)width * height * 4) return;
+        for (int y = 0; y < MotionHeight; y++)
+        {
+            int sy0 = y * height / MotionHeight;
+            int sy1 = Math.Max(sy0 + 1, (y + 1) * height / MotionHeight);
+            int row = y * MotionWidth;
+            for (int x = 0; x < MotionWidth; x++)
+            {
+                int sx0 = x * width / MotionWidth;
+                int sx1 = Math.Max(sx0 + 1, (x + 1) * width / MotionWidth);
+                long sum = 0; int n = 0;
+                for (int sy = sy0; sy < sy1 && sy < height; sy++)
+                {
+                    int srow = sy * width * 4;
+                    for (int sx = sx0; sx < sx1 && sx < width; sx++)
+                    {
+                        int i = srow + sx * 4;
+                        sum += (pixels[i + 2] * 2 + pixels[i + 1] * 3 + pixels[i]) / 6;
+                        n++;
+                    }
+                }
+                _grey[row + x] = (byte)(n > 0 ? sum / n : 0);
+            }
+        }
+
+        if (!_hasPrevGrey)
+        {
+            Array.Copy(_grey, _prevGrey, _grey.Length);
+            _hasPrevGrey = true;
+            Array.Clear(_diff, 0, _diff.Length);
+            return;
+        }
+        for (int i = 0; i < _grey.Length; i++)
+        {
+            int d = _grey[i] - _prevGrey[i];
+            _diff[i] = (byte)(d < 0 ? -d : d);
+            _prevGrey[i] = _grey[i];
+        }
+    }
+
+    /// <summary>Which camera webcam_motion analyzes: persisted choice →
+    /// first webcam/kinect layer of the project → default webcam.</summary>
+    private string ResolveWebcamUri()
+    {
+        if (!string.IsNullOrWhiteSpace(Settings.Webcam)) return Settings.Webcam;
+        try
+        {
+            var doc = _project.Current;
+            if (doc.Scenes.Count > 0)
+            {
+                var active = Math.Clamp(doc.Settings.ActiveScene, 0, doc.Scenes.Count - 1);
+                for (var pass = 0; pass < 2; pass++)
+                {
+                    for (var i = 0; i < doc.Scenes.Count; i++)
+                    {
+                        var idx = pass == 0 ? active : i;
+                        if (pass == 1 && idx == active) continue;
+                        foreach (var layer in doc.Scenes[idx].Layers)
+                        {
+                            if (!string.IsNullOrWhiteSpace(layer.MediaUri)
+                                && (layer.MediaUri.StartsWith("webcam:", StringComparison.OrdinalIgnoreCase)
+                                    || layer.MediaUri.StartsWith("kinect:", StringComparison.OrdinalIgnoreCase)))
+                                return layer.MediaUri;
+                        }
+                    }
+                }
+            }
+        }
+        catch { /* fall through */ }
+        return "webcam:default";
+    }
+
+    /// <summary>Chamado quando a câmera do palco muda (mesmo retarget do Piano).</summary>
+    public void RetargetCamera(string? uri)
+    {
+        if (Source != "webcam_motion") return;
+        _source = null;
+        _lastPixels = null;
+        _hasPrevGrey = false;
+        _webcamResolveFailed = false;
+        _injected = null;
+        _injectedMode = false;
+        _injectedEmptyTicks = 0;
+        Array.Clear(_diff, 0, _diff.Length);
+        ResetSignals();
+        _logger.Info($"[Tracking] webcam retarget uri='{uri ?? "auto"}'");
+    }
+
+    private void SendMidiIfDue(double deltaTime)
+    {
+        var ch = Settings.MidiChannel;
+        if (ch < 0 || _midi == null || !_midi.OutputOpen) return;
+        _midiAccum += Math.Max(0, deltaTime);
+        if (_midiAccum < MidiSendSeconds) return;
+        _midiAccum = 0;
+        int p = ToMidi(Presence), m = ToMidi(Motion), l = ToMidi(HandLeftUp), r = ToMidi(HandRightUp);
+        if (p == _lastMidiPresence && m == _lastMidiMotion && l == _lastMidiHandL && r == _lastMidiHandR) return;
+        _lastMidiPresence = p; _lastMidiMotion = m; _lastMidiHandL = l; _lastMidiHandR = r;
+        // CC 20-23: presença, movimento, mão esq., mão dir. (documentado no README)
+        _midi.SendControlChange(ch, 20, p);
+        _midi.SendControlChange(ch, 21, m);
+        _midi.SendControlChange(ch, 22, l);
+        _midi.SendControlChange(ch, 23, r);
+    }
+
+    private static int ToMidi(float v) => (int)Math.Clamp(Math.Round(v * 127f), 0, 127);
 
     private void ApplySmoothed(float presence, float motion, float cx, float cy, float handL, float handR)
     {
@@ -198,6 +461,17 @@ public sealed class TrackingModule : IModule
         // Two frames to establish motion/settle values deterministically.
         ComputeFromJoints(joints, Frames + 1);
         ComputeFromJoints(joints, Frames + 1);
+    }
+
+    /// <summary>Test hook: next webcam_motion tick analyzes this BGRA frame
+    /// instead of the camera (same contract as PianoModule.InjectFrameForSmoke).</summary>
+    public void InjectFrameForSmoke(byte[] bgra, int width, int height)
+    {
+        _injected = bgra;
+        _injectW = width;
+        _injectH = height;
+        _injectedMode = true;
+        _injectedEmptyTicks = 0;
     }
 
     private void ComputeFromJoints(KinectSensorAccess.Joint[] joints, long frame)

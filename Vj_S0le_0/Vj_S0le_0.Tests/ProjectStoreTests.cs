@@ -110,6 +110,28 @@ public class ProjectStoreTests : IDisposable
     }
 
     [Fact]
+    public void Load_SanitizesTrackingSettings()
+    {
+        var store = new ProjectStore(new NullLogger());
+        var path = Path.Combine(_dir, "tracking-sanitize.vjs0le.json");
+        var json = """
+        {
+          "schema_version": 13,
+          "name": "tracking",
+          "tracking": { "enabled": true, "source": "blob_magic", "smoothing": 9.9, "midi_channel": 42 }
+        }
+        """;
+        File.WriteAllText(path, json, new UTF8Encoding(false));
+
+        var loaded = store.Load(path);
+
+        Assert.Equal("kinect_skeleton", loaded.Tracking.Source);
+        Assert.Equal(0.95, loaded.Tracking.Smoothing);
+        Assert.Equal(15, loaded.Tracking.MidiChannel);
+        Assert.True(loaded.Tracking.Enabled);
+    }
+
+    [Fact]
     public void Load_RepairsExplicitlyNullSections()
     {
         var store = new ProjectStore(new NullLogger());

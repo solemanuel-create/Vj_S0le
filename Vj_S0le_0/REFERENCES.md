@@ -1131,3 +1131,17 @@ UTF-8, prependeu BOM). A defesa correta nao e normalizar tudo as custas, e sim:
 (3) BOM nos scripts com non-ASCII, e (4) **teste de regressao** que falha se
 qualquer fonte virar UTF-8 invalido, ganhar BOM, ou trouxer a sequencia de
 mojibake - `SourceEncodingTests`.
+### Adendo 8 - Fase 14.2: webcam_motion (frame-diff) e sinais de tracking -> uniforms (2026-12-10)
+
+Pesquisa antes de implementar a fonte `webcam_motion` e o consumo dos sinais
+(regra de ouro):
+
+| Fonte | O que foi observado | Aplicacao |
+|---|---|---|
+| [TouchDesigner - Blob Track TOP](https://derivative.ca/UserGuide/Blob_Track_TOP) | "Reducing the resolution of the input image can greatly improve performance while still giving accurate tracking"; dois workflows: SimpleBlobDetector (sem fundo conhecido, mais lento) e **Background Subtraction** (com segundo input = fundo, muito mais rapido). Implementado sobre OpenCV. | Adoptamos o caminho "background subtraction" simplificado: grade 80x60 (vs 160x120 do PianoModule — bem abaixo do recomendada "quarter resolution" do forum) + absdiff frame-a-frame. Sem OpenCV, sem fundo estatico: o "fundo" e o frame anterior, que e o que importa para movimento ao vivo. |
+| [TD forum - Blob Tracking Performance](https://forum.derivative.ca/t/blob-tracking-performance/10916) | Sugestao da comunidade para tracking barato: "drop the input video down to a low res grid of pixels ... use video differencing to check if there is a change" em vez de blob tracking completo quando so se quer presenca/energia. | Exatamente o que `webcam_motion` faz: nao detecta blobs/retangulos — so energia de dif por celula -> presence/motion/centroide. Suficiente para modular shaders. |
+| [TD forum - Preparing a camera signal for Blobltracking](https://forum.derivative.ca/t/preparing-a-camera-signal-for-blobltracking/241808) | Pipeline recomendado: monocromo -> Luma Level -> (opcional) Blur/Threshold/Difference TOP; "6 Frames delay cache as reference" e imagens para background subtraction. | Nossa grade grey ja e luma; threshold fixo (diff>=14/255) faz o papel do Luma Level/Threshold; sem blur (custo) — o block-average do downsample ja suaviza. |
+| [TD forum - TRACK PEOPLE + SHADER MAPPING](https://forum.derivative.ca/t/track-people-shader-mapping/11087) | Kinect CHOP "can output values in UV space, which you can use to position things in GLSL by passing it into the shader via the uniforms" — tracking corporal alimenta shaders via uniforms. | Validou o desenho `u_tracking_*`: sinais normalizados 0..1 + centroide como uniforms nos 3 caminhos de shader (custom .fs/.isf, generativo, wall por celula). |
+| [Resolume forum - Mapping osc from Kinect](https://resolume.com/forum/viewtopic.php?t=9060) | Fluxo tipico Kinect->Resolume e via **OSC externo** (programas terceiros enviam OSC; Arena faz map). | Rejeitado: nosso app ja tem o sensor dentro — uniforms internos + CCs MIDI diretos evitam uma ponte OSC/processo extra (menor latencia, menos um ponto de falha). Registrado como alternativa caso se queira interoperar com software externo no futuro (Fase 19). |
+
+**Fontes in-repo reutilizadas:** `PianoModule` (mesmo frame-diff 160x120 + `PixelsBgra` peek sem roubar frames do renderer — compartilhamos a mesma `IMediaSource` via `MediaModule.Resolve`, entao tracking e piano podem coexistir na mesma camera sem abrir device duplo) e o padrao `u_kinect_*` -> `u_tracking_*`.

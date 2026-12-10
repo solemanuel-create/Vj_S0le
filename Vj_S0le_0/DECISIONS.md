@@ -676,3 +676,45 @@ fonte virar UTF-8 invalido, ganhar BOM (em codigo/markdown), ou trouxer a
 sequencia de mojibake, e se um script com non-ASCII perder o BOM. O indice do
 Git passa a ter um unico criterio de fim de linha. Risco residual: o
 `/utf-8` do MSVC exige Visual Studio 2015+ (ja e o caso).
+## ADR — Fase 14.2: webcam_motion = frame-diff na câmera do palco + u_tracking_* + MIDI CC (2026-12-10)
+
+**Contexto:** Fase 14.1 entregou `TrackingModule` com sinais neutros e fonte
+`kinect_skeleton`; faltava consumir os sinais e ter uma fonte que funcione sem
+Kinect.
+
+**Decisão:**
+
+1. **`webcam_motion` = frame-differencing em grade 80x60** sobre a mesma
+   `IMediaSource` que o palco já usa (resolve `Settings.Webcam` → layer
+   webcam:/kinect: da cena ativa → `webcam:default`), a ~15 Hz. Sem OpenCV,
+   sem background estatico, sem device extra — `PixelsBgra` é peek, não
+   consome frames do renderer (mesmo contrato do `PianoModule`). Sinais:
+   presence = fração de células acima do threshold, motion = energia media
+   de dif + deslocamento do centroide, cx/cy = centroide ponderado,
+   handL/handR = energia nos quadrantes superiores E/D (**aproximação
+   deliberada** — sem esqueleto não há punho; documentado como "mãos").
+2. **Consumidores:** uniforms `u_tracking_presence/motion/cx/cy/hand_l/hand_r`
+   nos 3 caminhos de shader (custom .fs/.isf, generativo — incluindo cache
+   wall por célula — e o preamble `CommonUniforms` com helpers `t_drive()`/
+   `t_presence()`). Modos generativos tocados: `particles` (drive),
+   `signals` (energia + centro do corpo segue o tracking), `acid` (stir).
+   Demais modos recebem os uniforms de graça via preamble.
+3. **MIDI out opcional:** `tracking.midi_channel` (-1=off, 0-15) emite
+   CC20=presença, CC21=movimento, CC22=mãoE, CC23=mãoD a ~10 Hz quando o
+   valor muda — operadores mapeiam para synth/VJ sem código. Alternativa
+   OSC/externa (Resolume-style) registrada em REFERENCES mas rejeitada por
+   agora (ponte extra desnecessária).
+4. **UI:** seção `// TRACKING` no inspector (após KINECT): ON/OFF, combo de
+   fonte, combo MIDI ch, slider SMOOTH, status ao vivo dos 6 sinais.
+5. **Rosto/mãos finas (MediaPipe etc.) segue decisão separada** — dependência
+   nativa/pesada; skeleton v1 e motion-diff cobrem o MVP de videodança.
+
+**Trade-offs:** webcam_motion não distingue pessoa de objeto em movimento
+(é energia de dif, não segmento); mãos são quadrantes, não articulações.
+Para videodança com Kinect real o `kinect_skeleton` continua superior —
+webcam_motion é o fallback "funciona em qualquer câmera".
+
+**Bug achado no smoke:** em ticks sem frame injetado o modo resolução ainda
+abria a câmera real — `_injectedMode` agora bloqueia `Resolve` e auto-reseta
+após ~2 s sem injeção. `--smoke-tracking` valida os dois caminhos
+(`synthetic` + `webcam=ok` com frames sintéticos BGRA).

@@ -2141,7 +2141,7 @@ public partial class MainWindow : System.Windows.Window
         _mapping = new MappingModule(_project, _media, _logger);
         _advancedOutput = new AdvancedOutputModule(_project, _logger);
         _kinect = new Vj_S0le_0.Kinect.KinectModule(_logger);
-        _tracking = new Vj_S0le_0.Tracking.TrackingModule(_project, _logger, _kinect);
+        _tracking = new Vj_S0le_0.Tracking.TrackingModule(_project, _logger, _kinect, _media, _midi);
         _render.SetMediaModule(_media);
         _render.SetSceneModule(_scenes);
         _render.SetMappingModule(_mapping);
@@ -2711,6 +2711,7 @@ public partial class MainWindow : System.Windows.Window
             }
             if (!string.IsNullOrWhiteSpace(_webcamUri)) uris.Add(_webcamUri);
             _piano?.RetargetCamera(null);
+            _tracking?.RetargetCamera(null);
             _scenes.Reapply();
             var released = 0;
             if (_media != null)
@@ -2836,6 +2837,7 @@ public partial class MainWindow : System.Windows.Window
             // The piano watches the same camera the operator just picked —
             // otherwise it analyzes the default device and never fires.
             _piano?.RetargetCamera(uri);
+            _tracking?.RetargetCamera(uri);
             if (_render != null)
                 _render.MediaMode = Vj_S0le_0.Render.MediaFillMode.Fit;
             if (CameraActive != null) CameraActive.Text = name;
@@ -3013,6 +3015,7 @@ public partial class MainWindow : System.Windows.Window
                 _scenes.Reapply();
                 SelectLayerByDataId(scene.Layers[existing].Id);
                 _piano?.RetargetCamera(uri);
+                _tracking?.RetargetCamera(uri);
                 if (KinectHint != null) KinectHint.Text = "ja na cena: " + label;
                 RefreshMappingContext();
                 RefreshLayers();
@@ -3058,6 +3061,7 @@ public partial class MainWindow : System.Windows.Window
             // Piano watches the same kinect mode the operator just picked —
             // player index and rawdepth both feed the motion-diff pads.
             _piano?.RetargetCamera(uri);
+            _tracking?.RetargetCamera(uri);
             if (_render != null)
                 _render.MediaMode = Vj_S0le_0.Render.MediaFillMode.Fit;
             _project.MarkDirty("kinect-add");
@@ -4718,6 +4722,12 @@ void main()
             _smokeTrackingStatus = (ok ? "ok" : "fail")
                 + $":presence={t.Presence:F2}:motion={t.Motion:F2}:cx={t.CenterX:F2}:cy={t.CenterY:F2}"
                 + $":handL={t.HandLeftUp:F2}:handR={t.HandRightUp:F2}:status={t.Status}";
+
+            // webcam_motion: frame-diff path without a camera — inject two
+            // synthetic BGRA frames (static, then a bright block on the right)
+            // and verify motion/presence/centroid respond.
+            var wc = SmokeWebcamMotion(t);
+            _smokeTrackingStatus += $":webcam={(wc ? "ok" : "fail")}";
             // restore neutral/off (no side effects)
             t.Settings.Enabled = wasEnabled;
             t.Settings.Source = oldSource;
@@ -4733,6 +4743,61 @@ void main()
         {
             _smokeTrackingStatus = "error:" + ex.GetType().Name;
             _logger?.Error("[SMOKE] tracking failed", ex);
+        }
+    }
+
+    /// <summary>
+    /// Smoke do caminho webcam_motion sem câmera: injeta dois frames BGRA
+    /// (campo escuro → campo escuro + bloco claro à direita) e confere se
+    /// presença/movimento/centroide respondem. Determinístico: smoothing=0.
+    /// </summary>
+    private bool SmokeWebcamMotion(Vj_S0le_0.Tracking.TrackingModule t)
+    {
+        const int w = 160, h = 120;
+        var frameA = new byte[w * h * 4];
+        var frameB = new byte[w * h * 4];
+        for (int i = 0; i < w * h; i++)
+        {
+            frameA[i * 4 + 0] = 30; frameA[i * 4 + 1] = 30; frameA[i * 4 + 2] = 30; frameA[i * 4 + 3] = 255;
+            frameB[i * 4 + 0] = 30; frameB[i * 4 + 1] = 30; frameB[i * 4 + 2] = 30; frameB[i * 4 + 3] = 255;
+        }
+        // bloco claro na metade direita (quadrante superior direito inclusos)
+        for (int y = 0; y < h / 2; y++)
+            for (int x = w / 2; x < w; x++)
+            {
+                int i = (y * w + x) * 4;
+                frameB[i + 0] = 220; frameB[i + 1] = 220; frameB[i + 2] = 220;
+            }
+
+        var oldSource = t.Settings.Source;
+        var oldSmoothing = t.Settings.Smoothing;
+        try
+        {
+            t.Settings.Source = "webcam_motion";
+            t.Settings.Smoothing = 0.0;
+            t.RetargetCamera(null);
+
+            t.InjectFrameForSmoke(frameA, w, h);
+            for (int i = 0; i < 3; i++) t.Update(1.0 / 30.0); // establish prev frame
+            t.InjectFrameForSmoke(frameB, w, h);
+            for (int i = 0; i < 3; i++) t.Update(1.0 / 30.0); // diff frameB vs frameA
+
+            var ok = t.Motion > 0.05f
+                && t.Presence > 0.05f
+                && t.CenterX > 0.55f   // bloco à direita puxa o centroide
+                && t.HandRightUp > 0.01f; // quadrante superior direito aceso
+            _logger?.Info($"[SMOKE] tracking webcam p={t.Presence:F2} m={t.Motion:F2} cx={t.CenterX:F2} hR={t.HandRightUp:F2} status={t.Status}");
+            return ok;
+        }
+        catch (Exception ex)
+        {
+            _logger?.Error("[SMOKE] tracking webcam failed", ex);
+            return false;
+        }
+        finally
+        {
+            t.Settings.Source = oldSource;
+            t.Settings.Smoothing = oldSmoothing;
         }
     }
 
@@ -5340,6 +5405,91 @@ void main()
         if (name.Length > 0) _audio.ApplyPreset(name);
     }
 
+    // ---- TRACKING (Fase 14) -------------------------------------------------
+
+    private bool _syncingTrackingUi;
+
+    private void TrackingBtn_Click(object sender, RoutedEventArgs e)
+    {
+        var t = _tracking;
+        if (t == null) return;
+        t.Settings.Enabled = !t.Settings.Enabled;
+        _project?.MarkDirty("tracking");
+        StatusText.Text = $"Status: tracking {(t.Settings.Enabled ? "on" : "off")} ({t.Source})";
+        RefreshTrackingPanel();
+    }
+
+    private void TrackingSource_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_syncingTrackingUi || _tracking == null || TrackingSourceCombo.SelectedItem is not ComboBoxItem item) return;
+        var src = item.Tag as string ?? "kinect_skeleton";
+        if (string.Equals(_tracking.Settings.Source, src, StringComparison.OrdinalIgnoreCase)) return;
+        _tracking.Settings.Source = src;
+        _tracking.RetargetCamera(null);
+        _project?.MarkDirty("tracking");
+        RefreshTrackingPanel();
+    }
+
+    private void TrackingMidi_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_syncingTrackingUi || _tracking == null || TrackingMidiCombo.SelectedItem is not ComboBoxItem item) return;
+        if (int.TryParse(item.Tag as string, out var ch))
+        {
+            _tracking.Settings.MidiChannel = ch;
+            _project?.MarkDirty("tracking");
+        }
+    }
+
+    private void TrackingSmooth_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_syncingTrackingUi || _tracking == null || TrackingSmoothSlider == null) return;
+        _tracking.Settings.Smoothing = TrackingSmoothSlider.Value;
+        if (TrackingSmoothText != null)
+            TrackingSmoothText.Text = TrackingSmoothSlider.Value.ToString("0.00", CultureInfo.InvariantCulture);
+        _project?.MarkDirty("tracking");
+    }
+
+    private void SyncTrackingUi()
+    {
+        var s = _tracking?.Settings;
+        if (s == null) return;
+        _syncingTrackingUi = true;
+        try
+        {
+            if (TrackingSourceCombo != null)
+                foreach (var item in TrackingSourceCombo.Items.OfType<ComboBoxItem>())
+                    item.IsSelected = string.Equals(item.Tag as string, s.Source, StringComparison.OrdinalIgnoreCase);
+            if (TrackingMidiCombo != null)
+                foreach (var item in TrackingMidiCombo.Items.OfType<ComboBoxItem>())
+                    if (int.TryParse(item.Tag as string, out var ch) && ch == s.MidiChannel)
+                        item.IsSelected = true;
+            if (TrackingSmoothSlider != null)
+            {
+                TrackingSmoothSlider.Value = Math.Clamp(s.Smoothing, 0.0, 0.95);
+                if (TrackingSmoothText != null)
+                    TrackingSmoothText.Text = TrackingSmoothSlider.Value.ToString("0.00", CultureInfo.InvariantCulture);
+            }
+        }
+        finally { _syncingTrackingUi = false; }
+        RefreshTrackingPanel();
+    }
+
+    private void RefreshTrackingPanel()
+    {
+        var t = _tracking;
+        if (t == null) return;
+        var on = t.Settings.Enabled;
+        if (TrackingBtn != null)
+            TrackingBtn.Style = (Style)FindResource(on ? "SegBtnOn" : "SegBtn");
+        if (TrackingBtnText != null) TrackingBtnText.Text = on ? "ON" : "OFF";
+        if (TrackingInfoText != null)
+            TrackingInfoText.Text = on ? $"{t.Source} · {t.Status}" : "off";
+        if (TrackingStatusText != null)
+            TrackingStatusText.Text = on
+                ? $"p={t.Presence:F2} m={t.Motion:F2} c=({t.CenterX:F2},{t.CenterY:F2}) hL={t.HandLeftUp:F2} hR={t.HandRightUp:F2}"
+                : "sinais neutros — uniforms u_tracking_* em 0";
+    }
+
     private long _lastFrameTimestamp = -1;
 
     private void GlControl_OpenGLDraw(object sender, OpenGLRoutedEventArgs args)
@@ -5850,6 +6000,7 @@ void main()
         _generative?.SetEnabled(_project.Current.Generative.Enabled, markDirty: false);
         SyncOutputTransformUi();
         SyncAudioUi();
+        SyncTrackingUi();
         RefreshConsoleUi();
         UpdateProjectFingerprint();
     }
@@ -6299,6 +6450,7 @@ void main()
         RefreshGenerativePanel();
         RefreshCinemaPanel();
         RefreshAudioPanel();
+        RefreshTrackingPanel();
         RefreshTopReadouts();
         RefreshDualMonitors();
         SyncChromeBounds();
