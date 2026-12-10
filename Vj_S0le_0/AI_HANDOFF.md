@@ -350,3 +350,11 @@ Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
 - A/B/C das referencias: **A** (nomes por protocolo) e **B** (preferir fisico) aplicados; **C** (apagar o `Apply` de cena por CC>=64 ou feedback de LED) segue sem decisao.
 
 **[EXECUTADO]** Fase 8 - Webcam Piano (build isolada `%TEMP%\vjdiag11`, `session-20261204-132520.log`):
+
+---
+
+## 💡 Sugestões
+
+- **Fase 19 — próximos passos OSC:** (1) validar endereços `/vj/*` com TouchDesigner real (OSC In CHOP → DAT) e mapear convenções AbletonOSC se o usuário preferir `/live/*`; (2) emitir signals de piano/mapping/wall na saída; (3) bundles com timetag real quando o consumidor exigir ordenação temporal.
+- **Fase 19 — Spout/Syphon:** só se um parceiro de estúdio exigir frame-shared texture de baixa latência — NDI já cobre o caso comum; bridge Spout Windows é viável via `spout2` C API se necessário.
+- **Geral:** smoke `--smoke-osc` headless (UDP loopback já coberto nos testes; smoke só faria sentido com flag de enable automático do projeto).
