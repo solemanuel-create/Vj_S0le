@@ -8,10 +8,10 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 
 | Campo | Valor |
 |-------|-------|
-| **Data/Sessao** | 2026-12-10 (noite — saída de áudio monitorada WASAPI + freeze do decode corrigido) |
+| **Data/Sessao** | 2026-12-10 (noite — Fase 15 Instalações: heartbeat+watchdog+kiosk+scheduler v16) |
 | **Fase Atual** | **Fase 14 (Videodança) — CONCLUÍDA (software + validação física webcam)** — `webcam_motion` agora usa `BlobTrackerCore` (fundo aprendido EMA + BFS componentes + IDs estáveis, buffers reutilizados — ideia BlobTrack adaptada); uniforms `u_tracking_*` + `u_tracking_blobs`; MIDI CC opcional; UI `// TRACKING`. **Validação física executada:** smoke live 30s `webcam:HD` — 321 frames, blobs 2–6 em movimento real, fps_avg=31,3. Resta só o gate físico do `kinect_skeleton` (Kinect 1473 real) e decisões separadas (rosto/mãos finas). |
 | **Branch/Commits locais** | `main`; commits `[IA-devin]` desta sessão em push |
-| **Status** | Build limpo, suíte **53/53**. **Saída de áudio (schema v15):** `Audio/AudioOutputDevice.cs` (NAudio 3.3.0 — `WasapiPlayer` shared + `BufferedWaveProvider`, resample automático, EQ RBJ 3 bandas, volume) alimentado pelo `LocalAudioPlayer.Feed`; seção MONITOR OUT no // AUDIO (device/vol/EQ persistidos). **Atenção:** wiring do output acontece no `FeedLocalAudio`/`SyncAudioUi` (TryInitialize) — `ApplyProjectToRuntime` não roda no boot. Validado: `[AudioOut] WASAPI playing` no smoke com MP3. Freeze do soak era decode MF na UI thread — corrigido (decode async + Marshal.Copy bulk). Soak de 1h precisa re-executar. Pendente: monitorar input mic/NDI (loopback), Release build + soak completo.
+| **Status** | Build limpo, suíte **58/58**. **Fase 15 implementada:** `Install/Heartbeat.cs` (heartbeat.json ~1Hz), `Install/WatchdogRunner.cs` (`--watchdog` headless, backoff 30s→5min, stop via watchdog.stop), `Install/InstallRegistration.cs` (`--install-register/unregister` HKCU Run), `--install` = program-out fullscreen sem dialogs, `Scheduler/SchedulerModule.cs` (schema v16, `scheduler.items[]` por relógio de parede, ações scene/next/prev). Validado: heartbeat escrito, watchdog launch/exit/stop OK, `--install` abre program-out na DISPLAY5, 5 testes novos do scheduler. **Pendente F15:** UI do scheduler (hoje JSON), stress-test do stall real, boot em máquina limpa. Saída de áudio (schema v15) e soak 1h já entregues antes.
 
 ### ⏸️ Retomar depois — pendências Kinect (ver KNOWN_ISSUES.md)
 

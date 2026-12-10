@@ -1273,3 +1273,12 @@ reinicio de drivers silencioso no app (impossivel sem admin — UAC obrigatorio)
 - **Datamosh/VJ glitch**: shear horizontal por fatias + split RGB por
   onset e movimento — padrao consagrado em resolume/datamosh; implementado
   em video-datamosh.fs com hash por linha e janelas de tear.
+
+### Instalações interativas & watchdog (Fase 15, 2026-12-10)
+
+| Recurso | O que foi observado |
+|---|---|
+| [Dougu Watchdog](https://dougu.dev/watchdog.en) | Processo externo vigia app por PID/janela/**heartbeat UDP**/HTTP/file-mtime; mata+reinicia; backoff 30s→5min em falhas repetidas; scheduled uptime e boot no startup. Inspirou o canal de heartbeat e o backoff. |
+| [interactiveimmersivehq/Stalker](https://github.com/interactiveimmersivehq/Stalker) | Watchdog p/ TouchDesigner: heartbeat por TCP do projeto, restart em stall, screenshot+log no crash, reboot após crashes repetidos. Padrão "app emite sinal de vida". |
+| [pixeldestrukt/vj-show](https://github.com/pixeldestrukt/vj-show) | Player generativo unattended: schedule avança por **show-time de timer, não por frames** — janela oculta/throttled não perde o ritmo. Aplicado no SchedulerModule (relógio de parede). |
+| [Exaplay 3 docs](https://docs.exaplay.one/v3.5/workflows/installations) | Auto-Heal: estado de playback salvo continuamente, watchdog service reinicia e **retoma de onde parou**; scheduler open/close; kiosk = 1 PC + auto-restart + Ethernet. |

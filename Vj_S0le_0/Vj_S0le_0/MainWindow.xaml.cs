@@ -1650,6 +1650,7 @@ public partial class MainWindow : System.Windows.Window
     private List<int>? _wallScenesArg;
     private bool _wallMirrorArg;
     private bool _programOutRequested;
+    private bool _installRequested;
     private int? _outScreenArg;
     private string? _outResArg;
     private bool _smokeWall;
@@ -1820,6 +1821,13 @@ public partial class MainWindow : System.Windows.Window
             }
             else if (a.Equals("--program-out", StringComparison.OrdinalIgnoreCase))
                 _programOutRequested = true;
+            else if (a.Equals("--install", StringComparison.OrdinalIgnoreCase))
+            {
+                // Modo instalacao (Fase 15): saida limpa fullscreen no display
+                // alvo sem dialogs — o console fica no monitor principal.
+                _installRequested = true;
+                _programOutRequested = true;
+            }
             else if (a.StartsWith("--out-screen=", StringComparison.OrdinalIgnoreCase))
             {
                 if (int.TryParse(a.Split('=', 2)[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var os)) _outScreenArg = os;
@@ -2091,7 +2099,7 @@ public partial class MainWindow : System.Windows.Window
         _logger.Info($"OS: {Environment.OSVersion}");
         _logger.Info($".NET: {Environment.Version}");
         _logger.Info($"Args: {string.Join(' ', App.StartupArgs)}");
-        _logger.Info($"SmokeSeconds={_smokeSeconds} SimulateFailureAt={_simulateFailureAt} SmokeExit={_smokeExit} ProjectRoundtrip={_smokeProjectRoundtrip} Autosave={_smokeAutosave} Screen={_screenIndex} Fullscreen={_fullscreenRequested} Latency={_smokeLatency} SoakSwitch={_soakSwitchSeconds}s");
+        _logger.Info($"SmokeSeconds={_smokeSeconds} SimulateFailureAt={_simulateFailureAt} SmokeExit={_smokeExit} ProjectRoundtrip={_smokeProjectRoundtrip} Autosave={_smokeAutosave} Screen={_screenIndex} Fullscreen={_fullscreenRequested} Install={_installRequested} Latency={_smokeLatency} SoakSwitch={_soakSwitchSeconds}s");
         if (_soakSwitchSeconds > 0) _nextSoakSwitch = 10;
 
         // Written before any media source opens, so the scene smoke never
@@ -2182,6 +2190,7 @@ public partial class MainWindow : System.Windows.Window
         // dispatches into Scenes.
         _modules.Add(_render);
         _modules.Add(_scenes);
+        _modules.Add(new Scheduler.SchedulerModule(_project, _scenes, _logger));
         _modules.Add(_midi);
         _modules.Add(_audio!);
         _modules.Add(_shader);
@@ -5898,6 +5907,11 @@ void main()
                 prof = $" mf_ms {mf.LastReadMs:F2}/{mf.LastCopyMs:F2}";
             if (_render != null) prof += $" up_ms {_render.LastUploadMs:F2}";
             _logger?.Debug($"FPS {_lastFpsLog:F1} dt_ms {(dt * 1000.0):F2} frames {_frameCount} health {_render?.Health} proj {_project?.Health}/{_project?.IsDirty}{prof}");
+            // Heartbeat p/ watchdog de instalacao (Fase 15): ~1 Hz, custo
+            // desprezivel, nunca derruba o show se o IO falhar.
+            Install.Heartbeat.Tick(DataDir, _frameCount, _lastFpsLog,
+                _render?.Health.ToString() ?? "na",
+                _project?.Current.Settings.ActiveScene ?? 0);
             if (_probeArg)
             {
                 var now = DateTimeOffset.UtcNow;

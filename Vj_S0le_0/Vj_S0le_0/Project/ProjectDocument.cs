@@ -10,13 +10,13 @@ namespace Vj_S0le_0.Project;
 
 public sealed class ProjectDocument
 {
-    public const int CurrentSchemaVersion = 15;
+    public const int CurrentSchemaVersion = 16;
 
     [JsonPropertyName("schema_version")]
     public int SchemaVersion { get; set; } = CurrentSchemaVersion;
 
     [JsonPropertyName("app_version")]
-    public string AppVersion { get; set; } = "0.17.0-audio-output";
+    public string AppVersion { get; set; } = "0.18.0-installations";
 
     [JsonPropertyName("created_at")]
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
@@ -71,6 +71,10 @@ public sealed class ProjectDocument
 
     [JsonPropertyName("output_transform")]
     public OutputTransformSettings OutputTransform { get; set; } = new();
+
+    /// <summary>Cenas disparadas por horario (Fase 15 — instalacoes).</summary>
+    [JsonPropertyName("scheduler")]
+    public SchedulerSettings Scheduler { get; set; } = new();
 
     [JsonPropertyName("program_out")]
     public ProgramOutSettings ProgramOut { get; set; } = new();
@@ -1000,4 +1004,43 @@ public sealed class SurfaceCorner
         new SurfaceCorner { X = right, Y = bottom },
         new SurfaceCorner { X = left, Y = bottom }
     };
+}
+
+/// <summary>
+/// Agendador de cenas para instalacoes (Fase 15): itens disparam por
+/// relogio de parede (nao por frame — licao do vj-show: schedule por
+/// show-time). Persistido no projeto; editavel via JSON/args.
+/// </summary>
+public sealed class SchedulerSettings
+{
+    [JsonPropertyName("enabled")]
+    public bool Enabled { get; set; }
+
+    [JsonPropertyName("items")]
+    public List<SchedulerItem> Items { get; set; } = new();
+}
+
+public sealed class SchedulerItem
+{
+    /// <summary>Horario local "HH:mm" (24h).</summary>
+    [JsonPropertyName("time")]
+    public string Time { get; set; } = "08:00";
+
+    /// <summary>Bitmask de dias: seg=1, ter=2, qua=4, qui=8, sex=16,
+    /// sab=32, dom=64. 127 = todos os dias.</summary>
+    [JsonPropertyName("days")]
+    public int Days { get; set; } = 127;
+
+    /// <summary>"scene" (vai p/ Scene), "next", "prev".</summary>
+    [JsonPropertyName("action")]
+    public string Action { get; set; } = "scene";
+
+    /// <summary>Indice da cena alvo (action="scene"); -1 = proxima/atual+1
+    /// tratado pelo action.</summary>
+    [JsonPropertyName("scene")]
+    public int Scene { get; set; } = -1;
+
+    /// <summary>Rotulo livre p/ operador (aparece no log/UI).</summary>
+    [JsonPropertyName("label")]
+    public string Label { get; set; } = "";
 }

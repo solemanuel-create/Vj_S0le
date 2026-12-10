@@ -860,3 +860,44 @@ mais código, menos mantido); saída cobre só o `LocalAudioPlayer` (arquivo/
 playlist) — mic/NDI input ainda não é monitorado (loopback seria fase
 futura); shared mode = latência ~30–80ms, aceitável p/ monitor, não p/
 toca-ponta cronometrado.
+
+---
+
+## ADR — Fase 15: Instalações Interativas (watchdog, kiosk, scheduler)
+
+**Contexto:** instalações rodam horas/dias sem operador. Referentes
+(Dougu Watchdog, Stalker p/ TouchDesigner, Exaplay Auto-Heal, vj-show):
+processo externo vigia heartbeat e reinicia com backoff; estado persistido
+permite retomar; kiosk = fullscreen sem dialogs + boot no startup.
+
+**Decisões:**
+
+1. **Heartbeat por arquivo, não UDP/TCP.** O app grava
+   `DataDir/heartbeat.json` ~1 Hz com `{pid, ts, frames, fps, health, scene}`.
+   Prós: zero socket/firewall, inspecionável, sobrevive a restart do
+   watchdog; detecta "vivo mas congelado" via frame counter parado.
+   (Stalker usa TCP; Dougu aceita file-mtime — arquivo é o mais simples
+   que cobre os dois sinais.)
+2. **Watchdog = segunda instância headless do mesmo exe**
+   (`--watchdog --target "<exe> <args>"`). Sem dependência nova, sem
+   serviço Windows. Launched target é filho do watchdog: stall
+   (heartbeat velho OU frames parados >15s) → kill → backoff exponencial
+   30s→5min → relaunch. Exit code do target limpo não reinicia se
+   `--watchdog-once`; default reinicia sempre (kiosk).
+3. **`--install` = sessão kiosk** (program-out fullscreen + no-dialog
+   implícito); `--install-register/unregister` gravam/remove a entrada
+   em `HKCU\...\Run` (sem admin) com os mesmos args — boot automático.
+4. **Scheduler no projeto (schema v16):** `scheduler.items[]` com
+   `time "HH:mm"`, máscara de dias e ação (`scene:N`, `next`, `prev`,
+   `play`, `stop`). `SchedulerModule` dispara 1x por minuto casado —
+   relógio de parede, não frames (lição do vj-show: schedule por show-time,
+   não por frame renderizado).
+5. **Estados persistentes:** a base já existe (autosave do projeto:
+   cena ativa, layers/rect, transform, wall, generative/shader, áudio,
+   piano, cinema settings). Auditoria na implementação; gaps viram
+   campos de schema, não sistema novo.
+
+**Trade-offs:** heartbeat em arquivo = IO de ~200B/s (irrelevante);
+watchdog não detecta deadlock dentro do render se frames continuarem
+(improvável — freeze congela frames); scheduler por minuto pode disparar
+tarde se o app dormir — aceitável p/ instalação.

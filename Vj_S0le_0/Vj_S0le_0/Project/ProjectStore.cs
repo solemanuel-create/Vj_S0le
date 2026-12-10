@@ -239,9 +239,11 @@ public sealed class ProjectStore
             // (device stays available), so nothing to backfill.
             // v14 -> v15: audio.output_*/eq_* default through the deserializer
             // (default device, vol 0.8, EQ flat), so nothing to backfill.
+            // v15 -> v16: scheduler defaults through the deserializer
+            // (disabled, empty items), so nothing to backfill.
             doc.SchemaVersion++;
         }
-        doc.AppVersion = "0.17.0-audio-output";
+        doc.AppVersion = "0.18.0-installations";
         return doc;
     }
 
@@ -290,6 +292,7 @@ public sealed class ProjectStore
         doc.Cinema = EnsureSection(doc.Cinema, "cinema", () => new CinemaSettings());
         doc.Wall = EnsureSection(doc.Wall, "wall", () => new WallSettings());
         doc.OutputTransform = EnsureSection(doc.OutputTransform, "output_transform", () => new OutputTransformSettings());
+        doc.Scheduler = EnsureSection(doc.Scheduler, "scheduler", () => new SchedulerSettings());
         doc.AdvancedOutput = EnsureSection(doc.AdvancedOutput, "advanced_output", () => new AdvancedOutputSettings());
 
         // Top-level collections.
@@ -449,6 +452,26 @@ public sealed class ProjectStore
         wall.Screens = wall.Screens.Distinct().OrderBy(s => s).ToList();
         if (wall.ConsoleScreen < -1) { fixes.Add($"wall.console_screen {wall.ConsoleScreen} -> -1"); wall.ConsoleScreen = -1; }
         if (wall.Screens.Count == 0 && wall.Enabled) { fixes.Add("wall.enabled with no screens -> disabled"); wall.Enabled = false; }
+
+        var sched = doc.Scheduler ??= new SchedulerSettings();
+        sched.Items ??= new List<SchedulerItem>();
+        sched.Items.RemoveAll(i => i is null);
+        foreach (var item in sched.Items)
+        {
+            if (item is null) continue;
+            if (!System.Text.RegularExpressions.Regex.IsMatch(item.Time ?? "", @"^([01]\d|2[0-3]):[0-5]\d$"))
+            {
+                fixes.Add($"scheduler.time '{item.Time}' -> 08:00");
+                item.Time = "08:00";
+            }
+            item.Days = Math.Clamp(item.Days, 1, 127);
+            var act = (item.Action ?? "").Trim().ToLowerInvariant();
+            if (act is not ("scene" or "next" or "prev"))
+            {
+                fixes.Add($"scheduler.action '{item.Action}' -> scene");
+                item.Action = "scene";
+            }
+        }
 
         var advanced = doc.AdvancedOutput ??= new AdvancedOutputSettings();
         advanced.Screens ??= new List<AdvancedScreenData>();
