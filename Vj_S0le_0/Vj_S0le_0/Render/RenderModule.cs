@@ -407,6 +407,7 @@ void main()
     private AudioModule? _audio;
     private ShaderModule? _shader;
     private GenerativeModule? _generative;
+    private Vj_S0le_0.Tracking.TrackingModule? _tracking;
 
     private uint _shaderProgram;
     private int _shaderBuiltRevision = -1;
@@ -973,6 +974,8 @@ void main()
     public void SetShaderModule(ShaderModule shader) => _shader = shader;
 
     public void SetGenerativeModule(GenerativeModule generative) => _generative = generative;
+
+    public void SetTrackingModule(Vj_S0le_0.Tracking.TrackingModule tracking) => _tracking = tracking;
 
     /// <summary>Optional recorder fed with the final composited frame.</summary>
     public VideoRecorder? Recorder { get; set; }

@@ -10,13 +10,13 @@ namespace Vj_S0le_0.Project;
 
 public sealed class ProjectDocument
 {
-    public const int CurrentSchemaVersion = 12;
+    public const int CurrentSchemaVersion = 13;
 
     [JsonPropertyName("schema_version")]
     public int SchemaVersion { get; set; } = CurrentSchemaVersion;
 
     [JsonPropertyName("app_version")]
-    public string AppVersion { get; set; } = "0.14.0-phase14-wall";
+    public string AppVersion { get; set; } = "0.15.0-phase14-tracking";
 
     [JsonPropertyName("created_at")]
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
@@ -47,6 +47,9 @@ public sealed class ProjectDocument
 
     [JsonPropertyName("piano")]
     public PianoSettings Piano { get; set; } = new();
+
+    [JsonPropertyName("tracking")]
+    public TrackingSettings Tracking { get; set; } = new();
 
     [JsonPropertyName("audio")]
     public AudioSettings Audio { get; set; } = new();
@@ -545,6 +548,29 @@ public sealed class PianoSettings
 
     [JsonPropertyName("flip_horizontal")]
     public bool FlipHorizontal { get; set; } = true;
+}
+
+/// <summary>
+/// Fase 14 - Videodança (base): tracking opcional de corpo/movimento.
+/// OFF = pass-through/neutro (nenhum sinal injetado). Fontes reutilizam
+/// infraestrutura existente (Kinect skeleton bridge / webcam motion).
+/// </summary>
+public sealed class TrackingSettings
+{
+    [JsonPropertyName("enabled")]
+    public bool Enabled { get; set; }
+
+    /// <summary>"kinect_skeleton" (corpo via bridge v1) ou "webcam_motion" (movimento por câmera).</summary>
+    [JsonPropertyName("source")]
+    public string Source { get; set; } = "kinect_skeleton";
+
+    /// <summary>Camera URI for webcam_motion (empty = app default webcam).</summary>
+    [JsonPropertyName("webcam")]
+    public string Webcam { get; set; } = "";
+
+    /// <summary>Smoothing 0..0.95 applied to normalized signals.</summary>
+    [JsonPropertyName("smoothing")]
+    public double Smoothing { get; set; } = 0.35;
 }
 
 /// <summary>Reactive audio input: winmm capture + FFT band analysis.</summary>

@@ -233,9 +233,11 @@ public sealed class ProjectStore
             // (disabled, empty screen/scene lists), so nothing to backfill.
             // v11 -> v12: output_transform defaults through the deserializer
             // (scale=1, offsets=0), so nothing to backfill.
+            // v12 -> v13: tracking settings default through the deserializer
+            // (disabled, neutral), so nothing to backfill.
             doc.SchemaVersion++;
         }
-        doc.AppVersion = "0.14.0-phase14-wall";
+        doc.AppVersion = "0.15.0-phase14-tracking";
         return doc;
     }
 
@@ -277,6 +279,7 @@ public sealed class ProjectStore
         doc.Settings = EnsureSection(doc.Settings, "settings", () => new ProjectSettings());
         doc.Midi = EnsureSection(doc.Midi, "midi", () => new MidiSettings());
         doc.Piano = EnsureSection(doc.Piano, "piano", () => new PianoSettings());
+        doc.Tracking = EnsureSection(doc.Tracking, "tracking", () => new TrackingSettings());
         doc.Audio = EnsureSection(doc.Audio, "audio", () => new AudioSettings());
         doc.Shader = EnsureSection(doc.Shader, "shader", () => new ShaderSettings());
         doc.Generative = EnsureSection(doc.Generative, "generative", () => new GenerativeSettings());

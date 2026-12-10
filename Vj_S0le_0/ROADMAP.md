@@ -490,10 +490,14 @@ Loops complexos, composição, estruturas não lineares.
 - [x] Speed >1x em fontes MF — **VALIDADO 2026-12-09** na mesma execução (speed=2.0 por pacing, sem fault; nota: fonte 30fps consumida a 60fps resulta em frame-skip — ring buffer futuro se necessário)
 - [x] Atalho de teclado para transport (←/→ ±1s, Home/End, I/O para in/out)
 
-### Fase 14 — Videodança
+### Fase 14 - Videodança (base)
 Tracking de corpo, rosto, mãos.
 
-**Status:** Planejada; não iniciada.
+**Status:** 🚧 Em andamento (base software iniciada em 2026-12-10).
+
+**Implementado (schema v13):** `TrackingSettings` (`enabled`, `source=kinect_skeleton|webcam_motion`, `webcam`, `smoothing`) com default neutro/off. `TrackingModule` opcional (reaproveita `KinectBridge`/skeleton do Kinect v1; sem pipeline novo) expondo sinais normalizados (presença, movimento, centro X/Y, mão esquerda/direita acima da cabeça). Desligado/fonte indisponível = pass-through/neutro. `KinectSensorAccess` agora expõe snapshot de joints. Smoke `--smoke-tracking` sintético (sem hardware) ok.
+
+**Pendente:** consumir sinais como moduladores opcionais (Render/Generative/MIDI mapping) + UI on/off/fonte; fonte `webcam_motion`; rosto/mãos finas (câmera/MediaPipe, decisão separada); gate físico com Kinect 1473 real (avisar antes de ligar; não usar junto com HD UserFacing por conflito de driver).
 
 ### Fase 15 — Instalações Interativas
 Sensores, estados persistentes, watchdog, boot automático.

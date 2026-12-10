@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
@@ -18,11 +19,23 @@ namespace Vj_S0le_0.Kinect;
 /// </summary>
 internal sealed class KinectSensorAccess : IDisposable
 {
+    internal readonly struct Joint
+    {
+        public readonly int Id;
+        public readonly float X;
+        public readonly float Y;
+        public readonly float Z;
+        public Joint(int id, float x, float y, float z) { Id = id; X = x; Y = y; Z = z; }
+    }
+
     private readonly ILogger _logger;
     private Process? _process;
     private Thread? _reader;
     private volatile bool _stop;
     private DateTimeOffset _lastLineAt = DateTimeOffset.MinValue;
+    private readonly object _gate = new();
+    private Joint[] _jointsSnapshot = Array.Empty<Joint>();
+    private long _trackedFrame;
 
     public KinectSensorAccess(ILogger logger) => _logger = logger;
 
@@ -33,6 +46,18 @@ internal sealed class KinectSensorAccess : IDisposable
     public int Joints { get; private set; }
     public double SecondsSinceLine => _lastLineAt == DateTimeOffset.MinValue
         ? -1 : (DateTimeOffset.UtcNow - _lastLineAt).TotalSeconds;
+
+    /// <summary>Latest tracked skeleton joints (SDK v1 ids). Empty when no body is tracked.</summary>
+    internal (Joint[] joints, long frame) GetJointsSnapshot()
+    {
+        lock (_gate)
+        {
+            if (_jointsSnapshot.Length == 0) return (Array.Empty<Joint>(), _trackedFrame);
+            var copy = new Joint[_jointsSnapshot.Length];
+            Array.Copy(_jointsSnapshot, copy, copy.Length);
+            return (copy, _trackedFrame);
+        }
+    }
 
     /// <summary>Locates KinectBridge.exe next to the app binary.</summary>
     private static string? BridgePath()
@@ -139,11 +164,35 @@ internal sealed class KinectSensorAccess : IDisposable
                 _logger.Info("[Kinect] sensor online");
                 return;
             }
-            if (root.TryGetProperty("joints", out var joints))
+            if (root.TryGetProperty("joints", out var joints) && joints.ValueKind == JsonValueKind.Array)
             {
+                var arr = joints;
+                var list = new List<Joint>(arr.GetArrayLength());
+                foreach (var item in arr.EnumerateArray())
+                {
+                    if (item.ValueKind != JsonValueKind.Array) continue;
+                    // [id, x, y, z]
+                    int id = 0; float x = 0, y = 0, z = 0; int idx = 0;
+                    foreach (var v in item.EnumerateArray())
+                    {
+                        if (idx == 0) id = v.ValueKind == JsonValueKind.Number ? v.GetInt32() : 0;
+                        else if (idx == 1) x = v.ValueKind == JsonValueKind.Number ? (float)v.GetDouble() : 0;
+                        else if (idx == 2) y = v.ValueKind == JsonValueKind.Number ? (float)v.GetDouble() : 0;
+                        else if (idx == 3) z = v.ValueKind == JsonValueKind.Number ? (float)v.GetDouble() : 0;
+                        idx++;
+                    }
+                    if (idx >= 4) list.Add(new Joint(id, x, y, z));
+                }
+                var frame = root.TryGetProperty("frame", out var fr) && fr.ValueKind == JsonValueKind.Number
+                    ? fr.GetInt64() : Frames + 1;
+                lock (_gate)
+                {
+                    _jointsSnapshot = list.ToArray();
+                    _trackedFrame = frame;
+                }
                 Frames++;
                 Bodies = 1;
-                Joints = joints.GetArrayLength();
+                Joints = list.Count;
             }
         }
         catch (JsonException)

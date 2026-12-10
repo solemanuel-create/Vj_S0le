@@ -40,6 +40,7 @@ public sealed class KinectModule : IModule
     public long SkeletonFrames => _access.Frames;
     public int TrackedJoints => _access.Joints;
     public double SecondsSinceSkeleton => _access.SecondsSinceLine;
+    internal (KinectSensorAccess.Joint[] joints, long frame) GetJointsSnapshot() => _access.GetJointsSnapshot();
 
     public void Initialize() => TryStart();
 

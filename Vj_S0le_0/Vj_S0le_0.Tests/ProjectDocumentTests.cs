@@ -9,7 +9,7 @@ public class ProjectDocumentTests
     public void SchemaVersion_IsCurrent()
     {
         Assert.Equal(ProjectDocument.CurrentSchemaVersion, new ProjectDocument().SchemaVersion);
-        Assert.Equal(12, ProjectDocument.CurrentSchemaVersion);
+        Assert.Equal(13, ProjectDocument.CurrentSchemaVersion);
     }
 
     [Fact]
@@ -78,6 +78,27 @@ public class ProjectDocumentTests
         Assert.Equal(1.0, doc.OutputTransform.Scale);
         Assert.Equal(0.0, doc.OutputTransform.OffsetX);
         Assert.Equal(0.0, doc.OutputTransform.OffsetY);
+        // v13 tracking defaults (neutral/off)
+        Assert.False(doc.Tracking.Enabled);
+        Assert.Equal("kinect_skeleton", doc.Tracking.Source);
+    }
+
+    [Fact]
+    public void JsonRoundTrip_PreservesTrackingSettings()
+    {
+        var doc = new ProjectDocument();
+        doc.Tracking.Enabled = true;
+        doc.Tracking.Source = "webcam_motion";
+        doc.Tracking.Webcam = "webcam:1";
+        doc.Tracking.Smoothing = 0.5;
+
+        var back = ProjectDocument.FromJson(doc.ToJson());
+
+        Assert.NotNull(back);
+        Assert.True(back!.Tracking.Enabled);
+        Assert.Equal("webcam_motion", back.Tracking.Source);
+        Assert.Equal("webcam:1", back.Tracking.Webcam);
+        Assert.Equal(0.5, back.Tracking.Smoothing);
     }
 
     [Fact]

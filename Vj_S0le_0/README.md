@@ -2,7 +2,7 @@
 
 **Plataforma audiovisual modular profissional para VJ, videoarte, videodanca, performance, instalacoes interativas, iluminacao cenica, Video Mapping e cinema ao vivo.**
 
-**Status atual (2026-12-10):** Fases 0-13 concluidas no software (Fase 11 e 13 marcadas como concluidas; smoke/build/testes verdes), Extensao 20 (Video Wall) e fundacao do Advanced Output implementadas. Gates fisicos externos opcionais pendentes: Gate A medicao fisica (PresentMon/fotodiodo/quads) e Gate E 2x2 com 4 telas. Fases 14-19 planejadas. Consulte o [ROADMAP.md](ROADMAP.md) para o estado canonico.  
+**Status atual (2026-12-10):** Fases 0-13 concluidas no software (Fase 11 e 13 marcadas como concluidas; smoke/build/testes verdes), Extensao 20 (Video Wall) e fundacao do Advanced Output implementadas. Fase 14 (Videodanca) iniciada: base de tracking opcional (schema v13, TrackingModule, smoke sintético ok; gate físico Kinect/câmera pendente). Gates fisicos externos opcionais pendentes: Gate A medicao fisica (PresentMon/fotodiodo/quads) e Gate E 2x2 com 4 telas. Fases 15-19 planejadas. Consulte o [ROADMAP.md](ROADMAP.md) para o estado canonico.  
 **Stack:** C# / .NET 9.0 / WPF / SharpGL 3.1.1 / OpenGL 4.5+ / Windows 11 / GPL-3.0.
 
 **Regra de ouro:** antes de decisões de arquitetura, UX, protocolos ou performance,
@@ -109,7 +109,8 @@ Se alguma resposta for ?n?o?, reescreva a solu??o.
 | 10 | Shaders GLSL/ISF | ✅ Concluída | GLSL/ISF, hot reload, aliases, erro isolado e validação visual no projetor (2026-12-10) |
 | 11 | Arte Generativa | Concluida | 8 modos GLSL, DETAIL/COLOR/REACT/SYMMETRY, feedback/audio/Kinect, persistencia (smoke ok) |
 | 12 | Live Cinema | ✅ Concluída | Timeline, cues, setlist+auto-next, speed, MIDI Clock/MTC/LTC validados ao vivo |
-| 13 | Videoarte | Concluida | Transporte once/loop/pingpong, in/out, velocidade e seek (smoke videoart ok) |
+| 13 | Videoarte | ✅ Concluida | Transporte once/loop/pingpong, in/out, velocidade e seek (smoke videoart ok) |
+| 14 | Videodanca (base) | 🚧 Em andamento | Tracking opcional (kinect skeleton) + schema v13 + smoke sintético; gate físico pendente |
 | 20 | Video Wall | Pronta para gate físico | Células por tela/quadrantes, console separado e persistência |
 
 ## Próximo roteiro executável
@@ -162,7 +163,7 @@ Se o aparelho não estiver disponível, o teste fica registrado como **pendente 
 
 ## Fase 2 - Projetos (concluída no software)
 
-- **Formato:** JSON versionado (`schema_version=12`) com `System.Text.Json`.
+- **Formato:** JSON versionado (`schema_version=13`) com `System.Text.Json`.
 - **Persistencia:** escrita atomica (`.tmp` + replace/move), validacao de parse antes de aceitar.
 - **Autosave:** a cada 30s quando ha alteracao dirty (debounce de 1s).
 - **Backups:** copia rotativa em `projects/backups/` (max 5 por padrao).

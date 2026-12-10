@@ -98,11 +98,15 @@ public partial class MainWindow : System.Windows.Window
     private bool _smokePiano;
     private bool _smokePianoDone;
     private Vj_S0le_0.Kinect.KinectModule? _kinect;
+    private Vj_S0le_0.Tracking.TrackingModule? _tracking;
     private bool _smokeKinect;
     private bool _smokeKinectDone;
     private string? _smokeKinectStatus;
     private bool _smokeKinectSource;
     private bool _smokeKinectSourceDone;
+    private bool _smokeTracking;
+    private bool _smokeTrackingDone;
+    private string? _smokeTrackingStatus;
     private bool _probeArg;
     private DateTimeOffset _probeNextAt = DateTimeOffset.MinValue;
     private string? _startupKinectMode;
@@ -1703,6 +1707,8 @@ public partial class MainWindow : System.Windows.Window
                 _smokeKinect = true;
             else if (a.Equals("--smoke-kinect-source", StringComparison.OrdinalIgnoreCase))
                 _smokeKinectSource = true;
+            else if (a.Equals("--smoke-tracking", StringComparison.OrdinalIgnoreCase))
+                _smokeTracking = true;
             else if (a.Equals("--probe", StringComparison.OrdinalIgnoreCase))
                 _probeArg = true;
             else if (a.Equals("--kinect", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
@@ -2135,6 +2141,7 @@ public partial class MainWindow : System.Windows.Window
         _mapping = new MappingModule(_project, _media, _logger);
         _advancedOutput = new AdvancedOutputModule(_project, _logger);
         _kinect = new Vj_S0le_0.Kinect.KinectModule(_logger);
+        _tracking = new Vj_S0le_0.Tracking.TrackingModule(_project, _logger, _kinect);
         _render.SetMediaModule(_media);
         _render.SetSceneModule(_scenes);
         _render.SetMappingModule(_mapping);
@@ -2143,6 +2150,7 @@ public partial class MainWindow : System.Windows.Window
         _render.SetAudioModule(_audio!);
         _render.SetShaderModule(_shader);
         _render.SetGenerativeModule(_generative);
+        _render.SetTrackingModule(_tracking);
         _ndiSender = new Media.NdiSender(_logger);
         _render.NdiSender = _ndiSender;
         _render.SceneThumbnailReady += OnSceneThumbnailReady;
@@ -2151,6 +2159,7 @@ public partial class MainWindow : System.Windows.Window
         // Kinect degrades to "no-sdk"/"no-sensor" on its own: it never blocks
         // startup and never faults the app when the sensor is absent.
         _modules.Add(_kinect);
+        _modules.Add(_tracking);
         _modules.Add(_media);
         // Render initializes before Scenes so PreferNv12 is set before any
         // persisted scene opens a video file. MIDI runs on the UI thread and
@@ -2274,6 +2283,11 @@ public partial class MainWindow : System.Windows.Window
         if (_smokeKinect && !_smokeKinectDone && elapsed >= 3)
         {
             RunKinectSmoke();
+        }
+
+        if (_smokeTracking && !_smokeTrackingDone && elapsed >= 2)
+        {
+            RunTrackingSmoke();
         }
 
         if (_smokeKinectSource && !_smokeKinectSourceDone && elapsed >= 2)
@@ -4678,6 +4692,50 @@ void main()
         }
     }
 
+    private void RunTrackingSmoke()
+    {
+        _smokeTrackingDone = true;
+        var t = _tracking;
+        if (t == null)
+        {
+            _smokeTrackingStatus = "no-module";
+            return;
+        }
+        try
+        {
+            var wasEnabled = t.Enabled;
+            var oldSource = t.Settings.Source;
+            var oldSmoothing = t.Settings.Smoothing;
+            t.InjectSyntheticForSmoke();
+            // allow smoothing to settle deterministically
+            for (int i = 0; i < 4; i++) t.Update(1.0 / 30.0);
+            var ok = t.Enabled
+                && t.Presence > 0.5f
+                && t.HandRightUp > 0.5f
+                && t.HandLeftUp < 0.5f
+                && t.CenterX > 0.3f && t.CenterX < 0.7f
+                && t.Status == "synthetic";
+            _smokeTrackingStatus = (ok ? "ok" : "fail")
+                + $":presence={t.Presence:F2}:motion={t.Motion:F2}:cx={t.CenterX:F2}:cy={t.CenterY:F2}"
+                + $":handL={t.HandLeftUp:F2}:handR={t.HandRightUp:F2}:status={t.Status}";
+            // restore neutral/off (no side effects)
+            t.Settings.Enabled = wasEnabled;
+            t.Settings.Source = oldSource;
+            t.Settings.Smoothing = oldSmoothing;
+            if (!wasEnabled)
+            {
+                t.Settings.Enabled = false;
+                t.Update(0);
+            }
+            _logger?.Info($"[SMOKE] tracking {_smokeTrackingStatus}");
+        }
+        catch (Exception ex)
+        {
+            _smokeTrackingStatus = "error:" + ex.GetType().Name;
+            _logger?.Error("[SMOKE] tracking failed", ex);
+        }
+    }
+
     private void PollWebcamSmoke()
     {
         var src = _smokeWebcamSource;
@@ -5004,7 +5062,7 @@ void main()
             _logger?.Info($"[SMOKE] gpu pipeline latency {_smokeLatencyStatus} (submit->glFinish, excludes present/scanout)");
         }
         _logger?.Info($"[SMOKE] resources samples={_resourceSamples} handles first={_handleFirst} last={_handleLast} min={_handleMin} max={_handleMax} delta={_handleLast - _handleFirst} threads first={_threadFirst} last={_threadLast} min={_threadMin} max={_threadMax}");
-        _logger?.Info($"[SMOKE-SUMMARY] elapsed_s={elapsed:F1} frames={_frameCount} fps_avg={avg:F2} fps_min={min:F2} fps_max={max:F2} render_ms_avg={renderMsAvg:F2} render_ms_max={renderMsMax:F2} samples={_fpsSamples} handles={_handleLast}:{_handleFirst}:{_handleLast - _handleFirst} threads={_threadLast}:{_threadFirst} render_health={_render?.Health} project_health={_project?.Health} project_roundtrip={_smokeProjectStatus ?? "na"} record={_smokeRecordStatus ?? "na"} autosave={_smokeAutosaveStatus ?? "na"} media={_smokeMediaStatus ?? "na"} webcam={_smokeWebcamStatus ?? "na"} video={_smokeVideoStatus ?? "na"} output={_smokeOutputStatus ?? "na"} latency={_smokeLatencyStatus ?? "na"} scenes={_smokeScenesStatus ?? "na"} mapping={_smokeMappingStatus ?? "na"} midi={_smokeMidiStatus ?? "na"} audio={_smokeAudioStatus ?? "na"} shader={_smokeShaderStatus ?? "na"} generative={_smokeGenerativeStatus ?? "na"} cinema={_smokeCinemaStatus ?? "na"} videoart={_smokeVideoArtStatus ?? "na"} wall={_smokeWallStatus ?? "na"} piano={_smokePianoStatus ?? "na"} gl={_render?.GlVersion}");
+        _logger?.Info($"[SMOKE-SUMMARY] elapsed_s={elapsed:F1} frames={_frameCount} fps_avg={avg:F2} fps_min={min:F2} fps_max={max:F2} render_ms_avg={renderMsAvg:F2} render_ms_max={renderMsMax:F2} samples={_fpsSamples} handles={_handleLast}:{_handleFirst}:{_handleLast - _handleFirst} threads={_threadLast}:{_threadFirst} render_health={_render?.Health} project_health={_project?.Health} project_roundtrip={_smokeProjectStatus ?? "na"} record={_smokeRecordStatus ?? "na"} autosave={_smokeAutosaveStatus ?? "na"} media={_smokeMediaStatus ?? "na"} webcam={_smokeWebcamStatus ?? "na"} video={_smokeVideoStatus ?? "na"} output={_smokeOutputStatus ?? "na"} latency={_smokeLatencyStatus ?? "na"} scenes={_smokeScenesStatus ?? "na"} mapping={_smokeMappingStatus ?? "na"} midi={_smokeMidiStatus ?? "na"} audio={_smokeAudioStatus ?? "na"} shader={_smokeShaderStatus ?? "na"} generative={_smokeGenerativeStatus ?? "na"} cinema={_smokeCinemaStatus ?? "na"} videoart={_smokeVideoArtStatus ?? "na"} wall={_smokeWallStatus ?? "na"} piano={_smokePianoStatus ?? "na"} tracking={_smokeTrackingStatus ?? "na"} gl={_render?.GlVersion}");
     }
 
     private void TryLoadDefaultMedia()
@@ -8954,7 +9012,7 @@ void main()
             _smokeCinema || _smokeGenerative || _smokeVideoArt || _smokeShader || _smokeAudio ||
             _smokePiano || _smokeMidi || _smokeRecord || _smokeMedia || _smokeWebcam ||
             _smokeVideo || _smokeOutput || _smokeLatency || _smokeScenes || _smokeMapping ||
-            _smokeWall ||
+            _smokeWall || _smokeTracking || _smokeKinect || _smokeKinectSource ||
             _pianoArg || _audioArg || _shaderArg != null || _generativeArg || _cinemaArg ||
             _uvRemapArg || _wallRequested;
         if (!ephemeral) return;
