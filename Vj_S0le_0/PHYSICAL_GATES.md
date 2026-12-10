@@ -170,3 +170,14 @@ Hardware: +2 monitores/projetores (hoje só 2 telas: DISPLAY1 + DISPLAY5).
 - Música de verdade entrando no áudio (Gate C — device abre, falta o som)
 - Câmera real apontada + som do synth audível (Gate D)
 - 2 monitores/projetores extras para o 2x2 (Gate E)
+
+## Gate Kinect/USB (2026-12-10)
+
+- [x] Arbitragem webcam×kinect validada: smoke 45s com `webcam:HD` +
+  `kinect:player` na mesma cena — convergiu para kinect:player, skeleton
+  suspenso antes do Open, 45s de stream 640x480 sem `E_NUI_NOTPOWERED`,
+  fps~32, shutdown limpo.
+- [ ] `kinect_skeleton` tracking com pessoa real (gate Fase 14).
+- [ ] Botão REC / `tools/kinect-recover.ps1`: testar quando um driver
+  realmente travar (hoje só testado o fluxo de elevação).
+
