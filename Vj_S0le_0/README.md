@@ -76,12 +76,12 @@ experiência real)** especializado em:
 | 4 | Saidas | ? Conclu?da | Preview/fullscreen/segunda tela, projetor BenQ validado (UI tela 1 + fullscreen Display 2), hot-plug e lat?ncia GPU dentro do budget |
 | 5 | Performance VJ | ? Conclu?da | Cenas, crossfade, presets, banco e soak de 1h (`fps_avg=110,10`) |
 | 6 | Video Mapping | Pronta para gate físico | Homografia, máscaras, editor `M`, persistência e 8 quads a 86,6 FPS |
-| 7 | MIDI | Pronta para gate físico | winmm in/out, learn, MIDI MAP, persistência e hot-plug |
+| 7 | MIDI | ? Conclu?da | winmm in/out, learn, MIDI MAP, persist?ncia, hot-plug e APC40 validado (Gate B) |
 | 8 | Webcam Piano | Pronta para gate físico | Frame differencing, escalas, note on/off e smoke sintético |
 | 9 | Audio Reativo | Pronta para gate físico | waveIn, FFT, bandas, onsets, BPM e captura real sem crash |
 | 10 | Shaders GLSL/ISF | Pronta para gate físico | GLSL/ISF, hot reload, aliases e erro isolado |
 | 11 | Arte Generativa | Pronta para gate artístico/físico | Sete modos GLSL, feedback, áudio e persistência |
-| 12 | Live Cinema | ✅ Concluída | Timeline, cues, setlist+auto-next, speed, MIDI Clock/MTC/LTC validados ao vivo |
+| 12 | Live Cinema | ? Conclu?da | Timeline, cues, setlist+auto-next, speed, MIDI Clock/MTC/LTC validados ao vivo |
 | 13 | Videoarte | Pronta para gate parcial | Transporte once/loop/pingpong, in/out, velocidade e seek |
 | 20 | Video Wall | Pronta para gate físico | Células por tela/quadrantes, console separado e persistência |
 
