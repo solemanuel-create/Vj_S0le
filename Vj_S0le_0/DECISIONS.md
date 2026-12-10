@@ -814,3 +814,24 @@ inicia sozinho no boot.
 ultimo vence (ordem das layers decide); skeleton tracking fica suspenso
 enquanto qualquer fonte webcam:/kinect: existir no cache (correto — nao
 dao pra coexistir mesmo); reinicio de driver exige UAC (1 clique).
+
+---
+
+## ADR — u_video nos shaders custom (mesmo snapshot dos generativos)
+
+**Contexto:** shaders custom recebiam so' sinais escalares (audio/kinect/
+tracking); os modos generativos ja' tinham u_video via _genVideoFbo
+(snapshot da ultima layer de midia, letterboxed). Pedido: shaders que
+trabalham a IMAGEM de verdade (point cloud, datamosh, mescla poetica).
+
+**Decisao:** expor `u_video` (sampler2D, unit 1) + `u_video_on` no
+DrawShader reutilizando EnsureGenVideoFrame — mesmo FBO/textura dos
+generativos, zero pipeline novo. Shader que nao declara paga custo zero
+(uniform lookup falha antes do snapshot). Coordenadas = espaco de tela
+(gl_FragCoord/u_resolution), igual aos generativos.
+
+**Trade-offs:** u_video = ultima layer de midia (nao a composicao inteira)
+— um shader ve' a camera/NDI/Kinect "crua" como exibida, nao generativo+
+mapeamento por baixo; para efeitos de "a imagem vira X" isso e' o
+comportamento correto e previsivel. Se um dia quisermos pos-processar a
+composicao inteira, e' outro FBO (master) — nao implementado.

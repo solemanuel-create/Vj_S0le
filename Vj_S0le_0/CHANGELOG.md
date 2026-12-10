@@ -4,6 +4,10 @@ Historico de mudancas no formato Keep a Changelog.
 
 ## [Unreleased]
 
+### Added
+- **`u_video`/`u_video_on` nos shaders custom (.fs/.isf):** declarar `uniform sampler2D u_video;` alimenta o shader com o frame real da última layer de mídia (webcam HD User Facing/EOS Webcam Utility, NDI, Kinect, vídeo — letterboxed, mesmo `_genVideoFbo` dos modos generativos). `u_video_on` indica feed vivo para fallback generativo. Custo zero para shaders que não declaram.
+- **`video-pointcloud.fs` + `video-datamosh.fs`:** nuvem de pontos real sobre o feed (grade de células, raio/cor por luminância do próprio frame — depth-through-brightness, parallax por centroide, swell por onset/beat/motion) e datamosh (shear de fatias + deslocamento vertical + RGB split por drive de áudio/corpo). Ambos com fallback generativo sem vídeo.
+
 ### Changed
 - **Biblioteca de shaders reescrita sobre o contrato reativo completo:** `plasma.fs`, `audio-rings.fs` e `isf-gradient.isf` agora usam todo o conjunto de uniforms (`u_audio_level/onset/beat/centroid/rms`, `u_kinect_*`, `u_tracking_*`) em vez de so `u_audio_low/mid/high` — reagem a webcam/NDI (via audio bus + tracking), Kinect visual e skeleton de forma coerente com o proposito de arte reativa. Todos com idle fallback (movem mesmo sem sinal — convencao das comunidades ISF/TD). Novo `blob-field.fs` (assinatura Fase 14): grade de celulas que pulsa com `u_tracking_blobs`/mao/presenca e segue o centroide do corpo. Contrato documentado no README. Validado: 4 shaders compilam na GPU e smoke limpo (~28fps, health=Healthy).
 

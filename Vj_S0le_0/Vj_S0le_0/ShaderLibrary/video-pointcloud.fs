@@ -1,0 +1,91 @@
+// Video point cloud — the camera/NDI/Kinect feed rendered as a real point
+// cloud (technique from TD/webcam-point tutorials): a fixed grid of cells,
+// each samples u_video at its position and paints a point whose radius and
+// color come from the pixel's own luminance/chroma. Bright areas = big near
+// dots (depth through brightness), dark areas = sparse small points.
+// Audio pulses swell the cloud; tracking/kinect motion swirls it; with no
+// video feed (u_video_on=0) it falls back to a generative point field.
+uniform float u_time;
+uniform vec2 u_resolution;
+uniform float u_alpha;
+uniform sampler2D u_video;
+uniform float u_video_on;
+uniform float u_audio_low;
+uniform float u_audio_mid;
+uniform float u_audio_high;
+uniform float u_audio_level;
+uniform float u_onset;
+uniform float u_beat;
+uniform float u_audio_centroid;
+uniform float u_kinect_level;
+uniform float u_kinect_motion;
+uniform float u_kinect_presence;
+uniform float u_kinect_cx;
+uniform float u_kinect_cy;
+uniform float u_tracking_presence;
+uniform float u_tracking_motion;
+uniform float u_tracking_cx;
+uniform float u_tracking_cy;
+uniform float u_tracking_hand_l;
+uniform float u_tracking_hand_r;
+uniform float u_tracking_blobs;
+
+void main()
+{
+    vec2 uv = gl_FragCoord.xy / u_resolution;
+    vec2 aspect = vec2(u_resolution.x / u_resolution.y, 1.0);
+
+    // ~110x62 cells across the frame (aspect-corrected).
+    float n = 110.0;
+    vec2 cells = vec2(n * aspect.x, n * 0.62);
+    vec2 cellUV = uv * cells;
+    vec2 cell = floor(cellUV);
+    vec2 f = fract(cellUV) - 0.5;
+
+    // Per-cell stable hash for jitter/color variation.
+    float h1 = fract(sin(dot(cell, vec2(127.1, 311.7))) * 43758.5453);
+    float h2 = fract(sin(dot(cell, vec2(269.5, 183.3))) * 43758.5453);
+
+    // Motion drive: tracking/kinect body movement + audio transients.
+    float body = max(u_kinect_presence, u_tracking_presence);
+    float drive = u_audio_level * 0.8 + u_onset * 1.4 + u_beat * 0.9
+                + u_kinect_motion * 1.2 + u_tracking_motion * 1.2
+                + body * 0.5 + min(u_tracking_blobs, 8.0) * 0.08;
+
+    // Pseudo-3D: sample the video with a tiny parallax offset per cell so
+    // bright (near) points shift more — the cloud gains depth when the
+    // camera/kinect centroid moves.
+    vec2 parallax = (vec2(u_kinect_cx, u_kinect_cy) - 0.5) * 0.06
+                  + (vec2(u_tracking_cx, u_tracking_cy) - 0.5) * 0.06;
+    vec2 vuv = clamp((cell + 0.5) / cells + parallax * (0.3 + h1 * 0.7), 0.0, 1.0);
+    vec3 vid = u_video_on > 0.5 ? texture2D(u_video, vuv).rgb : vec3(0.0);
+    float luma = dot(vid, vec3(0.299, 0.587, 0.114));
+
+    // No video: generative fallback so the effect never dies.
+    float fb = u_video_on > 0.5 ? luma
+              : 0.35 + 0.3 * sin(u_time * (1.0 + h1 * 2.0) + h2 * 6.2831)
+                    + 0.2 * u_audio_level;
+    fb = clamp(fb, 0.0, 1.0);
+
+    // Point radius ~ luminance (depth through brightness) + audio swell.
+    // Cells are wider than tall: correct distance in cell units.
+    float rad = pow(fb, 0.75) * 0.46 * (0.55 + drive * 0.55 + u_beat * 0.25);
+    float d = length(f * vec2(1.0, cells.y / cells.x));
+    float point = smoothstep(rad, rad * 0.55, d);
+
+    vec3 col;
+    if (u_video_on > 0.5)
+        col = vid * (0.55 + fb * 1.5);
+    else
+        col = vec3(0.4 + 0.6 * h1, 0.5 + 0.4 * h2, 0.9) * (0.3 + fb);
+
+    // Hands/blobs ignite extra sparkle.
+    float spark = (u_tracking_hand_l + u_tracking_hand_r) * 0.4
+                + min(u_tracking_blobs, 8.0) * 0.05 * h2;
+    col += vec3(1.0, 0.95, 0.8) * spark * point * fb;
+
+    // Audio band tint on the cloud.
+    col *= 0.8 + vec3(u_audio_low, u_audio_mid, u_audio_high) * 0.5;
+    col *= point * 1.8;
+    gl_FragColor = vec4(col, u_alpha);
+}

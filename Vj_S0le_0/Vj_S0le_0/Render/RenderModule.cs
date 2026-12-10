@@ -1913,6 +1913,19 @@ void main()
         SetShaderUniform(gl, "u_tracking_hand_l", tr?.HandLeftUp ?? 0f);
         SetShaderUniform(gl, "u_tracking_hand_r", tr?.HandRightUp ?? 0f);
         SetShaderUniform(gl, "u_tracking_blobs", tr?.BlobCount ?? 0);
+        // u_video: snapshot of the last media layer (same feed generative
+        // modes sample) — webcam/NDI/kinect/video all arrive here as the
+        // displayed frame, letterboxed. u_video_on flags a live feed.
+        var videoTex = 0u;
+        if (_shaderUniforms.TryGetValue("u_video", out var vidLoc) && vidLoc >= 0)
+        {
+            videoTex = EnsureGenVideoFrame(gl);
+            gl.ActiveTexture(OpenGL.GL_TEXTURE1);
+            gl.BindTexture(OpenGL.GL_TEXTURE_2D, videoTex);
+            gl.Uniform1(vidLoc, videoTex != 0 ? 1 : 0);
+            gl.ActiveTexture(OpenGL.GL_TEXTURE0);
+        }
+        SetShaderUniform(gl, "u_video_on", videoTex != 0 ? 1f : 0f);
         SetShaderUniform(gl, "TIME", time);
         SetShaderIntUniform(gl, "PASSINDEX", 0);
         SetShaderUniform(gl, "iTime", time);
@@ -2032,6 +2045,7 @@ void main()
             "u_kinect_cx", "u_kinect_cy",
             "u_tracking_presence", "u_tracking_motion", "u_tracking_cx", "u_tracking_cy",
             "u_tracking_hand_l", "u_tracking_hand_r", "u_tracking_blobs",
+            "u_video", "u_video_on",
             "TIME", "RENDERSIZE", "DATE", "PASSINDEX",
             "iTime", "iFrame", "iDate", "iResolution"
         };

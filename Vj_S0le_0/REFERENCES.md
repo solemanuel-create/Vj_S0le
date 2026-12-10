@@ -1250,3 +1250,24 @@ reinicio de drivers silencioso no app (impossivel sem admin — UAC obrigatorio)
   TD injeta bands/motion como uniforms no GLSL TOP — mesmo padrao adotado
   (u_audio_*/u_kinect_*/u_tracking_*), confirmando que a arquitetura de
   uniforms escalares e a via dominante em VJ software.
+
+### 2026-12-10 — u_video nos shaders custom + efeitos video-pointcloud/datamosh
+
+- **TouchDesigner — "Convert any Video to Point Clouds" / Okamirufu POPs
+  tutorial / Derivative "Interactive Particles (webcam+kinect)"**: a tecnica
+  canonica e' amostrar o frame por celula de grade e emitir pontos cujo
+  tamanho/posicao vem da luminancia/profundidade do pixel — adotado em
+  video-pointcloud.fs (raio ~ luma^0.75, cor = chroma do proprio frame,
+  parallax por centroide = pseudo-3D "depth through brightness").
+- **Grow Labs — "Depth Through Brightness" (Three.js)**: pixels mais
+  brilhantes = mais perto — base do mapeamento luma->tamanho do ponto.
+- **douglasgoodwin/shader-playground (stipple renderer) + Hodgin magnetic
+  particles**: em fragment shader nao da' pra simular particulas; a
+  aproximacao e' grade multi-escala + raio por luminancia + jitter hash —
+  exatamente a estrutura do nosso point cloud.
+- **ISF spec / Ghost Arcade**: video entra como input "image"/textura;
+  nosso equivalente e' o sampler u_video (mesmo _genVideoFbo dos generativos,
+  letterboxed) — decisao de nao duplicar pipeline de snapshot.
+- **Datamosh/VJ glitch**: shear horizontal por fatias + split RGB por
+  onset e movimento — padrao consagrado em resolume/datamosh; implementado
+  em video-datamosh.fs com hash por linha e janelas de tear.
