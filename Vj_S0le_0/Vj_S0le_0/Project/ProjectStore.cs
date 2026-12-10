@@ -235,9 +235,11 @@ public sealed class ProjectStore
             // (scale=1, offsets=0), so nothing to backfill.
             // v12 -> v13: tracking settings default through the deserializer
             // (disabled, neutral), so nothing to backfill.
+            // v13 -> v14: kinect.enabled defaults true through the deserializer
+            // (device stays available), so nothing to backfill.
             doc.SchemaVersion++;
         }
-        doc.AppVersion = "0.15.0-phase14-tracking";
+        doc.AppVersion = "0.16.0-kinect-toggle";
         return doc;
     }
 
@@ -412,6 +414,7 @@ public sealed class ProjectStore
         }
 
         var tr = doc.Tracking ??= new TrackingSettings();
+        doc.Kinect ??= new KinectSettings();
         tr.Smoothing = ClampV("tracking.smoothing", tr.Smoothing, 0.0, 0.95, 0.35);
         tr.MidiChannel = Math.Clamp(tr.MidiChannel, -1, 15);
         var trSource = (tr.Source ?? "").Trim().ToLowerInvariant();

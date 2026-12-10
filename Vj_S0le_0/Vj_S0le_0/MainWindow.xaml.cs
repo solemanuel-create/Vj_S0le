@@ -2155,6 +2155,9 @@ public partial class MainWindow : System.Windows.Window
                 _kinect?.SuspendForUsbCompetitor();
         };
         _kinect.UsbCompetitorActive = () => _media.HasCameraDeviceSources();
+        // Master power: kinect.enabled=false blocks kinect:* resolves (layers
+        // saved in the project show placeholder instead of opening the sensor).
+        _media.KinectAllowed = () => _project?.Current?.Kinect?.Enabled != false;
         _render.SetMediaModule(_media);
         _render.SetSceneModule(_scenes);
         _render.SetMappingModule(_mapping);
@@ -3015,6 +3018,11 @@ public partial class MainWindow : System.Windows.Window
             if (KinectHint != null) KinectHint.Text = "projeto ainda carregando";
             return;
         }
+        if (!_project.Current.Kinect.Enabled)
+        {
+            if (KinectHint != null) KinectHint.Text = "Kinect desligado — ligue o botão ON/OFF do painel";
+            return;
+        }
         try
         {
             _scenes.EnsureScenes(1);
@@ -3150,6 +3158,35 @@ public partial class MainWindow : System.Windows.Window
     /// restarts need admin (pnputil CM_* return access-denied unelevated),
     /// so the app can only offer the elevated helper, never do it silently.
     /// </summary>
+    /// <summary>
+    /// Master power for the whole Kinect path: OFF stops the skeleton bridge
+    /// (no retries/USB use) and blocks kinect:* sources — the app hands the
+    /// sensor back to Windows so the webcam/local drivers get the budget.
+    /// </summary>
+    private void KinectPower_Click(object sender, RoutedEventArgs e)
+    {
+        if (_project == null) return;
+        var en = !_project.Current.Kinect.Enabled;
+        _project.Current.Kinect.Enabled = en;
+        _kinect?.SetEnabled(en);
+        if (!en) _media?.ReleaseKinectSources();
+        _project.MarkDirty("kinect");
+        RefreshKinectPanel();
+        StatusText.Text = $"Status: kinect {(en ? "on" : "off")}";
+        if (KinectHint != null)
+            KinectHint.Text = en
+                ? "Kinect ligado — skeleton + fontes kinect:* disponiveis"
+                : "Kinect desligado — sensor devolvido ao Windows (USB livre)";
+    }
+
+    private void RefreshKinectPanel()
+    {
+        if (KinectPowerBtn == null) return;
+        var en = _project?.Current?.Kinect?.Enabled ?? true;
+        KinectPowerBtn.Content = en ? "ON" : "OFF";
+        KinectPowerBtn.Opacity = en ? 1.0 : 0.55;
+    }
+
     private void KinectRecover_Click(object sender, RoutedEventArgs e)
     {
         try
@@ -5375,18 +5412,21 @@ void main()
         {
             _playerArgBooted = true;
             if (!string.IsNullOrEmpty(_pcmFileArg))
-            {
-                var err = _player.AddFile(_pcmFileArg);
-                if (err == null) { _player.Play(); _logger?.Info($"[PCM] file feed '{_pcmFileArg}'"); }
-                else _logger?.Warn($"[PCM] cannot load '{_pcmFileArg}': {err}");
-            }
+                _ = BootPcmFileAsync();
         }
         _player.Feed(dt, _audio);
         if (AudioTrackText != null)
             AudioTrackText.Text = _player.StatusText;
     }
 
-    private void AudioFile_Click(object sender, RoutedEventArgs e)
+    private async Task BootPcmFileAsync()
+    {
+        var err = await _player.AddFileAsync(_pcmFileArg);
+        if (err == null) { _player.Play(); _logger?.Info($"[PCM] file feed '{_pcmFileArg}'"); }
+        else _logger?.Warn($"[PCM] cannot load '{_pcmFileArg}': {err}");
+    }
+
+    private async void AudioFile_Click(object sender, RoutedEventArgs e)
     {
         var dlg = new Microsoft.Win32.OpenFileDialog
         {
@@ -5400,7 +5440,11 @@ void main()
         var added = 0;
         foreach (var f in dlg.FileNames)
         {
-            var err = _player.AddFile(f);
+            // Decode is heavy (whole file -> PCM): keep it off the UI thread
+            // and show progress — a full song used to freeze the app for
+            // minutes (soak 2026-12-10).
+            StatusText.Text = $"Status: decodificando {Path.GetFileName(f)}...";
+            var err = await _player.AddFileAsync(f);
             if (err == null) added++;
             else { lastErr = $"{Path.GetFileName(f)}: {err}"; _logger?.Warn($"[PCM] {lastErr}"); }
         }
@@ -6053,6 +6097,10 @@ void main()
     private void ApplyProjectToRuntime()
     {
         if (_project == null) return;
+        // Kinect power first: OFF stops the skeleton bridge and frees cached
+        // kinect:* sources BEFORE scenes re-resolve their layers.
+        _kinect?.SetEnabled(_project.Current.Kinect.Enabled);
+        if (!_project.Current.Kinect.Enabled) _media?.ReleaseKinectSources();
         _scenes?.Reapply();
         _mapping?.Rebuild();
         ApplyWallConfig();
@@ -6062,6 +6110,7 @@ void main()
         SyncOutputTransformUi();
         SyncAudioUi();
         SyncTrackingUi();
+        RefreshKinectPanel();
         RefreshConsoleUi();
         UpdateProjectFingerprint();
     }

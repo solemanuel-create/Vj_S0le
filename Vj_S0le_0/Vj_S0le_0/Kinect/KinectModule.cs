@@ -37,6 +37,36 @@ public sealed class KinectModule : IModule
     /// </summary>
     public Func<bool>? UsbCompetitorActive { get; set; }
 
+    /// <summary>
+    /// Master power switch (project kinect.enabled): OFF stops the skeleton
+    /// bridge entirely — no retries, no USB budget consumed — and the UI
+    /// blocks kinect:* visual sources. The sensor is handed back to Windows.
+    /// </summary>
+    public bool Enabled { get; private set; } = true;
+
+    /// <summary>Toggle the master switch. OFF is immediate; ON schedules a
+    /// fresh bridge start on the next Update (auto-detect/replug friendly).</summary>
+    public void SetEnabled(bool enabled)
+    {
+        if (Enabled == enabled) return;
+        Enabled = enabled;
+        _suspendedForVisual = false;
+        _suspendedForUsb = false;
+        if (enabled)
+        {
+            LastError = null;
+            _lastAttempt = DateTimeOffset.MinValue;
+            _logger.Info("[Kinect] module enabled — bridge start on next update");
+        }
+        else
+        {
+            try { _access.Stop(); } catch { }
+            Health = ModuleHealth.Degraded;
+            LastError = "desligado pelo operador";
+            _logger.Info("[Kinect] module disabled — sensor devolvido ao Windows");
+        }
+    }
+
     public KinectModule(ILogger logger)
     {
         _logger = logger;
@@ -53,7 +83,10 @@ public sealed class KinectModule : IModule
     public double SecondsSinceSkeleton => _access.SecondsSinceLine;
     internal (KinectSensorAccess.Joint[] joints, long frame) GetJointsSnapshot() => _access.GetJointsSnapshot();
 
-    public void Initialize() => TryStart();
+    public void Initialize()
+    {
+        if (Enabled) TryStart();
+    }
 
     /// <summary>Kinect v1 SDK is single-owner: pause skeleton bridge while a visual kinect:* stream owns the device.</summary>
     public void SuspendForVisual()
@@ -92,6 +125,13 @@ public sealed class KinectModule : IModule
 
     public void Update(double deltaTime)
     {
+        if (!Enabled)
+        {
+            if (_access.Ready) { try { _access.Stop(); } catch { } }
+            Health = ModuleHealth.Degraded;
+            LastError = "desligado pelo operador";
+            return;
+        }
         var competitor = UsbCompetitorActive?.Invoke() == true;
         if (competitor)
         {

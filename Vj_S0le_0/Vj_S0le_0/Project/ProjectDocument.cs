@@ -10,13 +10,13 @@ namespace Vj_S0le_0.Project;
 
 public sealed class ProjectDocument
 {
-    public const int CurrentSchemaVersion = 13;
+    public const int CurrentSchemaVersion = 14;
 
     [JsonPropertyName("schema_version")]
     public int SchemaVersion { get; set; } = CurrentSchemaVersion;
 
     [JsonPropertyName("app_version")]
-    public string AppVersion { get; set; } = "0.15.0-phase14-tracking";
+    public string AppVersion { get; set; } = "0.16.0-kinect-toggle";
 
     [JsonPropertyName("created_at")]
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
@@ -50,6 +50,9 @@ public sealed class ProjectDocument
 
     [JsonPropertyName("tracking")]
     public TrackingSettings Tracking { get; set; } = new();
+
+    [JsonPropertyName("kinect")]
+    public KinectSettings Kinect { get; set; } = new();
 
     [JsonPropertyName("audio")]
     public AudioSettings Audio { get; set; } = new();
@@ -577,6 +580,18 @@ public sealed class TrackingSettings
     /// body motion to synth/VJ params without touching code.</summary>
     [JsonPropertyName("midi_channel")]
     public int MidiChannel { get; set; } = -1;
+}
+
+/// <summary>
+/// Interruptor mestre do Kinect v1: OFF devolve o sensor ao Windows — o
+/// bridge do skeleton nao sobe (sem retry/spam) e fontes kinect:* sao
+/// bloqueadas na UI. Independente de tracking.enabled (que so' governa os
+/// sinais u_tracking_*).
+/// </summary>
+public sealed class KinectSettings
+{
+    [JsonPropertyName("enabled")]
+    public bool Enabled { get; set; } = true;
 }
 
 /// <summary>Reactive audio input: winmm capture + FFT band analysis.</summary>

@@ -94,6 +94,17 @@ public sealed class MediaModule : IModule
             !uri.StartsWith("kinect:", StringComparison.OrdinalIgnoreCase))
             uri = ProjectStore.ResolveMediaPath(uri);
         var key = Normalize(uri);
+        // Module power switch: a disabled Kinect must not open the bridge —
+        // kinect:* layers saved in the project resolve to a placeholder
+        // instead. Not cached: re-resolving after re-enable opens for real.
+        if (uri.StartsWith("kinect:", StringComparison.OrdinalIgnoreCase) &&
+            KinectAllowed?.Invoke() == false)
+        {
+            var blocked = new MissingMediaSource(key, uri, _logger);
+            try { blocked.Open(); } catch { }
+            _logger.Info($"[Media] kinect blocked (module disabled): {uri}");
+            return blocked;
+        }
         IMediaSource result;
         List<IMediaSource>? evicted = null;
         lock (_gate)
@@ -210,6 +221,13 @@ public sealed class MediaModule : IModule
     public Action<string>? DeviceClaimed { get; set; }
 
     /// <summary>
+    /// Wired by the shell to the project kinect.enabled flag: when it returns
+    /// false, Resolve("kinect:*") yields a placeholder instead of opening the
+    /// sensor — the master OFF switch that hands the device back to Windows.
+    /// </summary>
+    public Func<bool>? KinectAllowed { get; set; }
+
+    /// <summary>
     /// True while any webcam:* or kinect:* source is cached. The Kinect
     /// skeleton bridge polls this and yields the USB budget whenever a
     /// visual camera source exists (they cannot stream simultaneously —
@@ -266,6 +284,35 @@ public sealed class MediaModule : IModule
         catch (Exception ex) { _logger.Warn($"[Media] Release dispose failed: {uri}: {ex.Message}"); }
         _logger.Info($"[Media] Released (device stopped): {uri}");
         return true;
+    }
+
+    /// <summary>
+    /// Releases every cached kinect:* source — called when the Kinect module
+    /// power switch goes OFF so live layers stop streaming and the USB budget
+    /// is freed immediately (not just on the next scene rebuild).
+    /// </summary>
+    public int ReleaseKinectSources()
+    {
+        var victims = new List<(string key, IMediaSource src)>();
+        lock (_gate)
+        {
+            foreach (var kv in _sources)
+                if (kv.Key.StartsWith("kinect:", StringComparison.OrdinalIgnoreCase))
+                    victims.Add((kv.Key, kv.Value));
+            foreach (var v in victims) _sources.Remove(v.key);
+            if (PrimarySource != null && victims.Any(v => ReferenceEquals(v.src, PrimarySource)))
+                PrimarySource = _sources.Values.FirstOrDefault();
+        }
+        foreach (var v in victims)
+        {
+            try { v.src.Close(); }
+            catch (Exception ex) { _logger.Warn($"[Media] kinect release close failed: {v.key}: {ex.Message}"); }
+            try { v.src.Dispose(); }
+            catch (Exception ex) { _logger.Warn($"[Media] kinect release dispose failed: {v.key}: {ex.Message}"); }
+        }
+        if (victims.Count > 0)
+            _logger.Info($"[Media] Kinect disabled — released {victims.Count} kinect source(s)");
+        return victims.Count;
     }
 
     private IMediaSource CreateSource(string key, string uri)

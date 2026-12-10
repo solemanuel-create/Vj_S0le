@@ -163,7 +163,7 @@ Se o aparelho não estiver disponível, o teste fica registrado como **pendente 
 
 ## Fase 2 - Projetos (concluída no software)
 
-- **Formato:** JSON versionado (`schema_version=13`) com `System.Text.Json`.
+- **Formato:** JSON versionado (`schema_version=14`) com `System.Text.Json`.
 - **Persistencia:** escrita atomica (`.tmp` + replace/move), validacao de parse antes de aceitar.
 - **Autosave:** a cada 30s quando ha alteracao dirty (debounce de 1s).
 - **Backups:** copia rotativa em `projects/backups/` (max 5 por padrao).
@@ -259,6 +259,7 @@ Equivalente manual: `Vj_S0le_0.exe --list-audio` / `--list-cameras` listam dispo
   - **Arquitetura:** `KinectBridge.exe` (nativo, `Vj_S0le_0/KinectBridge/main.cpp`) fala com a NuiApi e envia frames BGRA por stdout (protocolo `KFB1`); `Media/KinectMediaSource.cs` consome como `IMediaSource`. Isso contorna o `TypeLoadException` do `Microsoft.Kinect.dll` no .NET 9 e isola crash do SDK (o show nao cai).
   - **Limitacao importante (single-owner do SDK v1):** enquanto um stream visual `kinect:*` esta ativo, o bridge de esqueleto (`KinectModule`, sinal para piano/rea?ao) e **pausado** e retoma no OFF. Motivo: o SDK v1 nao compartilha o sensor entre processos/modos com seguranca.
   - **OFF/liberacao:** o botao `desligar camera (OFF)` tambem remove/libera camadas `kinect:*` (mata a bridge) e o LED/uso do sensor e liberado.
+  - **Interruptor mestre ON/OFF:** botao no painel KINECT (`kinect.enabled`, schema v14) desliga o Kinect inteiro — para o bridge do skeleton sem retry e bloqueia fontes `kinect:*` (layers salvas viram placeholder), devolvendo o sensor ao Windows e o USB a camera local. Persistido no projeto.
   - **Smoke visual sem hardware:** `--smoke-kinect-source` injeta um source Kinect fake (padrao de teste) para validar o caminho de render/shader/FX.
   - **Reatividade com shaders/generativo:** cada frame gera 4 sinais normalizados (grade 80x60 amostrada no reader thread, custo ~zero) expostos como uniforms `u_kinect_level` (energia da cena), `u_kinect_motion` (mudanca frame-a-frame — o "beat" do corpo), `u_kinect_presence` (cobertura de pixels acesos = presenca do sujeito) e `u_kinect_peak` (teto de destaque, percentil ~95). Os 7 modos generativos embutidos ja reagem a eles nos mesmos pontos em que reagem ao audio (movimento→pulso/rotacao, presenca/level→energia, peak→acento de cor); shaders custom (.fs/.isf) recebem os mesmos uniforms — basta declarar `uniform float u_kinect_level;` etc. Sem layer `kinect:*` ativa os valores sao 0 e nada muda. Semantica por modo: **depth/rawdepth** → presence=cobertura do blob, level=energia do mapa de calor; **player** → presence=pixels de jogadores rastreados; **infrared** → level=reflectividade; **color/pointcloud** → level=brilho, motion=movimento.
   - **Conflitos conhecidos de driver (Kinect 1473 / SDK 1.8, Windows):** o driver do Kinect pode conflitar com a camera integrada **HD UserFacing** e/ou com drivers de audio (o Kinect expoe "Kinect Microphone Array"). Sintomas: webcam some/nao abre, audio troca de dispositivo, Kinect nao inicia, ou dispositivo fica "em uso".
@@ -511,7 +512,7 @@ Medido nesta maquina: `cinema=ok:...:setlist=ok:speed=ok:clock=ok:autonext=ok:lt
 
 ## Fase 14 - Videodanca (base — schema v13)
 
-- Projeto em **schema v13**: bloco `tracking` com `enabled`, `source` (`kinect_skeleton`|`webcam_motion`), `webcam` e `smoothing` (0–0,95). Projetos v12 migram automaticamente; default é desligado/neutro.
+- Projeto em **schema v14**: bloco `kinect.enabled` (interruptor mestre do dispositivo) + bloco `tracking` com `enabled`, `source` (`kinect_skeleton`|`webcam_motion`), `webcam` e `smoothing` (0–0,95). Projetos v12 migram automaticamente; default é desligado/neutro.
 - `Tracking/TrackingModule.cs`: módulo opcional que **reaproveita o `KinectBridge`/esqueleto v1** (sem pipeline novo). Sinais normalizados 0..1: `Presence`, `Motion`, `CenterX/Y` e `HandLeftUp`/`HandRightUp` (mão acima da referência do ombro/cabeça). Fonte `synthetic` existe só para smoke; desligado ou sem corpo = sinais neutros, nunca bloqueia o app.
 - `KinectSensorAccess` expõe `GetJointsSnapshot()` thread-safe (joints SDK v1: HipCenter=0 … HandRight=11).
 - **Fonte `webcam_motion` (Fase 14.2):** **núcleo de blobs estilo BlobTrack** (`BlobTrackerCore`) — quadro vira luminância numa grade 80x60 a ~15 Hz, cada pixel é comparado com um **fundo aprendido** (EMA que não aprende onde há diferença), BFS agrupa pixels vizinhos em manchas e uma associação gulosa mantém **IDs estáveis** entre quadros. Tudo em buffers reutilizados, sem OpenCV e sem device extra (mesma `IMediaSource` do palco). Presença/movimento/centroide vêm da máscara de blobs; "mãos" = energia nos quadrantes superiores E/D (aproximação sem esqueleto); `BlobCount` sai como `u_tracking_blobs`.

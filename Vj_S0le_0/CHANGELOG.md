@@ -5,6 +5,12 @@ Historico de mudancas no formato Keep a Changelog.
 ## [Unreleased]
 
 ### Added
+- **Interruptor mestre do Kinect (schema v14, `kinect.enabled`):** botão **ON/OFF** no painel KINECT + persistido no projeto. OFF para o bridge do skeleton (sem retries, zero USB) e bloqueia fontes `kinect:*` — `MediaModule.KinectAllowed` faz `Resolve` devolver placeholder em vez de abrir o sensor, e `ReleaseKinectSources` libera streams vivos na hora. O app devolve o dispositivo ao Windows (USB livre para a webcam). `KinectModule.SetEnabled`/`Enabled`; `AddKinectLayer` recusa com hint quando OFF. Migração v13→v14 sem backfill (default `enabled=true`).
+
+### Fixed
+- **Freeze total ao abrir arquivo de áudio (achado no soak de 1h):** `AudioFileDecoder.TryDecodeMf` lia cada amostra via `Marshal.ReadInt16` (P/Invoke por sample) **na thread da UI** — um MP3 inteiro congelava o dispatcher por minutos (app `Responding=False`, ~114% CPU em memmove). Corrigido em 2 camadas: cópia em bulk `Marshal.Copy`→`short[]`+`AddRange` (~100× mais rápido) e decode movido para thread de trabalho — `LocalAudioPlayer.AddFileAsync` + `AudioFile_Click` async com status "decodificando..."; `--pcm-file` também assíncrono. `_channels`/`_bits` estáticos viraram locais (thread-safe). Validado com MP3 real de 6,4MB: decode ~1,4s, FPS estável durante, áudio reativo fluindo (bpm/onsets), shutdown limpo. **O soak de 1h foi invalidado por este bug (ação do usuário) — precisa ser re-executado.**
+
+### Added
 - **`u_video`/`u_video_on` nos shaders custom (.fs/.isf):** declarar `uniform sampler2D u_video;` alimenta o shader com o frame real da última layer de mídia (webcam HD User Facing/EOS Webcam Utility, NDI, Kinect, vídeo — letterboxed, mesmo `_genVideoFbo` dos modos generativos). `u_video_on` indica feed vivo para fallback generativo. Custo zero para shaders que não declaram.
 - **`video-pointcloud.fs` + `video-datamosh.fs`:** nuvem de pontos real sobre o feed (grade de células, raio/cor por luminância do próprio frame — depth-through-brightness, parallax por centroide, swell por onset/beat/motion) e datamosh (shear de fatias + deslocamento vertical + RGB split por drive de áudio/corpo). Ambos com fallback generativo sem vídeo.
 

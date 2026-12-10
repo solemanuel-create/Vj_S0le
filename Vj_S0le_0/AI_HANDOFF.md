@@ -536,3 +536,16 @@ _(Registro de melhorias/otimizações propostas por qualquer IA — implementar 
 _(Se uma IA precisar contradizer roteiro/trabalho de outra, registrar aqui com justificativa técnica e AGUARDAR o humano antes de prosseguir.)_
 
 - Nenhum conflito registrado.
+
+### 2026-12-10 — fix freeze decode audio + interruptor Kinect (schema v14)
+
+- **Freeze do soak:** `AudioFileDecoder.TryDecodeMf` lia sample-a-sample com
+  `Marshal.ReadInt16` na UI thread — MP3 inteiro = freeze de minutos.
+  Fix: `Marshal.Copy` bulk p/ `short[]` + `AddRange`, decode via
+  `LocalAudioPlayer.AddFileAsync` (Task.Run) e `AudioFile_Click` async;
+  `--pcm-file` tb async (`BootPcmFileAsync`). `_channels`/`_bits` -> locais.
+  Validado c/ MP3 real 6,4MB: ~1,4s decode, UI responsiva, som reativo.
+- **Kinect ON/OFF:** `KinectSettings.Enabled` (schema v14, default true);
+  `KinectModule.SetEnabled` para o bridge; `MediaModule.KinectAllowed`
+  bloqueia `Resolve("kinect:*")` (placeholder) e `ReleaseKinectSources`
+  libera streams vivos; botao ON/OFF no painel; `AddKinectLayer` gated.

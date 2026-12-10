@@ -22,9 +22,6 @@ internal static class AudioFileDecoder
     private static readonly Guid MF_MT_AUDIO_SAMPLES_PER_SECOND = new("5faeeae7-0290-4c31-9e8a-c534f68d9dba");
     private static readonly Guid MF_MT_AUDIO_BITS_PER_SAMPLE = new("f2deb57f-40fa-4764-aa33-ed4f2d1ff669");
 
-    private static int _channels = 1;
-    private static int _bits = 16;
-
     public static bool TryDecode(string path, out float[] pcm, out int rate, out string? error)
     {
         pcm = Array.Empty<float>(); rate = 0; error = null;
@@ -117,6 +114,8 @@ internal static class AudioFileDecoder
             if (hr < 0) { error = $"formato nao suportado: {MediaFoundationInterop.HResultMessage(hr)}"; return false; }
 
             // Confere o tipo realmente negociado — MF pode ajustar rate/channels.
+            var channels = 1;
+            var bits = 16;
             hr = reader.GetCurrentMediaType(0, out var cur);
             if (hr >= 0 && cur != null)
             {
@@ -125,16 +124,17 @@ internal static class AudioFileDecoder
                     cur.GetUINT32(MF_MT_AUDIO_SAMPLES_PER_SECOND, out var r);
                     if (r > 0) rate = (int)r;
                     cur.GetUINT32(MF_MT_AUDIO_NUM_CHANNELS, out var ch);
-                    _channels = ch > 0 ? (int)ch : 1;
-                    cur.GetUINT32(MF_MT_AUDIO_BITS_PER_SAMPLE, out var bits);
-                    _bits = bits > 0 ? (int)bits : 16;
+                    channels = ch > 0 ? (int)ch : 1;
+                    cur.GetUINT32(MF_MT_AUDIO_BITS_PER_SAMPLE, out var b);
+                    bits = b > 0 ? (int)b : 16;
                 }
                 finally { Marshal.ReleaseComObject(cur); }
             }
             if (rate <= 0) rate = 48000;
-            if (_bits != 16) { error = $"PCM {_bits}-bit nao suportado"; return false; }
+            if (bits != 16) { error = $"PCM {bits}-bit nao suportado"; return false; }
 
             var chunks = new List<short>(rate * 60);
+            short[]? bulk = null;
             for (;;)
             {
                 hr = reader.ReadSample(0, 0, out _, out var flags, out _, out var sample);
@@ -152,9 +152,12 @@ internal static class AudioFileDecoder
                         try
                         {
                             var sampleCount = (int)len / 2;
-                            chunks.Capacity = Math.Max(chunks.Capacity, chunks.Count + sampleCount);
-                            for (var i = 0; i < sampleCount; i++)
-                                chunks.Add(Marshal.ReadInt16(ptr, i * 2));
+                            // Bulk copy: Marshal.ReadInt16 per sample froze the
+                            // UI thread for minutes on full songs (soak 2026-12-10).
+                            if (bulk == null || bulk.Length < sampleCount)
+                                bulk = new short[Math.Max(sampleCount, 8192)];
+                            Marshal.Copy(ptr, bulk, 0, sampleCount);
+                            chunks.AddRange(new ArraySegment<short>(bulk, 0, sampleCount));
                         }
                         finally { buf.Unlock(); }
                     }
@@ -163,14 +166,14 @@ internal static class AudioFileDecoder
                 finally { Marshal.ReleaseComObject(sample); }
             }
             if (chunks.Count == 0) { error = "audio vazio"; return false; }
-            var frames = chunks.Count / _channels;
+            var frames = chunks.Count / channels;
             pcm = new float[frames];
             for (var i = 0; i < frames; i++)
             {
                 double sum = 0;
-                for (var c = 0; c < _channels; c++)
-                    sum += chunks[i * _channels + c] / 32768.0;
-                pcm[i] = (float)(sum / _channels);
+                for (var c = 0; c < channels; c++)
+                    sum += chunks[i * channels + c] / 32768.0;
+                pcm[i] = (float)(sum / channels);
             }
             return true;
         }

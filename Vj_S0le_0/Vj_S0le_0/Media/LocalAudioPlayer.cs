@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading.Tasks;
 using Vj_S0le_0.Audio;
 
 namespace Vj_S0le_0.Media;
@@ -54,6 +55,30 @@ public sealed class LocalAudioPlayer
         if (!AudioFileDecoder.TryDecode(path, out var pcm, out var rate, out var err))
             return err ?? "decode falhou";
         _tracks.Add(new Track { Path = path, Name = Path.GetFileName(path), Pcm = pcm, Rate = rate });
+        if (_index < 0) _index = 0;
+        return null;
+    }
+
+    /// <summary>
+    /// Variante async: o decode roda numa thread de trabalho para que um
+    /// arquivo inteiro (milhoes de amostras) nao congele a UI — o caminho MF
+    /// lia sample-a-sample e travou o soak de 1h em 2026-12-10.
+    /// </summary>
+    public async Task<string?> AddFileAsync(string path)
+    {
+        var (ok, pcm, rate, err) = await Task.Run(() =>
+        {
+            var success = AudioFileDecoder.TryDecode(path, out var p, out var r, out var e);
+            return (success, p, r, e);
+        }).ConfigureAwait(true);
+        if (!ok) return err ?? "decode falhou";
+        _tracks.Add(new Track
+        {
+            Path = path,
+            Name = Path.GetFileName(path),
+            Pcm = pcm,
+            Rate = rate
+        });
         if (_index < 0) _index = 0;
         return null;
     }

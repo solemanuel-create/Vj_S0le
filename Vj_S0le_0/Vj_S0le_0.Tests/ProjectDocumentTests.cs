@@ -9,7 +9,22 @@ public class ProjectDocumentTests
     public void SchemaVersion_IsCurrent()
     {
         Assert.Equal(ProjectDocument.CurrentSchemaVersion, new ProjectDocument().SchemaVersion);
-        Assert.Equal(13, ProjectDocument.CurrentSchemaVersion);
+        Assert.Equal(14, ProjectDocument.CurrentSchemaVersion);
+    }
+
+    [Fact]
+    public void KinectSettings_DefaultsEnabled_AndRoundTrips()
+    {
+        var doc = new ProjectDocument();
+        Assert.True(doc.Kinect.Enabled);
+
+        var back = ProjectDocument.FromJson(doc.ToJson());
+        Assert.NotNull(back);
+        Assert.True(back!.Kinect.Enabled);
+
+        doc.Kinect.Enabled = false;
+        var off = ProjectDocument.FromJson(doc.ToJson());
+        Assert.False(off!.Kinect.Enabled);
     }
 
     [Fact]
