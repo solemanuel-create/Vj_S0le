@@ -5296,6 +5296,7 @@ void main()
             GlText.Text = $"OpenGL: {_render.GlVersion}{(_render.GlVersionOk ? "" : " (!<4.5)")} | {_render.GlRenderer}";
             StatusText.Text = "Status: rodando";
             _logger?.Info("Initialization complete");
+            SyncAudioUi();
             TryLoadDefaultMedia();
             StartRenderLoop();
             _uiTimer.Tick += (_, _) => RefreshConsoleUi();
@@ -5412,18 +5413,23 @@ void main()
         {
             _playerArgBooted = true;
             if (!string.IsNullOrEmpty(_pcmFileArg))
-                _ = BootPcmFileAsync();
+                _ = BootPcmFileAsync(_pcmFileArg);
         }
+        // Saida monitorada: ApplyProjectToRuntime so' roda em open/new/reopen
+        // de projeto — no boot o wiring acontece aqui, na primeira vez que ha'
+        // PCM para tocar (cria o device lazy e aplica as settings salvas).
+        if (_player.Output == null)
+            ApplyAudioOutputSettings();
         _player.Feed(dt, _audio);
         if (AudioTrackText != null)
             AudioTrackText.Text = _player.StatusText;
     }
 
-    private async Task BootPcmFileAsync()
+    private async Task BootPcmFileAsync(string path)
     {
-        var err = await _player.AddFileAsync(_pcmFileArg);
-        if (err == null) { _player.Play(); _logger?.Info($"[PCM] file feed '{_pcmFileArg}'"); }
-        else _logger?.Warn($"[PCM] cannot load '{_pcmFileArg}': {err}");
+        var err = await _player.AddFileAsync(path);
+        if (err == null) { _player.Play(); _logger?.Info($"[PCM] file feed '{path}'"); }
+        else _logger?.Warn($"[PCM] cannot load '{path}': {err}");
     }
 
     private async void AudioFile_Click(object sender, RoutedEventArgs e)
@@ -5474,6 +5480,96 @@ void main()
         StatusText.Text = "Status: calibrando noise gate — 1.5s de silencio";
     }
 
+    // ---- AUDIO OUTPUT (WASAPI monitor) -------------------------------------
+
+    private Audio.AudioOutputDevice? _audioOut;
+    private bool _audioOutDevicesLoaded;
+
+    /// <summary>Lazy: WASAPI so' sobe quando ha settings/midia para tocar.</summary>
+    private Audio.AudioOutputDevice AudioOut
+    {
+        get
+        {
+            if (_audioOut == null)
+            {
+                _audioOut = new Audio.AudioOutputDevice(_logger);
+                _player.Output = _audioOut;
+            }
+            return _audioOut;
+        }
+    }
+
+    private void ApplyAudioOutputSettings()
+    {
+        var s = _project?.Current?.Audio;
+        if (s == null) return;
+        var o = AudioOut;
+        o.SetDevice(s.OutputDevice ?? "");
+        o.Volume = (float)s.OutputVolume;
+        o.EqLowDb = (float)s.EqLowDb;
+        o.EqMidDb = (float)s.EqMidDb;
+        o.EqHiDb = (float)s.EqHiDb;
+    }
+
+    private void RefreshAudioOutDevices()
+    {
+        if (AudioOutCombo == null) return;
+        var selected = AudioOutCombo.SelectedItem is ComboBoxItem ci ? ci.Tag as string : "";
+        AudioOutCombo.Items.Clear();
+        AudioOutCombo.Items.Add(new ComboBoxItem { Content = "(padrao do Windows)", Tag = "" });
+        foreach (var ep in Audio.AudioOutputDevice.EnumerateDevices())
+        {
+            var name = ep.Name.Length > 44 ? ep.Name[..44] + "…" : ep.Name;
+            AudioOutCombo.Items.Add(new ComboBoxItem { Content = name, Tag = ep.Id, ToolTip = ep.Name });
+        }
+        foreach (ComboBoxItem item in AudioOutCombo.Items)
+            if (string.Equals(item.Tag as string, selected, StringComparison.Ordinal))
+            { item.IsSelected = true; break; }
+        _audioOutDevicesLoaded = true;
+    }
+
+    private void AudioOutRefresh_Click(object sender, RoutedEventArgs e) => RefreshAudioOutDevices();
+
+    private void AudioOutCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_syncingAudioUi || _project == null || AudioOutCombo.SelectedItem is not ComboBoxItem item) return;
+        var id = item.Tag as string ?? "";
+        if (string.Equals(_project.Current.Audio.OutputDevice, id, StringComparison.Ordinal)) return;
+        _project.Current.Audio.OutputDevice = id;
+        _project.MarkDirty("audio-out");
+        AudioOut.SetDevice(id);
+        StatusText.Text = $"Status: saida '{(id.Length == 0 ? "padrao" : item.Content)}'";
+    }
+
+    private void AudioOutVol_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_syncingAudioUi || _project == null || AudioOutVolSlider == null) return;
+        _project.Current.Audio.OutputVolume = AudioOutVolSlider.Value / 100.0;
+        if (AudioOutVolText != null) AudioOutVolText.Text = $"{AudioOutVolSlider.Value:F0}%";
+        _project.MarkDirty("audio-out");
+        AudioOut.Volume = (float)(AudioOutVolSlider.Value / 100.0);
+    }
+
+    private void AudioEqLow_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        => AudioEqChanged("eq_low_db", AudioEqLowSlider, AudioEqLowText, v => AudioOut.EqLowDb = v);
+    private void AudioEqMid_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        => AudioEqChanged("eq_mid_db", AudioEqMidSlider, AudioEqMidText, v => AudioOut.EqMidDb = v);
+    private void AudioEqHi_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        => AudioEqChanged("eq_hi_db", AudioEqHiSlider, AudioEqHiText, v => AudioOut.EqHiDb = v);
+
+    private void AudioEqChanged(string field, Slider slider, TextBlock? text, Action<float> apply)
+    {
+        if (_syncingAudioUi || _project == null || slider == null) return;
+        var v = (float)slider.Value;
+        var s = _project.Current.Audio;
+        if (field == "eq_low_db") s.EqLowDb = v;
+        else if (field == "eq_mid_db") s.EqMidDb = v;
+        else s.EqHiDb = v;
+        if (text != null) text.Text = $"{v:+0;-0;0}dB";
+        _project.MarkDirty("audio-out");
+        apply(v);
+    }
+
     private bool _syncingAudioUi;
 
     private void AudioReact_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -5501,6 +5597,38 @@ void main()
                         item.IsSelected = true;
         }
         finally { _syncingAudioUi = false; }
+
+        // Monitor OUT: devices + sliders do projeto.
+        var ps = _project?.Current?.Audio;
+        if (ps != null)
+        {
+            if (!_audioOutDevicesLoaded) RefreshAudioOutDevices();
+            _syncingAudioUi = true;
+            try
+            {
+                if (AudioOutCombo != null)
+                    foreach (ComboBoxItem item in AudioOutCombo.Items)
+                        if (string.Equals(item.Tag as string, ps.OutputDevice ?? "", StringComparison.Ordinal))
+                        { item.IsSelected = true; break; }
+                if (AudioOutVolSlider != null)
+                {
+                    AudioOutVolSlider.Value = Math.Clamp(ps.OutputVolume * 100.0, 0, 125);
+                    if (AudioOutVolText != null) AudioOutVolText.Text = $"{AudioOutVolSlider.Value:F0}%";
+                }
+                SetEqSlider(AudioEqLowSlider, AudioEqLowText, ps.EqLowDb);
+                SetEqSlider(AudioEqMidSlider, AudioEqMidText, ps.EqMidDb);
+                SetEqSlider(AudioEqHiSlider, AudioEqHiText, ps.EqHiDb);
+            }
+            finally { _syncingAudioUi = false; }
+            ApplyAudioOutputSettings();
+        }
+    }
+
+    private static void SetEqSlider(Slider? slider, TextBlock? text, double db)
+    {
+        if (slider == null) return;
+        slider.Value = Math.Clamp(db, -15.0, 15.0);
+        if (text != null) text.Text = $"{slider.Value:+0;-0;0}dB";
     }
 
     private void AudioPreset_SelectionChanged(object sender, SelectionChangedEventArgs e)

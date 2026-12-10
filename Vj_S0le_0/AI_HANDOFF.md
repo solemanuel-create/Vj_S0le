@@ -8,10 +8,10 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 
 | Campo | Valor |
 |-------|-------|
-| **Data/Sessao** | 2026-12-10 (tarde — Gate A hot-unplug validado + Kinect fisico diagnosticado) |
+| **Data/Sessao** | 2026-12-10 (noite — saída de áudio monitorada WASAPI + freeze do decode corrigido) |
 | **Fase Atual** | **Fase 14 (Videodança) — CONCLUÍDA (software + validação física webcam)** — `webcam_motion` agora usa `BlobTrackerCore` (fundo aprendido EMA + BFS componentes + IDs estáveis, buffers reutilizados — ideia BlobTrack adaptada); uniforms `u_tracking_*` + `u_tracking_blobs`; MIDI CC opcional; UI `// TRACKING`. **Validação física executada:** smoke live 30s `webcam:HD` — 321 frames, blobs 2–6 em movimento real, fps_avg=31,3. Resta só o gate físico do `kinect_skeleton` (Kinect 1473 real) e decisões separadas (rosto/mãos finas). |
 | **Branch/Commits locais** | `main`; commits `[IA-devin]` desta sessão em push |
-| **Status** | Build Release limpo, suíte **52/52** (7 testes novos do `BlobTrackerCore`). `--smoke-tracking`: `synthetic` + `webcam=ok` (b=1 blob detectado). **Validação física webcam_motion executada (2026-12-10):** 30s live com `webcam:HD` — transições `idle→motion` reais, p=0,46–0,55, b=2–6, fps_avg=31,3, render_ms_avg=2,28. Projeto do usuário restaurado com tracking OFF. Pendentes: gate físico Kinect esquelético (1473 real), Gates A/E, validações Kinect (seated/near-range `26f35e0`, mic). |
+| **Status** | Build limpo, suíte **53/53**. **Saída de áudio (schema v15):** `Audio/AudioOutputDevice.cs` (NAudio 3.3.0 — `WasapiPlayer` shared + `BufferedWaveProvider`, resample automático, EQ RBJ 3 bandas, volume) alimentado pelo `LocalAudioPlayer.Feed`; seção MONITOR OUT no // AUDIO (device/vol/EQ persistidos). **Atenção:** wiring do output acontece no `FeedLocalAudio`/`SyncAudioUi` (TryInitialize) — `ApplyProjectToRuntime` não roda no boot. Validado: `[AudioOut] WASAPI playing` no smoke com MP3. Freeze do soak era decode MF na UI thread — corrigido (decode async + Marshal.Copy bulk). Soak de 1h precisa re-executar. Pendente: monitorar input mic/NDI (loopback), Release build + soak completo.
 
 ### ⏸️ Retomar depois — pendências Kinect (ver KNOWN_ISSUES.md)
 

@@ -10,13 +10,13 @@ namespace Vj_S0le_0.Project;
 
 public sealed class ProjectDocument
 {
-    public const int CurrentSchemaVersion = 14;
+    public const int CurrentSchemaVersion = 15;
 
     [JsonPropertyName("schema_version")]
     public int SchemaVersion { get; set; } = CurrentSchemaVersion;
 
     [JsonPropertyName("app_version")]
-    public string AppVersion { get; set; } = "0.16.0-kinect-toggle";
+    public string AppVersion { get; set; } = "0.17.0-audio-output";
 
     [JsonPropertyName("created_at")]
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
@@ -638,6 +638,24 @@ public sealed class AudioSettings
 
     [JsonPropertyName("show_overlay")]
     public bool ShowOverlay { get; set; } = true;
+
+    /// <summary>Endpoint WASAPI de render (MMDevice.ID) para monitorar o
+    /// arquivo local — vazio = dispositivo default do Windows.</summary>
+    [JsonPropertyName("output_device")]
+    public string OutputDevice { get; set; } = "";
+
+    /// <summary>Volume da saida monitorada 0..1.25.</summary>
+    [JsonPropertyName("output_volume")]
+    public double OutputVolume { get; set; } = 0.8;
+
+    /// <summary>EQ 3 bandas da saida em dB (-15..+15): low-shelf 200 Hz,
+    /// peaking 1 kHz, high-shelf 4 kHz (biquads RBJ).</summary>
+    [JsonPropertyName("eq_low_db")]
+    public double EqLowDb { get; set; }
+    [JsonPropertyName("eq_mid_db")]
+    public double EqMidDb { get; set; }
+    [JsonPropertyName("eq_hi_db")]
+    public double EqHiDb { get; set; }
 }
 
 /// <summary>GLSL/ISF generator drawn fullscreen over the scene.</summary>

@@ -237,9 +237,11 @@ public sealed class ProjectStore
             // (disabled, neutral), so nothing to backfill.
             // v13 -> v14: kinect.enabled defaults true through the deserializer
             // (device stays available), so nothing to backfill.
+            // v14 -> v15: audio.output_*/eq_* default through the deserializer
+            // (default device, vol 0.8, EQ flat), so nothing to backfill.
             doc.SchemaVersion++;
         }
-        doc.AppVersion = "0.16.0-kinect-toggle";
+        doc.AppVersion = "0.17.0-audio-output";
         return doc;
     }
 
@@ -415,6 +417,12 @@ public sealed class ProjectStore
 
         var tr = doc.Tracking ??= new TrackingSettings();
         doc.Kinect ??= new KinectSettings();
+
+        var au = doc.Audio;
+        au.OutputVolume = ClampV("audio.output_volume", au.OutputVolume, 0.0, 1.25, 0.8);
+        au.EqLowDb = ClampV("audio.eq_low_db", au.EqLowDb, -15.0, 15.0, 0.0);
+        au.EqMidDb = ClampV("audio.eq_mid_db", au.EqMidDb, -15.0, 15.0, 0.0);
+        au.EqHiDb = ClampV("audio.eq_hi_db", au.EqHiDb, -15.0, 15.0, 0.0);
         tr.Smoothing = ClampV("tracking.smoothing", tr.Smoothing, 0.0, 0.95, 0.35);
         tr.MidiChannel = Math.Clamp(tr.MidiChannel, -1, 15);
         var trSource = (tr.Source ?? "").Trim().ToLowerInvariant();

@@ -41,6 +41,12 @@ public sealed class LocalAudioPlayer
         set => _loop = value;
     }
     public float Volume { get => _volume; set => _volume = Math.Clamp(value, 0f, 1f); }
+
+    /// <summary>
+    /// Saida monitorada (WASAPI): recebe o PCM cru da faixa — volume/EQ do
+    /// AudioOutputDevice sao independentes do _volume que so' afeta a analise.
+    /// </summary>
+    public Audio.AudioOutputDevice? Output { get; set; }
     public Track? Current => _index >= 0 && _index < _tracks.Count ? _tracks[_index] : null;
     public double PositionSec => Current is { } t && t.Rate > 0 ? _pos / (double)t.Rate : 0;
     public double DurationSec => Current?.DurationSec ?? 0;
@@ -135,6 +141,7 @@ public sealed class LocalAudioPlayer
             }
             var n = Math.Min(take, _chunk.Length);
             Array.Copy(t.Pcm, _pos, _chunk, 0, n);
+            Output?.Write(_chunk.AsSpan(0, n), t.Rate);
             if (_volume < 0.999f)
                 for (var i = 0; i < n; i++) _chunk[i] *= _volume;
             audio.InjectExternalPcm(_chunk.AsSpan(0, n), t.Rate);

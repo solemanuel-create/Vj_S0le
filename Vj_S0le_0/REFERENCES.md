@@ -152,6 +152,8 @@ Referências de comunidades, software, workflows e recursos para VJ, videoarte, 
 | Recurso | Descrição |
 |---------|-----------|
 | **NAudio .NET** | https://github.com/naudio/NAudio |
+| **NAudio WasapiPlayer / MMDeviceEnumerator** | Shared-mode WASAPI render: enumera endpoints por FriendlyName/ID e resample automático para a taxa nativa do device — escolhido para o MONITOR OUT (schema v15) no lugar de waveOut P/Invoke manual. https://github.com/naudio/NAudio/blob/master/Docs/Wasapi.md |
+| **RBJ Audio EQ Cookbook** | Biquads low-shelf/peaking/high-shelf com coeficientes fechados (gain em dB) — base do EQ LOW/MID/HI da saída monitorada. https://www.w3.org/TR/webaudio/#BiquadFilterNode |
 | **ManagedBass** | https://github.com/ManagedBass/ManagedBass |
 | **WebAudio API Spec** | https://www.w3.org/TR/webaudio/ |
 

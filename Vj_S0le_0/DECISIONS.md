@@ -835,3 +835,28 @@ generativos, zero pipeline novo. Shader que nao declara paga custo zero
 mapeamento por baixo; para efeitos de "a imagem vira X" isso e' o
 comportamento correto e previsivel. Se um dia quisermos pos-processar a
 composicao inteira, e' outro FBO (master) — nao implementado.
+
+---
+
+## ADR — saída de áudio monitorada via NAudio WASAPI (schema v15)
+
+**Contexto:** o app só capturava/analisava áudio (waveIn/MME in, NDI, arquivo
+decodificado) — o PCM nunca saía por nenhuma interface. VJ sem monitor de
+áudio é metade do sistema.
+
+**Decisão:** dependência **NAudio 3.3.0**; `AudioOutputDevice` usa
+`WasapiPlayer` (shared mode) + `BufferedWaveProvider` PCM 16-bit mono
+48 kHz — WASAPI shared faz resample p/ a taxa nativa do endpoint.
+Enumeração por `MMDeviceEnumerator` (DataFlow.Render, nomes amigáveis —
+Studio 24c aparece pelo nome, não pelo id truncado winmm). EQ 3 bandas e
+volume aplicados em float no `LocalAudioPlayer.Feed` antes do provider.
+Biquads RBJ (low-shelf 200 Hz, peaking 1 kHz, high-shelf 4 kHz) — coeficientes
+fechados, custo ~zero. Buffer 3s + `DiscardOnBufferOverflow`: UI travada
+descarta em vez de acumular latência. Start preguiçoso no primeiro Write;
+troca de device faz Stop+restart no próximo Write.
+
+**Trade-offs:** dependência nova gerenciada (vs P/Invoke waveOut na mão —
+mais código, menos mantido); saída cobre só o `LocalAudioPlayer` (arquivo/
+playlist) — mic/NDI input ainda não é monitorado (loopback seria fase
+futura); shared mode = latência ~30–80ms, aceitável p/ monitor, não p/
+toca-ponta cronometrado.

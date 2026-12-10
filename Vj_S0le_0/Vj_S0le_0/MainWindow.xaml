@@ -1402,6 +1402,56 @@
                                         <TextBlock x:Name="AudioRmsText" Text="-" Style="{StaticResource Mono}" FontSize="11"/>
                                     </StackPanel>
                                 </Grid>
+                                <Border Padding="0,8,0,0" BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,0" Margin="0,8,0,0">
+                                    <DockPanel>
+                                        <TextBlock Text="MONITOR OUT (WASAPI)" FontSize="8" FontWeight="SemiBold"
+                                                   Foreground="{StaticResource Muted}" VerticalAlignment="Center"/>
+                                        <Button x:Name="AudioOutRefreshBtn" Content="↻" Padding="4,0" FontSize="9"
+                                                Style="{StaticResource SegBtn}" DockPanel.Dock="Right"
+                                                Click="AudioOutRefresh_Click"
+                                                ToolTip="Re-enumerar dispositivos de saida"/>
+                                    </DockPanel>
+                                </Border>
+                                <ComboBox x:Name="AudioOutCombo" FontSize="9" Margin="0,4,0,0"
+                                          SelectionChanged="AudioOutCombo_SelectionChanged"
+                                          ToolTip="Dispositivo de saida para monitorar a midia local (qualquer interface com driver Windows)">
+                                    <ComboBoxItem Content="(padrao do Windows)" Tag=""/>
+                                </ComboBox>
+                                <DockPanel Margin="0,6,0,2">
+                                    <TextBlock Text="VOL" FontSize="9" FontWeight="SemiBold" Foreground="{StaticResource Muted}"/>
+                                    <TextBlock x:Name="AudioOutVolText" Text="80%" Style="{StaticResource Mono}" FontSize="9" HorizontalAlignment="Right"/>
+                                </DockPanel>
+                                <Slider x:Name="AudioOutVolSlider" Style="{StaticResource ThinSlider}" Minimum="0" Maximum="125"
+                                        Value="80" ValueChanged="AudioOutVol_ValueChanged"/>
+                                <Grid Margin="0,6,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Margin="0,0,4,0">
+                                        <DockPanel>
+                                            <TextBlock Text="LOW" FontSize="8" Foreground="{StaticResource Faint}"/>
+                                            <TextBlock x:Name="AudioEqLowText" Text="0dB" Style="{StaticResource Mono}" FontSize="8" HorizontalAlignment="Right"/>
+                                        </DockPanel>
+                                        <Slider x:Name="AudioEqLowSlider" Style="{StaticResource ThinSlider}" Minimum="-15" Maximum="15"
+                                                TickFrequency="1" IsSnapToTickEnabled="False" Value="0" ValueChanged="AudioEqLow_ValueChanged"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Margin="4,0">
+                                        <DockPanel>
+                                            <TextBlock Text="MID" FontSize="8" Foreground="{StaticResource Faint}"/>
+                                            <TextBlock x:Name="AudioEqMidText" Text="0dB" Style="{StaticResource Mono}" FontSize="8" HorizontalAlignment="Right"/>
+                                        </DockPanel>
+                                        <Slider x:Name="AudioEqMidSlider" Style="{StaticResource ThinSlider}" Minimum="-15" Maximum="15"
+                                                TickFrequency="1" IsSnapToTickEnabled="False" Value="0" ValueChanged="AudioEqMid_ValueChanged"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Margin="4,0,0,0">
+                                        <DockPanel>
+                                            <TextBlock Text="HI" FontSize="8" Foreground="{StaticResource Faint}"/>
+                                            <TextBlock x:Name="AudioEqHiText" Text="0dB" Style="{StaticResource Mono}" FontSize="8" HorizontalAlignment="Right"/>
+                                        </DockPanel>
+                                        <Slider x:Name="AudioEqHiSlider" Style="{StaticResource ThinSlider}" Minimum="-15" Maximum="15"
+                                                TickFrequency="1" IsSnapToTickEnabled="False" Value="0" ValueChanged="AudioEqHi_ValueChanged"/>
+                                    </StackPanel>
+                                </Grid>
                             </StackPanel>
 
                             <Border Padding="12,9" BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,1" Background="#121821">
