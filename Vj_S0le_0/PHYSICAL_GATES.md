@@ -12,7 +12,7 @@ Todos os comandos a partir de `Vj_S0le_0/bin/Debug/net9.0-windows10.0.22621/`
 
 ## Gate A — Projetor 1920x1080@60Hz + Video Mapping
 
-**Software pronto (2026-12-10, revalidado):** `--smoke-latency --smoke-seconds 8 --smoke-exit --no-dialog` => `latency=p50_ms=7,51:p95_ms=13,73:samples=232` (submit->glFinish, exclui present/scanout) e `--smoke-output` cobre fallback de tela indisponivel. **Pendente fisico (opcional, nao bloqueia saida):** mapping de quads sobre superficie real + medicao objetiva PresentMon (`MsBetweenPresents`/InputToPhotonLatency) ou fotodiodo no projetor.
+**Software pronto (2026-12-10, revalidado):** `--smoke-latency --smoke-seconds 8 --smoke-exit --no-dialog` => `latency=p50_ms=7,51:p95_ms=13,73:samples=232` (submit->glFinish, exclui present/scanout) e `--smoke-output` cobre fallback de tela indisponivel. **Harness pronto (2026-12-10):** `tools\gate-a-latency.ps1` roda o app com `--program-out --out-screen N` + `--smoke-latency` e extrai SMOKE-SUMMARY do log; `-PresentMon` tenta captura ETW (`MsBetweenPresents`/`InputToPhotonLatency`) se `presentmon` estiver no PATH; `-FullscreenPrimary` alterna para fullscreen na tela principal. **Validado na TV (DISPLAY5, 2026-12-10, 10s):** program-out 1920x1080, `p50_ms=7,21:p95_ms=18,50:samples=289`, fps_avg=29,7, shutdown limpo. **Pendente fisico (opcional, nao bloqueia saida):** mapping de quads sobre superficie real + medicao objetiva PresentMon (`MsBetweenPresents`/InputToPhotonLatency) ou fotodiodo no projetor.
 
 Hardware necessário: projetor/TV 1080p ligada como 3ª saída (ou 2ª tela).
 
