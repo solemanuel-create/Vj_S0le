@@ -1484,7 +1484,7 @@
                 SizeChanged="MappingOverlay_SizeChanged"
                 MouseMove="MappingOverlay_MouseMove"
                 MouseLeftButtonUp="MappingOverlay_MouseLeftButtonUp">
-            <Canvas x:Name="MappingClip" ClipToBounds="True">
+            <Canvas x:Name="MappingClip" ClipToBounds="False">
                 <Polygon x:Name="MappingWireframe" Stroke="#FFEB3B" StrokeThickness="2" IsHitTestVisible="False"/>
                 <Canvas x:Name="MappingHandles"/>
                 <Border Background="#AA000000" CornerRadius="4" Padding="8" Margin="10"

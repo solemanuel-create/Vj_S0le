@@ -287,44 +287,43 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 
 ---
 
-### Fase 6 — Video Mapping (Projection Mapping)
+### Fase 6 ? Video Mapping (Projection Mapping)
 
-**Status:** Pronta para gate (schema v3, homografia, máscaras, editor e smokes locais concluídos; projetor físico pendente)
+**Status:** ? Concluida (homografia, mascaras, editor M, persistencia e gate de projetor validado pelo artista em 2026-12-09; mesh warp avancado fica como evolucao)
 
 **Tarefas:**
-- [x] Editor visual de superfícies (wireframe + handles arrastáveis, tecla `M`)
+- [x] Editor visual de superficies (wireframe + handles arrastaveis, tecla `M`)
 - [x] Quad warp / corner pin (homografia inversa no fragment shader, 4 cantos)
-- [x] Máscaras (rect/ellipse com feather no shader, tecla `K`)
-- [x] Associar conteúdo à superfície (`media_uri` por superfície; `A` usa a mídia da cena ativa)
-- [x] Persistência no projeto JSON (schema v3 + migração v2->v3)
-- [ ] Validação com saída real (projetor físico)
+- [x] Mascaras (rect/ellipse com feather no shader, tecla `K`)
+- [x] Associar conteudo a superficie (`media_uri` por superficie; `A` usa a midia da cena ativa)
+- [x] Persistencia no projeto JSON (schema v3 + migracao v2->v3)
+- [x] Validacao com saida real (projetor fisico ? BenQ MS527, 2026-12-09, alinhamento confirmado pelo artista; editor confinado ao LIVE OUTPUT)
 
-**Critério de Pronto:**
-- [ ] Conteúdo alinhado à superfície física (tolerância ±10px; pendente projetor)
-- [x] Configuração salva/reaberta = idêntica (smoke compara cantos com tolerância 1e-9)
-- [x] Render não bloqueado pelo editor (overlay WPF; loop de render segue rodando)
-- [x] Suporta até 8 superfícies simultâneas (smoke com 8 quads a 86,6 FPS)
+**Criterio de Pronto:**
+- [x] Conteudo alinhado a superficie fisica (validado no projetor BenQ MS527 pelo artista, 2026-12-09)
+- [x] Configuracao salva/reaberta = identica (smoke compara cantos com tolerancia 1e-9)
+- [x] Render nao bloqueado pelo editor (overlay WPF; loop de render segue rodando)
+- [x] Suporta ate 8 superficies simultaneas (smoke com 8 quads a 86,6 FPS)
 
 **Gate de Fase 6:**
-- [ ] Teste de mapping com projetor real
+- [x] Teste de mapping com projetor real (BenQ MS527, 2026-12-09 ? alinhado pelo artista)
 - [x] 8 quads renderizam > 50 FPS (`fps8=86,6`; sonda `px=255,0,0`)
-- [x] Configuração persiste sem perda (`persist=ok`, `schema_version=3`)
+- [x] Configuracao persiste sem perda (`persist=ok`, `schema_version=3`)
 
-**Extensão Advanced Output — fundação local:**
-- [x] Estado JSON `screens -> slices` com input rect, output quad, máscara, mesh e correção de cor.
-- [x] Módulo, snap e homografia inversa integrados ao ciclo de módulos.
+**Extensao Advanced Output ? fundacao local:**
+- [x] Estado JSON `screens -> slices` com input rect, output quad, mascara, mesh e correcao de cor.
+- [x] Modulo, snap e homografia inversa integrados ao ciclo de modulos.
 - [x] Render aditivo com recorte UV, quad deformado e test card (`Tab`/`T`), mantendo fallback legado.
-- [x] Sanitização e testes de roundtrip/valores inválidos.
-- [x] Editor WPF de quad com handles, alternância Input/Output, zoom e pan.
-- [x] `UvLookupMapFbo` em `RGBA32F` e shader Remap opt-in (`R`/`--uv-remap`), com fallback geométrico.
-- [x] Roteamento de slice para superfície de origem por `source_surface_id`, com fallback compatível para a primeira superfície visível.
-- [x] Composição mestre em FBO RGBA8 antes do Remap UV, com reconstrução por resolução e liberação no shutdown.
-- [~] Mesh warp: `smooth` (Catmull-Rom bicúbico, 6×6 sub-células no bake) + handles de bounding box (centro translada / arestas escalam) + wireframe de borda + sanitize de mesh no ProjectStore. Pendente: abas visuais e curvatura de borda externa (spline no OutputQuad).
-- [ ] Gate físico com projetor e múltiplas saídas.
+- [x] Sanitizacao e testes de roundtrip/valores invalidos.
+- [x] Editor WPF de quad com handles, alternancia Input/Output, zoom e pan.
+- [x] `UvLookupMapFbo` em `RGBA32F` e shader Remap opt-in (`R`/`--uv-remap`), com fallback geometrico.
+- [x] Roteamento de slice para superficie de origem por `source_surface_id`, com fallback compativel para a primeira superficie visivel.
+- [x] Composicao mestre em FBO RGBA8 antes do Remap UV, com reconstrucao por resolucao e liberacao no shutdown.
+- [~] Mesh warp: `smooth` (Catmull-Rom bicubico, 6x6 sub-celulas no bake) + handles de bounding box (centro translada / arestas escalam) + wireframe de borda + sanitize de mesh no ProjectStore. Pendente (evolucao): abas visuais e curvatura de borda externa (spline no OutputQuad).
+- [ ] Gate fisico com projetor e multiplas saidas (evolucao Advanced Output; nao bloqueia Fase 6).
 
-**Próxima:** Fase 7
+**Proxima:** Fase 7
 
----
 
 ### Fase 7 ? MIDI
 

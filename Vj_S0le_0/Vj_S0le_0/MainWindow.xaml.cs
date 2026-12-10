@@ -876,14 +876,15 @@ public partial class MainWindow : System.Windows.Window
         {
             var handle = new System.Windows.Shapes.Ellipse
             {
-                Width = 16,
-                Height = 16,
-                Fill = new SolidColorBrush(System.Windows.Media.Color.FromArgb(230, 255, 235, 59)),
+                Width = 22,
+                Height = 22,
+                Fill = new SolidColorBrush(System.Windows.Media.Color.FromArgb(240, 255, 235, 59)),
                 Stroke = System.Windows.Media.Brushes.Black,
-                StrokeThickness = 1,
+                StrokeThickness = 2,
                 Tag = i,
                 Cursor = System.Windows.Input.Cursors.SizeAll,
-                Visibility = Visibility.Collapsed
+                Visibility = Visibility.Collapsed,
+                ToolTip = $"Canto {i + 1}"
             };
             handle.MouseLeftButtonDown += MappingHandle_MouseLeftButtonDown;
             _mappingHandles.Add(handle);
@@ -904,11 +905,15 @@ public partial class MainWindow : System.Windows.Window
     private void MappingOverlay_MouseMove(object sender, System.Windows.Input.MouseEventArgs e)
     {
         if (_dragCorner < 0 || _mapping == null) return;
-        var w = MappingOverlay.ActualWidth;
-        var h = MappingOverlay.ActualHeight;
-        if (w <= 0 || h <= 0) return;
+        var cw = MappingClip.Width;
+        var ch = MappingClip.Height;
+        if (cw <= 0 || ch <= 0) return;
         var pos = e.GetPosition(MappingOverlay);
-        _mapping.SetCorner(_mapping.SelectedIndex, _dragCorner, pos.X / w, pos.Y / h);
+        // Coordenadas normalizadas dentro da area de saida (Live Output),
+        // nao da janela inteira ? evita quad/pontos fora do LIVE OUTPUT.
+        var nx = (pos.X - _mappingClipX) / cw;
+        var ny = (pos.Y - _mappingClipY) / ch;
+        _mapping.SetCorner(_mapping.SelectedIndex, _dragCorner, nx, ny);
         RefreshMappingOverlay();
     }
 
@@ -1019,8 +1024,11 @@ public partial class MainWindow : System.Windows.Window
     private void RefreshMappingOverlay()
     {
         if (_mapping == null || MappingOverlay.Visibility != Visibility.Visible) return;
-        var w = MappingOverlay.ActualWidth;
-        var h = MappingOverlay.ActualHeight;
+        // Usar a area real do LIVE OUTPUT (clip), nao a janela inteira.
+        // Handles/quad ficam dentro do LIVE OUTPUT e coerentes com o render.
+        var w = MappingClip.Width;
+        var h = MappingClip.Height;
+        if (w <= 0 || h <= 0) { w = MappingOverlay.ActualWidth; h = MappingOverlay.ActualHeight; }
         if (w <= 0 || h <= 0) return;
 
         var surfaces = _mapping.Surfaces;
@@ -1056,11 +1064,11 @@ public partial class MainWindow : System.Windows.Window
         var corners = surface.Corners;
         for (var i = 0; i < 4 && i < corners.Count; i++)
         {
-            var x = corners[i].X * w - _mappingClipX;
-            var y = corners[i].Y * h - _mappingClipY;
+            var x = corners[i].X * w;
+            var y = corners[i].Y * h;
             points.Add(new System.Windows.Point(x, y));
-            System.Windows.Controls.Canvas.SetLeft(_mappingHandles[i], x - 8);
-            System.Windows.Controls.Canvas.SetTop(_mappingHandles[i], y - 8);
+            System.Windows.Controls.Canvas.SetLeft(_mappingHandles[i], x - 11);
+            System.Windows.Controls.Canvas.SetTop(_mappingHandles[i], y - 11);
             _mappingHandles[i].Visibility = Visibility.Visible;
         }
         MappingWireframe.Points = points;

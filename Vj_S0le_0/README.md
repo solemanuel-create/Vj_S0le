@@ -75,7 +75,7 @@ experiência real)** especializado em:
 | 3 | Midia/Codecs | ✅ Concluída | PNG/JPG/BMP, webcam, MF/NV12 na GPU; 1080p medido a ~91 FPS |
 | 4 | Saidas | ✅ Concluída | Preview/fullscreen/segunda tela, projetor BenQ validado (UI tela 1 + fullscreen Display 2), hot-plug e latência dentro do budget |
 | 5 | Performance VJ | ✅ Concluída | Cenas, crossfade, presets, banco e soak de 1h (`fps_avg=110,10`) |
-| 6 | Video Mapping | Pronta para gate físico | Homografia, máscaras, editor `M`, persistência e 8 quads a 86,6 FPS |
+| 6 | Video Mapping | ✅ Concluída | Homografia, máscaras, editor `M`, persistência, 8 quads a 86,6 FPS e gate projetor validado |
 | 7 | MIDI | ✅ Concluída | winmm in/out, learn, MIDI MAP, persistência, hot-plug e APC40 validado (Gate B) |
 | 8 | Webcam Piano | Pronta para gate físico | Frame differencing, escalas, note on/off e smoke sintético |
 | 9 | Audio Reativo | Pronta para gate físico | waveIn, FFT, bandas, onsets, BPM e captura real sem crash |
