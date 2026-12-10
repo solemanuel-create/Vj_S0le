@@ -94,49 +94,136 @@ public sealed class MediaModule : IModule
             !uri.StartsWith("kinect:", StringComparison.OrdinalIgnoreCase))
             uri = ProjectStore.ResolveMediaPath(uri);
         var key = Normalize(uri);
+        IMediaSource result;
+        List<IMediaSource>? evicted = null;
         lock (_gate)
         {
-            if (_sources.TryGetValue(key, out var existing)) return existing;
-
-            IMediaSource source = CreateSource(key, uri);
-            try { source.Open(); }
-            catch (Exception ex)
+            evicted = EvictConflictingCameraSources(uri);
+            if (_sources.TryGetValue(key, out var existing))
             {
-                _logger.Error($"[Media] Open failed: {uri}", ex);
-                source = new MissingMediaSource(key, uri, _logger);
-                try { source.Open(); } catch { }
+                result = existing;
             }
-
-            // MF is the fast path for video. If this file cannot be decoded through
-            // SourceReader, try the old WPF MediaPlayer path before giving up.
-            if (source is MediaFoundationVideoSource && source.State == MediaSourceState.Faulted)
+            else
             {
-                _logger.Warn($"[Media] MF video failed, trying WPF fallback: {uri}");
-                var fallback = new VideoMediaSource(key, uri, _logger);
-                try
+                IMediaSource source = CreateSource(key, uri);
+                if (uri.StartsWith("webcam:", StringComparison.OrdinalIgnoreCase) ||
+                    uri.StartsWith("kinect:", StringComparison.OrdinalIgnoreCase))
+                    DeviceClaimed?.Invoke(uri);
+                try { source.Open(); }
+                catch (Exception ex)
                 {
-                    fallback.Open();
-                    if (fallback.State != MediaSourceState.Faulted && fallback.State != MediaSourceState.Missing)
+                    _logger.Error($"[Media] Open failed: {uri}", ex);
+                    source = new MissingMediaSource(key, uri, _logger);
+                    try { source.Open(); } catch { }
+                }
+
+                // MF is the fast path for video. If this file cannot be decoded through
+                // SourceReader, try the old WPF MediaPlayer path before giving up.
+                if (source is MediaFoundationVideoSource && source.State == MediaSourceState.Faulted)
+                {
+                    _logger.Warn($"[Media] MF video failed, trying WPF fallback: {uri}");
+                    var fallback = new VideoMediaSource(key, uri, _logger);
+                    try
                     {
-                        source.Dispose();
-                        source = fallback;
+                        fallback.Open();
+                        if (fallback.State != MediaSourceState.Faulted && fallback.State != MediaSourceState.Missing)
+                        {
+                            source.Dispose();
+                            source = fallback;
+                        }
+                        else
+                        {
+                            _logger.Warn($"[Media] WPF video fallback unavailable: {fallback.LastError}");
+                            fallback.Dispose();
+                        }
                     }
-                    else
+                    catch (Exception ex)
                     {
-                        _logger.Warn($"[Media] WPF video fallback unavailable: {fallback.LastError}");
+                        _logger.Warn($"[Media] WPF video fallback failed: {ex.Message}");
                         fallback.Dispose();
                     }
                 }
-                catch (Exception ex)
-                {
-                    _logger.Warn($"[Media] WPF video fallback failed: {ex.Message}");
-                    fallback.Dispose();
-                }
-            }
 
-            _sources[key] = source;
-            PrimarySource ??= source;
-            return source;
+                _sources[key] = source;
+                PrimarySource ??= source;
+                result = source;
+            }
+        }
+        // Close outside the gate: WebcamMediaSource.Close can block up to
+        // ~500ms on StopAsync, and Update() also takes _gate every frame.
+        if (evicted != null)
+        {
+            foreach (var s in evicted)
+            {
+                try { s.Close(); } catch { }
+                try { s.Dispose(); } catch { }
+            }
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// USB camera exclusivity (validated 2026-12-10 on the reference host):
+    /// webcam:* and kinect:* share the same USB power/bandwidth budget —
+    /// simultaneous streams trigger E_NUI_NOTPOWERED and the Kinect 1473
+    /// shuts itself down. Arbitration = last demand wins: resolving one
+    /// class evicts cached sources of the other. Scene rebuilds re-resolve
+    /// the active scene's layers, so the visible scene keeps the budget.
+    /// Sources already handed to layers keep a dead reference (frozen last
+    /// frame) until the next rebuild — by design, no mid-show swap.
+    /// Caller must hold _gate; returned sources are already removed from
+    /// _sources and must be closed by the caller outside the gate.
+    /// </summary>
+    private List<IMediaSource>? EvictConflictingCameraSources(string uri)
+    {
+        var wantKinect = uri.StartsWith("kinect:", StringComparison.OrdinalIgnoreCase);
+        var wantWebcam = uri.StartsWith("webcam:", StringComparison.OrdinalIgnoreCase);
+        if (!wantKinect && !wantWebcam) return null;
+
+        var victims = new List<IMediaSource>();
+        var keys = new List<string>();
+        foreach (var kv in _sources)
+        {
+            var isKinect = kv.Key.StartsWith("kinect:", StringComparison.OrdinalIgnoreCase);
+            var isWebcam = kv.Key.StartsWith("webcam:", StringComparison.OrdinalIgnoreCase);
+            if ((wantKinect && isWebcam) || (wantWebcam && isKinect))
+            {
+                keys.Add(kv.Key);
+                victims.Add(kv.Value);
+            }
+        }
+        if (victims.Count == 0) return null;
+
+        foreach (var k in keys) _sources.Remove(k);
+        if (PrimarySource != null && victims.Any(v => ReferenceEquals(v, PrimarySource)))
+            PrimarySource = _sources.Values.FirstOrDefault();
+        _logger.Warn($"[Media] USB arbitration: '{uri}' wins — releasing {victims.Count} conflicting camera source(s): {string.Join(", ", victims.Select(v => v.Uri))}");
+        return victims;
+    }
+
+    /// <summary>
+    /// Invoked inside Resolve right before a device source (webcam:*/kinect:*)
+    /// is opened — the shell wires this to suspend the Kinect skeleton bridge
+    /// so it releases the USB budget BEFORE the camera starts streaming,
+    /// instead of overlapping for a frame. Argument is the device URI.
+    /// </summary>
+    public Action<string>? DeviceClaimed { get; set; }
+
+    /// <summary>
+    /// True while any webcam:* or kinect:* source is cached. The Kinect
+    /// skeleton bridge polls this and yields the USB budget whenever a
+    /// visual camera source exists (they cannot stream simultaneously —
+    /// validated E_NUI_NOTPOWERED, 2026-12-10).
+    /// </summary>
+    public bool HasCameraDeviceSources()
+    {
+        lock (_gate)
+        {
+            foreach (var key in _sources.Keys)
+                if (key.StartsWith("webcam:", StringComparison.OrdinalIgnoreCase) ||
+                    key.StartsWith("kinect:", StringComparison.OrdinalIgnoreCase))
+                    return true;
+            return false;
         }
     }
 

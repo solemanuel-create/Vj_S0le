@@ -2145,6 +2145,16 @@ public partial class MainWindow : System.Windows.Window
         _advancedOutput = new AdvancedOutputModule(_project, _logger);
         _kinect = new Vj_S0le_0.Kinect.KinectModule(_logger);
         _tracking = new Vj_S0le_0.Tracking.TrackingModule(_project, _logger, _kinect, _media, _midi);
+        // USB arbitration: webcam:* yields the budget to the Kinect skeleton
+        // bridge BEFORE opening (DeviceClaimed), and the skeleton polls
+        // HasCameraDeviceSources to stay suspended while any camera source
+        // is cached — they cannot stream simultaneously (E_NUI_NOTPOWERED).
+        _media.DeviceClaimed = uri =>
+        {
+            if (uri.StartsWith("webcam:", StringComparison.OrdinalIgnoreCase))
+                _kinect?.SuspendForUsbCompetitor();
+        };
+        _kinect.UsbCompetitorActive = () => _media.HasCameraDeviceSources();
         _render.SetMediaModule(_media);
         _render.SetSceneModule(_scenes);
         _render.SetMappingModule(_mapping);
@@ -3131,6 +3141,53 @@ public partial class MainWindow : System.Windows.Window
             _logger?.Warn($"[Kinect] mic toggle failed: {ex.Message}");
             if (KinectHint != null) KinectHint.Text = "mic falhou: " + ex.Message;
         }
+    }
+
+    /// <summary>
+    /// REC button: launches tools/kinect-recover.ps1 elevated (UAC). The
+    /// script restarts VID_045E devices and re-enumerates USB — the fix for
+    /// "Kinect plugged but not recognized / local drivers stuck". Driver
+    /// restarts need admin (pnputil CM_* return access-denied unelevated),
+    /// so the app can only offer the elevated helper, never do it silently.
+    /// </summary>
+    private void KinectRecover_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var script = FindRepoFile("kinect-recover.ps1");
+            if (script == null)
+            {
+                if (KinectHint != null) KinectHint.Text = "kinect-recover.ps1 nao encontrado (tools/)";
+                return;
+            }
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = "powershell.exe",
+                Arguments = $"-NoProfile -ExecutionPolicy Bypass -File \"{script}\"",
+                Verb = "RunAs",
+                UseShellExecute = true
+            });
+            if (KinectHint != null)
+                KinectHint.Text = "REC: recuperacao de drivers solicitada — aceite o UAC na janela do PowerShell";
+            _logger?.Info($"[Kinect] recover launched: {script}");
+        }
+        catch (Exception ex)
+        {
+            _logger?.Warn($"[Kinect] recover failed: {ex.Message}");
+            if (KinectHint != null) KinectHint.Text = "REC falhou: " + ex.Message;
+        }
+    }
+
+    /// <summary>Walks up from the exe dir looking for tools/&lt;name&gt; (dev layout).</summary>
+    private static string? FindRepoFile(string name)
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        for (var i = 0; i < 8 && dir != null; i++, dir = dir.Parent)
+        {
+            var candidate = Path.Combine(dir.FullName, "tools", name);
+            if (File.Exists(candidate)) return candidate;
+        }
+        return null;
     }
 
     private void UpdateKinectMicButton()

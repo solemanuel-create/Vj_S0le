@@ -1199,3 +1199,38 @@ validado (suspend->reopen, feed volta sozinho). Teste A sem program-out
 provou que o gatilho e' janela WPF no display fisicamente removido.
 Padrao consagrado: subclassing de wndproc p/ interceptar mensagens antes
 do framework (mesma familia do workaround da issue dotnet/wpf #9042).
+
+
+## Adendo 10 — Arbitragem USB webcam×kinect + recuperacao de drivers (2026-12-10)
+
+Fontes consultadas antes de implementar:
+
+- **Microsoft Learn — PnPUtil command syntax** (learn.microsoft.com/windows-hardware/drivers/devtest/pnputil-command-syntax):
+  `/restart-device`, `/disable-device`, `/enable-device`, `/scan-devices`.
+  "Administrator rights are required for most PnPUtil commands" — confirma que
+  o app NAO pode reiniciar drivers silenciosamente; o maximo e' helper elevado.
+- **Microsoft Q&A — CM_Reenumerate_DevNode/CM_Disable_DevNode as user**:
+  CM_* retornam CR_ACCESS_DENIED (51) sem admin; "Run as Administrator" resolve.
+  Mesma conclusao: sem elevacao, impossivel.
+- **Depthkit forums + ElBruno blog + Nathan Brooks (OpenNI drivers)**:
+  quedas/intermitencia do Kinect por USB selective suspend e "Allow the computer
+  to turn off this device to save power" sao causas documentadas ha anos.
+  Mitigacao: powercfg USB selective suspend = Disabled (incluida como flag
+  -NoSelectiveSuspend no kinect-recover.ps1).
+- **Amethyst Docs (Kinect troubleshooting)**: E_NUI_NOTPOWERED tbem ocorre por
+  instalacao de driver corrompida (dispositivos "unknown" no Gerenciador) —
+  o kinect-recover.ps1 cobre com restart-device + scan-devices.
+- **libfreenect2 troubleshooting**: adaptador AC dedicado e' obrigatorio;
+  quedas sob stream = energia/banda insuficiente — coerente com a validacao
+  local (standalone ~650MB/20s ok; webcam+kinect simultaneos = NOTPOWERED).
+
+O que foi aplicado: arbitragem por "ultimo pedido vence" no MediaModule.Resolve
+(webcam:* x kinect:* exclusivos —Validatei que Resolve so' roda em rebuilds,
+nunca por frame, entao nao ha thrash) + skeleton bridge cedendo ao USB com
+retomada automatica (KinectModule.UsbCompetitorActive poll + DeviceClaimed
+pre-emptivo) + tools/kinect-recover.ps1 elevado + botao REC no painel.
+
+O que foi rejeitado: "kinect prioridade fixa" (sources ficam em cache entre
+cenas — bloquearia webcam para sempre apos o primeiro uso do Kinect);
+arbitragem por timestamp/janela (Resolve ja' e' o sinal de demanda);
+reinicio de drivers silencioso no app (impossivel sem admin — UAC obrigatorio).

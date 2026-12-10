@@ -25,6 +25,17 @@ public sealed class KinectModule : IModule
     private readonly KinectProbe _access;
     private DateTimeOffset _lastAttempt = DateTimeOffset.MinValue;
     private bool _suspendedForVisual;
+    private bool _suspendedForUsb;
+
+    /// <summary>
+    /// Wired by the shell to MediaModule.HasCameraDeviceSources: true while any
+    /// webcam:*/kinect:* visual source is cached. The skeleton bridge and a
+    /// visual stream cannot share the Kinect's USB budget (E_NUI_NOTPOWERED),
+    /// so the skeleton — the most polite consumer — yields and resumes by
+    /// itself when the budget frees. Polling, not events: sources come and go
+    /// through scene rebuilds without a single choke point to hook.
+    /// </summary>
+    public Func<bool>? UsbCompetitorActive { get; set; }
 
     public KinectModule(ILogger logger)
     {
@@ -55,6 +66,21 @@ public sealed class KinectModule : IModule
         _logger.Info("[Kinect] skeleton bridge suspended (visual stream active)");
     }
 
+    /// <summary>
+    /// Immediate yield for the USB budget — called by MediaModule.DeviceClaimed
+    /// BEFORE a webcam:* source opens, so the bridge releases the sensor ahead
+    /// of the camera instead of overlapping for a frame.
+    /// </summary>
+    public void SuspendForUsbCompetitor()
+    {
+        if (_suspendedForUsb) return;
+        _suspendedForUsb = true;
+        try { _access.Stop(); } catch { }
+        Health = ModuleHealth.Degraded;
+        LastError = "pausado: camera disputando USB";
+        _logger.Info("[Kinect] skeleton suspended (camera claiming USB)");
+    }
+
     public void ResumeAfterVisual()
     {
         if (!_suspendedForVisual) return;
@@ -66,6 +92,20 @@ public sealed class KinectModule : IModule
 
     public void Update(double deltaTime)
     {
+        var competitor = UsbCompetitorActive?.Invoke() == true;
+        if (competitor)
+        {
+            if (!_suspendedForUsb) SuspendForUsbCompetitor();
+            Health = ModuleHealth.Degraded;
+            LastError = "pausado: camera usando o USB";
+            return;
+        }
+        if (_suspendedForUsb)
+        {
+            _suspendedForUsb = false;
+            _lastAttempt = DateTimeOffset.MinValue;
+            _logger.Info("[Kinect] skeleton resume (USB livre)");
+        }
         if (_suspendedForVisual) return;
         if (_access.Ready)
         {

@@ -784,3 +784,33 @@ o hook resolveu (cabo real: suspend->reopen, 120s limpo, fps_avg=30,4).
 
 **Validacao:** build Release 0 avisos, 52/52 testes; hot-unplug fisico
 VALIDADO na TV (Gate A item fechado — falta so' projetor real).
+
+
+## ADR — Arbitragem USB webcam×kinect e recuperacao de drivers (2026-12-10)
+
+**Contexto:** Kinect 1473 + webcam integrada (USB interna) simultaneos
+causam E_NUI_NOTPOWERED e o sensor se desliga (validado: standalone ok,
+juntos falham). Skeleton bridge (KinectModule) tambem compete pelo USB e
+inicia sozinho no boot.
+
+**Decisao:**
+1. `MediaModule.Resolve`: webcam:* e kinect:* sao mutuamente exclusivos —
+   resolver uma classe ejeta as fontes cacheadas da outra ("ultimo pedido
+   vence"). Scene rebuilds re-resolvem as layers ativas, entao a cena
+   visivel sempre fica com o budget. Sources ja' entregues a layers ficam
+   com referencia morta (frame congelado) ate' o proximo rebuild — sem
+   troca no meio do show.
+2. `KinectModule`: skeleton e' o consumidor mais educado — `Update` consulta
+   `UsbCompetitorActive` (MediaModule.HasCameraDeviceSources) e suspende o
+   bridge enquanto qualquer fonte de camera estiver em cache; retoma sozinho
+   quando libera. `MediaModule.DeviceClaimed` suspende o skeleton ANTES do
+   Open do webcam (sem janela de contencao de 1 frame).
+3. Drivers: `pnputil`/CM_* exigem admin (doc MS) — app nao reinicia drivers
+   silenciosamente. Entregue `tools/kinect-recover.ps1` (auto-elevado UAC:
+   restart-device VID_045E + scan-devices + opcional selective suspend off)
+   + botao REC no painel Kinect que o lanca elevado.
+
+**Trade-offs:** scene com webcam+kinect layers = a layer resolvida por
+ultimo vence (ordem das layers decide); skeleton tracking fica suspenso
+enquanto qualquer fonte webcam:/kinect: existir no cache (correto — nao
+dao pra coexistir mesmo); reinicio de driver exige UAC (1 clique).

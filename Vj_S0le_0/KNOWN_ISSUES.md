@@ -219,4 +219,8 @@ Sintoma: Kinect enumerado (LED aceso) mas `NuiInitialize` falha com
 0x8301027F e o sensor desliga (some do PnP). Causa: a webcam integrada
 HD UserFacing tambem e' USB interna — webcam+kinect simultaneos excedem
 banda/energia. Nao e' defeito do hardware: `KinectBridge.exe --stream`
-standalone funciona. Workaround: 1 fonte de camera por vez.
+standalone funciona. Workaround: 1 fonte de camera por vez — agora AUTOMATICO (2026-12-10):
+arbitragem no MediaModule (ultimo pedido vence) + skeleton cedendo USB +
+botao REC/tools\kinect-recover.ps1 para drivers travados. Se o Kinect
+plugado nao for reconhecido: REC (UAC) ou rodar tools\kinect-recover.ps1
+como admin; depois replug na porta USB 2.0.
