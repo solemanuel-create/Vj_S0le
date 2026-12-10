@@ -466,7 +466,7 @@ public sealed class ProjectStore
             }
             item.Days = Math.Clamp(item.Days, 1, 127);
             var act = (item.Action ?? "").Trim().ToLowerInvariant();
-            if (act is not ("scene" or "next" or "prev"))
+            if (act is not ("scene" or "next" or "prev" or "play" or "pause" or "stop"))
             {
                 fixes.Add($"scheduler.action '{item.Action}' -> scene");
                 item.Action = "scene";

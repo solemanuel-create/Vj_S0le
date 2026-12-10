@@ -218,7 +218,7 @@ Equivalente manual: `Vj_S0le_0.exe --list-audio` / `--list-cameras` listam dispo
 - **`--install`**: modo kiosk — program-out fullscreen limpo (sem HUD/overlays) + sem dialogs; o console de operacao fica no monitor principal. Combine com `--out-screen=N`/`--out-res=`.
 - **`--install-register` / `--install-unregister`**: grava/remove `"Vj_S0le_0 Install"` em `HKCU\...\Run` — o app sobe sozinho no boot do Windows, sem admin.
 - **Watchdog**: `Vj_S0le_0.exe --watchdog --target-exe "<exe>" --target-args "--install --no-dialog"` — processo headless que lanca o show e o **reinicia automaticamente** se travar ou morrer. Vigia `heartbeat.json` (~1 Hz: pid/frames/fps/health); stall >15s (`--stall`) ou exit → kill + backoff 30s→5min. Para parar tudo: crie `watchdog.stop` na pasta do exe. Log em `logs/watchdog.log`.
-- **Scheduler** (`scheduler` no projeto, schema v16): `items[]` com `time "HH:mm"`, `days` (bitmask seg=1..dom=64, 127=todos), `action` `scene`/`next`/`prev`, `scene` (indice) e `label`. Dispara por relogio de parede 1x por minuto — ex.: abrir num horario, trocar de cena ao meio-dia.
+- **Scheduler** (`scheduler` no projeto, schema v16): `items[]` com `time "HH:mm"`, `days` (bitmask seg=1..dom=64, 127=todos), `action` `scene`/`next`/`prev`/`play`/`pause`/`stop` (transporte do cinema), `scene` (indice) e `label`. Dispara por relogio de parede 1x por minuto — ex.: abrir num horario, trocar de cena ao meio-dia, dar play na session.
 
 ## Gravacao da saida (MP4)
 

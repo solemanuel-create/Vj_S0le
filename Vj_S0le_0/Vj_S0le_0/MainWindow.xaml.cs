@@ -2190,7 +2190,7 @@ public partial class MainWindow : System.Windows.Window
         // dispatches into Scenes.
         _modules.Add(_render);
         _modules.Add(_scenes);
-        _modules.Add(new Scheduler.SchedulerModule(_project, _scenes, _logger));
+        _modules.Add(new Scheduler.SchedulerModule(_project, _scenes, _logger, _cinema));
         _modules.Add(_midi);
         _modules.Add(_audio!);
         _modules.Add(_shader);

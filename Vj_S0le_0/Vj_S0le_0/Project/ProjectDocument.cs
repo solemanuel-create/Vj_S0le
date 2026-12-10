@@ -1031,7 +1031,8 @@ public sealed class SchedulerItem
     [JsonPropertyName("days")]
     public int Days { get; set; } = 127;
 
-    /// <summary>"scene" (vai p/ Scene), "next", "prev".</summary>
+    /// <summary>"scene" (vai p/ Scene), "next", "prev", "play", "pause",
+    /// "stop" (transporte do cinema).</summary>
     [JsonPropertyName("action")]
     public string Action { get; set; } = "scene";
 

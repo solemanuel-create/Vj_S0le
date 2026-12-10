@@ -18,14 +18,17 @@ public sealed class SchedulerModule : IModule
 {
     private readonly ProjectModule _project;
     private readonly SceneModule _scenes;
+    private readonly Cinema.CinemaModule? _cinema;
     private readonly ILogger _logger;
     private readonly HashSet<string> _fired = new(StringComparer.Ordinal);
     private DateTimeOffset _lastCheck = DateTimeOffset.MinValue;
 
-    public SchedulerModule(ProjectModule project, SceneModule scenes, ILogger logger)
+    public SchedulerModule(ProjectModule project, SceneModule scenes, ILogger logger,
+        Cinema.CinemaModule? cinema = null)
     {
         _project = project;
         _scenes = scenes;
+        _cinema = cinema;
         _logger = logger;
     }
 
@@ -113,6 +116,27 @@ public sealed class SchedulerModule : IModule
     {
         var label = string.IsNullOrWhiteSpace(item.Label) ? $"#{index}" : item.Label;
         var action = (item.Action ?? "scene").Trim().ToLowerInvariant();
+
+        // Acoes de transporte do cinema (ADR F15): play/pause/stop.
+        if (action is "play" or "pause" or "stop")
+        {
+            if (_cinema == null)
+            {
+                _logger.Warn($"[Scheduler] '{label}' {now:HH:mm} acao '{action}' sem CinemaModule");
+                return;
+            }
+            switch (action)
+            {
+                case "play": _cinema.Play(); break;
+                case "pause": _cinema.Pause(); break;
+                case "stop": _cinema.Stop(); break;
+            }
+            FiredCount++;
+            LastFired = $"{label} {now:HH:mm} -> cinema.{action}";
+            _logger.Info($"[Scheduler] FIRE '{label}' {now:yyyy-MM-dd HH:mm} action={action} -> cinema ok");
+            return;
+        }
+
         var count = _scenes.SceneCount;
         int? target = action switch
         {

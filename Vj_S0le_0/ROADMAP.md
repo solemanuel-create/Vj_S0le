@@ -516,7 +516,7 @@ Sensores, estados persistentes, watchdog, boot automático.
 - [x] Heartbeat `heartbeat.json` ~1 Hz (pid/frames/fps/health/scene) — detecta morto e congelado
 - [x] Watchdog headless (`--watchdog --target-exe/--target-args`): relança target, backoff 30s→5min, stop via `watchdog.stop`, log `logs/watchdog.log`
 - [x] `--install` (program-out fullscreen + sem dialogs) e `--install-register/unregister` (HKCU Run, sem admin)
-- [x] `SchedulerModule`: `scheduler.items[]` por relógio de parede (HH:mm + bitmask dias + scene/next/prev)
+- [x] `SchedulerModule`: `scheduler.items[]` por relógio de parede (HH:mm + bitmask dias + scene/next/prev/play/pause/stop do cinema)
 - [x] Estados persistentes: auditados — autosave do projeto já cobre cena/layers/rect/transform/wall/generative/shader/áudio/piano/cinema
 
 **Pendente:** UI do scheduler (hoje JSON/args); watchdog stress-test com freeze real; validar boot no startup em máquina limpa; sensores = os existentes (câmera/Kinect/tracking).
