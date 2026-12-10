@@ -1234,3 +1234,19 @@ O que foi rejeitado: "kinect prioridade fixa" (sources ficam em cache entre
 cenas — bloquearia webcam para sempre apos o primeiro uso do Kinect);
 arbitragem por timestamp/janela (Resolve ja' e' o sinal de demanda);
 reinicio de drivers silencioso no app (impossivel sem admin — UAC obrigatorio).
+
+### 2026-12-10 — reescrita dos shaders da biblioteca sobre o contrato reativo
+
+- **Ghost Arcade — Making ISF shaders** (ghostarcade.live/docs/contribute/shaders):
+  convencao de uniforms de audio reativo (audioLevel/audioBass/audioBeat...) e,
+  principalmente, a regra de **idle fallback** — "give each one an idle fallback
+  such as max(audioBass, 0.25); keeps moving in silence". Aplicado: todo shader
+  da biblioteca mantem movimento proprio com fontes desligadas.
+- **ISF Documentation — Audio Visualizers / Data Types** (docs.isf.video):
+  audio chega como textura imagem nos hosts ISF reais; nosso app usa uniforms
+  escalares (contrato proprio coerente com o pipeline 2D existente) — mantido,
+  pois ja cobre bands+onset+centroid+pitch+tracking, mais rico que o padrao.
+- **Derivative/TouchDesigner — Audio Reactive & Motion Controlled Visuals**:
+  TD injeta bands/motion como uniforms no GLSL TOP — mesmo padrao adotado
+  (u_audio_*/u_kinect_*/u_tracking_*), confirmando que a arquitetura de
+  uniforms escalares e a via dominante em VJ software.

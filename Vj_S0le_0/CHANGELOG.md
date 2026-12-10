@@ -4,6 +4,9 @@ Historico de mudancas no formato Keep a Changelog.
 
 ## [Unreleased]
 
+### Changed
+- **Biblioteca de shaders reescrita sobre o contrato reativo completo:** `plasma.fs`, `audio-rings.fs` e `isf-gradient.isf` agora usam todo o conjunto de uniforms (`u_audio_level/onset/beat/centroid/rms`, `u_kinect_*`, `u_tracking_*`) em vez de so `u_audio_low/mid/high` — reagem a webcam/NDI (via audio bus + tracking), Kinect visual e skeleton de forma coerente com o proposito de arte reativa. Todos com idle fallback (movem mesmo sem sinal — convencao das comunidades ISF/TD). Novo `blob-field.fs` (assinatura Fase 14): grade de celulas que pulsa com `u_tracking_blobs`/mao/presenca e segue o centroide do corpo. Contrato documentado no README. Validado: 4 shaders compilam na GPU e smoke limpo (~28fps, health=Healthy).
+
 ### Fixed
 - **KinectMediaSource — backoff adaptativo:** E_NUI_NOTCONNECTED (0x83010014) e E_NUI_NOTPOWERED (0x8301027F) sobem o retry de 4s para 20s (hardware ausente/sem energia nao volta em 4s — ~900 spawns/hora de churn num soak); volta a 4s quando frames voltam a fluir. Erros transitorios (DEVICE_IN_USE etc.) mantem 4s.
 - **KinectSensorAccess — heartbeat/ready:false:** `{"ready":true,"heartbeat":true}` a cada 3s nao e' mais logado como "sensor online" (vai p/ DEBUG com frames/seen); e `ready:false` nao marcava mais Ready=true (bug latente — linhas de erro sem campo `error` ligavam o sensor fantasma).
