@@ -5790,6 +5790,7 @@ void main()
         _project.MarkDirty("audio-out");
         AudioOut.SetBackend(driver);
         AudioOut.SetDevice("");
+        AudioOut.EnsureStarted(); // abre ja' — feedback imediato se o driver falhar
         _audioOutDevicesLoaded = false;
         RefreshAudioOutDevices();
         if (AudioOutCombo != null)
@@ -5812,6 +5813,7 @@ void main()
         _project.Current.Audio.OutputDevice = id;
         _project.MarkDirty("audio-out");
         AudioOut.SetDevice(id);
+        AudioOut.EnsureStarted(); // reabre no device novo na hora
         StatusText.Text = $"Status: saida '{(id.Length == 0 ? "padrao" : item.Content)}'";
     }
 

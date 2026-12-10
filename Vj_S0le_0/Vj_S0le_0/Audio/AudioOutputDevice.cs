@@ -110,6 +110,7 @@ public sealed class AudioOutputDevice : IDisposable
             if (_backend == backend) return;
             _backend = backend;
             _deviceId = "";
+            _device = null;
             StopLocked();
         }
     }
@@ -233,6 +234,7 @@ public sealed class AudioOutputDevice : IDisposable
         try { _player?.Dispose(); } catch { }
         _player = null;
         _buffer = null;
+        _device = null;
     }
 
     private void UpdateEqLocked()
