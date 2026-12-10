@@ -527,7 +527,14 @@ Sensores, estados persistentes, watchdog, boot automático.
 ### Fase 16 — Iluminação
 DMX, Art-Net, sACN, pixel mapping, ESP32.
 
-**Status:** Planejada; não iniciada.
+**Status:** 🚧 Em implementação (2026-12-10 — software base implementado, gate físico pendente).
+
+**Escopo (ADR em DECISIONS.md, fontes em REFERENCES.md §Fase 16):**
+- [x] `LightingModule`: até 4 universos × 512ch em runtime; patches persistidos fonte→canal (const/audio.low|mid|high|level|onset, tracking.presence|motion|cx|cy, scene, manual) com remap in/out; master dimmer + blackout
+- [x] Outputs: Art-Net OpDmx (UDP 6454), sACN E1.31 (UDP 5568 uni/multicast), serial DMX best-effort — ~40 Hz
+- [x] Pixel maps → ESP32/WLED: `ProgramFramesReady` → downsample → packing "Multi RGB" (3ch/px, 170px/uni)
+- [x] UI `// LIGHT` no inspector + persistência (schema v17)
+- [ ] **Pendente:** fixture editor (perfis moving head), MIDI learn p/ canais, DDP, validação com hardware real (node Art-Net→DMX, WLED)
 
 ### Fase 17 — Profundidade
 Estudo de viabilidade de RealSense, Kinect, etc.

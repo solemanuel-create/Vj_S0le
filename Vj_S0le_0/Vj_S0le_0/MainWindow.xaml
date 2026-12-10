@@ -1218,6 +1218,170 @@
                                 </StackPanel>
                             </Border>
                             <Border Padding="12,8" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1">
+                                <StackPanel>
+                                    <DockPanel>
+                                        <TextBlock Text="// LIGHT" Style="{StaticResource Lbl}"/>
+                                        <TextBlock x:Name="LightingInfoText" Text="off" Style="{StaticResource Mono}" FontSize="9"
+                                                   Foreground="{StaticResource Faint}" HorizontalAlignment="Right"/>
+                                    </DockPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
+                                        <Button x:Name="LightingBtn" Style="{StaticResource SegBtn}" Padding="8,2" Margin="0,0,6,0"
+                                                Click="LightingBtn_Click"
+                                                ToolTip="Iluminação DMX (Fase 16): o app é o consolador — envia universos por Art-Net/sACN/serial; patches ligam fontes (áudio/tracking/cena) a canais">
+                                            <TextBlock x:Name="LightingBtnText" Text="OFF" FontSize="8" FontWeight="Bold"/>
+                                        </Button>
+                                        <Button x:Name="LightingBlackoutBtn" Style="{StaticResource PanelBtn}" Padding="8,2" Margin="0,0,6,0"
+                                                Click="LightingBlackout_Click"
+                                                ToolTip="Blackout: zera todos os canais no envio — fixtures apagam na hora; patches continuam calculando">
+                                            <TextBlock x:Name="LightingBlackoutText" Text="BLACKOUT" FontSize="8" FontWeight="Bold"/>
+                                        </Button>
+                                        <Button x:Name="LightingAddOutBtn" Style="{StaticResource PanelBtn}" Padding="8,2" Margin="0,0,4,0"
+                                                Click="LightingOutputAdd_Click"
+                                                ToolTip="Adiciona output DMX (artnet p/ 255.255.255.255 por padrão — edite target/address abaixo)">
+                                            <TextBlock Text="+ OUT" FontSize="8" FontWeight="Bold"/>
+                                        </Button>
+                                        <Button x:Name="LightingAddPatchBtn" Style="{StaticResource PanelBtn}" Padding="8,2"
+                                                Click="LightingPatchAdd_Click"
+                                                ToolTip="Adiciona patch (canal 1, fonte const 50%)">
+                                            <TextBlock Text="+ PATCH" FontSize="8" FontWeight="Bold"/>
+                                        </Button>
+                                    </StackPanel>
+                                    <DockPanel Margin="0,4,0,0">
+                                        <TextBlock Text="MASTER" Style="{StaticResource Mono}" FontSize="8"
+                                                   Foreground="{StaticResource Faint}"/>
+                                        <TextBlock x:Name="LightingMasterText" Text="100%" Style="{StaticResource Mono}" FontSize="8"
+                                                   HorizontalAlignment="Right"/>
+                                    </DockPanel>
+                                    <Slider x:Name="LightingMasterSlider" Style="{StaticResource ThinSlider}" Minimum="0" Maximum="1"
+                                            ValueChanged="LightingMaster_ValueChanged"
+                                            ToolTip="Master dimmer global (0..1) aplicado a todos os canais no envio"/>
+                                    <TextBlock Text="OUTPUTS — clique seleciona, × remove" Style="{StaticResource Mono}" FontSize="8"
+                                               Foreground="{StaticResource Faint}" Margin="0,4,0,0"/>
+                                    <StackPanel x:Name="LightingOutputsPanel" Margin="0,2,0,0"/>
+                                    <TextBlock Text="PATCHES — fonte → canal DMX" Style="{StaticResource Mono}" FontSize="8"
+                                               Foreground="{StaticResource Faint}" Margin="0,4,0,0"/>
+                                    <StackPanel x:Name="LightingPatchesPanel" Margin="0,2,0,0"/>
+                                    <StackPanel x:Name="LightingOutEditorPanel" Margin="0,6,0,0" Visibility="Collapsed">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="70"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="54"/>
+                                            </Grid.ColumnDefinitions>
+                                            <ComboBox x:Name="LightingOutProtoCombo" FontSize="9" Margin="0,0,4,0"
+                                                      VerticalAlignment="Center" SelectionChanged="LightingOutProto_SelectionChanged"
+                                                      ToolTip="artnet = UDP 6454 OpDmx · sacn = UDP 5568 E1.31 · serial = COMx @250k (best-effort)">
+                                                <ComboBoxItem Content="artnet" Tag="artnet"/>
+                                                <ComboBoxItem Content="sacn" Tag="sacn"/>
+                                                <ComboBoxItem Content="serial" Tag="serial"/>
+                                            </ComboBox>
+                                            <TextBox x:Name="LightingOutTargetBox" Grid.Column="1" FontSize="9" Padding="3,1" Margin="0,0,4,0"
+                                                     LostFocus="LightingOutTarget_Commit" KeyDown="LightingEditor_KeyDown"
+                                                     ToolTip="IP destino (vazio = broadcast artnet / multicast sacn) ou porta COM p/ serial"/>
+                                            <TextBox x:Name="LightingOutAddrBox" Grid.Column="2" FontSize="9" Padding="3,1"
+                                                     LostFocus="LightingOutAddr_Commit" KeyDown="LightingEditor_KeyDown"
+                                                     ToolTip="Endereço: Port-Address Art-Net 0-32767 ou universe sACN 1-63999"/>
+                                        </Grid>
+                                        <Grid Margin="0,3,0,0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="42"/>
+                                                <ColumnDefinition Width="42"/>
+                                                <ColumnDefinition Width="42"/>
+                                                <ColumnDefinition Width="48"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBox x:Name="LightingOutSrcUniBox" FontSize="9" Padding="3,1" Margin="0,0,3,0"
+                                                     LostFocus="LightingOutSrcUni_Commit" KeyDown="LightingEditor_KeyDown"
+                                                     ToolTip="Universo de origem no app (0-3)"/>
+                                            <TextBox x:Name="LightingOutFpsBox" Grid.Column="1" FontSize="9" Padding="3,1" Margin="0,0,3,0"
+                                                     LostFocus="LightingOutFps_Commit" KeyDown="LightingEditor_KeyDown"
+                                                     ToolTip="Refresh Hz (1-60, default 40)"/>
+                                            <CheckBox x:Name="LightingOutMcastBox" Grid.Column="2" FontSize="8" VerticalAlignment="Center" Margin="0,0,3,0"
+                                                      Checked="LightingOutMcast_Changed" Unchecked="LightingOutMcast_Changed"
+                                                      ToolTip="sACN multicast p/ grupo 239.255.x.y do universo"/>
+                                            <TextBlock Grid.Column="3" Text="mcast" Style="{StaticResource Mono}" FontSize="8"
+                                                       Foreground="{StaticResource Faint}" VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </StackPanel>
+                                    <StackPanel x:Name="LightingPatchEditorPanel" Margin="0,6,0,0" Visibility="Collapsed">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="36"/>
+                                                <ColumnDefinition Width="118"/>
+                                                <ColumnDefinition Width="40"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBox x:Name="LightingPatchChBox" FontSize="9" Padding="3,1" Margin="0,0,4,0"
+                                                     LostFocus="LightingPatchCh_Commit" KeyDown="LightingEditor_KeyDown"
+                                                     ToolTip="Canal DMX 1-512"/>
+                                            <ComboBox x:Name="LightingPatchSrcCombo" Grid.Column="1" FontSize="9" Margin="0,0,4,0"
+                                                      VerticalAlignment="Center" SelectionChanged="LightingPatchSrc_SelectionChanged"
+                                                      ToolTip="Fonte do sinal — const/manual usam o campo VALUE">
+                                                <ComboBoxItem Content="const" Tag="const"/>
+                                                <ComboBoxItem Content="manual" Tag="manual"/>
+                                                <ComboBoxItem Content="audio.low" Tag="audio.low"/>
+                                                <ComboBoxItem Content="audio.mid" Tag="audio.mid"/>
+                                                <ComboBoxItem Content="audio.high" Tag="audio.high"/>
+                                                <ComboBoxItem Content="audio.level" Tag="audio.level"/>
+                                                <ComboBoxItem Content="audio.onset" Tag="audio.onset"/>
+                                                <ComboBoxItem Content="audio.peak" Tag="audio.peak"/>
+                                                <ComboBoxItem Content="tracking.presence" Tag="tracking.presence"/>
+                                                <ComboBoxItem Content="tracking.motion" Tag="tracking.motion"/>
+                                                <ComboBoxItem Content="tracking.cx" Tag="tracking.cx"/>
+                                                <ComboBoxItem Content="tracking.cy" Tag="tracking.cy"/>
+                                                <ComboBoxItem Content="scene" Tag="scene"/>
+                                            </ComboBox>
+                                            <TextBox x:Name="LightingPatchValueBox" Grid.Column="2" FontSize="9" Padding="3,1" Margin="0,0,4,0"
+                                                     LostFocus="LightingPatchValue_Commit" KeyDown="LightingEditor_KeyDown"
+                                                     ToolTip="Valor 0-1 das fontes const/manual"/>
+                                            <TextBox x:Name="LightingPatchLabelBox" Grid.Column="3" FontSize="9" Padding="3,1"
+                                                     LostFocus="LightingPatchLabel_Commit" KeyDown="LightingEditor_KeyDown"
+                                                     ToolTip="Rótulo livre"/>
+                                        </Grid>
+                                        <Grid Margin="0,3,0,0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="36"/>
+                                                <ColumnDefinition Width="50"/>
+                                                <ColumnDefinition Width="50"/>
+                                                <ColumnDefinition Width="50"/>
+                                                <ColumnDefinition Width="50"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBox x:Name="LightingPatchInMinBox" FontSize="9" Padding="3,1" Margin="0,0,3,0"
+                                                     LostFocus="LightingPatchInMin_Commit" KeyDown="LightingEditor_KeyDown"
+                                                     ToolTip="in_min — início da janela da fonte"/>
+                                            <TextBox x:Name="LightingPatchInMaxBox" Grid.Column="1" FontSize="9" Padding="3,1" Margin="0,0,3,0"
+                                                     LostFocus="LightingPatchInMax_Commit" KeyDown="LightingEditor_KeyDown"
+                                                     ToolTip="in_max — fim da janela da fonte"/>
+                                            <TextBox x:Name="LightingPatchOutMinBox" Grid.Column="2" FontSize="9" Padding="3,1" Margin="0,0,3,0"
+                                                     LostFocus="LightingPatchOutMin_Commit" KeyDown="LightingEditor_KeyDown"
+                                                     ToolTip="out_min — DMX 0-255 no início da janela"/>
+                                            <TextBox x:Name="LightingPatchOutMaxBox" Grid.Column="3" FontSize="9" Padding="3,1" Margin="0,0,3,0"
+                                                     LostFocus="LightingPatchOutMax_Commit" KeyDown="LightingEditor_KeyDown"
+                                                     ToolTip="out_max — DMX 0-255 no fim da janela"/>
+                                            <TextBlock Grid.Column="4" Text="in min/max → out min/max" Style="{StaticResource Mono}" FontSize="8"
+                                                       Foreground="{StaticResource Faint}" VerticalAlignment="Center"/>
+                                        </Grid>
+                                        <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
+                                            <CheckBox x:Name="LightingPatchEnabledBox" FontSize="8" VerticalAlignment="Center" Margin="0,0,8,0"
+                                                      Checked="LightingPatchEnabled_Changed" Unchecked="LightingPatchEnabled_Changed"
+                                                      ToolTip="Patch ativo"/>
+                                            <TextBlock Text="patch on" Style="{StaticResource Mono}" FontSize="8"
+                                                       Foreground="{StaticResource Faint}" VerticalAlignment="Center"/>
+                                            <TextBlock Text="UNI" Style="{StaticResource Mono}" FontSize="8" Margin="12,0,0,0"
+                                                       Foreground="{StaticResource Faint}" VerticalAlignment="Center"/>
+                                            <TextBox x:Name="LightingPatchUniBox" FontSize="9" Padding="3,1" Width="34" Margin="4,0,0,0"
+                                                     LostFocus="LightingPatchUni_Commit" KeyDown="LightingEditor_KeyDown"
+                                                     ToolTip="Universo de destino no app (0-3)"/>
+                                        </StackPanel>
+                                    </StackPanel>
+                                    <TextBlock x:Name="LightingStatusText" Text="" Style="{StaticResource Mono}" FontSize="8"
+                                               Foreground="{StaticResource Muted}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                                    <TextBlock Text="pixel_maps editáveis via JSON do projeto (W*H px → universos 'Multi RGB' p/ WLED)"
+                                               Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}" Margin="0,2,0,0"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Padding="12,8" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1">
                                 <DockPanel>
                                     <TextBlock Text="// WALL" Style="{StaticResource Lbl}"/>
                                     <TextBlock x:Name="WallInfoText" Text="off" Style="{StaticResource Mono}" FontSize="9"

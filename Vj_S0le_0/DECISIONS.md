@@ -901,3 +901,45 @@ permite retomar; kiosk = fullscreen sem dialogs + boot no startup.
 watchdog não detecta deadlock dentro do render se frames continuarem
 (improvável — freeze congela frames); scheduler por minuto pode disparar
 tarde se o app dormir — aceitável p/ instalação.
+
+## ADR — Fase 16: Iluminação (DMX/Art-Net/sACN/pixel mapping/ESP32)
+
+**Contexto:** o app vira consolador de iluminação — envia universos DMX por
+rede para fixtures (moving heads via nodes Art-Net/sACN→DMX, strips LED,
+ESP32/WLED). Referentes: VJ-LINK (par direto, mas ele RECEBE DMX da mesa;
+nós enviamos), Art-Net 4 spec, ANSI E1.31, docs WLED. Pesquisa completa em
+REFERENCES.md (seção Fase 16).
+
+**Decisões:**
+
+1. **Modelo: até 4 universos × 512 canais em runtime** (`LightingModule`).
+   Canais DMX são estado vivo — NÃO persistem (como faders de mesa: o
+   estado da instalação é o projeto, o estado das lâmpadas é ao vivo).
+   Persistem apenas `patches` (fonte→canal), `outputs` e `pixel_maps`.
+2. **Fontes de patch (schema v17):** `const`, `audio.low|mid|high|level|
+   onset`, `tracking.presence|motion|cx|cy`, `scene` (índice/count),
+   `manual` (valor via UI/API). Cada patch tem remap `in_min/in_max →
+   out_min/out_max` — equivale ao "fixture profile" mínimo sem editor de
+   fixtures (adiado). Master dimmer e blackout aplicados no envio.
+3. **Outputs:** `artnet` (UDP 6454, OpDmx, unicast p/ IP ou broadcast),
+   `sacn` (UDP 5568, E1.31 unicast ou multicast 239.255.x.y), `serial`
+   (COMx @250k, best-effort — SerialPort não emite BREAK/MAB real;
+   clones USB-DMX baratos aceitam start-code 0x00; validar com hardware).
+   Cada output escolhe `source_universe` (qual buffer) + endereço destino
+   (Port-Address Art-Net 0–32767 ou universe sACN 1–63999). Refresh
+   ~40 Hz/universe — recomendação WLED p/ fluxo fluido.
+4. **Pixel mapping p/ ESP32/WLED:** subscrição de `ProgramFramesReady`
+   (BGRA bottom-up do program-out) → downsample nearest-neighbor p/
+   `width×height` do mapa → packing RGB 3ch/px no início do universo do
+   mapa (convenção "Multi RGB" do WLED: 170 px/uni). `flip_v` default on
+   (BGRA é bottom-up → top-down). Throttle próprio por mapa (default 20
+   Hz). Cobre "ESP32" sem protocolo novo: WLED já fala Art-Net/sACN.
+   DDP fica no backlog.
+5. **Ordem de escrita no frame:** patches primeiro, pixel maps depois
+   (mapa sobrescreve sua faixa de canais — documentado).
+
+**Trade-offs:** sem fixture editor (perfis de moving head com PT/LS/etc.
+ficam p/ iteração futura — patches manuais cobrem o caso comum de dimmer/
+strobe/color); serial DMX é best-effort até validar dongle real; pixel
+map lê frame inteiro mas só amostra W×H pixels (custo ~negligível a 20 Hz);
+sACN multicast exige IGMP snooping no switch p/ >2 universes (nota na UI).

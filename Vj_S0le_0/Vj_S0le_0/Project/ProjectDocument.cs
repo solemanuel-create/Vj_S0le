@@ -10,7 +10,7 @@ namespace Vj_S0le_0.Project;
 
 public sealed class ProjectDocument
 {
-    public const int CurrentSchemaVersion = 16;
+    public const int CurrentSchemaVersion = 17;
 
     [JsonPropertyName("schema_version")]
     public int SchemaVersion { get; set; } = CurrentSchemaVersion;
@@ -75,6 +75,10 @@ public sealed class ProjectDocument
     /// <summary>Cenas disparadas por horario (Fase 15 — instalacoes).</summary>
     [JsonPropertyName("scheduler")]
     public SchedulerSettings Scheduler { get; set; } = new();
+
+    /// <summary>Iluminacao DMX/Art-Net/sACN (Fase 16).</summary>
+    [JsonPropertyName("lighting")]
+    public LightingSettings Lighting { get; set; } = new();
 
     [JsonPropertyName("program_out")]
     public ProgramOutSettings ProgramOut { get; set; } = new();
@@ -1044,4 +1048,135 @@ public sealed class SchedulerItem
     /// <summary>Rotulo livre p/ operador (aparece no log/UI).</summary>
     [JsonPropertyName("label")]
     public string Label { get; set; } = "";
+}
+
+/// <summary>
+/// Iluminacao (Fase 16): o app e' o consolador — mantem ate 4 universos
+/// DMX de 512ch em runtime e envia por Art-Net/sACN/serial. Canais sao
+/// estado vivo (nao persistem); persistem patches (fonte→canal), outputs
+/// e pixel maps. ADR em DECISIONS.md.
+/// </summary>
+public sealed class LightingSettings
+{
+    [JsonPropertyName("enabled")]
+    public bool Enabled { get; set; }
+
+    /// <summary>Master dimmer global 0..1 aplicado no envio.</summary>
+    [JsonPropertyName("master")]
+    public double Master { get; set; } = 1.0;
+
+    [JsonPropertyName("outputs")]
+    public List<LightingOutput> Outputs { get; set; } = new();
+
+    [JsonPropertyName("patches")]
+    public List<LightingPatch> Patches { get; set; } = new();
+
+    [JsonPropertyName("pixel_maps")]
+    public List<LightingPixelMap> PixelMaps { get; set; } = new();
+}
+
+/// <summary>Destino de um universo DMX.</summary>
+public sealed class LightingOutput
+{
+    /// <summary>"artnet" | "sacn" | "serial".</summary>
+    [JsonPropertyName("protocol")]
+    public string Protocol { get; set; } = "artnet";
+
+    [JsonPropertyName("enabled")]
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>IP destino (artnet/sacn) ou porta COM (serial, ex.: "COM3").</summary>
+    [JsonPropertyName("target")]
+    public string Target { get; set; } = "";
+
+    /// <summary>Universo de origem no app (0..3).</summary>
+    [JsonPropertyName("source_universe")]
+    public int SourceUniverse { get; set; }
+
+    /// <summary>Endereco destino: Port-Address Art-Net 0..32767
+    /// (net&lt;&lt;8|subnet&lt;&lt;4|uni) ou universe sACN 1..63999.</summary>
+    [JsonPropertyName("address")]
+    public int Address { get; set; }
+
+    /// <summary>sACN: enviar para o grupo multicast derivado do universo
+    /// (ignorado no unicast — Target e' o IP do receptor).</summary>
+    [JsonPropertyName("multicast")]
+    public bool Multicast { get; set; }
+
+    /// <summary>Refresh do universo em Hz (default 40 — fluidez WLED).</summary>
+    [JsonPropertyName("fps")]
+    public double Fps { get; set; } = 40;
+}
+
+/// <summary>Patch: liga uma fonte a um canal DMX com remap in/out.</summary>
+public sealed class LightingPatch
+{
+    [JsonPropertyName("enabled")]
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>Universo de destino no app (0..3).</summary>
+    [JsonPropertyName("universe")]
+    public int Universe { get; set; }
+
+    /// <summary>Canal DMX 1..512.</summary>
+    [JsonPropertyName("channel")]
+    public int Channel { get; set; } = 1;
+
+    /// <summary>Fonte: const|manual|audio.low|audio.mid|audio.high|
+    /// audio.level|audio.onset|audio.peak|tracking.presence|
+    /// tracking.motion|tracking.cx|tracking.cy|scene.</summary>
+    [JsonPropertyName("source")]
+    public string Source { get; set; } = "const";
+
+    /// <summary>Janela de entrada da fonte (unidades da fonte, tipico 0..1).</summary>
+    [JsonPropertyName("in_min")]
+    public double InMin { get; set; }
+    [JsonPropertyName("in_max")]
+    public double InMax { get; set; } = 1.0;
+
+    /// <summary>Saida DMX 0..255.</summary>
+    [JsonPropertyName("out_min")]
+    public double OutMin { get; set; }
+    [JsonPropertyName("out_max")]
+    public double OutMax { get; set; } = 255;
+
+    /// <summary>Valor 0..1 das fontes const/manual (manual = fader vivo).</summary>
+    [JsonPropertyName("value")]
+    public double Value { get; set; } = 0.5;
+
+    [JsonPropertyName("label")]
+    public string Label { get; set; } = "";
+}
+
+/// <summary>
+/// Pixel map: regiao do program-out → LEDs enderecaveis (ESP32/WLED,
+/// modo "Multi RGB": 170px RGB por universo). Escreve nos universos do
+/// app a partir de `universe`; precisa de W*H/170 universos contiguos.
+/// </summary>
+public sealed class LightingPixelMap
+{
+    [JsonPropertyName("enabled")]
+    public bool Enabled { get; set; } = true;
+
+    [JsonPropertyName("label")]
+    public string Label { get; set; } = "";
+
+    /// <summary>Universo inicial no app (0..3).</summary>
+    [JsonPropertyName("universe")]
+    public int Universe { get; set; }
+
+    /// <summary>Resolucao do mapa em pixels (ex.: 32x16 = matriz 512px).</summary>
+    [JsonPropertyName("width")]
+    public int Width { get; set; } = 32;
+    [JsonPropertyName("height")]
+    public int Height { get; set; } = 16;
+
+    /// <summary>Taxa de atualizacao do mapa em Hz.</summary>
+    [JsonPropertyName("fps")]
+    public double Fps { get; set; } = 20;
+
+    /// <summary>BGRA do program-out e' bottom-up: flip p/ top-down
+    /// (WLED espera linha 0 no topo).</summary>
+    [JsonPropertyName("flip_v")]
+    public bool FlipV { get; set; } = true;
 }

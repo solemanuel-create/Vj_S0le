@@ -1282,3 +1282,23 @@ reinicio de drivers silencioso no app (impossivel sem admin — UAC obrigatorio)
 | [interactiveimmersivehq/Stalker](https://github.com/interactiveimmersivehq/Stalker) | Watchdog p/ TouchDesigner: heartbeat por TCP do projeto, restart em stall, screenshot+log no crash, reboot após crashes repetidos. Padrão "app emite sinal de vida". |
 | [pixeldestrukt/vj-show](https://github.com/pixeldestrukt/vj-show) | Player generativo unattended: schedule avança por **show-time de timer, não por frames** — janela oculta/throttled não perde o ritmo. Aplicado no SchedulerModule (relógio de parede). |
 | [Exaplay 3 docs](https://docs.exaplay.one/v3.5/workflows/installations) | Auto-Heal: estado de playback salvo continuamente, watchdog service reinicia e **retoma de onde parou**; scheduler open/close; kiosk = 1 PC + auto-restart + Ethernet. |
+
+### Iluminação / DMX / Art-Net / sACN / ESP32 (Fase 16, 2026-12-10)
+
+| Recurso | O que foi observado |
+|---|---|
+| [Art-Net 4 spec (art-net.org.uk)](https://art-net.org.uk/downloads/art-net.pdf) | OpDmx `0x5000` LE, header 18B: `"Art-Net\0"` + opcode + protVer 14 + sequence + physical + universe (15-bit: Net<<8 \| SubNet<<4 \| Universe) + length BE + payload. UDP 6454. Port-Address válido 1–32767 (0 deprecado p/ compat sACN). Sequence=0 desativa reorder. |
+| [Exaplay 3 — Art-Net/DMX](https://docs.exaplay.one/v3.5/features/artnet-dmx) | Confirma layout do OpDmx; envia só até o maior canal escrito (par, 2–512) — nós enviaremos 512 fixo por simplicidade/determinismo. |
+| [ANSI E1.31-2018 (sACN)](https://tsp.esta.org/tsp/documents/docs/E1-31-2018.pdf) + [sacn-unofficial Packet-Structure.pdf](https://docs.rs/crate/sacn-unofficial/latest/source/documentation/Packet-Structure.pdf) | 3 PDUs ACN aninhados (root→framing→DMP), cada um abrindo com flags-and-length `0x7xxx` (12 bits = resto do pacote), proto `0x0004`, CID UUID, priority default 100; framing carrega universe 32-bit + sequence; DMP carrega universe 16-bit + start code 0 + length 513 + slots. UDP 5568; multicast 239.255.x.y derivado do universe ou unicast. Big-endian em tudo. |
+| [KromaDMX — sACN explained](https://kromadmx.app/protocols/sacn/) | Universes sACN são 1–63999 (diferente do Art-Net 0–32767). |
+| [skyplayser/VJ-LINK](https://github.com/skyplayser/VJ-LINK) + [wiki-desk](https://skyplayser.github.io/VJ-LINK/wiki-desk.html) + [wiki-connections](https://skyplayser.github.io/VJ-LINK/wiki-connections.html) | **Par direto do projeto** (VJ controlado por mesa de luz — nós fazemos o inverso). Padrões aproveitáveis: (1) app se comporta como "fixture" — aqui o app é o **consolador** que envia DMX; (2) canais com start address e lista CSV patchável na mesa; (3) "só canais que mudam atuam" — overlap manual×DMX; (4) seleção de adaptador de rede p/ não vazar pacotes; (5) contadores de pacotes e valores vivos na UI. Escopo deles: master/strobe/scene/transição/tempo + 5 slots de cor + 4 layers — nosso equivalente: universos DMX com patches por fonte. |
+| [WLED docs — E1.31/Art-Net](https://kno.wled.ge/interfaces/e1.31-dmx/) + [settings](https://kno.wled.ge/features/settings/) | **ESP32 = WLED**: recebe Art-Net/sACN nativo, modo DMX "Multi RGB" empacota 170 px RGB/universe; start universe + DMX start address + timeout; recomenda ≤3 universes p/ 40fps fluido; sACN unicast por IP se 1–2 controllers, multicast p/ vários. DDP também suportado (adiado). |
+| [PixDrive — WLED Art-Net/sACN setup](https://pixdrive.studio/en/wled-art-net-sacn-setup/) + [ESP32-Artnet-Node-receiver](https://github.com/mdethmers/ESP32-Artnet-Node-receiver) | Confirma "Multi RGB": 3 canais/px consecutivos; universes por output; pixels/fixture p/ copiar em tiras; universe Art-Net conta de 0, sACN de 1 — pegadinha clássica de patch. |
+| [Resolume/VJ consoles — DMX out](https://resolume.com) (conhecimento consolidado) | Prática de mesa: Art-Net/sACN unicast ao IP do node dongle (Art-Net→DMX físico tipo ENTTEC/Open DMX); DMX físico direto exige dongle USB-serial — no MVP o serial é best-effort (break/MAB não é trivial via SerialPort). |
+
+**Decisões de escopo F16 (registradas em DECISIONS.md):** app mantém até 4
+universos DMX de 512ch em runtime; patches persistidos mapeiam fonte
+(const/áudio/tracking/cena) → canal com remap in/out; outputs Art-Net +
+sACN + serial best-effort a ~40 Hz; pixel maps leem `ProgramFramesReady`
+(program-out BGRA) e empacotam RGB p/ modo "Multi RGB" do WLED — cobre o
+"ESP32" do roadmap sem protocolo novo.

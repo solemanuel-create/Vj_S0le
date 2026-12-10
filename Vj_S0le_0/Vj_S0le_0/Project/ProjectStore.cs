@@ -241,6 +241,8 @@ public sealed class ProjectStore
             // (default device, vol 0.8, EQ flat), so nothing to backfill.
             // v15 -> v16: scheduler defaults through the deserializer
             // (disabled, empty items), so nothing to backfill.
+            // v16 -> v17: lighting defaults through the deserializer
+            // (disabled, no outputs/patches/pixel maps), so nothing to backfill.
             doc.SchemaVersion++;
         }
         doc.AppVersion = "0.18.0-installations";
@@ -293,6 +295,7 @@ public sealed class ProjectStore
         doc.Wall = EnsureSection(doc.Wall, "wall", () => new WallSettings());
         doc.OutputTransform = EnsureSection(doc.OutputTransform, "output_transform", () => new OutputTransformSettings());
         doc.Scheduler = EnsureSection(doc.Scheduler, "scheduler", () => new SchedulerSettings());
+        doc.Lighting = EnsureSection(doc.Lighting, "lighting", () => new LightingSettings());
         doc.AdvancedOutput = EnsureSection(doc.AdvancedOutput, "advanced_output", () => new AdvancedOutputSettings());
 
         // Top-level collections.
@@ -313,6 +316,9 @@ public sealed class ProjectStore
         doc.Wall.Screens = EnsureList(doc.Wall.Screens, "wall.screens");
         doc.Wall.Scenes = EnsureList(doc.Wall.Scenes, "wall.scenes");
         doc.AdvancedOutput.Screens = EnsureList(doc.AdvancedOutput.Screens, "advanced_output.screens");
+        doc.Lighting.Outputs = EnsureList(doc.Lighting.Outputs, "lighting.outputs");
+        doc.Lighting.Patches = EnsureList(doc.Lighting.Patches, "lighting.patches");
+        doc.Lighting.PixelMaps = EnsureList(doc.Lighting.PixelMaps, "lighting.pixel_maps");
 
         // Scenes keep their index: replace null entries with an empty scene.
         for (int i = 0; i < doc.Scenes.Count; i++)
@@ -363,6 +369,9 @@ public sealed class ProjectStore
         doc.MediaBank.RemoveAll(entry => entry is null);
         doc.Midi.Mappings.RemoveAll(mapping => mapping is null);
         doc.Cinema.Cues.RemoveAll(cue => cue is null);
+        doc.Lighting.Outputs.RemoveAll(o => o is null);
+        doc.Lighting.Patches.RemoveAll(p => p is null);
+        doc.Lighting.PixelMaps.RemoveAll(m => m is null);
 
         foreach (var screen in doc.AdvancedOutput.Screens)
         {
@@ -472,6 +481,49 @@ public sealed class ProjectStore
                 item.Action = "scene";
             }
         }
+
+        var light = doc.Lighting ??= new LightingSettings();
+        light.Master = ClampV("lighting.master", light.Master, 0.0, 1.0, 1.0);
+        light.Outputs ??= new List<LightingOutput>();
+        light.Patches ??= new List<LightingPatch>();
+        light.PixelMaps ??= new List<LightingPixelMap>();
+        foreach (var output in light.Outputs)
+        {
+            if (output is null) continue;
+            var proto = (output.Protocol ?? "").Trim().ToLowerInvariant();
+            if (proto is not ("artnet" or "sacn" or "serial"))
+            {
+                fixes.Add($"lighting.output.protocol '{output.Protocol}' -> artnet");
+                output.Protocol = "artnet";
+            }
+            output.SourceUniverse = Math.Clamp(output.SourceUniverse, 0, Vj_S0le_0.Lighting.DmxProtocol.MaxAppUniverses - 1);
+            output.Fps = ClampV("lighting.output.fps", output.Fps, 1.0, 60.0, 40.0);
+            output.Address = proto == "sacn"
+                ? Math.Clamp(output.Address, 1, Vj_S0le_0.Lighting.DmxProtocol.SacnMaxUniverse)
+                : Math.Clamp(output.Address, 0, Vj_S0le_0.Lighting.DmxProtocol.ArtNetMaxAddress);
+        }
+        light.Outputs.RemoveAll(o => o is null);
+        foreach (var patch in light.Patches)
+        {
+            if (patch is null) continue;
+            patch.Universe = Math.Clamp(patch.Universe, 0, Vj_S0le_0.Lighting.DmxProtocol.MaxAppUniverses - 1);
+            patch.Channel = Math.Clamp(patch.Channel, 1, Vj_S0le_0.Lighting.DmxProtocol.UniverseSize);
+            patch.InMin = ClampV("lighting.patch.in_min", patch.InMin, -10.0, 10.0, 0.0);
+            patch.InMax = ClampV("lighting.patch.in_max", patch.InMax, -10.0, 10.0, 1.0);
+            patch.OutMin = ClampV("lighting.patch.out_min", patch.OutMin, 0.0, 255.0, 0.0);
+            patch.OutMax = ClampV("lighting.patch.out_max", patch.OutMax, 0.0, 255.0, 255.0);
+            patch.Value = ClampV("lighting.patch.value", patch.Value, 0.0, 1.0, 0.5);
+        }
+        light.Patches.RemoveAll(p => p is null);
+        foreach (var map in light.PixelMaps)
+        {
+            if (map is null) continue;
+            map.Universe = Math.Clamp(map.Universe, 0, Vj_S0le_0.Lighting.DmxProtocol.MaxAppUniverses - 1);
+            map.Width = Math.Clamp(map.Width, 1, 1024);
+            map.Height = Math.Clamp(map.Height, 1, 1024);
+            map.Fps = ClampV("lighting.pixel_map.fps", map.Fps, 1.0, 60.0, 20.0);
+        }
+        light.PixelMaps.RemoveAll(m => m is null);
 
         var advanced = doc.AdvancedOutput ??= new AdvancedOutputSettings();
         advanced.Screens ??= new List<AdvancedScreenData>();

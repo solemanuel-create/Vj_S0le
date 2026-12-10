@@ -5,6 +5,14 @@ Historico de mudancas no formato Keep a Changelog.
 ## [Unreleased]
 
 ### Added
+- **Fase 16 — Iluminação (schema v17):**
+  - **LightingModule**: consolidador de iluminação com até 4 universos DMX de 512 canais em runtime; patches persistidos fonte→canal (const/audio.low|mid|high|level|onset, tracking.presence|motion|cx|cy, scene, manual) com remap in/out; master dimmer + blackout.
+  - **Outputs**: Art-Net OpDmx (UDP 6454), sACN E1.31 (UDP 5568 uni/multicast), serial DMX best-effort — ~40 Hz.
+  - **Pixel maps → ESP32/WLED**: `ProgramFramesReady` → downsample → packing "Multi RGB" (3ch/px, 170px/uni).
+  - **UI `// LIGHT`** no inspector: ON/OFF, master dimmer, BLACKOUT, lista de outputs e patches com editor inline; persistência no projeto.
+  - **Pendente:** fixture editor (perfis moving head), MIDI learn p/ canais, DDP, validação com hardware real (node Art-Net→DMX, WLED).
+  - **Build**: adicionada dependência `System.IO.Ports` 9.0.0 para serial DMX.
+
 - **Fase 15 — Instalações Interativas (schema v16):**
   - **Heartbeat** (`Install/Heartbeat.cs`): o app grava `heartbeat.json` ~1 Hz no DataDir com pid/frames/fps/health/scene — detecta processo morto E vivo-mas-congelado (frame counter parado).
   - **Watchdog** (`Install/WatchdogRunner.cs`): `Vj_S0le_0.exe --watchdog --target-exe <exe> --target-args "<args>"` — segunda instância headless que lança o target, vigia o heartbeat e reinicia com backoff exponencial 30s→5min. Parada via `watchdog.stop` no DataDir (mata target e sai). Log em `logs/watchdog.log`.
