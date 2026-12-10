@@ -2936,6 +2936,8 @@ public partial class MainWindow : System.Windows.Window
                 NdiHint.Text = "nenhuma fonte NDI (abra o NDI Test Patterns ou Studio Monitor)";
                 return;
             }
+            if (NdiSectionExp is { IsExpanded: false })
+                NdiSectionExp.IsExpanded = true;
             foreach (var (name, url) in sources)
             {
                 var btn = new Button
@@ -3348,6 +3350,8 @@ public partial class MainWindow : System.Windows.Window
     private void UpdateKinectMicButton()
     {
         if (KinectMicBtn == null || _project == null || _scenes == null) return;
+        if (KinectSectionExp is { IsExpanded: false } && _project.Current.Kinect.Enabled)
+            KinectSectionExp.IsExpanded = true;
         var scene = _project.Current.Scenes[_scenes.ActiveSceneIndex];
         var on = scene.Layers.Any(l =>
             l.MediaUri != null

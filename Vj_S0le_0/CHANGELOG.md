@@ -16,7 +16,10 @@ Historico de mudancas no formato Keep a Changelog.
     - **`PIANO POR CAMERA` colapsável:** box virou `Expander` fechado; auto-expande quando o piano liga (tecla P / toggle). Threshold/sustain/force/root/grid/escala dentro dele.
     - **`// LAYERS` — toggle de áudio por layer:** layers de vídeo ganham botão "A" na linha (acende = trilha na mix via VideoAudioBus, alimenta shaders reativos + WASAPI). Resolve a limitação do transport AUDIO (que só controla o 1º clip de vídeo). Tooltip do botão AUDIO aponta para o controle por layer.
     - **Menu Opções:** separadores visuais entre os grupos Qualidade / Mídia / Saída.
-    - **Pendente (rodada 4+):** EQ do AUDIO segue aberto (controle principal do mixer — decisão), avaliar colapsar `// CAMERA/KINECT` quando o projeto não usa câmera, `// MAPPING CONTEXT` já está enxuto (surface/slice + rect XY pad) — candidato a reorganização só se surgir mais de 3 surfaces.
+    - **`// LAYERS` subiu no inspector:** a lista de layers (`LayerListPanel`) agora fica logo após o header `// LAYERS / INSPECTOR`, antes de `// MATRIX`/`// MAPPING CONTEXT` — fluxo "escolher layer → configurar" em vez de lista soterrada após ~200 linhas de inspector.
+    - **Fontes secundárias colapsáveis:** `NDI FONTES` virou `Expander` fechado (auto-expande quando a busca encontra fontes); painel `KINECT` abre fechado e **auto-expande quando `kinect.enabled`** no projeto.
+    - **Nota de arquitetura:** `// MATRIX` é layer×cena (visão de cenas), não mapping de surface — permanece junto a LAYERS por afinidade correta.
+    - **Pendente (rodada 5+):** medir scroll do inspector em 768p, estados vazios do MAPPING CONTEXT já existem ("sem surfaces"/"--"), considerar colapsar `// CAMERA` (lista+NDI+vídeo) quando a cena já tem fontes suficientes.
 
 ### Added
 - **Fase 22 — Video local com áudio / clip A/V (schema v19; validação ao vivo pendente):**
