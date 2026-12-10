@@ -73,15 +73,15 @@ experiência real)** especializado em:
 | 1 | Motor Basico | ✅ Concluída | Smoke 10/10 `clean`, `handles_delta=0`, GPU `p50=0,38ms`, 96 FPS na GTX 1650 e validação visual na saída 2x2/4K |
 | 2 | Projetos | ✅ Concluída no software | Roundtrip UI por handlers reais, JSON versionado, backups, autosave e recovery |
 | 3 | Midia/Codecs | ✅ Concluída | PNG/JPG/BMP, webcam, MF/NV12 na GPU; 1080p medido a ~91 FPS |
-| 4 | Saidas | ? Conclu?da | Preview/fullscreen/segunda tela, projetor BenQ validado (UI tela 1 + fullscreen Display 2), hot-plug e lat?ncia GPU dentro do budget |
-| 5 | Performance VJ | ? Conclu?da | Cenas, crossfade, presets, banco e soak de 1h (`fps_avg=110,10`) |
+| 4 | Saidas | ✅ Concluída | Preview/fullscreen/segunda tela, projetor BenQ validado (UI tela 1 + fullscreen Display 2), hot-plug e latência dentro do budget |
+| 5 | Performance VJ | ✅ Concluída | Cenas, crossfade, presets, banco e soak de 1h (`fps_avg=110,10`) |
 | 6 | Video Mapping | Pronta para gate físico | Homografia, máscaras, editor `M`, persistência e 8 quads a 86,6 FPS |
-| 7 | MIDI | ? Conclu?da | winmm in/out, learn, MIDI MAP, persist?ncia, hot-plug e APC40 validado (Gate B) |
+| 7 | MIDI | ✅ Concluída | winmm in/out, learn, MIDI MAP, persistência, hot-plug e APC40 validado (Gate B) |
 | 8 | Webcam Piano | Pronta para gate físico | Frame differencing, escalas, note on/off e smoke sintético |
 | 9 | Audio Reativo | Pronta para gate físico | waveIn, FFT, bandas, onsets, BPM e captura real sem crash |
 | 10 | Shaders GLSL/ISF | Pronta para gate físico | GLSL/ISF, hot reload, aliases e erro isolado |
 | 11 | Arte Generativa | Pronta para gate artístico/físico | Sete modos GLSL, feedback, áudio e persistência |
-| 12 | Live Cinema | ? Conclu?da | Timeline, cues, setlist+auto-next, speed, MIDI Clock/MTC/LTC validados ao vivo |
+| 12 | Live Cinema | ✅ Concluída | Timeline, cues, setlist+auto-next, speed, MIDI Clock/MTC/LTC validados ao vivo |
 | 13 | Videoarte | Pronta para gate parcial | Transporte once/loop/pingpong, in/out, velocidade e seek |
 | 20 | Video Wall | Pronta para gate físico | Células por tela/quadrantes, console separado e persistência |
 
@@ -191,7 +191,7 @@ Equivalente manual: `Vj_S0le_0.exe --list-audio` / `--list-cameras` listam dispo
 - **Formato:** MP4 H.264 via Media Foundation do Windows (nao precisa instalar ffmpeg).
 - **CLI:** --record "C:\caminho\saida.mp4" grava durante a sessao e finaliza ao fechar a janela.
 - **Smoke:** --smoke-record grava ~4 s, reabre o MP4 com o proprio leitor do app e confere bytes, tamanho e orientacao (amostra de pixel topo/base). Rodar junto com --smoke-seconds N --smoke-exit --no-dialog.
-- **Limitacao medida:** video sem audio � o app ainda nao tem mix master de audio para gravar junto.
+- **Limitacao medida:** video sem audio   o app ainda nao tem mix master de audio para gravar junto.
 - **Comportamento:** a captura le o FBO da composicao (o frame real do show, depois do compose) via glReadPixels - nunca o backbuffer com overlays do operador; se o codificador atrasar, frames sao descartados em vez de travar a saida ao vivo.
 - **So a composicao no arquivo:** o MP4 contem media + FX (generativo/shader). Os overlays de diagnostico (barras de audio e grade do piano) sao exclusivos da tela do operador, desenhados depois de apresentar/espelhar a composicao - nunca entram no MP4 nem nos monitores PREVIEW/COMPOSITION.
 - **Validacao manual (2026-12-08):** o artista gravou com REC numa sessao real, abriu o MP4 e confirmou que grava e salva certo, sem a "imagem de som" (overlay de audio) sobre o registro. Smoke automatico `--smoke-record --smoke-audio` segue verde (`record=ok`, orientacao conferida, `shutdown clean`).
@@ -391,7 +391,7 @@ Medido nesta maquina: `midi=ok:in=4:out=5:maps=2:persist=ok:scene=ok:fader=ok:le
 - Overlay GL desenha a grade sobre o video (amarelo, alpha pelo valor do pad). `P` alterna o Piano; com ele ativo `[`/`]` ciclam a escala e `-`/`+` deslocam a raiz em uma oitava. HUD ganha a linha Piano.
 - Args: `--piano` (liga na abertura), `--piano-webcam <spec>` (camera propria) e `--smoke-piano` (frames sinteticos, sem camera).
 - **Camera do piano segue a cena:** ao ligar, o piano adota a camera da cena ativa (argumento explicito > escolha do painel salva > 1a camada `webcam:` das cenas > padrao) e se corrige sozinho se o projeto/cena mudar - sem ressuscitar a camera depois do OFF do painel. O HUD mostra `cam <uri>` da camera em analise. Na pratica (Gate D): app com `--piano --midi-out "Live TD"` (cabo virtual do loopMIDI) toca as notas no synth que escuta esse cabo (ex.: Vital), canal 1.
-- **Grade, escalas e faders:** presets de grade 12x9 / 8x6 / 6x4 / 4x3 (botoes `-`/`+`, quadrados maiores = menos casas); escalas ciclam entre chromatic, diminished, pentatonic, pentatonic_chromatic, major, minor, hicaz, **dorian**, **harmonic_minor** e **yaman** (raga indiana, 4a sustenida) pelo botao ESCALA ou teclas `[` `]`; faders no inspetor para SENS (limiar de movimento em escala log 0,002-0,15 - esquerda dispara com menos gesto), DECAY (dura��o da nota) e VELOCITY (for�a) e ROOT (nota base, ex.: 36 = C2). A analise usa media por bloco da camera (160x120) em vez de amostragem por ponto.
+- **Grade, escalas e faders:** presets de grade 12x9 / 8x6 / 6x4 / 4x3 (botoes `-`/`+`, quadrados maiores = menos casas); escalas ciclam entre chromatic, diminished, pentatonic, pentatonic_chromatic, major, minor, hicaz, **dorian**, **harmonic_minor** e **yaman** (raga indiana, 4a sustenida) pelo botao ESCALA ou teclas `[` `]`; faders no inspetor para SENS (limiar de movimento em escala log 0,002-0,15 - esquerda dispara com menos gesto), DECAY (dura  o da nota) e VELOCITY (for a) e ROOT (nota base, ex.: 36 = C2). A analise usa media por bloco da camera (160x120) em vez de amostragem por ponto.
 
 ```powershell
 # smoke do piano: note on/off, retrigger, all-notes-off, persistencia e envio MIDI
