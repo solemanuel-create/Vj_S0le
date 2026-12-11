@@ -10245,10 +10245,12 @@ void main()
             var byName = Array.FindIndex(screens, s =>
                 string.Equals(s.DeviceName, dev, StringComparison.OrdinalIgnoreCase));
             if (byName >= 0) return byName;
+            // Dispositivo salvo não existe (projetor/desligado) -> não cair no console.
+            return -1;
         }
         if (po != null && po.Screen >= 0 && po.Screen < screens.Length) return po.Screen;
         var nonPrimary = Array.FindIndex(screens, s => !s.Primary);
-        return nonPrimary >= 0 ? nonPrimary : 0;
+        return nonPrimary >= 0 ? nonPrimary : -1;
     }
 
     private void OpenProgramOut(int screenIndex, int width, int height)
@@ -10414,6 +10416,23 @@ void main()
         {
             var screens = System.Windows.Forms.Screen.AllScreens;
             idx = ResolveProgramOutScreenIndex(po, screens);
+            if (idx < 0)
+            {
+                // Alvo salvo não está conectado (ex.: projetor desligado). Não abrir
+                // no console primário: suspende e reabre sozinho quando o display voltar.
+                // (não desativa no projeto: mantém a intenção e reconecta no hot-plug.)
+                _render.SetProgramOutput(0, 0);
+                if (_programOutWindow != null)
+                {
+                    _programOutWindow.CloseFromOwner();
+                    _programOutWindow = null;
+                }
+                var dev = po.ScreenDevice is { Length: > 0 } d ? d : $"idx {po.Screen}";
+                _logger?.Warn($"[Output] program-out target {dev} ausente; aguardando reconexao (UI no primario)");
+                StatusText.Text = $"Status: PROGRAM OUT aguardando display ({dev})";
+                RefreshProgramOutPanel();
+                return;
+            }
         }
         catch { /* fall back to stored index */ }
         OpenProgramOut(idx, po.Width, po.Height);
