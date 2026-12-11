@@ -646,6 +646,25 @@ Implementada como modo `rotoscope` no `GenerativeModule`, com linhas que "respir
 
 ---
 
+### Fase 16 - FX/Shaders como camadas (modelo Resolume) (planejada)
+Objetivo: organizar shaders/efeitos visuais como **camadas/blocos de FX** no stack (estilo Resolume), para misturar com m?dia do usu?rio (v?deo/imagem) e com ?udio (mp3/mic) de forma coerente e pr?tica.
+
+**Status:** ?? Planejada (pesquisa/refer?ncia registrada em `REFERENCES.md` 2026-12-11). N?o iniciar implementa??o sem fechar gates f?sicos pendentes priorit?rios.
+
+**Dire??o (regra de ouro: adaptar antes de reescrever, integrar antes de duplicar):**
+- [ ] **FX por layer / layer de efeito:** permitir aplicar shader/efeito por camada (ou layer tipo "efeito/generador") com `enabled/opacity/blend/ordem` como as demais; desligado = pass-through/neutro (nunca quebra mixagem).
+- [ ] **Mistura com m?dia + ?udio:** FX combina com v?deo/imagem do usu?rio e reage ao ?udio (arquivo/mic) pelo barramento existente (`u_audio_*`/bands/beat) e ao tracking/Kinect quando ativos.
+- [ ] **Biblioteca/picker de FX:** lista organizada (nome/categoria/preview) em vez de ciclo cego; selecionar/trocar efeito com clareza.
+- [ ] **Compatibilidade/migra??o:** projeto antigo com 1 shader global (schema v7) vira equivalente (1 FX) ao migrar; estado expl?cito/persistente no schema (vers?o nova) + migra??o.
+- [ ] **Performance/seguran?a:** 1 pass de shader extra tem custo; medir FPS, limitar/ordenar FX e manter fallback de erro isolado (shader com erro n?o derruba a cena).
+
+**Gate de Fase 16:**
+- [ ] FX por layer funciona (on/off neutro) sem quebrar cenas/projetos existentes.
+- [ ] Mistura v?deo+?udio+FX validada em m?quina real.
+- [ ] Migra??o de projeto antigo OK e FPS aceit?vel (medido).
+
+**Refer?ncias:** Resolume (layers + effects chain), Ghost Arcade/TouchDesigner (contexto), comunidade VJ (r/vjing etc.) ? ver `REFERENCES.md`.
+
 ## Backlog
 
 ### Ideias Fora de Escopo (MVP)
