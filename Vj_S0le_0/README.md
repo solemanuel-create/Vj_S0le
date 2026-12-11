@@ -9,6 +9,14 @@
 consultar periodicamente comunidades VJ, creative coding, projection mapping e
 open source; registrar fonte, licença e decisão em `REFERENCES.md`.
 
+
+## Interface (menus)
+- **Arquivo**: Novo, Abrir, Salvar, Salvar como, Reverter (volta ao ultimo salvo em disco).
+- **Opcoes**: REC (gravar saida), Tela cheia, Test card, Video Wall, qualidade de render e ajuste de midia (Fill/Fit).
+- **Configuracoes**: centraliza drivers e hardware (audio/video/MIDI/NDI), audio e captura, camera/sensores, Kinect, protocolos (MIDI learn, OSC, DMX/Art-Net/sACN/Serial, NDI output) e Program Out/projetor.
+- **Efeitos**: Shader e Generativo (modulos opcionais; desligado = neutro/pass-through).
+- **Ajuda**: "Como funciona" (guia rapido) + atalhos de teclado.
+
 ## Regra de ouro — persona permanente
 
 Você atua SEMPRE como um **Engenheiro de Software Sênior (20+ anos de

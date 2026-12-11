@@ -7323,8 +7323,6 @@ void main()
     {
         if (FxShaderItem != null) FxShaderItem.IsChecked = _shader?.Enabled == true;
         if (FxGenItem != null) FxGenItem.IsChecked = _generative?.Enabled == true;
-        if (FxPianoItem != null) FxPianoItem.IsChecked = _piano?.Enabled == true;
-        if (FxAudioItem != null) FxAudioItem.IsChecked = _audio?.Enabled == true;
         if (FxWallItem != null) FxWallItem.IsChecked = _output?.WallActive == true;
     }
 
@@ -7439,13 +7437,9 @@ void main()
                 item.IsChecked = Math.Abs(scale - s) < 0.01f;
             else if (tag == "media:fill") item.IsChecked = mode == Vj_S0le_0.Render.MediaFillMode.Fill;
             else if (tag == "media:fit") item.IsChecked = mode == Vj_S0le_0.Render.MediaFillMode.Fit;
-            else if (tag == "mon:small") item.IsChecked = _monitorSize == "small";
-            else if (tag == "mon:medium") item.IsChecked = _monitorSize == "medium";
-            else if (tag == "mon:large") item.IsChecked = _monitorSize == "large";
-            else if (tag == "mon:xl") item.IsChecked = _monitorSize == "xl";
             else if (tag == "out:record") item.IsChecked = _recorder is { IsRecording: true };
             else if (tag == "out:testcard") item.IsChecked = _advancedOutput?.TestCardEnabled == true;
-        }
+            else if (tag == "wall" || tag == "wallcfg") item.IsChecked = _output?.WallActive == true;        }
         foreach (var sub in item.Items.OfType<MenuItem>()) SyncOptionItem(sub, scale, mode);
     }
 
@@ -7489,6 +7483,53 @@ void main()
         SyncOptionsMenu();
     }
 
+    private void CfgWall_Click(object sender, RoutedEventArgs e)
+    {
+        ToggleWall();
+        SyncOptionsMenu();
+    }
+
+    // ---- Menu Configuracoes: abre/foca o painel certo (drivers/hardware/protocolos) ----
+    private void OpenInspectorExpander(Expander? exp)
+    {
+        if (exp != null)
+        {
+            exp.IsExpanded = true;
+            exp.BringIntoView();
+        }
+    }
+
+    private void CfgAudio_Click(object sender, RoutedEventArgs e)
+    {
+        OpenInspectorExpander(null);
+        if (AudioDriverCombo != null) AudioDriverCombo.BringIntoView();
+        StatusText.Text = "Status: configuracao de audio / drivers (painel direito)";
+    }
+
+    private void CfgCamera_Click(object sender, RoutedEventArgs e)
+    {
+        OpenInspectorExpander(null);
+        if (CameraRefreshBtn != null) CameraRefreshBtn.BringIntoView();
+        StatusText.Text = "Status: camera / sensores (painel direito)";
+    }
+
+    private void CfgKinect_Click(object sender, RoutedEventArgs e)
+    {
+        OpenInspectorExpander(KinectSectionExp);
+        StatusText.Text = "Status: Kinect (painel direito)";
+    }
+
+    private void CfgMidi_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_midiMapOpen) ToggleMidiMap();
+        else { MidiMapOverlay.Visibility = Visibility.Visible; }
+        StatusText.Text = "Status: MIDI learn/map (Ctrl+M)";
+    }
+
+    private void CfgOsc_Click(object sender, RoutedEventArgs e) => OpenInspectorExpander(OscSectionExp);
+    private void CfgLight_Click(object sender, RoutedEventArgs e) => OpenInspectorExpander(LightSectionExp);
+    private void CfgProgramOut_Click(object sender, RoutedEventArgs e) => OpenInspectorExpander(ProgramOutSectionExp);
+
     private void HelpClose_Click(object sender, RoutedEventArgs e)
     {
         if (HelpOverlay != null) HelpOverlay.Visibility = Visibility.Collapsed;
@@ -7496,7 +7537,7 @@ void main()
 
     private void AboutMenu_Click(object sender, RoutedEventArgs e)
     {
-        StatusText.Text = "Vj_S0le_0 — console VJ (WPF/.NET 9, OpenGL) | MIDI winmm + piano + cinema + wall";
+        StatusText.Text = "Vj_S0le_0 - console VJ (WPF/.NET 9, OpenGL) | MIDI / OSC / DMX / NDI / Kinect";
     }
 
     /// <summary>Push the project document into the running modules and UI.</summary>
