@@ -7440,11 +7440,19 @@ void main()
 
     private void ShortcutsMenu_Click(object sender, RoutedEventArgs e)
     {
-        StatusText.Text = "Atalhos: 1-9 cenas | Espaço play/pause | C cinema | N cena+1 | F11 fullscreen | P piano | A áudio | L learn | Ctrl+M midi map | ; clock | ,/. velocidade | PageUp/Down setlist | Esc sai";
+        // Abre o guia completo (seção ATALHOS ESSENCIAIS no fim) — antes
+        // isso so' escrevia uma linha no status bar e o usuario nao via nada.
+        if (HelpOverlay != null) HelpOverlay.Visibility = Visibility.Visible;
     }
 
     private void HelpMenu_Click(object sender, RoutedEventArgs e)
     {
+        if (HelpOverlay != null) HelpOverlay.Visibility = Visibility.Visible;
+    }
+
+    private void DmxHelpMenu_Click(object sender, RoutedEventArgs e)
+    {
+        // Mesmo guia — a seção 7 é dedicada à iluminação DMX.
         if (HelpOverlay != null) HelpOverlay.Visibility = Visibility.Visible;
     }
 
@@ -7586,7 +7594,14 @@ void main()
 
     private void AboutMenu_Click(object sender, RoutedEventArgs e)
     {
-        StatusText.Text = "Vj_S0le_0 - console VJ (WPF/.NET 9, OpenGL) | MIDI / OSC / DMX / NDI / Kinect";
+        var v = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
+        System.Windows.MessageBox.Show(
+            $"Vj_S0le_0 — console VJ audiovisual\n\n" +
+            $"WPF / .NET {System.Environment.Version.Major}.{System.Environment.Version.Minor} · OpenGL (SharpGL)\n" +
+            $"MIDI · OSC · DMX/Art-Net/sACN · NDI · Kinect\n\n" +
+            $"Versão {v?.Major}.{v?.Minor}.{v?.Build}",
+            "Sobre o Vj_S0le_0", System.Windows.MessageBoxButton.OK,
+            System.Windows.MessageBoxImage.Information);
     }
 
     /// <summary>Push the project document into the running modules and UI.</summary>

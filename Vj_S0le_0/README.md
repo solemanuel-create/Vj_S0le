@@ -15,7 +15,38 @@ open source; registrar fonte, licença e decisão em `REFERENCES.md`.
 - **Opcoes**: REC (gravar saida), Tela cheia, Test card, Video Wall, qualidade de render e ajuste de midia (Fill/Fit).
 - **Configuracoes**: centraliza drivers e hardware (audio/video/MIDI/NDI), audio e captura, camera/sensores, Kinect, protocolos (MIDI learn, OSC, DMX/Art-Net/sACN/Serial, NDI output) e Program Out/projetor. O item **DMX / Iluminacao...** abre a subjanela autonoma: escolhe a interface (`SL3000` = Enttec Open DMX serial raw 250k, `Lumikit Show Pro2 RDM`/DMX generico = Enttec Pro, Art-Net/sACN para QLC+/GrandMA), adiciona/edita/remove fixtures (nome, universo, endereco, quantidade de canais, perfil `RGB7`/`RGB7B` ou `Custom`) e testa com seguranca (strobe/macro/mode sempre em 0). No modo **Custom** o operador monta o mapa de cada canal na propria janela — funcao (`Dim/R/G/B/A/W/Strobe/Macro/Speed/Mode/Unused`), fonte (`const`, `manual`, `audio.low/mid/high/level`) e valor DMX — sem editar JSON. A **sonda de endereco** acende so um bloco escolhido por alguns segundos (`Testar endereco`, `Proximo (+ch)`, `Parar sonda`) para descobrir fisicamente qual aparelho responde a cada endereco e corrigir o catalogo pela interface. Na secao `// LIGHT` do inspector ha ainda dois faders exclusivos da iluminacao: **MASTER** (dimem global 0-100%), **SMOOTH** (fade attack/release por canal DMX — LEDs nao tremem com audio cru) e **SENS** (sensibilidade reativa 0-400% — escala so as fontes `audio.*`/`tracking.*` dos patches, sem tocar `const`/`manual`). As bandas `audio.low/mid/high` da iluminacao usam analise propria com densidade normalizada + pico (`LightingBandAnalyzer`, faixas 20-250/250-2000/2000-8000 Hz) — separacao limpa LOW→grave, MID→medio, HI→agudo sem alterar as bandas que alimentam os shaders (isolamento video × luz). **Caso real documentado — ParLED RGBW de mapa desconhecido:** quando um fixture RGBW nao responde aos patches por canal (o dimmer real esta fora do footprint assumido), a saida segura e' aplicar o **mesmo valor reativo em toda a janela de canais** do aparelho (no projeto: ParLED 4, end. 49, canais 49-64 recebem piso + `audio.slow` + `audio.mid` + `audio.high` uniformes) — o LED inteiro "respira" com a musica sem precisar conhecer a ordem exata dos canais; refinar depois com a sonda de endereco/canal quando o mapa for descoberto.
 - **Efeitos**: Shader e Generativo (modulos opcionais; desligado = neutro/pass-through).
-- **Ajuda**: "Como funciona" (guia rapido) + atalhos de teclado.
+- **Ajuda**: "Como funciona" (guia rapido com todas as secoes, incluindo DMX), "Iluminacao DMX (guia)" (mesmo overlay — secao 7 dedicada a luz), "Atalhos de teclado" (abre o guia, secao no fim) e "Sobre" (caixa com versao/info).
+
+## Iluminacao DMX — separada do video (guia didatico)
+
+A iluminacao e um **modulo independente** do video: os LEDs nao sao pixels
+na tela — sao aparelhos fisicos (ParLEDs etc.) controlados pelo protocolo
+**DMX512**, que viaja por uma interface dedicada (USB serial ou rede).
+
+**Video × Luz — isolamento total (regra de ouro):**
+- O que os **shaders** veem vem das bandas do `AudioModule` (inalteradas).
+- O que a **luz** ve vem do `LightingBandAnalyzer` — analise propria de
+  LOW/MID/HI calculada dentro do modulo de iluminacao.
+- A thread `Lighting-DMX` faz todo o I/O (serial/UDP) fora da thread de
+  render — a luz nunca atrapalha FPS nem uniforms dos shaders, e vice-versa.
+
+**Como ligar um LED:**
+1. **Interface** — `Configuracoes > DMX / Iluminacao`: SL3000 (USB serial,
+   250k 8N2), Lumikit Pro2 RDM (Art-Net, IP do aparelho) ou Art-Net/sACN
+   para consoles (QLC+, GrandMA).
+2. **Fixture** — cadastre cada aparelho: nome, universo, **endereco
+   inicial** (o dip-switch do LED) e quantidade de canais.
+3. **Patch** — diga o que cada canal faz: fonte `audio.low` (grave),
+   `audio.mid` (medio), `audio.high` (agudo), `audio.slow` (nivel geral
+   ritmico do dimmer), `const` (fixo) etc. Varios patches no mesmo canal
+   com `combine=add` = mistura (ex.: medio+agudo no vermelho = violeta).
+4. **Sonar** — `// LIGHT` no inspector: **MASTER** (brilho global),
+   **SMOOTH** (fade anti-tremor por canal) e **SENS** (forca da reacao).
+
+**Regra pratica do projeto:** sem som = sem luz — o dimmer so abre com
+audio; `BLACKOUT` apaga tudo na hora. A **sonda de endereco** na subjanela
+DMX acende um bloco de canais para descobrir fisicamente qual LED responde
+quando um aparelho nao liga.
 
 ## Regra de ouro — persona permanente
 

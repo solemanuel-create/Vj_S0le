@@ -323,6 +323,7 @@
         </MenuItem>
         <MenuItem Header="Ajuda">
             <MenuItem Header="Como funciona (guia rapido)" Click="HelpMenu_Click"/>
+            <MenuItem Header="Iluminacao DMX (guia)" Click="DmxHelpMenu_Click"/>
             <MenuItem Header="Atalhos de teclado" Click="ShortcutsMenu_Click"/>
             <MenuItem Header="Sobre o Vj_S0le_0" Click="AboutMenu_Click"/>
         </MenuItem>
@@ -2089,6 +2090,18 @@
                             <Run Text="Layers  "/><Run Text="desenham de baixo para cima (a ultima fica na frente). Z-order move frente/tras; opacidade por layer (slider/LYR/MIDI learn)."/><LineBreak/>
                             <Run Text="Camera / NDI / Kinect  "/><Run Text="viram layers na cena ativa. Kinect: um modo por vez (limite do SDK v1)."/><LineBreak/>
                             <Run Text="MIDI/OSC/DMX  "/><Run Text="em Configuracoes -> Protocolos. MIDI learn: Ctrl+M (mapa) ou L (opacidade layer 0)."/>
+                        </TextBlock>
+
+                        <TextBlock Text="7. ILUMINACAO DMX (luz — modulo separado do video)" Style="{StaticResource Lbl}" Margin="0,4,0,2" Foreground="{StaticResource Acc}"/>
+                        <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="10" Margin="0,0,0,8">
+                            <Run Text="DMX e' o protocolo que acende lanternas/par LEDs. E' um modulo SEPARADO do video: os shaders nunca sao afetados pela luz, e a luz nunca toca nos shaders (isolamento total)."/><LineBreak/>
+                            <Run Text="Interface  "/><Run Text="Configurações -> DMX / Iluminacao: SL3000 = serial USB (COM, 250k), Lumikit Pro2 RDM = Art-Net pela rede (IP do aparelho), Art-Net/sACN = consoles (QLC+, GrandMA)."/><LineBreak/>
+                            <Run Text="Fixture  "/><Run Text="cada ParLED tem um ENDERECO DMX inicial (o dip-switch do aparelho). Canais seguintes = funcoes (Dim, R, G, B, W, efeitos)."/><LineBreak/>
+                            <Run Text="Patch  "/><Run Text="liga um canal DMX a uma FONTE: audio.low (grave), audio.mid (medio), audio.high (agudo), audio.slow (nivel geral ritmico), const (fixo) etc. Varias fontes no mesmo canal = mistura (combine=add)."/><LineBreak/>
+                            <Run Text="Zonas  "/><Run Text="LOW ~20-250 Hz, MID ~250-2000 Hz, HI ~2000-8000 Hz — medidos pelo LightingBandAnalyzer (analise propria da luz, nao mistura com as bandas dos shaders)."/><LineBreak/>
+                            <Run Text="Faders // LIGHT  "/><Run Text="MASTER = brilho global; SMOOTH = fade por canal (anti-tremor); SENS = forca da reacao 0-400%."/><LineBreak/>
+                            <Run Text="Sonda  "/><Run Text="'Testar endereco' acende um bloco de canais para descobrir qual aparelho fisico responde — use quando um LED nao ligar."/><LineBreak/>
+                            <Run Text="Regra do projeto  "/><Run Text="sem som = sem luz: o dimmer so' abre com audio. BLACKOUT no inspector apaga tudo na hora."/>
                         </TextBlock>
 
                         <TextBlock Text="ATALHOS ESSENCIAIS" Style="{StaticResource Lbl}" Margin="0,4,0,2" Foreground="{StaticResource Acc}"/>

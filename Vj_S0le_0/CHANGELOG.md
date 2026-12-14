@@ -4,6 +4,12 @@ Historico de mudancas no formato Keep a Changelog.
 
 ## [Unreleased]
 
+### Fixed (2026-12-14 — menu Ajuda não mostrava nada)
+- **"Atalhos de teclado" e "Sobre" não davam feedback visível** — só escreviam uma linha no StatusText (o usuário não via nada). Agora os dois abrem conteúdo real: atalhos abrem o guia completo e Sobre abre `MessageBox` com versão/info da build.
+- **Novo item "Iluminação DMX (guia)"** no menu Ajuda — abre o overlay na seção 7 dedicada a luz.
+- **Guia "Como funciona" ganhou a seção 7 — ILUMINAÇÃO DMX:** explicação didática separando vídeo × luz (interface, fixture/endereço, patch/fonte, zonas LOW/MID/HI, faders // LIGHT, sonda, regra "sem som = sem luz").
+- **README:** nova seção "Iluminação DMX — separada do vídeo (guia didático)" com o fluxo completo de configuração e o isolamento vídeo × luz.
+
 ### Changed (2026-12-14 — mais luz + ParLED 4 só MID+HI)
 - **Brilho geral ampliado:** `out_max` do dimmer/cores subiu ~15–20% nos ParLEDs 1/2 (slow→240), 3/5 (dim→215, vermelho→250) — mais luz com o som presente.
 - **ParLED 4:** removido `audio.slow` dos canais 49–64 — agora reage **só a `audio.mid` + `audio.high`** (mais forte: mid→130, high→150 por canal). Permanece branco/pastel uniforme até o mapa de canais ser descoberto (sonda Art-Net em andamento para identificar o canal azul/dimmer).
