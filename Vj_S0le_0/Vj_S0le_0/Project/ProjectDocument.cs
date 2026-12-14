@@ -1233,8 +1233,9 @@ public sealed class LightingPatch
     public int Channel { get; set; } = 1;
 
     /// <summary>Fonte: const|manual|audio.low|audio.mid|audio.high|
-    /// audio.level|audio.onset|audio.peak|tracking.presence|
-    /// tracking.motion|tracking.cx|tracking.cy|scene.</summary>
+    /// audio.level|audio.slow|audio.onset|audio.peak|tracking.presence|
+    /// tracking.motion|tracking.cx|tracking.cy|scene.
+    /// audio.slow = nivel geral com attack/release lento (p/ dimmer).</summary>
     [JsonPropertyName("source")]
     public string Source { get; set; } = "const";
 

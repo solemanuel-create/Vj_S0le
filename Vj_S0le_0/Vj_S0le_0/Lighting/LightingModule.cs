@@ -60,6 +60,9 @@ public sealed class LightingModule : IModule
     /// normalizada) — separacao limpa sem tocar as bandas dos shaders.</summary>
     private readonly float[] _musicBands = new float[3];
     private readonly float[] _bandScratch = new float[3];
+    /// <summary>Nivel geral lento (fonte audio.slow) — p/ dimmer "respirar"
+    /// sem o pisca-pisca do envelope de attack instantaneo.</summary>
+    private float _slowLevel;
     private int _framesSent;
     private ProbeState? _probe;
     private readonly Dictionary<int, DateTimeOffset> _pixelNextSend = new();
@@ -369,6 +372,7 @@ public sealed class LightingModule : IModule
             case "audio.mid": return _musicBands[1] * (float)_sensitivity;
             case "audio.high": return _musicBands[2] * (float)_sensitivity;
             case "audio.level": return (_audio?.Envelope ?? 0f) * (float)_sensitivity;
+            case "audio.slow": return _slowLevel * (float)_sensitivity;
             case "audio.onset": return (_audio?.OnsetPulse ?? 0f) * (float)_sensitivity;
             case "audio.peak": return (_audio?.Peak ?? 0f) * (float)_sensitivity;
             case "tracking.presence": return (_tracking?.Presence ?? 0f) * (float)_sensitivity;
@@ -431,6 +435,13 @@ public sealed class LightingModule : IModule
     {
         var audio = _audio;
         var spec = audio?.Spectrum;
+
+        // Nivel lento p/ dimmer: attack ~10 frames, release ~50 — o brilho
+        // acompanha o "peso" da musica em vez de bombear a cada transient.
+        var env = audio?.Envelope ?? 0f;
+        var ks = env > _slowLevel ? 0.10f : 0.02f;
+        _slowLevel += (env - _slowLevel) * ks;
+
         if (spec == null || spec.Length == 0 || audio!.SampleRate <= 0 || audio.FftSize <= 0)
         {
             for (var i = 0; i < _musicBands.Length; i++) _musicBands[i] *= 0.9f;
@@ -441,7 +452,7 @@ public sealed class LightingModule : IModule
         {
             var t = _bandScratch[i];
             var c = _musicBands[i];
-            var k = t > c ? 0.55f : 0.12f; // attack ~2 frames, release ~8
+            var k = t > c ? 0.35f : 0.08f; // attack ~3 frames, release ~12
             _musicBands[i] = c + (t - c) * k;
         }
     }

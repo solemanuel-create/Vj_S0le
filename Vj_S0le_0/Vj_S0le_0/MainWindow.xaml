@@ -1354,6 +1354,7 @@
                                                 <ComboBoxItem Content="audio.mid" Tag="audio.mid"/>
                                                 <ComboBoxItem Content="audio.high" Tag="audio.high"/>
                                                 <ComboBoxItem Content="audio.level" Tag="audio.level"/>
+                                                <ComboBoxItem Content="audio.slow" Tag="audio.slow"/>
                                                 <ComboBoxItem Content="audio.onset" Tag="audio.onset"/>
                                                 <ComboBoxItem Content="audio.peak" Tag="audio.peak"/>
                                                 <ComboBoxItem Content="tracking.presence" Tag="tracking.presence"/>

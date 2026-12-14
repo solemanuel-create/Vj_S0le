@@ -4,6 +4,11 @@ Historico de mudancas no formato Keep a Changelog.
 
 ## [Unreleased]
 
+### Added (2026-12-14 — anti pisca-pisca)
+- **Fonte `audio.slow`:** nível geral com attack ~10 frames / release ~50 próprio — feita para dimmer "respirar" sem bombear a cada transient (o `audio.level`/Envelope tem attack instantâneo). Disponível nos editores de patch (inline + subjanela DMX).
+- **Bandas mais suaves:** attack das bandas LOW/MID/HI relaxado (k 0.55→0.35, release 0.12→0.08) — cores respondem à música sem estrobo por nota.
+- **Projeto SL3000:** dimmer dos 5 ParLEDs migrado de `audio.level` para `audio.slow`.
+
 ### Added (2026-12-14 — bandas DMX dedicadas + fader SENS)
 - **`LightingBandAnalyzer`:** LOW/MID/HI da iluminação agora usam análise própria a partir do `Spectrum` do `AudioModule` — `max(RMS da banda, pico²)` com faixas 20–250/250–2000/2000–8000 Hz. A banda antiga somava energia bruta e MID (7× mais larga que LOW) dominava; tons puros em bandas largas agora respondem forte. **Isolamento total:** `AudioModule`/shaders intocados.
 - **`lighting.sensitivity` (0–4, slider `SENS` em `// LIGHT`):** escala só as fontes reativas (`audio.*`, `tracking.*`) dos patches DMX — 0% apaga a reação, 400% amplifica; `const`/`manual`/`scene` não são afetados.

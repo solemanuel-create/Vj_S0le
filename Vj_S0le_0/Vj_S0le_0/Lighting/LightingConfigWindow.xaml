@@ -206,6 +206,7 @@
                                         <ComboBoxItem Content="audio.mid"/>
                                         <ComboBoxItem Content="audio.high"/>
                                         <ComboBoxItem Content="audio.level"/>
+                                        <ComboBoxItem Content="audio.slow"/>
                                     </ComboBox>
                                     <TextBox Grid.Column="3" Text="{Binding Value, Mode=TwoWay}" FontSize="11" ToolTip="Valor DMX 0-255"/>
                                 </Grid>
