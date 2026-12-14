@@ -36,6 +36,15 @@ uniform float u_tracking_hand_l;
 uniform float u_tracking_hand_r;
 uniform float u_tracking_blobs;
 
+vec3 hueRot(vec3 c, float h) {
+    float cs = cos(h), sn = sin(h);
+    return vec3(
+        c.r * cs - c.g * sn,
+        c.r * sn + c.g * cs,
+        c.b
+    );
+}
+
 void main()
 {
     // Body position pulls the field off-center.
@@ -91,15 +100,6 @@ void main()
 
     // Hue rotation by centroid.
     float hueShift = u_audio_hue * 6.28318;
-    vec3 hueRot(vec3 c, float h) {
-        float cs = cos(h), sn = sin(h);
-        return vec3(
-            c.r * cs - c.g * sn,
-            c.r * sn + c.g * cs,
-            c.b
-        );
-    }
-
     vec3 col = hueRot(bandColor * ring, hueShift) * (0.6 + audio + u_audio_amp * 0.6);
     // Burst flash — hot white push outward on transients.
     col += vec3(1.0, 0.95, 0.85) * burstRing * u_audio_burst * 1.5;

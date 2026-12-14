@@ -98,6 +98,40 @@ public class ShaderUniformContractTests
             string.Join("\n  ", missing));
     }
 
+    /// <summary>
+    /// Regression for the audio-rings.fs compile failure: GLSL has no nested
+    /// functions, so a signature+body indented inside <c>main()</c> is a hard
+    /// <c>'{' : syntax error</c> on the GPU driver. Catches the class of bug
+    /// without needing a GL context in CI.
+    /// </summary>
+    [Fact]
+    public void No_Shader_Defines_Functions_Inside_Main()
+    {
+        var offenders = new List<string>();
+        foreach (var path in ShaderLibraryFiles())
+        {
+            var lines = File.ReadAllLines(path);
+            for (var i = 0; i < lines.Length; i++)
+            {
+                var line = lines[i];
+                // Indented type+name+(...) — a function signature. Top-level
+                // (column 0) definitions are legal GLSL.
+                if (line.Length == 0 || !char.IsWhiteSpace(line[0])) continue;
+                var t = line.TrimStart();
+                var m = System.Text.RegularExpressions.Regex.Match(
+                    t, @"^(?:vec[234]|float|int|bool|void|mat[234])\s+[A-Za-z_]\w*\s*\(.*\)\s*\{?\s*$");
+                if (!m.Success) continue;
+                var hasBody = line.Contains('{')
+                    || (i + 1 < lines.Length && lines[i + 1].Trim() == "{");
+                if (hasBody)
+                    offenders.Add($"{Path.GetFileName(path)}:{i + 1}: {t}");
+            }
+        }
+        Assert.True(offenders.Count == 0,
+            "GLSL forbids nested function definitions — move helpers to top level:\n  "
+            + string.Join("\n  ", offenders));
+    }
+
     private static string RepoRoot()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);

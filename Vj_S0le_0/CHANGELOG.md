@@ -15,7 +15,8 @@ Historico de mudancas no formato Keep a Changelog.
 ### Fixed (2026-12-14 — vídeo × iluminação)
 - **DMX bloqueava a thread de render e "estragava" os shaders:** com SL3000/Open DMX raw (`250000 8N2`), cada frame de 513 bytes custava ~20 ms dentro de `UpdateAll` — a mesma thread do OpenGL/shaders. O `LightingModule` agora só calcula patches/probe e **publica um frame imutável**; o I/O (Art-Net/sACN/serial, break/MAB, reopen de porta) roda na thread dedicada `Lighting-DMX`, no padrão QLC+/Open Lighting. Trocar protocolo/alvo continua derrubando e reabrindo a conexão; trocar universo/endereço/fps não. SL3000 segue exatamente no raw validado hoje.
 - **`u_audio_bands[12]` não chegava aos shaders custom:** o pipeline calculava as 12 log-bands, mas o passe de shader não cacheava/localizava os elementos do array — ficavam em 0. `CacheShaderUniforms` agora registra `u_audio_bands[0..11]`; `ShaderUniformContractTests` passa a exigir `u_audio_bands[12]` em toda a `ShaderLibrary/` (mesma invariante dos outros 6 símbolos reativos).
-- **Testes:** +2 em `LightingSenderTests` (Update publica frame sem abrir serial na thread chamadora; disabled não publica) e contract de bands. Suíte **132/132**.
+- **`audio-rings.fs` não compilava no driver GL:** a função `hueRot` foi declarada **dentro** de `main()` — GLSL não tem funções aninhadas, então o driver rejeitava com `'{' : syntax error` e o shader ficava inerte. Helper movido para o escopo global. Novo teste `No_Shader_Defines_Functions_Inside_Main` varre a `ShaderLibrary/` atrás de definições indentadas (regressão da classe de bug, sem precisar de contexto GL na CI).
+- **Testes:** +2 em `LightingSenderTests` (Update publica frame sem abrir serial na thread chamadora; disabled não publica), contract de bands e o guard de função aninhada. Suíte **133/133**.
 
 ### Changed
 - **UI — rodada 1 de coerência (diagnóstico→proposta→implementação):**

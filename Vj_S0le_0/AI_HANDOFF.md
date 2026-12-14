@@ -21,7 +21,8 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
   2. `u_audio_bands[12]` era calculado em `AudioReactiveUniforms.ComputeAll`, mas `CacheShaderUniforms` nunca localizava `u_audio_bands[0..11]` no passe custom → array sempre 0.
 - **Fix:** render thread só publica `SenderFrame` imutável (outputs snapshot + universos já com master/blackout); thread dedicada `Lighting-DMX` faz Art-Net/sACN/serial, break/MAB, rate-limit por output e reopen só quando protocolo/alvo muda. `u_audio_bands[0..11]` entrou no cache de uniforms; contract dos shaders agora exige `u_audio_bands[12]`.
 - **Separação vídeo/iluminação:** Lighting continua consumindo os mesmos sinais vivos (audio/tracking/render), mas **não toca mais nos buffers vivos do vídeo** — a thread DMX só lê a cópia publicada. Nenhuma mudança de protocolo SL3000 nem de schema.
-- **Verificação:** build Debug/Release limpo; suíte **132/132**; smoke shader/generative ok. **Pendente do usuário:** teste físico SL3000 + shaders com iluminação ligada.
+- **Bug correlato 2 (achado no teste físico):** `audio-rings.fs` declarava `hueRot` **dentro** de `main()` — GLSL não tem função aninhada → `'{' : syntax error` no driver, shader inerte. Movida p/ escopo global + teste `No_Shader_Defines_Functions_Inside_Main` na contract. **Atenção:** o app precisa ser aberto com o projeto certo — o SL3000 vive em `projects/default.vjs0le.json` do bin Release (copiado de `%TEMP%\vj_light_test\sl3000_guitarra_test`); abrir sem projeto carrega um default vazio (outputs=0) e "some" a config.
+- **Verificação:** build Debug/Release limpo; suíte **133/133**; smoke shader/generative ok. **Pendente do usuário:** confirmar audio-rings compilando (`compile ok` no log ao selecionar) e ParLeds reagindo com shaders ativos.
 - **Docs:** CHANGELOG (Fixed vídeo×iluminação), DECISIONS (ADR thread DMX), REFERENCES (QLC+/OLA/Enttec), ROADMAP Fase 16.
 
 ### ⏸️ Retomar depois — pendências Kinect (ver KNOWN_ISSUES.md)
