@@ -1268,6 +1268,15 @@
                                     <Slider x:Name="LightingMasterSlider" Style="{StaticResource ThinSlider}" Minimum="0" Maximum="1"
                                             ValueChanged="LightingMaster_ValueChanged"
                                             ToolTip="Master dimmer global (0..1) aplicado a todos os canais no envio"/>
+                                    <DockPanel Margin="0,4,0,0">
+                                        <TextBlock Text="SMOOTH" Style="{StaticResource Mono}" FontSize="8"
+                                                   Foreground="{StaticResource Faint}"/>
+                                        <TextBlock x:Name="LightingSmoothText" Text="50%" Style="{StaticResource Mono}" FontSize="8"
+                                                   HorizontalAlignment="Right"/>
+                                    </DockPanel>
+                                    <Slider x:Name="LightingSmoothSlider" Style="{StaticResource ThinSlider}" Minimum="0" Maximum="0.95"
+                                            ValueChanged="LightingSmooth_ValueChanged"
+                                            ToolTip="Suavização do fade DMX (só iluminação): attack rápido + release lento por canal — LEDs não tremem com o áudio cru"/>
                                     <TextBlock Text="OUTPUTS — clique seleciona, × remove" Style="{StaticResource Mono}" FontSize="8"
                                                Foreground="{StaticResource Faint}" Margin="0,4,0,0"/>
                                     <StackPanel x:Name="LightingOutputsPanel" Margin="0,2,0,0"/>

@@ -6347,6 +6347,16 @@ void main()
             LightingMasterText.Text = $"{(int)Math.Round(s.Master * 100)}%";
     }
 
+    private void LightingSmooth_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        var s = LightingSettingsOrNull;
+        if (s == null || _syncingLightingUi) return;
+        s.Smoothing = Math.Clamp(e.NewValue, 0.0, 0.95);
+        _project?.MarkDirty("lighting");
+        if (LightingSmoothText != null)
+            LightingSmoothText.Text = $"{(int)Math.Round(s.Smoothing * 100)}%";
+    }
+
     private void LightingOutputAdd_Click(object sender, RoutedEventArgs e)
     {
         var s = LightingSettingsOrNull;
@@ -6658,6 +6668,13 @@ void main()
             LightingMasterSlider.Value = Math.Clamp(s.Master, 0.0, 1.0);
             _syncingLightingUi = false;
             if (LightingMasterText != null) LightingMasterText.Text = $"{(int)Math.Round(s.Master * 100)}%";
+        }
+        if (LightingSmoothSlider != null && !_syncingLightingUi)
+        {
+            _syncingLightingUi = true;
+            LightingSmoothSlider.Value = Math.Clamp(s.Smoothing, 0.0, 0.95);
+            _syncingLightingUi = false;
+            if (LightingSmoothText != null) LightingSmoothText.Text = $"{(int)Math.Round(s.Smoothing * 100)}%";
         }
 
         var outSig = string.Join("|", outputs.Select(o => $"{o.Protocol};{o.Enabled};{o.Target};{o.SourceUniverse};{o.Address};{o.Multicast};{o.Fps}"));

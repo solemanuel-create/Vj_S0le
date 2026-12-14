@@ -1410,3 +1410,22 @@ agora é editável. Não foi possível observar os ParLeds diretamente daqui.
 **Alternativas rejeitadas:** (a) um ParLED por faixa de frequência — mais simples mas não era o pedido ("todos iguais"); (b) `max()` em vez de soma — achataria o brilho (mid+high no mesmo canal não somariam); (c) channel_map por fixture com múltiplas fontes — o mapa já modela 1 fonte/canal e não expressa adição; (d) nova fonte `audio.mix` — embute a lógica no hardware errado: a mistura é propriedade do *patch*, não da fonte.
 
 **Trade-offs/riscos:** mais patches por fixture (12 vs 7) — custo irrelevante (44 iterações/frame). O piso `audio.level` no Dim mantém os LEDs visíveis em silêncio; se ficar "sempre aceso" demais, baixar `out_max` do patch aditivo. `combine` ainda não aparece no editor inline da UI — hoje só via JSON/regeneração de patches; expor na subjanela DMX é melhoria natural.
+
+## ADR — Fade attack/release na saída DMX (`lighting.smoothing`)
+
+**Data:** 2026-12-14  
+**Status:** ✅ Aceito (142/142 testes; validação física pendente)  
+**Contexto:** com os 5 ParLEDs respondendo nos endereços reais (1/17/33/49/65 — passo 16, não 17 como assumido), o usuário relatou que o efeito "distorce". Diagnóstico: `audio.smoothing=0.2` deixa as bandas quase cruas e os LEDs tremem a cada frame. Mas subir `audio.smoothing` afetaria **também os shaders** (mesma fonte) — violaria a regra de isolamento vídeo × luz.
+
+**Referências (ver `REFERENCES.md` §2026-12-14-dmx-smooth):** Aputure ("DMX Smoothing" Super Smooth ~0,5 s), Creamsource ("SMOOTH = 2 frames / SUPER SMOOTH = 4 frames", refresh ideal 40–44 Hz) e ETC ("mudança grande aplica rápido, pequena aplica devagar") — todos suavizam **no lado do controlador/fixture**, nunca na análise de áudio.
+
+**Decisões:**
+1. `LightingSettings.smoothing` (0–0,95, default 0,5) — novo campo JSON opcional, clamp no sanitize; projetos antigos recebem o default sem bump de schema.
+2. **Buffer `_smoothed` float separado** dos `_universes` (alvo vivo dos patches): `ApplyOutputSmoothing` roda no fim do `Update` com attack/release exponencial por `deltaTime` — attackTau 8 ms, releaseTau 60 ms, ambos × `1+s*19` (s=0.5 ⇒ attack ~86 ms / release ~645 ms). `SnapshotUniverse` passa a ler `_smoothed`; `GetChannel` continua no alvo — testes e sonda veem o estado lógico, a saída vê o fade.
+3. **Primeiro frame faz snap** (`_smoothInit`) — sem fade-in de 5 s na abertura do app; `smoothing=0` também é instantâneo (compatível com testes/hardware que exigem resposta imediata).
+4. **Dimmer reativo:** piso fixo 100 + `audio.level` (envelope já tem attack/release próprio) somando até +155 → range 100–255. Cores continuam LOW→R, MID→R+B violeta, HIGH→R+G+B branco/amarelo. Efeitos (ch5–7) seguem forçados a 0.
+5. **Bug correlato — resíduo da sonda:** `StartProbe` escrevia no `_universes` e, ao expirar, canais **não patchados** ficavam travados no último valor (255/0). `_probeFootprint` registra o bloco e zera no início do próximo Update — patches reescrevem seus canais normalmente.
+
+**Alternativas rejeitadas:** (a) subir `audio.smoothing` — afetaria uniforms dos shaders (viola isolamento); (b) suavizar a fonte por patch — perde a mistura `add` e duplica estado por canal; (c) fade simétrico — release rápido "pisca" os LEDs no fim da nota; attack/release assimétrico é o que Aputure/ETC descrevem; (d) confiar no smoothing interno do fixture — os ParLEDs genéricos não têm (e o SL3000 só repassa DMX).
+
+**Trade-offs/riscos:** o fade adiciona latência percebida de ~100–300 ms nas transições — intencional (é o "sem distorcer"). `GetChannel` retorna o alvo, não o enviado — UI que quiser mostrar o valor real usa `GetOutputChannel`. Slider `SMOOTH` exposto em `// LIGHT` (0–95%).

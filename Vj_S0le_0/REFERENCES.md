@@ -1495,3 +1495,15 @@ Spout (Windows) e Syphon (macOS) exigem bridges nativas e ficam pendentes.
 | [nightfall-lightdesk / stageLX / ASLS Studio (GitHub, já citados)](https://github.com/stewartadam/nightfall-lightdesk) | Patch visual de fixtures com `DmxChannelMap` pré-computado por fixture — mesmo modelo "um valor final por canal"; a soma de fontes é resolvida na geração do mapa/valor. |
 
 **Aplicado:** `LightingPatch.Combine="add"` — patches aditivos somam sobre a base do frame com clamp 0..255, em duas fases determinísticas (replace → add), zerados a cada Update para nunca acumular. Usado no retune dos ParLEDs: LOW→Dim+R, MID→violeta (R+B), HIGH→branco/amarelo (RGB).
+
+
+## 2026-12-14-dmx-smooth — fade attack/release na saída DMX ("distorcer" dos LEDs)
+
+| Recurso | O que foi observado |
+|---|---|
+| [Aputure — What is DMX Smoothing](https://help.aputure.com/en/education/what-is-dmx-smoothing) | Fixtures Aputure têm "DMX Smoothing" com modos Off/Smooth/Super Smooth/Feather aplicado **sobre os valores DMX recebidos** — Super Smooth interpola ~0,5 s. Mostra que suavizar no lado do controlador é prática de mercado, não gambiarra. |
+| [Creamsource Vortex — DMX Implementation Tables](https://creamsource.com/wp-content/downloads/dmx-tables/CS_Vortex_DMX_V1.1.pdf) + [Micro DMX tables v1.2](https://knowledge.creamsource.com/hubfs/CS_MicroColor_DMX_V1.2.pdf) | "DMX Smoothing: OFF / SMOOTH (2 frames) / SUPER SMOOTH (4 frames)"; refresh ideal 40–44 Hz; interpolação **não afeta o response time** percebido em fades longos. Cross-check do nosso output a 40 fps. |
+| [ETC — LED fixture fades instead of snapping (Zero Count)](https://support.etcconnect.com/Source_Articles/ETC/Fixtures/ColorSource/My_LED_Fixture_Fades_Instead_of_Snaps_When_Turned_Off_in_a_Zero_Count) | ETC descreve o mesmo algoritmo que implementamos: **mudança grande aplica rápido, mudança pequena aplica devagar** — smoothing interno do fixture para curvas suaves. Nós fazemos o equivalente no consolador (attack rápido / release lento). |
+| [ADJ — Fix stepped/choppy dimming](https://support.adj.com/kb/a/fix-stepped-or-choppy-dimming-at-low-percentages) | "Dimmer delay/stage mode" suaviza transições entre valores DMX — mesmo conceito de fade por canal. |
+
+**Aplicado:** `LightingSettings.smoothing` (0–0,95) → `ApplyOutputSmoothing` no `LightingModule`: buffer `_smoothed` float por universo com attack ~8 ms e release ~60 ms escalados por `1+s*19` (s=0.5 ⇒ attack ~86 ms / release ~645 ms). Só a saída DMX é suavizada — `audio.smoothing` e os shaders ficam intocados (isolamento vídeo × luz). Slider `SMOOTH` na seção `// LIGHT`. Bug correlato corrigido: a sonda de endereço deixava canais não patchados travados no último valor — footprint da sonda agora é zerado quando ela expira.

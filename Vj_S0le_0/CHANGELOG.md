@@ -4,6 +4,12 @@ Historico de mudancas no formato Keep a Changelog.
 
 ## [Unreleased]
 
+### Added (2026-12-14 — fade DMX + endereços reais dos ParLEDs)
+- **`lighting.smoothing` (0–0,95, slider `SMOOTH` em `// LIGHT`):** fade attack/release por canal só na saída DMX — attack ~86 ms / release ~645 ms no default 0,5. Referências Aputure/Creamsource/ETC. Isolamento preservado: `audio.smoothing` e shaders intocados. `GetOutputChannel` expõe o valor suavizado p/ testes/UI.
+- **Endereços reais dos 5 ParLEDs corrigidos no projeto:** dip-switch 1/17/33/49/65 (passo 16) — o projeto estava um slot à frente (17/33/49/65/81) e o endereço 81 não existe. Dimmer agora é reativo: piso 100 + `audio.level` até +155.
+- **Bug — resíduo da sonda de endereço:** canais do bloco da sonda não patchados ficavam travados no último valor após expirar; `_probeFootprint` zera o bloco no Update seguinte.
+- **Testes:** +3 `LightingSmoothingTests` (rampa sem salto, smoothing=0 instantâneo, sonda sem resíduo). Suíte **142/142**.
+
 ### Added (2026-12-14 — autonomia para adicionar aparelhos e parametros)
 - **Editor de mapa de canais no proprio app:** modo `Custom` + tabela editavel por fixture (funcao, fonte e valor DMX de cada canal). Segue o modelo QLC+/GrandMA: Type/Mode (footprint) separado de Patch (universo+endereco), com mapa definido pelo operador. `Teste FIXO` e patches audio-reativos passam a respeitar o mapa — `Dim/R/G/B/A/W` ligam, `Strobe/Macro/Speed/Mode/Unused` ficam em 0. Schema ganha o campo opcional `channel_map` (compativel com projetos antigos).
 - **Sonda de endereco na subjanela DMX:** `StartProbe/StopProbe` no `LightingModule` sobrescreve so o bloco escolhido (Dim/RGB=255, efeitos=0) por 0,2-10 s, com botoes `Testar endereco`, `Proximo (+ch)` e `Parar sonda`. Serve para descobrir qual aparelho fisico responde a 17/33/49/65/81 sem editar arquivos. Novos testes: 4 (`130/130`).

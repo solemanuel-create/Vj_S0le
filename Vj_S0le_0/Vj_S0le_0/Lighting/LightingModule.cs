@@ -32,6 +32,14 @@ public sealed class LightingModule : IModule
     private readonly ILogger _logger;
 
     private readonly byte[][] _universes;
+    /// <summary>Universos suavizados (attack/release) — o que vai p/ saida.
+    /// Separado de _universes (alvo vivo dos patches) p/ nao contaminar
+    /// GetChannel/testes e manter a suavizacao so na iluminacao.</summary>
+    private readonly float[][] _smoothed;
+    private bool _smoothInit;
+    /// <summary>Canais escritos pela sonda no frame anterior — zerados quando
+    /// a sonda expira para nao deixar canais nao patchados travados.</summary>
+    private readonly List<(int Uni, int Ch)> _probeFootprint = new();
     private readonly Dictionary<int, OutputState> _senderStates = new();
     private readonly HashSet<int> _seenOutputKeys = new();
     private readonly List<int> _pruneOutputKeys = new();
@@ -136,8 +144,12 @@ public sealed class LightingModule : IModule
         _scenes = scenes;
         _render = render;
         _universes = new byte[DmxProtocol.MaxAppUniverses][];
+        _smoothed = new float[DmxProtocol.MaxAppUniverses][];
         for (var i = 0; i < _universes.Length; i++)
+        {
             _universes[i] = new byte[DmxProtocol.UniverseSize];
+            _smoothed[i] = new float[DmxProtocol.UniverseSize];
+        }
         _cid = new byte[16];
         new Random().NextBytes(_cid);
         _sacnName = DmxProtocol.SacnSourceName("Vj_S0le_0");
@@ -147,9 +159,20 @@ public sealed class LightingModule : IModule
     public bool Blackout => _blackout;
     public int FramesSent => _framesSent;
 
-    /// <summary>Le um canal do universo do app (0..511) — p/ UI/smoke.</summary>
+    /// <summary>Le um canal do universo do app (0..511) — p/ UI/smoke.
+    /// Retorna o ALVO dos patches (pre-suavizacao).</summary>
     public int GetChannel(int universe, int channel01)
         => _universes[Math.Clamp(universe, 0, _universes.Length - 1)][Math.Clamp(channel01 - 1, 0, DmxProtocol.UniverseSize - 1)];
+
+    /// <summary>Valor suavizado que seria enviado (pos master/blackout) —
+    /// p/ UI/testes verificarem o fade real da saida.</summary>
+    public int GetOutputChannel(int universe, int channel01)
+    {
+        var u = Math.Clamp(universe, 0, _universes.Length - 1);
+        var c = Math.Clamp(channel01 - 1, 0, DmxProtocol.UniverseSize - 1);
+        var scale = _blackout ? 0.0 : _master;
+        return (int)Math.Clamp(Math.Round(_smoothed[u][c] * scale), 0, 255);
+    }
 
     /// <summary>Escreve um canal direto (manual/testes) — patches podem
     /// sobrescrever no proximo Update.</summary>
@@ -243,6 +266,11 @@ public sealed class LightingModule : IModule
         }
         foreach (var (uni, ch) in _addChannels) _universes[uni][ch] = 0;
 
+        // Resíduo da sonda: canais do bloco anterior que não têm patch
+        // voltam a 0 — sem isso ficavam travados no último valor escrito.
+        foreach (var (uni, ch) in _probeFootprint) _universes[uni][ch] = 0;
+        _probeFootprint.Clear();
+
         // Fase 1 — patches "replace" (default): ultimo patch vence.
         foreach (var patch in Settings.Patches)
         {
@@ -273,9 +301,12 @@ public sealed class LightingModule : IModule
                     var ch = probe.Start + i - 1;
                     if (ch < 0 || ch >= DmxProtocol.UniverseSize) continue;
                     _universes[uni][ch] = i < 4 ? (byte)255 : (byte)0;
+                    _probeFootprint.Add((uni, ch));
                 }
             }
         }
+
+        ApplyOutputSmoothing(deltaTime);
 
         var outputs = Settings.Outputs;
         var anyEnabled = outputs != null && outputs.Any(o => o is { Enabled: true });
@@ -342,6 +373,46 @@ public sealed class LightingModule : IModule
                 return count > 0 ? (float)(_scenes!.ActiveSceneIndex + 1) / count : 0f;
             default:
                 return 0f;
+        }
+    }
+
+    /// <summary>
+    /// Fade attack/release por canal na saida DMX — referencia: DMX
+    /// Smoothing das fixtures Aputure/Creamsource e "dimmer delay" ETC.
+    /// So a iluminacao e' suavizada; as fontes (audio/tracking) ficam
+    /// intocadas — isolamento video x luz. Attack e' mais rapido que o
+    /// release para o LED "responder" ao beat sem tremular.
+    /// </summary>
+    private void ApplyOutputSmoothing(double deltaTime)
+    {
+        var s = Math.Clamp(Settings.Smoothing, 0.0, 0.95);
+        var dt = Math.Max(0.0, deltaTime);
+        if (!_smoothInit || s <= 0.001 || dt <= 0)
+        {
+            for (var u = 0; u < _universes.Length; u++)
+                for (var i = 0; i < DmxProtocol.UniverseSize; i++)
+                    _smoothed[u][i] = _universes[u][i];
+            _smoothInit = true;
+            return;
+        }
+
+        // stretch 1x (s=0) .. ~19x (s=0.95): taus curtos no base, longos no max.
+        var stretch = 1.0 + s * 19.0;
+        var attackTau = 0.008 * stretch;
+        var releaseTau = 0.060 * stretch;
+        for (var u = 0; u < _universes.Length; u++)
+        {
+            var tgt = _universes[u];
+            var cur = _smoothed[u];
+            for (var i = 0; i < DmxProtocol.UniverseSize; i++)
+            {
+                var t = tgt[i];
+                var c = cur[i];
+                if (c == t) continue;
+                var tau = t > c ? attackTau : releaseTau;
+                var a = 1.0 - Math.Exp(-dt / tau);
+                cur[i] = (float)(c + (t - c) * a);
+            }
         }
     }
 
@@ -418,7 +489,7 @@ public sealed class LightingModule : IModule
     /// <summary>Copia um universo aplicando master + blackout (render thread).</summary>
     private byte[] SnapshotUniverse(int sourceUniverse)
     {
-        var src = _universes[Math.Clamp(sourceUniverse, 0, _universes.Length - 1)];
+        var src = _smoothed[Math.Clamp(sourceUniverse, 0, _smoothed.Length - 1)];
         var dst = new byte[DmxProtocol.UniverseSize];
         var scale = _blackout ? 0.0 : _master;
         for (var i = 0; i < DmxProtocol.UniverseSize; i++)

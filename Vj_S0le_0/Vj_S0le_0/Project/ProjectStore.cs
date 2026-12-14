@@ -491,6 +491,7 @@ public sealed class ProjectStore
 
         var light = doc.Lighting ??= new LightingSettings();
         light.Master = ClampV("lighting.master", light.Master, 0.0, 1.0, 1.0);
+        light.Smoothing = ClampV("lighting.smoothing", light.Smoothing, 0.0, 0.95, 0.5);
         var profile = (light.InterfaceProfile ?? "").Trim().ToLowerInvariant();
         if (profile is not ("sl3000" or "lumikit_pro2_rdm" or "generic_dmx" or "artnet_node" or "sacn_node"))
         {

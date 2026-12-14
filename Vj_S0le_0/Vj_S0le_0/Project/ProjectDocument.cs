@@ -1084,6 +1084,12 @@ public sealed class LightingSettings
     [JsonPropertyName("master")]
     public double Master { get; set; } = 1.0;
 
+    /// <summary>Suavizacao da saida DMX 0..0.95 (0 = instantaneo, 0.95 =
+    /// bem pesado). Attack/release por canal — so afeta a iluminacao,
+    /// nunca as fontes de audio/video (regra de isolamento).</summary>
+    [JsonPropertyName("smoothing")]
+    public double Smoothing { get; set; } = 0.5;
+
     /// <summary>Perfil de interface: sl3000 | lumikit_pro2_rdm | generic_dmx | artnet_node | sacn_node.</summary>
     [JsonPropertyName("interface_profile")]
     public string InterfaceProfile { get; set; } = "sl3000";
