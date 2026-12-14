@@ -62,6 +62,31 @@ convivência:
 - **Conflito = registrar** na seção `## ⚔️ Conflitos` do `AI_HANDOFF.md`
   e **aguardar o humano** antes de prosseguir.
 
+## 🥇 Regra de ouro — vídeo × iluminação isolados
+
+**A "linguagem do vídeo" (shaders/render/FBOs/uniforms) e a "linguagem da
+luz" (DMX/Art-Net/sACN/fixtures) são domínios separados que se tocam em
+apenas um ponto: os sinais de entrada (áudio, tracking, cena).** Um lado
+nunca pode degradar o outro.
+
+Regras práticas:
+
+- **I/O bloqueante de iluminação nunca roda na thread de render/UI.**
+  Serial/UDP DMX fica na thread dedicada `Lighting-DMX`; a render thread só
+  publica um frame imutável (`SenderFrame`). (Incidente real: SL3000 raw
+  250000 8N2 custava ~20 ms/frame dentro de `UpdateAll` e "estragava" os
+  shaders — ADR em `DECISIONS.md`.)
+- **A thread DMX nunca lê buffers vivos do vídeo** (`_universes`,
+  `Settings.Outputs`, texturas, FBOs) — só a cópia publicada. E o vídeo
+  nunca espera I/O de iluminação.
+- **Sinais compartilhados são somente-leitura:** áudio/tracking alimentam
+  os dois lados, mas nenhum módulo escreve no estado do outro.
+- **Bugfix em um domínio não altera o comportamento do outro** sem ADR em
+  `DECISIONS.md` justificando. Suspeita de conflito = reproduzir os dois
+  lados separadamente antes do teste combinado.
+- **Shaders são GLSL estrito:** sem função aninhada, sem extensões fora do
+  alvo do driver — o contract test varre a `ShaderLibrary/` atrás disso.
+
 ## Verificação
 
 - Build: `dotnet build Vj_S0le_0/Vj_S0le_0.csproj -c Debug`
@@ -69,7 +94,7 @@ convivência:
   (ver `MainWindow.xaml.cs` ParseArgs para a lista completa)
 - Nunca commitar com `TEMP-DEBUG` ou flags de debug temporárias no código.
 - Testes: `dotnet test Vj_S0le_0/Vj_S0le_0.Tests/Vj_S0le_0.Tests.csproj -c Release`.
-  Atualmente 58 testes; adicionar um teste de regressão para cada bug corrigido.
+  Atualmente 133 testes; adicionar um teste de regressão para cada bug corrigido.
 - Encoding: fontes em UTF-8 **sem BOM**; scripts `.ps1`/`.bat` com caractere
   não-ASCII precisam de BOM (o PowerShell 5.1 lê sem BOM pela codepage ANSI).
   `SourceEncodingTests` falha o build se isso for violado.
