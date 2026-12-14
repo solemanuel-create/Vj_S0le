@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Linq;
 using System.Windows;
@@ -8,16 +9,27 @@ using Vj_S0le_0.Project;
 
 namespace Vj_S0le_0.Lighting;
 
+/// <summary>Linha editavel do mapa de canais (DataTemplate da subjanela DMX).</summary>
+public sealed class ChannelMapRow
+{
+    public int Channel { get; set; } = 1;
+    public string Function { get; set; } = "Unused";
+    public string Source { get; set; } = "const";
+    public string Value { get; set; } = "0";
+}
+
 public partial class LightingConfigWindow : Window
 {
     private readonly ProjectModule _project;
     private readonly LightingModule _lighting;
     // Mapeia cada linha visivel do catalogo ao fixture correspondente (cabecalho/nota = null).
     private readonly List<LightingFixture?> _fixtureRows = new();
+    public ObservableCollection<ChannelMapRow> ChannelRows { get; } = new();
 
     public LightingConfigWindow(ProjectModule project, LightingModule lighting)
     {
         InitializeComponent();
+        DataContext = this;
         _project = project;
         _lighting = lighting;
         LoadFromProject();
@@ -160,7 +172,10 @@ public partial class LightingConfigWindow : Window
         FxChBox.Text = fx.Channels.ToString(CultureInfo.InvariantCulture);
         SelectComboByTag(FxTypeCombo, fx.Type ?? "par_rgb");
         SelectComboByTag(FxModeCombo, DmxFixtureProfiles.NormalizeMode(fx.Mode, fx.Channels));
-        Status($"Selecionado: {fx.Name}. Ajuste os campos e clique 'Editar selecionado'.");
+        PublishChannelRows(fx);
+        ProbeStartBox.Text = fx.StartChannel.ToString(CultureInfo.InvariantCulture);
+        ProbeChannelsBox.Text = fx.Channels.ToString(CultureInfo.InvariantCulture);
+        Status($"Selecionado: {fx.Name}. Ajuste os campos/mapa e clique 'Editar selecionado' / 'Aplicar mapa ao fixture'.");
     }
 
     private void EditFixture_Click(object sender, RoutedEventArgs e)
@@ -169,17 +184,23 @@ public partial class LightingConfigWindow : Window
         if (fx == null) { Status("Selecione um equipamento na lista do catalogo."); return; }
         var name = FxNameBox.Text.Trim();
         if (name.Length == 0) name = "Par LED";
-        var mode = DmxFixtureProfiles.NormalizeMode(GetComboTag(FxModeCombo), ParseInt(FxChBox.Text, 7));
+        var ch = Math.Clamp(ParseInt(FxChBox.Text, DmxFixtureProfiles.DefaultChannels(GetComboTag(FxModeCombo))), 1, 64);
+        var mode = DmxFixtureProfiles.NormalizeMode(GetComboTag(FxModeCombo), ch);
         fx.Name = name;
         fx.Type = GetComboTag(FxTypeCombo); if (string.IsNullOrWhiteSpace(fx.Type)) fx.Type = "par_rgb";
+        var previousMode = fx.Mode;
         fx.Mode = mode;
         fx.Universe = Math.Clamp(ParseInt(FxUniBox.Text, 0), 0, DmxProtocol.MaxAppUniverses - 1);
         fx.StartChannel = Math.Clamp(ParseInt(FxStartBox.Text, 1), 1, 512);
-        fx.Channels = Math.Clamp(ParseInt(FxChBox.Text, DmxFixtureProfiles.DefaultChannels(mode)), 1, 64);
-        fx.Note = $"{DmxFixtureProfiles.Describe(mode, fx.Channels)} | perfil={S.InterfaceProfile}";
+        fx.Channels = ch;
+        fx.ChannelMap ??= new List<LightingChannelSpec>();
+        if (mode == "Custom" && fx.ChannelMap.Count == 0)
+            fx.ChannelMap = ProfileChannelSpecs(DmxFixtureProfiles.NormalizeMode(previousMode, ch), ch);
+        fx.Note = $"{(mode == "Custom" ? DmxFixtureProfiles.DescribeMap(fx) : DmxFixtureProfiles.Describe(mode, ch))} | perfil={S.InterfaceProfile}";
         _project.MarkDirty("lighting");
         RefreshLists();
-        Status($"{fx.Name} atualizado: Uni {fx.Universe}, DMX {fx.StartChannel}-{fx.StartChannel + fx.Channels - 1}, modo {fx.Mode}. Gere os patches novamente.");
+        PublishChannelRows(fx);
+        Status($"{fx.Name} atualizado: Uni {fx.Universe}, DMX {fx.StartChannel}-{fx.StartChannel + fx.Channels - 1}, modo {fx.Mode}. Clique 'Regenerar patches' para aplicar.");
     }
 
     private void RemoveFixture_Click(object sender, RoutedEventArgs e)
@@ -190,6 +211,148 @@ public partial class LightingConfigWindow : Window
         _project.MarkDirty("lighting");
         RefreshLists();
         Status($"{fx.Name} removido do catalogo.");
+    }
+
+    // ---------- mapa de canais editavel (autonomia do operador) ----------
+
+    private static List<LightingChannelSpec> ProfileChannelSpecs(string profile, int channels)
+        => DmxFixtureProfiles.AudioPatches(profile, channels).Select(p =>
+        {
+            var function = DmxFixtureProfiles.FunctionAt(profile, p.Offset);
+            return new LightingChannelSpec
+            {
+                Channel = p.Offset + 1,
+                Function = function,
+                Source = p.Source,
+                OutMin = 0,
+                OutMax = DmxFixtureProfiles.IsEffect(function) ? 0 : (int)Math.Clamp(p.OutMax, 0, 255),
+                Label = p.Suffix
+            };
+        }).ToList();
+
+    private void PublishChannelRows(LightingFixture? fx)
+    {
+        ChannelRows.Clear();
+        if (fx == null) return;
+        var profile = DmxFixtureProfiles.NormalizeMode(fx.Mode, fx.Channels);
+        var map = fx.ChannelMap?.Count > 0 ? fx.ChannelMap : ProfileChannelSpecs(profile, fx.Channels);
+        foreach (var c in map.OrderBy(c => c.Channel))
+        {
+            var isAudio = (c.Source ?? "").StartsWith("audio.", StringComparison.OrdinalIgnoreCase);
+            var value = isAudio && c.OutMax == 0 ? 255 : (int)Math.Clamp(c.OutMax, 0, 255);
+            ChannelRows.Add(new ChannelMapRow
+            {
+                Channel = c.Channel,
+                Function = string.IsNullOrWhiteSpace(c.Function) ? "Unused" : c.Function,
+                Source = string.IsNullOrWhiteSpace(c.Source) ? "const" : c.Source,
+                Value = value.ToString(CultureInfo.InvariantCulture)
+            });
+        }
+    }
+
+    private void LoadProfileMap_Click(object sender, RoutedEventArgs e)
+    {
+        var fx = SelectedFixture();
+        if (fx == null) { Status("Selecione um equipamento na lista do catalogo."); return; }
+        var profile = DmxFixtureProfiles.NormalizeMode(GetComboTag(FxModeCombo), fx.Channels);
+        var map = ProfileChannelSpecs(profile, fx.Channels);
+        ChannelRows.Clear();
+        foreach (var c in map)
+            ChannelRows.Add(new ChannelMapRow
+            {
+                Channel = c.Channel, Function = c.Function, Source = c.Source,
+                Value = ((int)Math.Clamp(c.OutMax, 0, 255)).ToString(CultureInfo.InvariantCulture)
+            });
+        Status($"Mapa do perfil {profile} carregado na tabela. Ajuste e clique 'Aplicar mapa ao fixture'.");
+    }
+
+    private void AddChannelRow_Click(object sender, RoutedEventArgs e)
+    {
+        ChannelRows.Add(new ChannelMapRow
+        {
+            Channel = ChannelRows.Count + 1,
+            Function = "Unused", Source = "const", Value = "0"
+        });
+        Status($"Canal {ChannelRows.Count} adicionado ao mapa. Aumente 'Canais/fixture' se necessario e clique 'Editar selecionado'.");
+    }
+
+    private void RemoveChannelRow_Click(object sender, RoutedEventArgs e)
+    {
+        if (ChannelRows.Count == 0) return;
+        ChannelRows.RemoveAt(ChannelRows.Count - 1);
+        for (var i = 0; i < ChannelRows.Count; i++) ChannelRows[i].Channel = i + 1;
+        Status("Ultimo canal removido do mapa. Clique 'Aplicar mapa ao fixture' para salvar.");
+    }
+
+    private void ApplyChannelMap_Click(object sender, RoutedEventArgs e)
+    {
+        var fx = SelectedFixture();
+        if (fx == null) { Status("Selecione um equipamento na lista do catalogo."); return; }
+        if (ChannelRows.Count == 0) { Status("Mapa vazio. Use 'Carregar perfil' ou '+ Canal'."); return; }
+        fx.Mode = "Custom";
+        fx.Channels = Math.Max(fx.Channels, ChannelRows.Count);
+        fx.ChannelMap = ChannelRows.Select(r =>
+        {
+            var fn = string.IsNullOrWhiteSpace(r.Function) ? "Unused" : r.Function.Trim();
+            var value = Math.Clamp(ParseInt(r.Value, DmxFixtureProfiles.IsEffect(fn) ? 0 : 255), 0, 255);
+            return new LightingChannelSpec
+            {
+                Channel = r.Channel,
+                Function = fn,
+                Source = string.IsNullOrWhiteSpace(r.Source) ? "const" : r.Source.Trim().ToLowerInvariant(),
+                OutMin = 0,
+                OutMax = value,
+                Label = fn
+            };
+        }).ToList();
+        fx.Note = $"{DmxFixtureProfiles.DescribeMap(fx)} | perfil={S.InterfaceProfile}";
+        _project.MarkDirty("lighting");
+        RefreshLists();
+        SelectComboByTag(FxModeCombo, "Custom");
+        FxChBox.Text = fx.Channels.ToString(CultureInfo.InvariantCulture);
+        Status($"Mapa aplicado a {fx.Name} ({fx.ChannelMap.Count} canais, modo Custom). Clique 'Regenerar patches'.");
+    }
+
+    private void RegeneratePatches_Click(object sender, RoutedEventArgs e)
+    {
+        var count = ApplyAudioPatchesToAllFixtures();
+        _project.MarkDirty("lighting");
+        RefreshLists();
+        Status($"Patches regenerados para {count} fixture(s), respeitando mapas customizados.");
+    }
+
+    // ---------- sonda de endereco (descoberta fisica sem editar arquivo) ----------
+
+    private void Probe_Click(object sender, RoutedEventArgs e)
+    {
+        var uni = Math.Clamp(ParseInt(FxUniBox.Text, 0), 0, DmxProtocol.MaxAppUniverses - 1);
+        var start = Math.Clamp(ParseInt(ProbeStartBox.Text, 1), 1, DmxProtocol.UniverseSize);
+        var channels = Math.Clamp(ParseInt(ProbeChannelsBox.Text, 7), 1, 7);
+        var seconds = Math.Clamp(ParseDouble(ProbeSecondsBox.Text, 3), 0.2, 10);
+        _lighting.SetBlackout(false);
+        _lighting.StartProbe(uni, start, channels, seconds);
+        ProbeStatusText.Text = $"Sonda ATIVA: U{uni} CH{start}-{start + channels - 1} por {seconds:0.#}s. Observe qual aparelho acende; depois ajuste o endereço dele no catalogo e clique 'Editar selecionado'.";
+        Status($"Sonda em CH{start}-{start + channels - 1}. Dim/RGB=255, efeitos=0. Use 'Proximo (+ch)' para varrer.");
+    }
+
+    private void ProbeNext_Click(object sender, RoutedEventArgs e)
+    {
+        var step = Math.Clamp(ParseInt(ProbeChannelsBox.Text, 7), 1, 7);
+        var start = ParseInt(ProbeStartBox.Text, 1) + step;
+        if (start + step - 1 > DmxProtocol.UniverseSize)
+        {
+            Status("Fim do universo DMX (512).");
+            return;
+        }
+        ProbeStartBox.Text = start.ToString(CultureInfo.InvariantCulture);
+        Probe_Click(sender, e);
+    }
+
+    private void ProbeStop_Click(object sender, RoutedEventArgs e)
+    {
+        _lighting.StopProbe();
+        ProbeStatusText.Text = "Sonda parada. Voltando aos patches do projeto.";
+        Status("Sonda parada.");
     }
 
     private static void SelectComboByTag(System.Windows.Controls.ComboBox combo, string tag)
@@ -263,6 +426,7 @@ public partial class LightingConfigWindow : Window
         var ch = Math.Clamp(ParseInt(FxChBox.Text, ModeDefaultChannels(mode)), 1, 64);
 
         S.Fixtures ??= new List<LightingFixture>();
+        var normalized = DmxFixtureProfiles.NormalizeMode(mode, ch);
         for (int i = 0; i < count; i++)
         {
             var addr = start + i * ch;
@@ -271,12 +435,13 @@ public partial class LightingConfigWindow : Window
             {
                 Name = count == 1 ? baseName : $"{baseName} {i + 1}",
                 Type = type,
-                Mode = DmxFixtureProfiles.NormalizeMode(mode, ch),
+                Mode = normalized,
                 Universe = uni,
                 StartChannel = addr,
                 Channels = ch,
                 Enabled = true,
-                Note = $"{DmxFixtureProfiles.Describe(mode, ch)} | perfil={S.InterfaceProfile}"
+                ChannelMap = ProfileChannelSpecs(normalized, ch),
+                Note = $"{DmxFixtureProfiles.Describe(normalized, ch)} | perfil={S.InterfaceProfile}"
             });
         }
         _project.MarkDirty("lighting");
@@ -306,6 +471,7 @@ public partial class LightingConfigWindow : Window
                 StartChannel = addresses[i],
                 Channels = 7,
                 Enabled = true,
+                ChannelMap = ProfileChannelSpecs("RGB7", 7),
                 Note = $"{DmxFixtureProfiles.Describe("RGB7", 7)} | perfil={S.InterfaceProfile}"
             });
         }
@@ -345,7 +511,10 @@ private void ClearFixtures_Click(object sender, RoutedEventArgs e)
         foreach (var fx in fixtures)
         {
             var profile = DmxFixtureProfiles.NormalizeMode(fx.Mode, fx.Channels);
-            foreach (var spec in DmxFixtureProfiles.AudioPatches(profile, fx.Channels))
+            var specs = fx.ChannelMap?.Count > 0
+                ? DmxFixtureProfiles.PatchesFromMap(fx)
+                : DmxFixtureProfiles.AudioPatches(profile, fx.Channels);
+            foreach (var spec in specs)
                 AddOrReplacePatch(fx.Universe, fx.StartChannel + spec.Offset, spec.Source,
                     spec.InMin, spec.InMax, spec.OutMin, spec.OutMax, $"{fx.Name} CH{spec.Offset + 1} {spec.Suffix}");
         }
@@ -389,7 +558,9 @@ private void ClearFixtures_Click(object sender, RoutedEventArgs e)
         foreach (var fx in fixtures)
         {
             var profile = DmxFixtureProfiles.NormalizeMode(fx.Mode, fx.Channels);
-            var values = DmxFixtureProfiles.ConstValues(profile, fx.Channels);
+            var values = fx.ChannelMap?.Count > 0
+                ? DmxFixtureProfiles.ConstValuesFromMap(fx)
+                : DmxFixtureProfiles.ConstValues(profile, fx.Channels);
             for (var c = 0; c < values.Length; c++)
             {
                 var value = values[c];

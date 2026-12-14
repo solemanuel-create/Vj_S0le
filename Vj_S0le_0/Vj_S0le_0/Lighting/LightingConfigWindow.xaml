@@ -130,6 +130,7 @@
                             <ComboBoxItem Content="RGBAW" Tag="RGBAW"/>
                             <ComboBoxItem Content="7ch Dim/RGB" Tag="RGB7"/>
                             <ComboBoxItem Content="7ch RGB/Dim" Tag="RGB7B"/>
+                            <ComboBoxItem Content="Custom (mapa editavel)" Tag="Custom"/>
                         </ComboBox>
                     </WrapPanel>
                     <WrapPanel Margin="0,0,0,8">
@@ -157,17 +158,87 @@
             </GroupBox>
         </Grid>
 
-        <GroupBox Grid.Row="2" Header="PATCHES / MAPA (saida real)">
-            <Grid>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="*"/>
-                </Grid.RowDefinitions>
-                <TextBlock Text="Cada patch liga uma fonte (audio.low/mid/high/level, const) a um canal DMX. Respeite o perfil: canais de strobe/macro/mode ficam em 0 — 'Teste FIXO' nunca liga efeitos a 255."
-                           TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="11" Margin="0,0,0,6"/>
-                <ListBox x:Name="PatchesList" Grid.Row="1" Background="#0E1117" Foreground="#E8ECF2" BorderBrush="#2A303A"/>
-            </Grid>
-        </GroupBox>
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <GroupBox Header="MAPA DE CANAIS / SONDA DE ENDERECO" Margin="0,0,8,0">
+                <StackPanel>
+                    <TextBlock Text="Modo 'Custom': ajuste funcao, fonte e valor de cada canal do aparelho selecionado. Dim/R/G/B/A/W = saida ON no Teste FIXO; Strobe/Macro/Speed/Mode = 0 (regra de ouro)."
+                               TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="11" Margin="0,0,0,6"/>
+                    <WrapPanel Margin="0,0,0,6">
+                        <Button Content="Carregar perfil" Click="LoadProfileMap_Click"/>
+                        <Button Content="+ Canal" Click="AddChannelRow_Click"/>
+                        <Button Content="- Canal" Click="RemoveChannelRow_Click"/>
+                        <Button Content="Aplicar mapa ao fixture" Click="ApplyChannelMap_Click"/>
+                        <Button Content="Regenerar patches" Click="RegeneratePatches_Click"/>
+                    </WrapPanel>
+                    <ListBox x:Name="ChannelMapList" Height="118" ItemsSource="{Binding ChannelRows}"
+                             Background="#0E1117" Foreground="#E8ECF2" BorderBrush="#2A303A">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="34"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="58"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{Binding Channel, StringFormat=CH{0}}" VerticalAlignment="Center" Foreground="{StaticResource Acc}" FontSize="11"/>
+                                    <ComboBox Grid.Column="1" SelectedValue="{Binding Function, Mode=TwoWay}" SelectedValuePath="Content" Margin="0,0,4,0" FontSize="11">
+                                        <ComboBoxItem Content="Dim"/>
+                                        <ComboBoxItem Content="R"/>
+                                        <ComboBoxItem Content="G"/>
+                                        <ComboBoxItem Content="B"/>
+                                        <ComboBoxItem Content="A"/>
+                                        <ComboBoxItem Content="W"/>
+                                        <ComboBoxItem Content="Strobe"/>
+                                        <ComboBoxItem Content="Macro"/>
+                                        <ComboBoxItem Content="Speed"/>
+                                        <ComboBoxItem Content="Mode"/>
+                                        <ComboBoxItem Content="Unused"/>
+                                    </ComboBox>
+                                    <ComboBox Grid.Column="2" SelectedValue="{Binding Source, Mode=TwoWay}" SelectedValuePath="Content" Margin="0,0,4,0" FontSize="11">
+                                        <ComboBoxItem Content="const"/>
+                                        <ComboBoxItem Content="manual"/>
+                                        <ComboBoxItem Content="audio.low"/>
+                                        <ComboBoxItem Content="audio.mid"/>
+                                        <ComboBoxItem Content="audio.high"/>
+                                        <ComboBoxItem Content="audio.level"/>
+                                    </ComboBox>
+                                    <TextBox Grid.Column="3" Text="{Binding Value, Mode=TwoWay}" FontSize="11" ToolTip="Valor DMX 0-255"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <WrapPanel Margin="0,8,0,0">
+                        <TextBlock Text="Sonda end." VerticalAlignment="Center" Foreground="{StaticResource Muted}" FontSize="11" Margin="0,0,4,0"/>
+                        <TextBox x:Name="ProbeStartBox" Width="42" Text="17" Margin="0,0,6,0"/>
+                        <TextBlock Text="ch" VerticalAlignment="Center" Foreground="{StaticResource Muted}" FontSize="11" Margin="0,0,4,0"/>
+                        <TextBox x:Name="ProbeChannelsBox" Width="32" Text="7" Margin="0,0,6,0"/>
+                        <TextBlock Text="seg" VerticalAlignment="Center" Foreground="{StaticResource Muted}" FontSize="11" Margin="0,0,4,0"/>
+                        <TextBox x:Name="ProbeSecondsBox" Width="32" Text="3" Margin="0,0,6,0"/>
+                        <Button Content="Testar endereco (sonda)" Click="Probe_Click"/>
+                        <Button Content="Proximo (+ch)" Click="ProbeNext_Click"/>
+                        <Button Content="Parar sonda" Click="ProbeStop_Click"/>
+                    </WrapPanel>
+                    <TextBlock x:Name="ProbeStatusText" TextWrapping="Wrap" Foreground="{StaticResource Acc}" FontSize="11" Margin="0,4,0,0"
+                               Text="Sonda: acende só o bloco escolhido (Dim/RGB=255, efeitos=0). Use para descobrir qual aparelho responde a cada endereço."/>
+                </StackPanel>
+            </GroupBox>
+            <GroupBox Grid.Column="1" Header="PATCHES / MAPA (saida real)">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <TextBlock Text="Cada patch liga uma fonte (audio.low/mid/high/level, const) a um canal DMX. Respeite o perfil: canais de strobe/macro/mode ficam em 0 — 'Teste FIXO' nunca liga efeitos a 255."
+                               TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="11" Margin="0,0,0,6"/>
+                    <ListBox x:Name="PatchesList" Grid.Row="1" Background="#0E1117" Foreground="#E8ECF2" BorderBrush="#2A303A"/>
+                </Grid>
+            </GroupBox>
+        </Grid>
 
         <DockPanel Grid.Row="3" Margin="0,8,0,0">
             <Button Content="Fechar" DockPanel.Dock="Right" Click="Close_Click" Margin="6,0,0,0"/>

@@ -1,5 +1,6 @@
 using System.Linq;
 using Vj_S0le_0.Lighting;
+using Vj_S0le_0.Project;
 using Xunit;
 
 namespace Vj_S0le_0.Tests;
@@ -57,5 +58,63 @@ public class DmxFixtureProfileTests
         Assert.Equal("audio.mid", patches[2].Source);
         Assert.Equal("audio.high", patches[3].Source);
         Assert.All(patches.Skip(4), p => Assert.Equal(0, p.OutMax)); // Strobe/Macro/Speed OFF
+    }
+
+    [Fact]
+    public void NormalizeMode_Custom_IsPreserved()
+    {
+        Assert.Equal("Custom", DmxFixtureProfiles.NormalizeMode("CUSTOM", 7));
+        Assert.Equal("Custom", DmxFixtureProfiles.NormalizeMode("user", 7));
+    }
+
+    [Fact]
+    public void FunctionAt_Rgb7B_MatchesOflLayout()
+    {
+        Assert.Equal("R", DmxFixtureProfiles.FunctionAt("RGB7B", 0));
+        Assert.Equal("Macro", DmxFixtureProfiles.FunctionAt("RGB7B", 3));
+        Assert.Equal("Dim", DmxFixtureProfiles.FunctionAt("RGB7B", 6));
+    }
+
+    [Fact]
+    public void PatchesFromMap_HonorsOperatorOrderAndKeepsEffectsOff()
+    {
+        // Operador diz que o aparelho e' R,G,B,Dim,Strobe (mapa dele, nao perfil).
+        var fx = new LightingFixture
+        {
+            Mode = "Custom", Channels = 5,
+            ChannelMap = new()
+            {
+                new LightingChannelSpec { Channel = 1, Function = "R", Source = "audio.low" },
+                new LightingChannelSpec { Channel = 2, Function = "G", Source = "audio.mid" },
+                new LightingChannelSpec { Channel = 3, Function = "B", Source = "audio.high" },
+                new LightingChannelSpec { Channel = 4, Function = "Dim", Source = "const", OutMax = 255 },
+                new LightingChannelSpec { Channel = 5, Function = "Strobe", Source = "const", OutMax = 0 }
+            }
+        };
+
+        var patches = DmxFixtureProfiles.PatchesFromMap(fx);
+
+        Assert.Equal(new[] { "audio.low", "audio.mid", "audio.high", "const", "const" },
+            patches.Select(p => p.Source).ToArray());
+        Assert.Equal(255, patches[3].OutMax); // Dim ON
+        Assert.Equal(0, patches[4].OutMax);   // Strobe OFF
+    }
+
+    [Fact]
+    public void ConstValuesFromMap_TestFixedNeverTurnsEffectsOn()
+    {
+        var fx = new LightingFixture
+        {
+            Mode = "Custom", Channels = 4,
+            ChannelMap = new()
+            {
+                new LightingChannelSpec { Channel = 1, Function = "Dim" },
+                new LightingChannelSpec { Channel = 2, Function = "R" },
+                new LightingChannelSpec { Channel = 3, Function = "G" },
+                new LightingChannelSpec { Channel = 4, Function = "Strobe" }
+            }
+        };
+
+        Assert.Equal(new[] { 255, 255, 255, 0 }, DmxFixtureProfiles.ConstValuesFromMap(fx));
     }
 }

@@ -4,6 +4,10 @@ Historico de mudancas no formato Keep a Changelog.
 
 ## [Unreleased]
 
+### Added (2026-12-14 — autonomia para adicionar aparelhos e parametros)
+- **Editor de mapa de canais no proprio app:** modo `Custom` + tabela editavel por fixture (funcao, fonte e valor DMX de cada canal). Segue o modelo QLC+/GrandMA: Type/Mode (footprint) separado de Patch (universo+endereco), com mapa definido pelo operador. `Teste FIXO` e patches audio-reativos passam a respeitar o mapa — `Dim/R/G/B/A/W` ligam, `Strobe/Macro/Speed/Mode/Unused` ficam em 0. Schema ganha o campo opcional `channel_map` (compativel com projetos antigos).
+- **Sonda de endereco na subjanela DMX:** `StartProbe/StopProbe` no `LightingModule` sobrescreve so o bloco escolhido (Dim/RGB=255, efeitos=0) por 0,2-10 s, com botoes `Testar endereco`, `Proximo (+ch)` e `Parar sonda`. Serve para descobrir qual aparelho fisico responde a 17/33/49/65/81 sem editar arquivos. Novos testes: 4 (`130/130`).
+
 ### Fixed (2026-12-14 — SL3000 / 5 ParLeds)
 - **SL3000 não fazia os ParLeds reagirem:** o perfil usava Enttec Pro (`0x7E/6/.../0xE7`, 115200 8N1). Sourlight SL3000 é **Enttec Open DMX** — serial cru `250000 8N2` com break/MAB. `BuildRawDmxFrame` + `RTS/DTR` limpos após abrir a porta; log agora mostra `COM3 @250000 mode=raw-open`. Projetos antigos com `sl3000` + `enttec_pro` migram sozinhos na carga (`ProjectStore`). Testes de regressão (+3) e fontes em `REFERENCES.md`.
 - **"Teste FIXO (todos ON)" apagava/sequestrava ParLeds de 7 canais:** o botão punha **todos** os canais em 255, incluindo strobe/macro/mode. Agora Dim/RGB vão a 255 e canais de efeito ficam em 0. Perfis explícitos `RGB7` (Dim,R,G,B,Strobe,Macro,Speed) e `RGB7B` (R,G,B,Macro,Strobe,Mode,Dim — mapa OFL/Stairville); legado `RGB`+7ch é normalizado para `RGB7`. 5 novos testes (`DmxFixtureProfileTests`), suíte 126/126.

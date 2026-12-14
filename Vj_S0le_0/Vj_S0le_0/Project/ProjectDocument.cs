@@ -1117,10 +1117,29 @@ public sealed class LightingFixture
     [JsonPropertyName("start_channel")] public int StartChannel { get; set; } = 1;
     /// <summary>Quantidade de canais usados (3=RGB, 4=DRGB, 1=dimmer).</summary>
     [JsonPropertyName("channels")] public int Channels { get; set; } = 3;
-    /// <summary>Modo: RGB, DRGB, Dimmer, RGBA, RGBAW, Custom.</summary>
+    /// <summary>Modo: RGB, DRGB, Dimmer, RGBA, RGBAW, RGB7, RGB7B, Custom.</summary>
     [JsonPropertyName("mode")] public string Mode { get; set; } = "RGB";
     [JsonPropertyName("enabled")] public bool Enabled { get; set; } = true;
     [JsonPropertyName("note")] public string Note { get; set; } = "";
+    /// <summary>Mapa de canais definido pelo operador (modo Custom). Cada item
+    /// descreve um canal fisico do aparelho; vazio = usar perfil padrao.</summary>
+    [JsonPropertyName("channel_map")] public List<LightingChannelSpec> ChannelMap { get; set; } = new();
+}
+
+/// <summary>Um canal de um equipamento (funcao + fonte + faixa de saida).
+/// Referencias: QLC+ "Channels/Modes" e GrandMA "Fixture Type/Mode" — o
+/// operador precisa trocar a ordem/funcao dos canais sem recompilar.</summary>
+public sealed class LightingChannelSpec
+{
+    /// <summary>Offset 1..Channels dentro do fixture (1 = endereco inicial).</summary>
+    [JsonPropertyName("channel")] public int Channel { get; set; } = 1;
+    /// <summary>Dim|R|G|B|A|W|Strobe|Macro|Speed|Mode|Unused.</summary>
+    [JsonPropertyName("function")] public string Function { get; set; } = "Unused";
+    /// <summary>const|manual|audio.low|audio.mid|audio.high|audio.level|...</summary>
+    [JsonPropertyName("source")] public string Source { get; set; } = "const";
+    [JsonPropertyName("out_min")] public double OutMin { get; set; }
+    [JsonPropertyName("out_max")] public double OutMax { get; set; } = 255;
+    [JsonPropertyName("label")] public string Label { get; set; } = "";
 }
 
 /// <summary>

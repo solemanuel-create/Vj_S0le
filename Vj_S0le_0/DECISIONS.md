@@ -1354,3 +1354,21 @@ Windows; o break de ~1 ms é longo, porém aceito por FTDI/DMX512 e validado
 fisicamente em 3 fixtures. O 5º endereço (`65`) ainda é uma suposição — os
 2 primeiros ParLeds podem estar em endereços diferentes; por isso o catálogo
 agora é editável. Não foi possível observar os ParLeds diretamente daqui.
+
+## ADR — Editor de aparelhos/parametros e sonda de endereco no app
+
+**Data:** 2026-12-14  
+**Status:** ✅ Aceito  
+**Contexto:** o artista relatou "não consigo reescrever os parâmetros" — precisava adicionar aparelhos e ajustar canais **dentro** do software, sem tocar no JSON do projeto. Os 2 primeiros ParLeds continuam sem responder mesmo após RGB7B, então também faltava um meio de descobrir o endereço fisico sem editar arquivos.
+
+**Referências (ver `REFERENCES.md` §2026-12-14-editor):** QLC+ separa *Fixture Definition* (channels/modes) de *Patch* (universe+address) e permite ao usuário ordenar canais no Mode Editor; GrandMA chama isso de Fixture Type/Mode + Patch Address; RDM é o mecanismo padrão para discovery/identify/set start address quando o aparelho suporta.
+
+**Decisões:**
+1. `LightingFixture` ganha `channel_map: LightingChannelSpec[]` (offset, function, source, out_min/out_max, label). Campo **opcional**: mapa vazio = usar perfil (`RGB`, `RGB7`, `RGB7B`, ...), então projetos antigos seguem válidos sem bump de schema.
+2. Modo `Custom` na subjanela `DMX / Iluminacao...`: tabela com `CH | Funcao | Fonte | Valor`, botoes `Carregar perfil`, `+/- Canal`, `Aplicar mapa ao fixture` e `Regenerar patches`. `DmxFixtureProfiles.PatchesFromMap` e `ConstValuesFromMap` convertem o mapa em patches/teste FIXO; efeitos nunca vão a 255.
+3. `LightingModule.StartProbe(universe, start, channels, seconds)` aplica Dim/RGB=255 e efeitos=0 **por cima dos patches** por um tempo limitado, com `blackout` desligado automaticamente. A UI oferece varredura passo a passo (`Proximo (+ch)`) e `Parar sonda`.
+4. RDM **não** foi implementado agora: o Lumikit Pro2 RDM ainda não foi validado com hardware e o SL3000 é Open DMX (sem linha de dados RDM). A sonda manual é o caminho coerente com o hardware atual.
+
+**Alternativas rejeitadas:** (a) pedir ao usuário para editar JSON — exatamente o bloqueio relatado; (b) criar um perfil compilado para cada aparelho — não dá autonomia em show; (c) fingir RDM na SL3000 — Open DMX não faz discovery; (d) sonda com todos os 7 canais em 255 — já provou que ativa macro/strobe e esconde o RGB.
+
+**Trade-offs/riscos:** o mapa é por fixture (não biblioteca global reutilizável ainda); copiar mapa entre aparelhos exige repetir a edição. A sonda usa janelas de até 10 s e sobrescreve só o bloco escolhido — se o usuário esquecer de parar, ela expira sozinha. Próximo passo natural: biblioteca de perfis do usuário (salvar/carregar mapa) e RDM real quando a Lumikit Pro2 for confirmada.

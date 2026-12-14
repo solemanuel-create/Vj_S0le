@@ -535,7 +535,8 @@ DMX, Art-Net, sACN, pixel mapping, ESP32.
 - [x] **SL3000 = Enttec Open DMX (raw 250000 8N2 + break/MAB)** — corrigido o envio Enttec Pro; log `COM3 @250000 mode=raw-open`; 3 ParLeds acenderam no teste físico
 - [x] Pixel maps → ESP32/WLED: `ProgramFramesReady` → downsample → packing "Multi RGB" (3ch/px, 170px/uni)
 - [x] UI `// LIGHT` no inspector + subjanela `DMX / Iluminacao...` (schema v17/v20) — catálogo de fixtures editável, perfis `RGB7`/`RGB7B`, teste FIXO seguro (efeitos=0)
-- [ ] **Pendente:** confirmar endereço dos 2 primeiros ParLeds (17/33?) e a ordem real dos 7 canais; testar Lumikit Pro2 RDM; fixture profiles de moving head, MIDI learn p/ canais, DDP, validação com node Art-Net→DMX/WLED
+- [x] **Autonomia do operador (2026-12-14):** modo `Custom` com mapa de canais editável (função/fonte/valor por slot) e sonda de endereço na própria subjanela — adicionar/editar/remover aparelhos e parâmetros sem editar JSON
+- [ ] **Pendente:** usar a sonda para confirmar o endereço dos 2 primeiros ParLeds (17/33?) e a ordem real dos 7 canais; testar Lumikit Pro2 RDM; biblioteca de perfis salvos pelo usuário, RDM real, moving heads, MIDI learn p/ canais, DDP, validação com node Art-Net→DMX/WLED
 
 ### Fase 17 — Profundidade
 Estudo de viabilidade de RealSense, Kinect, etc.

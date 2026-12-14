@@ -44,6 +44,10 @@ public sealed class LightingModule : IModule
     private bool _breakWarned;
     private double _master = 1.0;
     private int _framesSent;
+    private ProbeState? _probe;
+
+    /// <summary>Sonda temporaria para descobrir endereco fisico na mesa.</summary>
+    private readonly record struct ProbeState(int Universe, int Start, int Channels, DateTimeOffset Until);
 
     public LightingModule(ProjectModule project, ILogger logger,
         AudioModule? audio = null, TrackingModule? tracking = null,
@@ -81,6 +85,25 @@ public sealed class LightingModule : IModule
     }
 
     public void SetBlackout(bool on) => _blackout = on;
+
+    /// <summary>
+    /// Acende apenas um bloco de canais por alguns segundos, por cima dos
+    /// patches. Usado pela subjanela DMX para o usuario descobrir qual
+    /// aparelho fisico responde a cada endereco (sem editar JSON).
+    /// </summary>
+    public void StartProbe(int universe, int startChannel01, int channels, double seconds)
+    {
+        if (universe < 0 || universe >= _universes.Length) return;
+        var start = Math.Clamp(startChannel01, 1, DmxProtocol.UniverseSize);
+        var count = Math.Clamp(channels, 1, 7);
+        _probe = new ProbeState(universe, start, count,
+            DateTimeOffset.UtcNow.AddSeconds(Math.Clamp(seconds, 0.2, 10.0)));
+        _blackout = false; // sonda nunca fica invisivel por causa de blackout anterior
+    }
+
+    public void StopProbe() => _probe = null;
+
+    public bool ProbeActive => _probe.HasValue;
 
     /// <summary>Valor vivo de um patch manual (UI/fader futuro).</summary>
     public void SetPatchValue(LightingPatch patch, double value01)
@@ -123,6 +146,23 @@ public sealed class LightingModule : IModule
             var uni = Math.Clamp(patch.Universe, 0, _universes.Length - 1);
             var ch = Math.Clamp(patch.Channel, 1, DmxProtocol.UniverseSize) - 1;
             _universes[uni][ch] = (byte)value;
+        }
+
+        // Sonda de endereco: sobrescreve os patches apenas no bloco escolhido.
+        // Dim + RGB em 255, efeitos em 0 — mesmo padrao seguro do teste FIXO.
+        if (_probe is { } probe)
+        {
+            if (DateTimeOffset.UtcNow >= probe.Until) _probe = null;
+            else
+            {
+                var uni = Math.Clamp(probe.Universe, 0, _universes.Length - 1);
+                for (var i = 0; i < probe.Channels; i++)
+                {
+                    var ch = probe.Start + i - 1;
+                    if (ch < 0 || ch >= DmxProtocol.UniverseSize) continue;
+                    _universes[uni][ch] = i < 4 ? (byte)255 : (byte)0;
+                }
+            }
         }
 
         SendOutputs();
