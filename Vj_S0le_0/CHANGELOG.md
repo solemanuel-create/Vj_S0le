@@ -4,6 +4,9 @@ Historico de mudancas no formato Keep a Changelog.
 
 ## [Unreleased]
 
+### Changed (2026-12-14 — sem som = sem luz)
+- **Removido o piso fixo (const) do dimmer dos 5 ParLEDs** — o dimmer agora é 100% reativo: `audio.slow` nos ParLEDs 1/2/4 e `audio.low` nos 3/5. Sem áudio → todos os canais em 0 → LEDs completamente apagados; o brilho só existe proporcional ao ganho do som. `audio.slow` dos ParLEDs 1/2 subiu para out_max 210 (sem piso, precisa de alcance total). 80 patches.
+
 ### Changed (2026-12-14 — ParLEDs 3 e 5: só LOW → só vermelho)
 - **ParLEDs 3 e 5 (end. 33/65) simplificados:** removido o MID — agora **só acendem com grave** e **só em vermelho**. Dimmer segue o ganho do LOW (piso mínimo 20 + `audio.low`→180), R = `audio.low`→235, G/B forçados a 0 (sem violeta). Sem bumbo = praticamente apagados. 100 patches.
 - **Divisão final de zonas:** ParLEDs 1, 2 e 4 = MID+HI · ParLEDs 3 e 5 = só LOW→vermelho.
