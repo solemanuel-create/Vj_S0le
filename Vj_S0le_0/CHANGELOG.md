@@ -4,6 +4,11 @@ Historico de mudancas no formato Keep a Changelog.
 
 ## [Unreleased]
 
+### Changed (2026-12-14 — mais luz + ParLED 4 só MID+HI)
+- **Brilho geral ampliado:** `out_max` do dimmer/cores subiu ~15–20% nos ParLEDs 1/2 (slow→240), 3/5 (dim→215, vermelho→250) — mais luz com o som presente.
+- **ParLED 4:** removido `audio.slow` dos canais 49–64 — agora reage **só a `audio.mid` + `audio.high`** (mais forte: mid→130, high→150 por canal). Permanece branco/pastel uniforme até o mapa de canais ser descoberto (sonda Art-Net em andamento para identificar o canal azul/dimmer).
+- **Sonda via Art-Net:** probes de canal agora podem ser feitos por UDP Art-Net (192.168.0.30:6454) sem conflitar com a serial — novo fluxo de diagnóstico para o Lumikit.
+
 ### Changed (2026-12-14 — ritmo: `audio.slow` desacoplado do Envelope dos shaders)
 - **Causa raiz do "fica ligado":** `audio.slow` usava `AudioModule.Envelope`, cujo release ~2 s existe para os shaders e é intocável (isolamento vídeo × luz) — o dimmer herdava o rabo inteiro.
 - **`audio.slow` agora = nível próprio da iluminação:** soma ponderada das bandas LOW/MID/HI já suavizadas (grave pesa 50%), attack 0,06 s / release 0,20 s — dimmer e cores pulsam **no mesmo clock das bandas**, marcando o ritmo do grave.
