@@ -81,6 +81,22 @@ public class ProjectStoreTests : IDisposable
     }
 
     [Fact]
+    public void Lighting_Smoothing_And_Sensitivity_Are_Clamped_On_Load()
+    {
+        var store = new ProjectStore(new NullLogger());
+        var path = Path.Combine(_dir, "lighting-sliders.vjs0le.json");
+        var doc = new ProjectDocument();
+        doc.Lighting.Smoothing = 5.0;     // > 0.95
+        doc.Lighting.Sensitivity = -2.0;  // < 0
+
+        store.Save(doc, path);
+        var loaded = store.Load(path);
+
+        Assert.Equal(0.95, loaded.Lighting.Smoothing, 3);
+        Assert.Equal(0.0, loaded.Lighting.Sensitivity, 3);
+    }
+
+    [Fact]
     public void LoadOrCreate_ReturnsFactoryWhenMissing()
     {
         var store = new ProjectStore(new NullLogger());

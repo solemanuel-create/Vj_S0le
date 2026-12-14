@@ -1429,3 +1429,19 @@ agora é editável. Não foi possível observar os ParLeds diretamente daqui.
 **Alternativas rejeitadas:** (a) subir `audio.smoothing` — afetaria uniforms dos shaders (viola isolamento); (b) suavizar a fonte por patch — perde a mistura `add` e duplica estado por canal; (c) fade simétrico — release rápido "pisca" os LEDs no fim da nota; attack/release assimétrico é o que Aputure/ETC descrevem; (d) confiar no smoothing interno do fixture — os ParLEDs genéricos não têm (e o SL3000 só repassa DMX).
 
 **Trade-offs/riscos:** o fade adiciona latência percebida de ~100–300 ms nas transições — intencional (é o "sem distorcer"). `GetChannel` retorna o alvo, não o enviado — UI que quiser mostrar o valor real usa `GetOutputChannel`. Slider `SMOOTH` exposto em `// LIGHT` (0–95%).
+
+## ADR — Bandas LOW/MID/HI dedicadas à iluminação + fader de sensibilidade
+
+**Data:** 2026-12-14  
+**Status:** ✅ Aceito (148/148 testes; validação física pendente)  
+**Contexto:** o usuário pediu "separar bem as frequências LOW/MID/HI, limpar e aperfeiçoar" e um "fader de sensibilidade reativa para aumentar/diminuir a força da luz e a reação do DMX e áudio". O Studio 24c recebe o mix de ~3 instrumentos já na mesa — a granularidade por banda é a correta. A banda antiga (`AudioModule.BandLevel`) somava energia bruta: MID (250–2000 Hz, ~7× mais larga que LOW) dominava e tudo reagia junto — o "distorcer".
+
+**Decisões:**
+1. **`LightingBandAnalyzer` (novo, `Lighting/`):** bandas calculadas pelo próprio `LightingModule` a partir do `AudioModule.Spectrum` público — `AudioModule` e shaders **não foram tocados** (isolamento vídeo × luz). Nível por banda = `max(RMS dos bins, pico²)`: a densidade impede banda larga de dominar em programa broadband; o `pico²` preserva tons/transientes — um agudo puro a 4 kHz não renderiza 5× menos que o mesmo tom a 100 Hz só por a banda HI ter mais bins (bug pego pelos testes na 1ª versão, que usava densidade pura).
+2. **Suavização por banda** no `UpdateMusicBands`: attack k=0.55 / release k=0.12 por Update — resposta rápida ao beat, decaimento sem piscar, antes do fade de saída já existente.
+3. **`lighting.sensitivity` (0–4, default 1):** multiplica **somente** fontes reativas (`audio.*`, `tracking.*`) dentro de `SampleSource` — `const`/`manual`/`scene` não são escalados (são valores explícitos). Slider `SENS` (0–400%) em `// LIGHT`, clamp no sanitize. Não afeta `audio.smoothing`/shaders.
+4. Fontes `audio.low/mid/high` dos patches passam a ler `_musicBands` (análise local) em vez de `AudioModule.LowBand/MidBand/HighBand` — os patches existentes melhoram sozinhos, sem migração.
+
+**Alternativas rejeitadas:** (a) corrigir `BandLevel` no `AudioModule` — melhoraria os shaders também, mas é mudança no domínio do vídeo sem necessidade (regra de isolamento); (b) bandas log de 12 (`LogBands`) agregadas — boa resolução, mas o nível por sub-banda ainda usava soma bruta e complicava o mapeamento LOW/MID/HI; (c) A-weighting — compensa audição humana, mas para luz o grave é desejado visível (kick → vermelho), então optou-se por resposta plana com pico.
+
+**Trade-offs/riscos:** `pico²` dá punch extra a tons puros (desejado p/ batidas); programas com muito ruído/hiss podem elevar o piso de todas as bandas — o `gate_threshold` do áudio mitiga. `SENS` >100% pode saturar canais — intencional (é "força da luz").

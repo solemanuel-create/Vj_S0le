@@ -1090,6 +1090,12 @@ public sealed class LightingSettings
     [JsonPropertyName("smoothing")]
     public double Smoothing { get; set; } = 0.5;
 
+    /// <summary>Fader de sensibilidade reativa 0..4 (1 = neutro). Escala
+    /// so as fontes reativas (audio.*/tracking.*) dos patches DMX —
+    /// const/manual/scene nao sao afetados. So iluminacao.</summary>
+    [JsonPropertyName("sensitivity")]
+    public double Sensitivity { get; set; } = 1.0;
+
     /// <summary>Perfil de interface: sl3000 | lumikit_pro2_rdm | generic_dmx | artnet_node | sacn_node.</summary>
     [JsonPropertyName("interface_profile")]
     public string InterfaceProfile { get; set; } = "sl3000";

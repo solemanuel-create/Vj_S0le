@@ -55,6 +55,11 @@ public sealed class LightingModule : IModule
     private bool _blackout;
     private bool _breakWarned;
     private double _master = 1.0;
+    private double _sensitivity = 1.0;
+    /// <summary>Bandas LOW/MID/HI calculadas localmente (densidade
+    /// normalizada) — separacao limpa sem tocar as bandas dos shaders.</summary>
+    private readonly float[] _musicBands = new float[3];
+    private readonly float[] _bandScratch = new float[3];
     private int _framesSent;
     private ProbeState? _probe;
     private readonly Dictionary<int, DateTimeOffset> _pixelNextSend = new();
@@ -251,6 +256,8 @@ public sealed class LightingModule : IModule
             return;
         }
         _master = Math.Clamp(Settings.Master, 0.0, 1.0);
+        _sensitivity = Math.Clamp(Settings.Sensitivity, 0.0, 4.0);
+        UpdateMusicBands();
 
         // Canais alvo de patches aditivos sao zerados no inicio do frame:
         // a mistura e' recomputada do zero (base dos patches replace +
@@ -358,16 +365,16 @@ public sealed class LightingModule : IModule
             case "const":
             case "manual":
                 return (float)Math.Clamp(patch.Value, 0.0, 1.0);
-            case "audio.low": return _audio?.LowBand ?? 0f;
-            case "audio.mid": return _audio?.MidBand ?? 0f;
-            case "audio.high": return _audio?.HighBand ?? 0f;
-            case "audio.level": return _audio?.Envelope ?? 0f;
-            case "audio.onset": return _audio?.OnsetPulse ?? 0f;
-            case "audio.peak": return _audio?.Peak ?? 0f;
-            case "tracking.presence": return _tracking?.Presence ?? 0f;
-            case "tracking.motion": return _tracking?.Motion ?? 0f;
-            case "tracking.cx": return _tracking?.CenterX ?? 0.5f;
-            case "tracking.cy": return _tracking?.CenterY ?? 0.5f;
+            case "audio.low": return _musicBands[0] * (float)_sensitivity;
+            case "audio.mid": return _musicBands[1] * (float)_sensitivity;
+            case "audio.high": return _musicBands[2] * (float)_sensitivity;
+            case "audio.level": return (_audio?.Envelope ?? 0f) * (float)_sensitivity;
+            case "audio.onset": return (_audio?.OnsetPulse ?? 0f) * (float)_sensitivity;
+            case "audio.peak": return (_audio?.Peak ?? 0f) * (float)_sensitivity;
+            case "tracking.presence": return (_tracking?.Presence ?? 0f) * (float)_sensitivity;
+            case "tracking.motion": return (_tracking?.Motion ?? 0f) * (float)_sensitivity;
+            case "tracking.cx": return (_tracking?.CenterX ?? 0.5f) * (float)_sensitivity;
+            case "tracking.cy": return (_tracking?.CenterY ?? 0.5f) * (float)_sensitivity;
             case "scene":
                 var count = _scenes?.SceneCount ?? 0;
                 return count > 0 ? (float)(_scenes!.ActiveSceneIndex + 1) / count : 0f;
@@ -413,6 +420,29 @@ public sealed class LightingModule : IModule
                 var a = 1.0 - Math.Exp(-dt / tau);
                 cur[i] = (float)(c + (t - c) * a);
             }
+        }
+    }
+
+    /// <summary>Recalcula as bandas LOW/MID/HI do audio com densidade
+    /// normalizada (ver LightingBandAnalyzer) e suaviza com attack/release
+    /// por banda — ataque rapido p/ o LED "responder", release lento p/
+    /// nao piscar. Roda na render thread junto do Update; custo ~3×N bins.</summary>
+    private void UpdateMusicBands()
+    {
+        var audio = _audio;
+        var spec = audio?.Spectrum;
+        if (spec == null || spec.Length == 0 || audio!.SampleRate <= 0 || audio.FftSize <= 0)
+        {
+            for (var i = 0; i < _musicBands.Length; i++) _musicBands[i] *= 0.9f;
+            return;
+        }
+        LightingBandAnalyzer.Compute(spec, audio.SampleRate, audio.FftSize, _bandScratch);
+        for (var i = 0; i < _musicBands.Length; i++)
+        {
+            var t = _bandScratch[i];
+            var c = _musicBands[i];
+            var k = t > c ? 0.55f : 0.12f; // attack ~2 frames, release ~8
+            _musicBands[i] = c + (t - c) * k;
         }
     }
 

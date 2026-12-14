@@ -1507,3 +1507,13 @@ Spout (Windows) e Syphon (macOS) exigem bridges nativas e ficam pendentes.
 | [ADJ — Fix stepped/choppy dimming](https://support.adj.com/kb/a/fix-stepped-or-choppy-dimming-at-low-percentages) | "Dimmer delay/stage mode" suaviza transições entre valores DMX — mesmo conceito de fade por canal. |
 
 **Aplicado:** `LightingSettings.smoothing` (0–0,95) → `ApplyOutputSmoothing` no `LightingModule`: buffer `_smoothed` float por universo com attack ~8 ms e release ~60 ms escalados por `1+s*19` (s=0.5 ⇒ attack ~86 ms / release ~645 ms). Só a saída DMX é suavizada — `audio.smoothing` e os shaders ficam intocados (isolamento vídeo × luz). Slider `SMOOTH` na seção `// LIGHT`. Bug correlato corrigido: a sonda de endereço deixava canais não patchados travados no último valor — footprint da sonda agora é zerado quando ela expira.
+
+
+## 2026-12-14-dmx-bands — bandas LOW/MID/HI dedicadas + sensibilidade
+
+| Recurso | O que foi observado |
+|---|---|
+| [Audio Reactive Visuals — band energy practice](https://github.com/topics/audio-reactive) + docs de AnalyserNode/WebAudio | Prática comum em VJ/instalação: energia por banda deve ser **comparável entre bandas** — soma bruta favorece a banda mais larga (aqui MID ~7× LOW). Normalizar por largura (densidade) ou ponderar é o padrão; tom puro precisa de resposta própria → híbrido RMS+pico. |
+| [QLC+/consoles — intensity vs. effect separation](https://docs.qlcplus.org) | Separar "força" (intensidade/sensibilidade) de "suavização" (fade) é o modelo das mesas: dois controles independentes — virou `SENS` × `SMOOTH`. |
+
+**Aplicado:** `LightingBandAnalyzer` (max(RMS, pico²), 20–250/250–2000/2000–8000 Hz) só na iluminação; `lighting.sensitivity` escala fontes reativas sem tocar `const`/`manual`.

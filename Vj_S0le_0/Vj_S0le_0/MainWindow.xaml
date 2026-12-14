@@ -1277,6 +1277,15 @@
                                     <Slider x:Name="LightingSmoothSlider" Style="{StaticResource ThinSlider}" Minimum="0" Maximum="0.95"
                                             ValueChanged="LightingSmooth_ValueChanged"
                                             ToolTip="Suavização do fade DMX (só iluminação): attack rápido + release lento por canal — LEDs não tremem com o áudio cru"/>
+                                    <DockPanel Margin="0,4,0,0">
+                                        <TextBlock Text="SENS" Style="{StaticResource Mono}" FontSize="8"
+                                                   Foreground="{StaticResource Faint}"/>
+                                        <TextBlock x:Name="LightingSensText" Text="100%" Style="{StaticResource Mono}" FontSize="8"
+                                                   HorizontalAlignment="Right"/>
+                                    </DockPanel>
+                                    <Slider x:Name="LightingSensSlider" Style="{StaticResource ThinSlider}" Minimum="0" Maximum="4"
+                                            ValueChanged="LightingSens_ValueChanged"
+                                            ToolTip="Sensibilidade reativa (só iluminação): escala as fontes audio/tracking dos patches — 0% apaga a reação, 400% amplifica"/>
                                     <TextBlock Text="OUTPUTS — clique seleciona, × remove" Style="{StaticResource Mono}" FontSize="8"
                                                Foreground="{StaticResource Faint}" Margin="0,4,0,0"/>
                                     <StackPanel x:Name="LightingOutputsPanel" Margin="0,2,0,0"/>
