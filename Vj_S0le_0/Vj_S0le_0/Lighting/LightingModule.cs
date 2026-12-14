@@ -408,9 +408,12 @@ public sealed class LightingModule : IModule
         }
 
         // stretch 1x (s=0) .. ~19x (s=0.95): taus curtos no base, longos no max.
+        // Release ~metade do anterior: o fade-out agora "solta" a nota em
+        // ~0,4s no SMOOTH=0,7 em vez de ~0,9s — sincroniza com o decay do
+        // baixo sem reintroduzir tremulação (attack segue curto).
         var stretch = 1.0 + s * 19.0;
         var attackTau = 0.008 * stretch;
-        var releaseTau = 0.060 * stretch;
+        var releaseTau = 0.030 * stretch;
         for (var u = 0; u < _universes.Length; u++)
         {
             var tgt = _universes[u];
@@ -438,10 +441,12 @@ public sealed class LightingModule : IModule
         var audio = _audio;
         var spec = audio?.Spectrum;
 
-        // Nivel lento p/ dimmer: o brilho acompanha o "peso" da musica em
-        // vez de bombear a cada transient (attack ~0,3s, release ~1,2s).
+        // Nivel lento p/ dimmer: acompanha o envelope da nota — attack
+        // ~0,1s (fade-in na entrada do som) e release ~0,45s (fade-out
+        // ritmado quando o som decai), sem o rabo longo que deixava o LED
+        // aceso ~2s depois do silencio.
         var env = audio?.Envelope ?? 0f;
-        _slowLevel = (float)SmoothToward(_slowLevel, env, dt, 0.30, 1.2);
+        _slowLevel = (float)SmoothToward(_slowLevel, env, dt, 0.10, 0.45);
 
         if (spec == null || spec.Length == 0 || audio!.SampleRate <= 0 || audio.FftSize <= 0)
         {
@@ -451,9 +456,9 @@ public sealed class LightingModule : IModule
         }
         LightingBandAnalyzer.Compute(spec, audio.SampleRate, audio.FftSize, _bandScratch);
         // Bandas: attack ~0,12s (responde ao beat sem estrobo), release
-        // ~0,45s (a cor "segura" a nota em vez de piscar a cada ataque).
+        // ~0,35s (a cor "solta" a nota junto com o decay do baixo).
         for (var i = 0; i < _musicBands.Length; i++)
-            _musicBands[i] = (float)SmoothToward(_musicBands[i], _bandScratch[i], dt, 0.12, 0.45);
+            _musicBands[i] = (float)SmoothToward(_musicBands[i], _bandScratch[i], dt, 0.12, 0.35);
     }
 
     /// <summary>Suavizacao exponencial attack/release por tempo (segundos).</summary>

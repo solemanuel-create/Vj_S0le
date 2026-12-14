@@ -4,6 +4,11 @@ Historico de mudancas no formato Keep a Changelog.
 
 ## [Unreleased]
 
+### Changed (2026-12-14 — fade in/out sincronizado com a nota)
+- **`audio.slow` (dimmer) retunado:** attack 0,30→0,10 s e release 1,2→0,45 s — o dimmer agora "abre" quando o som entra e "solta" junto com o decay da nota, em vez de ficar aceso ~2 s depois do silêncio.
+- **Fade de saída DMX:** `releaseTau` 0,060→0,030×stretch (~0,43 s no SMOOTH=0,7) — metade do rabo anterior, sem reintroduzir tremulação (attack inalterado).
+- **Bandas LOW/MID/HI:** release 0,45→0,35 s — as cores também soltam a nota junto com o grave. 148/148 testes.
+
 ### Changed (2026-12-14 — sem som = sem luz)
 - **Removido o piso fixo (const) do dimmer dos 5 ParLEDs** — o dimmer agora é 100% reativo: `audio.slow` nos ParLEDs 1/2/4 e `audio.low` nos 3/5. Sem áudio → todos os canais em 0 → LEDs completamente apagados; o brilho só existe proporcional ao ganho do som. `audio.slow` dos ParLEDs 1/2 subiu para out_max 210 (sem piso, precisa de alcance total). 80 patches.
 
