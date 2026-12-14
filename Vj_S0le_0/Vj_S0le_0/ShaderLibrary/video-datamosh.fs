@@ -11,6 +11,9 @@ uniform float u_video_on;
 uniform float u_audio_low;
 uniform float u_audio_mid;
 uniform float u_audio_high;
+uniform float u_audio_symmetry;
+uniform float u_audio_scale;
+uniform float u_audio_speed;
 uniform float u_audio_level;
 uniform float u_audio_peak;
 uniform float u_onset;
@@ -30,21 +33,31 @@ float hash1(float n) { return fract(sin(n) * 43758.5453); }
 void main()
 {
     vec2 uv = gl_FragCoord.xy / u_resolution;
-    float slices = 42.0;
-    float row = floor(uv.y * slices);
-    float rowT = fract(uv.y * slices);
 
     // Per-row random walk + time; onset/beat/motion open the tear.
     float drive = u_audio_level * 0.6 + u_audio_peak * 0.5 + u_onset * 1.6
                 + u_beat * 0.8 + u_kinect_motion + u_tracking_motion
                 + u_tracking_presence * 0.3;
-    float r1 = hash1(row * 12.9898 + floor(u_time * 8.0) * 0.731);
-    float r2 = hash1(row * 78.233 + floor(u_time * 3.0) * 0.377);
+
+    // Scale (Mid band): slice count 0.6x..2x — vocals change glitch frequency.
+    float slices = 42.0 * mix(0.6, 2.0, clamp(u_audio_scale, 0.0, 1.0));
+    float row = floor(uv.y * slices);
+    float rowT = fract(uv.y * slices);
+
+    // Speed (High band): tear/shear rate 0.5x..3x — hi-hats accelerate glitches.
+    float speedMul = mix(0.5, 3.0, clamp(u_audio_speed, 0.0, 1.0));
+    float r1 = hash1(row * 12.9898 + floor(u_time * 8.0 * speedMul) * 0.731);
+    float r2 = hash1(row * 78.233 + floor(u_time * 3.0 * speedMul) * 0.377);
+
+    // Symmetry (Low band): mirror the row around x=0.5 so bass flips whole bands.
+    float mirror = step(0.5, u_audio_symmetry);
+    float xMirror = mirror > 0.5 ? abs(uv.x * 2.0 - 1.0) : uv.x;
+
     float tear = step(0.82, r2) * drive * 2.2;          // occasional full-row swap
     float shear = (r1 - 0.5) * (0.02 + drive * 0.22) + (r2 - 0.5) * tear;
 
     // Vertical glitch: rare rows jump to another row's content.
-    float vjump = step(0.965, hash1(row * 3.7 + floor(u_time * 5.0))) * drive * 0.35;
+    float vjump = step(0.965, hash1(row * 3.7 + floor(u_time * 5.0 * speedMul))) * drive * 0.35;
     float vuv = clamp(uv.y + (hash1(row * 9.1) - 0.5) * vjump, 0.0, 1.0);
 
     // RGB split scales with drive — the "datamosh" fringe.

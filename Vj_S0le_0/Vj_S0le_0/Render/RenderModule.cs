@@ -1887,6 +1887,11 @@ void main()
         SetShaderUniform(gl, "u_audio_low", glow);
         SetShaderUniform(gl, "u_audio_mid", gmid);
         SetShaderUniform(gl, "u_audio_high", ghigh);
+        var reactive = Vj_S0le_0.Audio.AudioReactiveUniforms.Compute(
+            _audio?.LowBand, _audio?.MidBand, _audio?.HighBand, react);
+        SetShaderUniform(gl, "u_audio_symmetry", reactive.symmetry);
+        SetShaderUniform(gl, "u_audio_scale", reactive.scale);
+        SetShaderUniform(gl, "u_audio_speed", reactive.speed);
         if (_audio != null)
         {
             SetShaderUniform(gl, "u_audio_level", Math.Clamp(_audio.Envelope * react, 0f, 1f));
@@ -2047,6 +2052,7 @@ void main()
         {
             "u_time", "u_delta", "u_frame", "u_date", "u_resolution", "u_alpha",
             "u_audio_low", "u_audio_mid", "u_audio_high",
+            "u_audio_symmetry", "u_audio_scale", "u_audio_speed",
             "u_audio_level", "u_audio_peak", "u_audio_centroid", "u_onset", "u_beat",
             "u_audio_rms", "u_pitch_hz", "u_pitch_conf",
             "u_kinect_level", "u_kinect_motion", "u_kinect_presence", "u_kinect_peak",
@@ -2243,6 +2249,11 @@ void main()
         SetU("u_audio_low", Math.Clamp(low * react, 0f, 1f));
         SetU("u_audio_mid", Math.Clamp(mid * react, 0f, 1f));
         SetU("u_audio_high", Math.Clamp(high * react, 0f, 1f));
+        var reactiveGen = Vj_S0le_0.Audio.AudioReactiveUniforms.Compute(
+            _audio?.LowBand, _audio?.MidBand, _audio?.HighBand, react);
+        SetU("u_audio_symmetry", reactiveGen.symmetry);
+        SetU("u_audio_scale", reactiveGen.scale);
+        SetU("u_audio_speed", reactiveGen.speed);
         SetU("u_beat", Math.Clamp(_beatPulse * react, 0f, 1f));
         if (_audio != null)
         {
@@ -2387,7 +2398,8 @@ void main()
             var names = new List<string>
             {
                 "u_time", "u_delta", "u_alpha", "u_resolution",
-                "u_audio_low", "u_audio_mid", "u_audio_high", "u_beat",
+                "u_audio_low", "u_audio_mid", "u_audio_high",
+                "u_audio_symmetry", "u_audio_scale", "u_audio_speed", "u_beat",
                 "u_audio_level", "u_audio_peak", "u_audio_centroid", "u_onset",
                 "u_audio_rms", "u_pitch_hz", "u_pitch_conf",
                 "u_kinect_level", "u_kinect_motion", "u_kinect_presence", "u_kinect_peak",

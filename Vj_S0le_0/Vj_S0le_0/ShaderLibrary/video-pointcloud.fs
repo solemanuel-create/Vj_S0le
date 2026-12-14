@@ -13,6 +13,9 @@ uniform float u_video_on;
 uniform float u_audio_low;
 uniform float u_audio_mid;
 uniform float u_audio_high;
+uniform float u_audio_symmetry;
+uniform float u_audio_scale;
+uniform float u_audio_speed;
 uniform float u_audio_level;
 uniform float u_onset;
 uniform float u_beat;
@@ -35,10 +38,10 @@ void main()
     vec2 uv = gl_FragCoord.xy / u_resolution;
     vec2 aspect = vec2(u_resolution.x / u_resolution.y, 1.0);
 
-    // ~110x62 cells across the frame (aspect-corrected).
-    float n = 110.0;
+    // Scale (Mid band): point density 0.55x..1.6x — vocals thicken/thin the cloud.
+    float n = 110.0 * mix(0.55, 1.6, clamp(u_audio_scale, 0.0, 1.0));
     vec2 cells = vec2(n * aspect.x, n * 0.62);
-    vec2 cellUV = uv * cells;
+    vec2 cellUV = uvSym * cells;
     vec2 cell = floor(cellUV);
     vec2 f = fract(cellUV) - 0.5;
 
@@ -46,17 +49,29 @@ void main()
     float h1 = fract(sin(dot(cell, vec2(127.1, 311.7))) * 43758.5453);
     float h2 = fract(sin(dot(cell, vec2(269.5, 183.3))) * 43758.5453);
 
+    // Symmetry (Low band): radial kaleidoscope of 1..6 sectors so bass kicks
+    // turn the cloud into a flower.
+    vec2 uvCenter = uv - vec2(0.5);
+    float symCount = mix(1.0, 6.0, clamp(u_audio_symmetry, 0.0, 1.0));
+    float angC = atan(uvCenter.y, uvCenter.x);
+    float angFold = mod(angC + 3.14159 / symCount, 6.28318 / symCount) - 3.14159 / symCount;
+    vec2 uvSym = length(uvCenter) > 1e-4
+        ? vec2(cos(angFold), sin(angFold)) * length(uvCenter) + vec2(0.5) : uv;
+
     // Motion drive: tracking/kinect body movement + audio transients.
     float body = max(u_kinect_presence, u_tracking_presence);
     float drive = u_audio_level * 0.8 + u_onset * 1.4 + u_beat * 0.9
                 + u_kinect_motion * 1.2 + u_tracking_motion * 1.2
                 + body * 0.5 + min(u_tracking_blobs, 8.0) * 0.08;
 
+    // Speed (High band): ambient swirl 0.5x..3x — hi-hats swirl the cloud.
+    float speedMul = mix(0.5, 3.0, clamp(u_audio_speed, 0.0, 1.0));
+
     // Pseudo-3D: sample the video with a tiny parallax offset per cell so
     // bright (near) points shift more — the cloud gains depth when the
     // camera/kinect centroid moves.
-    vec2 parallax = (vec2(u_kinect_cx, u_kinect_cy) - 0.5) * 0.06
-                  + (vec2(u_tracking_cx, u_tracking_cy) - 0.5) * 0.06;
+    vec2 parallax = (vec2(u_kinect_cx, u_kinect_cy) - 0.5) * 0.06 * speedMul
+                  + (vec2(u_tracking_cx, u_tracking_cy) - 0.5) * 0.06 * speedMul;
     vec2 vuv = clamp((cell + 0.5) / cells + parallax * (0.3 + h1 * 0.7), 0.0, 1.0);
     vec3 vid = u_video_on > 0.5 ? texture2D(u_video, vuv).rgb : vec3(0.0);
     float luma = dot(vid, vec3(0.299, 0.587, 0.114));

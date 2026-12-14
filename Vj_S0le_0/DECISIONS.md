@@ -461,6 +461,73 @@ aceitavel (custo ja e baixo); desligar de verdade e o toggle AUDIO.
 
 ---
 
+## ADR — Reatividade simbólica (sym/scale/speed) — `[IA-minimax]` 2026-12-14
+
+**Contexto:** o pipeline reativo (`u_audio_low/mid/high/level/peak/centroid/rms/onset/beat`)
+já estava em produção há 4 dias (ADR anterior). Mas a leitura operacional do
+"VJ usando isso ao vivo" era ruim: o shader precisava saber qual banda era
+qual — `u_audio_low` é um float sem semântica. O pedido foi: dar nomes
+**perceptuais** aos 3 drives principais (baixo, médio, agudo) — não é uma
+mudança técnica, é uma mudança de contrato que tem que estar certo porque
+shaders novos vão referenciar.
+
+**Decisão:** três novos uniforms em TODOS os caminhos de shader (custom `.fs`
+/`.isf`, generativo, e wall por célula), com mapeamento banda→efeito
+**fixo** (helper estático testável):
+
+| Uniform | Banda | Efeito perceptual | Função |
+|---------|-------|------------------|--------|
+| `u_audio_symmetry` | Low (20–250 Hz) | "peso" | quantos eixos/folds o shader aplica |
+| `u_audio_scale`    | Mid (250–2000 Hz) | "corpo" | densidade/frequência espacial |
+| `u_audio_speed`    | High (2–8 kHz) | "ritmo" | taxa/tempo da animação |
+
+O mapeamento Low→sym / Mid→scale / High→speed é **convenção universal** em
+software VJ (Resolume, VDMX, TouchDesigner, ISF) — não é invenção local.
+Pesquisa completa em `REFERENCES.md` (seção "Reatividade simbólica").
+
+**Aplicação sem exceção nos 6 shaders da `ShaderLibrary/`:**
+
+| Shader | symmetry (Low) | scale (Mid) | speed (High) |
+|--------|----------------|-------------|--------------|
+| `plasma.fs` | fold angular (1→8 eixos) | freq. espacial 0.5x..4x | tempo 0.5x..3x |
+| `audio-rings.fs` | gomos radiais (1→6) | spacing 0.5x..2x | sweep 0.5x..3x |
+| `blob-field.fs` | mirror horizontal/vertical do grid | grid 12x7..40x22 | breathe 0.5x..3x |
+| `video-datamosh.fs` | mirror horizontal por linha | slices 25..84 | tear rate 0.5x..3x |
+| `video-pointcloud.fs` | kaleidoscópio radial 1→6 | densidade 60..180 | swirl 0.5x..3x |
+| `isf-gradient.isf` | fold de phaseVec 1→6 | freq. espacial 0.5x..3x | tempo 0.5x..3x |
+
+**Implementação:**
+- `Vj_S0le_0.Audio.AudioReactiveUniforms.Compute` (helper estático, testável
+  sem GL): `lowBand*react` → sym, `midBand*react` → scale, `highBand*react`
+  → speed, chão de 0.15 quando áudio ausente, clamp 0..1, escala por
+  `ReactivityScale` global. **Mesma fórmula** nas duas pass (`DrawShader` +
+  `SetGenerativeUniforms`) — sem drift entre paths.
+- Cache de locations (`CacheShaderUniforms` + lista do generativo) ganhou
+  as 3 entradas novas — `GetUniformLocation` retorna -1 quando o shader
+  não declara; `SetShaderUniform` no-op nesse caso. Custo zero para
+  shaders que ignoram.
+
+**Testes de regressão:**
+- `AudioReactiveUniformTests` (7 casos): pino do mapping Low→sym/Mid→scale/
+  High→speed, chão, reatividade, clamp, idle estável (0.15).
+- `ShaderUniformContractTests` (2 casos): "todo shader da `ShaderLibrary/`
+  declara os 3 uniforms". Garante que um shader novo sem a contract falhe
+  o build em vez de ficar visualmente inerte (uniform declarado mas
+  não usado é otimizado pelo linker).
+
+**Trade-offs:**
+- Os 3 uniforms são **redundantes** com `u_audio_low/mid/high` (você pode
+  derivar um do outro). Mantidos por **legibilidade do shader** (autor
+  escreve `u_audio_symmetry * 8.0` em vez de `u_audio_low * 8.0` + comentário
+  "low=sym"). Documentado no comment header de cada shader.
+- Chão de 0.15 quando áudio ausente: shader não congela em silêncio, mas
+  silêncio ainda é distinto de um grave quieto (0.15 vs ~0.0 num set).
+- Aplicação a 100% dos shaders sem exceção é **invariante do build** (regra
+  pinada em `ShaderUniformContractTests`); quebrar a invariante num shader
+  novo é build fail, não "shader parou de reagir".
+
+---
+
 ## ADR — Modo generativo `precolombian` como principal + toques coerentes nos demais (2026-12-09)
 
 **Contexto:** spec do usuario pediu motivos pre-colombinos reconheciveis

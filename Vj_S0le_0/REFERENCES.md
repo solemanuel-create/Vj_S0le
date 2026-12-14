@@ -399,6 +399,27 @@ Captura e análise implementadas sem dependência nova; estas referências guiar
 
 ---
 
+## 🎚️➜🎛️ Reatividade simbólica (symmetry/scale/speed) — `[IA-minimax]` 2026-12-14
+
+Além do contrato `u_audio_low/mid/high/level/peak/centroid/rms/onset/beat` (Fase 9), os 6 shaders da `ShaderLibrary/` agora consomem um par **simbólico** de uniforms: `u_audio_symmetry` (Low), `u_audio_scale` (Mid), `u_audio_speed` (High). O mapeamento banda→efeito é convenção universal em software VJ — referência abaixo.
+
+| Referência | Tipo | O que observar | Link |
+|-----------|------|----------------|------|
+| **Resolume — Audio reactivity** | Docs | "Reactivity" e a divisão low/mid/high; bass/mid/treble mapeados em parâmetros visuais (size/speed/rotation) | https://resolume.com/support/manual/en/audio-reactivity |
+| **VDMX — Audio analysis FFT** | Docs | FFT por bandas, cada banda "ligada" a um parâmetro via "Audio Bind" | https://vidvox.net/wiki/index.php?title=Audio_analysis_FFT |
+| **Magic Music Visuals — Audio FFT** | Docs | Mesmo padrão: low/mid/high por slider; visual users aprendem a banda pelo efeito | https://magicmusicvisuals.com/forum/viewtopic.php?t=5678 |
+| **ISF — Audio input (isf-audio)** | Spec | Audio reactive em ISF; bandas FFT expostas como `audioFreq`/`audioWave`/`fft` | https://www.interactiveshaderformat.com/sponsors |
+| **hydra — FFT analysis** | Docs | `a.setBins(n)`, `a.fft[0..n-1]`; o split low/mid/high virou idiomático na cena | https://hydra.ojack.xyz/docs/docs/learning/sequencing/ |
+| **TouchDesigner — Audio Analysis CHOP** | Docs | `FFT` por bandas (LowBand/MidBand/HighBand); export para constantes em GLSL | https://docs.derivative.ca/index.php?title=Analysis_CHOP |
+| **ISF docs — Reactive contracts** | Spec | Como shaders declaram `uniform float` e leem reatividade externa | https://www.interactiveshaderformat.com/programmers |
+
+**Notas para o Vj_S0le_0 (extensão 2026-12-14):**
+- O mapeamento exato `Low → symmetry, Mid → scale, High → speed` é a convenção dominante (Resolume, VDMX, TouchDesigner) — não algo inventado aqui. Foi escolhido por **leitura perceptual**: baixo é "peso" (gravita em torno de eixos), médio é "corpo" (define escala), agudo é "ritmo" (define cadência).
+- Implementação em `Vj_S0le_0.Audio.AudioReactiveUniforms.Compute` (helper estático, testável); mesma fórmula nas duas pass de render (`DrawShader` para shader ativo + `SetGenerativeUniforms` para a pass generativa). Chão de 0.15 quando o áudio está ausente — shader não congela em silêncio mas silêncio ainda é distinto de um grave quieto.
+- Aplicação nos 6 shaders sem exceção (plasma/audio-rings/blob-field/video-datamosh/video-pointcloud/isf-gradient): cada shader consome os 3 uniforms de forma idiomática (lista exata em `DECISIONS.md`). Teste `ShaderUniformContractTests` garante que um shader novo sem a contract falhe o build em vez de ficar visualmente inerte.
+
+---
+
 ## 🎛️ Shaders GLSL/ISF (Fase 10)
 
 Biblioteca e compilação próprias; estas referências fixaram o contrato de uniformes e o subconjunto ISF aceito.

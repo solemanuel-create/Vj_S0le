@@ -1,0 +1,108 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Xunit;
+
+namespace Vj_S0le_0.Tests;
+
+/// <summary>
+/// Pins the audio-reactive uniform contract so every shipped shader (and any
+/// new ones added to <c>ShaderLibrary/</c>) declares the three symbolic
+/// uniforms the renderer sets every frame:
+///
+///   uniform float u_audio_symmetry;
+///   uniform float u_audio_scale;
+///   uniform float u_audio_speed;
+///
+/// Without these declarations the GL linker would optimise the uniforms out
+/// (they have no effect in shader code), and the shader would compile but
+/// render the same flat look it had before this feature. The test exists so
+/// adding a new shader without the contract fails the build, not silently
+/// disables audio reactivity.
+/// </summary>
+public class ShaderUniformContractTests
+{
+    private static readonly string[] RequiredUniforms =
+    {
+        "u_audio_symmetry",
+        "u_audio_scale",
+        "u_audio_speed",
+    };
+
+    /// <summary>
+    /// Walks up to the repo root (the folder holding <c>Vj_S0le_0.slnx</c>)
+    /// and returns every <c>.fs</c>/<c>.glsl</c>/<c>.frag</c>/<c>.isf</c>
+    /// under <c>Vj_S0le_0/Vj_S0le_0/ShaderLibrary/</c>.
+    /// </summary>
+    private static IEnumerable<string> ShaderLibraryFiles()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null)
+        {
+            if (Directory.GetFiles(dir.FullName, "Vj_S0le_0.slnx").Length > 0)
+                break;
+            dir = dir.Parent;
+        }
+        if (dir == null)
+            throw new DirectoryNotFoundException("Vj_S0le_0.slnx not found above " + AppContext.BaseDirectory);
+
+        var lib = Path.Combine(dir.FullName, "Vj_S0le_0", "ShaderLibrary");
+        if (!Directory.Exists(lib))
+            yield break;
+
+        var extensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            { ".fs", ".frag", ".glsl", ".isf" };
+
+        foreach (var file in Directory.EnumerateFiles(lib, "*", SearchOption.AllDirectories)
+                                       .OrderBy(p => p, StringComparer.Ordinal))
+        {
+            if (extensions.Contains(Path.GetExtension(file)))
+                yield return file;
+        }
+    }
+
+    [Fact]
+    public void Library_Has_At_Least_One_Shader()
+    {
+        // Guard so an empty library surfaces as a clear test failure rather
+        // than a silently-vacuous "all shaders have the contract" pass.
+        Assert.NotEmpty(ShaderLibraryFiles());
+    }
+
+    [Fact]
+    public void Every_Shader_Declares_The_Three_Audio_Reactive_Uniforms()
+    {
+        var missing = new List<string>();
+        foreach (var path in ShaderLibraryFiles())
+        {
+            var text = File.ReadAllText(path);
+            var name = Path.GetRelativePath(RepoRoot(), path).Replace('\\', '/');
+            foreach (var u in RequiredUniforms)
+            {
+                // `uniform float u_audio_symmetry;` — match the declaration
+                // form, not bare identifier occurrences inside shader code
+                // (which would always be true since the renderer sets it).
+                var needle = $"uniform float {u};";
+                if (text.IndexOf(needle, StringComparison.Ordinal) < 0)
+                    missing.Add($"{name}: missing `{needle}`");
+            }
+        }
+        Assert.True(missing.Count == 0,
+            "Shader contract violation. Every shader must declare the three " +
+            "audio-reactive uniforms the renderer sets:\n  " +
+            string.Join("\n  ", missing));
+    }
+
+    private static string RepoRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null)
+        {
+            if (Directory.GetFiles(dir.FullName, "Vj_S0le_0.slnx").Length > 0)
+                return dir.FullName;
+            dir = dir.Parent;
+        }
+        throw new DirectoryNotFoundException("Vj_S0le_0.slnx not found above " + AppContext.BaseDirectory);
+    }
+}

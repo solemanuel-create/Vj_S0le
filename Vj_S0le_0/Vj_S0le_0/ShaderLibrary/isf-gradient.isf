@@ -10,6 +10,9 @@
 uniform float u_audio_low;
 uniform float u_audio_mid;
 uniform float u_audio_high;
+uniform float u_audio_symmetry;
+uniform float u_audio_scale;
+uniform float u_audio_speed;
 uniform float u_audio_level;
 uniform float u_kinect_presence;
 uniform float u_kinect_motion;
@@ -30,14 +33,27 @@ void main()
     float drive = u_audio_level + u_kinect_motion + u_tracking_motion
                 + u_kinect_presence * 0.4 + u_tracking_presence * 0.4
                 + u_tracking_blobs * 0.05;
+
+    // Scale (Mid band): spatial frequency 0.5x..3x — vocals widen the bands.
+    float scaleMul = mix(0.5, 3.0, clamp(u_audio_scale, 0.0, 1.0));
     float t = TIME * speed * (0.6 + drive * react);
+
+    // Speed (High band): user speed * reactivity * audio speed 0.5x..3x.
+    float speedMul = mix(0.5, 3.0, clamp(u_audio_speed, 0.0, 1.0));
+    t *= speedMul;
 
     // Body position shifts the gradient phase — the shader "follows" the person.
     vec2 focus = vec2(0.5);
     if (u_kinect_presence > 0.02 || u_tracking_presence > 0.02)
         focus = mix(vec2(u_kinect_cx, u_kinect_cy), vec2(u_tracking_cx, u_tracking_cy),
                     step(0.5, u_tracking_presence));
-    float phase = dot(uv - focus, vec2(2.0, 1.4)) + t;
+    vec2 phaseVec = (uv - focus) * vec2(2.0, 1.4) * scaleMul;
+
+    // Symmetry (Low band): mirror each axis (1..6 bass-driven kaleidoscope).
+    float symCount = mix(1.0, 6.0, clamp(u_audio_symmetry, 0.0, 1.0));
+    phaseVec.x = mix(phaseVec.x, abs(phaseVec.x), step(0.5, u_audio_symmetry));
+    phaseVec.y = mix(phaseVec.y, abs(phaseVec.y), step(0.66, u_audio_symmetry));
+    float phase = dot(phaseVec, vec2(1.0)) + t;
 
     vec3 col = vec3(
         0.5 + 0.5 * sin(phase + u_audio_low * 3.0),

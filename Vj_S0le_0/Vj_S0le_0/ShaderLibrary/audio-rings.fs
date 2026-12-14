@@ -7,6 +7,9 @@ uniform float u_alpha;
 uniform float u_audio_low;
 uniform float u_audio_mid;
 uniform float u_audio_high;
+uniform float u_audio_symmetry;
+uniform float u_audio_scale;
+uniform float u_audio_speed;
 uniform float u_audio_level;
 uniform float u_onset;
 uniform float u_beat;
@@ -37,11 +40,24 @@ void main()
         center = (vec2(u_kinect_cx, u_kinect_cy) - 0.5) * 0.6
                + (vec2(u_tracking_cx, u_tracking_cy) - 0.5) * 0.6;
     vec2 q = uv - center;
-    float r = length(q);
+
+    // Symmetry (Low band): fold the polar angle into 1..6 sectors so bass kicks
+    // turn the rings into a kaleidoscope of wedges.
+    float symCount = mix(1.0, 6.0, clamp(u_audio_symmetry, 0.0, 1.0));
+    float ang = atan(q.y, q.x);
+    float angFold = mod(ang + 3.14159 / symCount, 6.28318 / symCount) - 3.14159 / symCount;
+    vec2 qSym = length(q) > 1e-4 ? vec2(cos(angFold), sin(angFold)) * length(q) : q;
+    float r = length(qSym);
 
     float audio = max(u_audio_level, 0.10);
-    float spacing = 14.0 + u_audio_centroid * 10.0 - u_audio_rms * 4.0;
-    float wave = abs(sin(r * spacing - u_time * (2.0 + audio * 4.0)));
+
+    // Scale (Mid band): ring spacing 0.5x..2x — vocals change ring density.
+    float spacing = (14.0 + u_audio_centroid * 10.0 - u_audio_rms * 4.0)
+                  * mix(0.5, 2.0, clamp(u_audio_scale, 0.0, 1.0));
+
+    // Speed (High band): wave phase rate 0.5x..3x — hi-hats speed up the sweep.
+    float wave = abs(sin(r * spacing - u_time * (2.0 + audio * 4.0)
+                                          * mix(0.5, 3.0, clamp(u_audio_speed, 0.0, 1.0))));
     float ring = smoothstep(0.75, 0.95, wave);
 
     // Transients (onset/beat/hands) flash extra rings near the body.

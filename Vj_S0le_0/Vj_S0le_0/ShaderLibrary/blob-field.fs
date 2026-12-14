@@ -8,6 +8,9 @@ uniform float u_alpha;
 uniform float u_audio_low;
 uniform float u_audio_mid;
 uniform float u_audio_high;
+uniform float u_audio_symmetry;
+uniform float u_audio_scale;
+uniform float u_audio_speed;
 uniform float u_audio_level;
 uniform float u_onset;
 uniform float u_kinect_level;
@@ -28,11 +31,22 @@ void main()
     vec2 uv = gl_FragCoord.xy / u_resolution;
     uv.x *= u_resolution.x / u_resolution.y;
 
+    // Scale (Mid band): grid density 0.5x..1.7x — vocals/instruments pump
+    // the cell density from sparse (~12x7) to dense (~40x22).
+    float gridScale = mix(0.5, 1.7, clamp(u_audio_scale, 0.0, 1.0));
+    vec2 grid = vec2(24.0, 14.0) * gridScale;
+
+    // Symmetry (Low band): mirror the grid horizontally/vertically so bass kicks
+    // turn the cell field into a kaleidoscope. 0.5/0.5/0.5 = off, 0.99 = on.
+    vec2 symMask = step(vec2(0.5), vec2(u_audio_symmetry));
+
     // 24x14 cell grid; each cell is a soft dot whose energy comes from
     // distance to the tracked centroid + blob count + audio.
-    vec2 grid = vec2(24.0, 14.0);
-    vec2 cell = floor(uv * grid);
-    vec2 f = fract(uv * grid) - 0.5;
+    vec2 uvS = vec2(
+        symMask.x > 0.5 ? abs(uv.x * 2.0 - 1.0) : uv.x,
+        symMask.y > 0.5 ? abs(uv.y * 2.0 - 1.0) : uv.y);
+    vec2 cell = floor(uvS * grid);
+    vec2 f = fract(uvS * grid) - 0.5;
 
     vec2 focus = vec2(0.5, 0.5);
     float body = max(u_kinect_presence, u_tracking_presence);
@@ -42,7 +56,10 @@ void main()
 
     // Per-cell pseudo-random phase from cell coords (no rand() needed).
     float h = fract(sin(dot(cell, vec2(127.1, 311.7))) * 43758.5453);
-    float breathe = 0.5 + 0.5 * sin(u_time * (1.5 + h * 2.0) + h * 6.28);
+
+    // Speed (High band): breathe rate 0.5x..3x — hi-hats/treble speed up pulsing.
+    float breathe = 0.5 + 0.5 * sin(u_time * (1.5 + h * 2.0) * mix(0.5, 3.0, clamp(u_audio_speed, 0.0, 1.0))
+                                    + h * 6.28);
 
     // Energy: closer cells to the focus glow more; blobs add sparkle.
     vec2 cellCenter = (cell + 0.5) / grid;
