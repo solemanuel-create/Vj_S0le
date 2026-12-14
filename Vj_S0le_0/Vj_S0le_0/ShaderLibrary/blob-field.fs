@@ -1,7 +1,8 @@
-// Blob field — Fase 14 signature shader. A grid of cells pulses with the
-// webcam_motion blob tracker (u_tracking_blobs/motion/presence/cx/cy) and
-// follows tracked hands; kinect_* stats and audio bands modulate the field.
-// With no tracking source the field still breathes on audio/time (idle floor).
+// Blob field — deeply reactive ([IA-minimax]).
+// Iterative domain warp on top of the cell grid (IFS-flavored): each warp pass
+// pulls cells toward audio-driven seeds, and burst triggers a sudden re-seed.
+//   u_audio_bands[] drives per-octave cell jitter; u_audio_burst triggers a
+//   sudden re-shuffle; u_audio_amp scales field intensity.
 uniform float u_time;
 uniform vec2 u_resolution;
 uniform float u_alpha;
@@ -11,8 +12,16 @@ uniform float u_audio_high;
 uniform float u_audio_symmetry;
 uniform float u_audio_scale;
 uniform float u_audio_speed;
+uniform float u_audio_burst;
+uniform float u_audio_amp;
+uniform float u_audio_hue;
 uniform float u_audio_level;
+uniform float u_audio_centroid;
+uniform float u_audio_rms;
+uniform float u_audio_peak;
 uniform float u_onset;
+uniform float u_beat;
+uniform float u_audio_bands[12];
 uniform float u_kinect_level;
 uniform float u_kinect_motion;
 uniform float u_kinect_presence;
@@ -26,27 +35,38 @@ uniform float u_tracking_hand_l;
 uniform float u_tracking_hand_r;
 uniform float u_tracking_blobs;
 
+float h1(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+
 void main()
 {
-    vec2 uv = gl_FragCoord.xy / u_resolution;
-    uv.x *= u_resolution.x / u_resolution.y;
-
-    // Scale (Mid band): grid density 0.5x..1.7x — vocals/instruments pump
-    // the cell density from sparse (~12x7) to dense (~40x22).
+    // Scale (Mid): grid density 0.5x..1.7x.
     float gridScale = mix(0.5, 1.7, clamp(u_audio_scale, 0.0, 1.0));
     vec2 grid = vec2(24.0, 14.0) * gridScale;
 
-    // Symmetry (Low band): mirror the grid horizontally/vertically so bass kicks
-    // turn the cell field into a kaleidoscope. 0.5/0.5/0.5 = off, 0.99 = on.
+    // Symmetry (Low): mirror the grid horizontally/vertically.
     vec2 symMask = step(vec2(0.5), vec2(u_audio_symmetry));
 
-    // 24x14 cell grid; each cell is a soft dot whose energy comes from
-    // distance to the tracked centroid + blob count + audio.
+    vec2 uv = gl_FragCoord.xy / u_resolution;
+    uv.x *= u_resolution.x / u_resolution.y;
     vec2 uvS = vec2(
         symMask.x > 0.5 ? abs(uv.x * 2.0 - 1.0) : uv.x,
         symMask.y > 0.5 ? abs(uv.y * 2.0 - 1.0) : uv.y);
-    vec2 cell = floor(uvS * grid);
-    vec2 f = fract(uvS * grid) - 0.5;
+
+    // IFS-style domain warp — 2 iterations.
+    // Iteration 1: pull cells toward audio-band-seeded attractors.
+    vec2 seed1 = vec2(
+        u_audio_bands[1] * 1.7 - u_audio_bands[5] * 0.8,
+        u_audio_bands[9] * 1.3 - u_audio_bands[3] * 0.6
+    );
+    float warpAmt = 0.18 + u_audio_amp * 0.45;
+    vec2 uvW = mix(uvS, fract(uvS * 2.0 + seed1 + u_time * 0.05), warpAmt);
+
+    // Iteration 2: per-cell hash jitter amplified by burst.
+    float burstJitter = u_audio_burst * 0.6;
+    vec2 uvW2 = mix(uvW, fract(uvW * 3.5 + seed1.yx * 1.3), warpAmt * 0.7 + burstJitter);
+
+    vec2 cell = floor(uvW2 * grid);
+    vec2 f = fract(uvW2 * grid) - 0.5;
 
     vec2 focus = vec2(0.5, 0.5);
     float body = max(u_kinect_presence, u_tracking_presence);
@@ -54,26 +74,41 @@ void main()
         focus = mix(vec2(u_kinect_cx, u_kinect_cy), vec2(u_tracking_cx, u_tracking_cy),
                     step(0.5, u_tracking_presence));
 
-    // Per-cell pseudo-random phase from cell coords (no rand() needed).
-    float h = fract(sin(dot(cell, vec2(127.1, 311.7))) * 43758.5453);
+    // Per-cell phase + per-octave spectral phase combined.
+    float h = h1(cell);
+    float spectral = 0.0;
+    for (int i = 0; i < 12; i++)
+        spectral += u_audio_bands[i] * h1(cell + vec2(float(i) * 0.37, float(i) * 0.71));
 
-    // Speed (High band): breathe rate 0.5x..3x — hi-hats/treble speed up pulsing.
-    float breathe = 0.5 + 0.5 * sin(u_time * (1.5 + h * 2.0) * mix(0.5, 3.0, clamp(u_audio_speed, 0.0, 1.0))
-                                    + h * 6.28);
+    // Speed (High): breathe rate 0.5x..3x.
+    float speedMul = mix(0.5, 3.0, clamp(u_audio_speed, 0.0, 1.0));
+    float breathe = 0.5 + 0.5 * sin(u_time * (1.5 + h * 2.0) * speedMul + spectral * 6.28);
 
     // Energy: closer cells to the focus glow more; blobs add sparkle.
     vec2 cellCenter = (cell + 0.5) / grid;
     float d = length(cellCenter - focus);
     float near = smoothstep(0.55, 0.05, d);
     float blobs = min(u_tracking_blobs, 8.0) / 8.0;
-    float energy = near * (0.35 + body * 0.9 + blobs * 0.8 + u_audio_level * 0.5)
+    float energy = near * (0.35 + body * 0.9 + blobs * 0.8 + u_audio_amp * 1.0)
                  + breathe * 0.15 * max(u_audio_low, 0.1);
-    energy += u_onset * near * 0.8;
+    energy += u_audio_burst * near * 1.4;
     energy += (u_tracking_hand_l + u_tracking_hand_r) * near * 0.5;
 
     float dot_ = smoothstep(0.32, 0.05, length(f));
-    vec3 col = mix(vec3(u_audio_low, u_audio_mid, u_audio_high),
-                   vec3(1.0, 0.95, 0.8), near * 0.6);
+    // Per-octave band tint plus hue rotation.
+    vec3 lowTint = vec3(u_audio_low, u_audio_bands[2], u_audio_bands[1]);
+    vec3 midTint = vec3(u_audio_bands[5], u_audio_mid, u_audio_bands[7]);
+    vec3 highTint = vec3(u_audio_bands[10], u_audio_bands[11], u_audio_high);
+    vec3 tint = (lowTint + midTint + highTint) / 3.0;
+    vec3 col = mix(tint, vec3(1.0, 0.95, 0.8), near * 0.6);
+
+    // Hue rotation.
+    float hueShift = u_audio_hue * 6.28318;
+    float cs = cos(hueShift), sn = sin(hueShift);
+    col = vec3(col.r * cs - col.g * sn, col.r * sn + col.g * cs, col.b);
+
     col *= energy * dot_ * 2.2;
+    // Burst white-out.
+    col += vec3(1.0, 0.95, 0.9) * u_audio_burst * 0.35 * near;
     gl_FragColor = vec4(col, u_alpha);
 }

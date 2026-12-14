@@ -1887,11 +1887,18 @@ void main()
         SetShaderUniform(gl, "u_audio_low", glow);
         SetShaderUniform(gl, "u_audio_mid", gmid);
         SetShaderUniform(gl, "u_audio_high", ghigh);
-        var reactive = Vj_S0le_0.Audio.AudioReactiveUniforms.Compute(
-            _audio?.LowBand, _audio?.MidBand, _audio?.HighBand, react);
-        SetShaderUniform(gl, "u_audio_symmetry", reactive.symmetry);
-        SetShaderUniform(gl, "u_audio_scale", reactive.scale);
-        SetShaderUniform(gl, "u_audio_speed", reactive.speed);
+        var reactiveAll = Vj_S0le_0.Audio.AudioReactiveUniforms.ComputeAll(
+            _audio?.LowBand, _audio?.MidBand, _audio?.HighBand,
+            _audio?.Envelope, _audio?.OnsetPulse, _audio?.Centroid,
+            _audio?.LogBands, react);
+        SetShaderUniform(gl, "u_audio_symmetry", reactiveAll.symmetry);
+        SetShaderUniform(gl, "u_audio_scale", reactiveAll.scale);
+        SetShaderUniform(gl, "u_audio_speed", reactiveAll.speed);
+        SetShaderUniform(gl, "u_audio_burst", reactiveAll.burst);
+        SetShaderUniform(gl, "u_audio_amp", reactiveAll.amp);
+        SetShaderUniform(gl, "u_audio_hue", reactiveAll.hue);
+        for (var bi = 0; bi < Vj_S0le_0.Audio.AudioReactiveUniforms.LogBandCount; bi++)
+            SetShaderUniform(gl, $"u_audio_bands[{bi}]", reactiveAll.bands[bi]);
         if (_audio != null)
         {
             SetShaderUniform(gl, "u_audio_level", Math.Clamp(_audio.Envelope * react, 0f, 1f));
@@ -2053,6 +2060,7 @@ void main()
             "u_time", "u_delta", "u_frame", "u_date", "u_resolution", "u_alpha",
             "u_audio_low", "u_audio_mid", "u_audio_high",
             "u_audio_symmetry", "u_audio_scale", "u_audio_speed",
+            "u_audio_burst", "u_audio_amp", "u_audio_hue",
             "u_audio_level", "u_audio_peak", "u_audio_centroid", "u_onset", "u_beat",
             "u_audio_rms", "u_pitch_hz", "u_pitch_conf",
             "u_kinect_level", "u_kinect_motion", "u_kinect_presence", "u_kinect_peak",
@@ -2249,11 +2257,18 @@ void main()
         SetU("u_audio_low", Math.Clamp(low * react, 0f, 1f));
         SetU("u_audio_mid", Math.Clamp(mid * react, 0f, 1f));
         SetU("u_audio_high", Math.Clamp(high * react, 0f, 1f));
-        var reactiveGen = Vj_S0le_0.Audio.AudioReactiveUniforms.Compute(
-            _audio?.LowBand, _audio?.MidBand, _audio?.HighBand, react);
+        var reactiveGen = Vj_S0le_0.Audio.AudioReactiveUniforms.ComputeAll(
+            _audio?.LowBand, _audio?.MidBand, _audio?.HighBand,
+            _audio?.Envelope, _audio?.OnsetPulse, _audio?.Centroid,
+            _audio?.LogBands, react);
         SetU("u_audio_symmetry", reactiveGen.symmetry);
         SetU("u_audio_scale", reactiveGen.scale);
         SetU("u_audio_speed", reactiveGen.speed);
+        SetU("u_audio_burst", reactiveGen.burst);
+        SetU("u_audio_amp", reactiveGen.amp);
+        SetU("u_audio_hue", reactiveGen.hue);
+        for (var bi = 0; bi < Vj_S0le_0.Audio.AudioReactiveUniforms.LogBandCount; bi++)
+            SetU($"u_audio_bands[{bi}]", reactiveGen.bands[bi]);
         SetU("u_beat", Math.Clamp(_beatPulse * react, 0f, 1f));
         if (_audio != null)
         {
@@ -2399,7 +2414,8 @@ void main()
             {
                 "u_time", "u_delta", "u_alpha", "u_resolution",
                 "u_audio_low", "u_audio_mid", "u_audio_high",
-                "u_audio_symmetry", "u_audio_scale", "u_audio_speed", "u_beat",
+                "u_audio_symmetry", "u_audio_scale", "u_audio_speed",
+                "u_audio_burst", "u_audio_amp", "u_audio_hue", "u_beat",
                 "u_audio_level", "u_audio_peak", "u_audio_centroid", "u_onset",
                 "u_audio_rms", "u_pitch_hz", "u_pitch_conf",
                 "u_kinect_level", "u_kinect_motion", "u_kinect_presence", "u_kinect_peak",
@@ -2412,6 +2428,8 @@ void main()
             };
             for (var i = 0; i < AudioModule.LogBandCount; i++)
                 names.Add($"u_bands[{i}]");
+            for (var i = 0; i < AudioReactiveUniforms.LogBandCount; i++)
+                names.Add($"u_audio_bands[{i}]");
             for (var zi = 0; zi < Tracking.SignalBusCore.Zones; zi++)
                 names.Add($"u_sig_zone[{zi}]");
             foreach (var name in names)

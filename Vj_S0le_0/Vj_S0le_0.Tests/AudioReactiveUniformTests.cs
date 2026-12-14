@@ -110,4 +110,100 @@ public class AudioReactiveUniformTests
         // more life" tweak silently turning a silence scene into motion.
         Assert.Equal(0.15f, AudioReactiveUniforms.IdleFloor);
     }
+
+    // ---- Extended contract (burst / amp / hue / log bands) -----------------
+
+    [Fact]
+    public void ComputeAll_Returns_Idle_Floor_When_Audio_Is_Null()
+    {
+        var r = AudioReactiveUniforms.ComputeAll(
+            lowBand: null, midBand: null, highBand: null,
+            envelope: null, onsetPulse: null, centroid: null,
+            logBands: null, reactivity: 1f);
+
+        Assert.Equal(AudioReactiveUniforms.IdleFloor, r.burst);
+        Assert.Equal(AudioReactiveUniforms.IdleFloor, r.amp);
+        Assert.Equal(AudioReactiveUniforms.IdleFloor, r.hue);
+        Assert.Equal(AudioReactiveUniforms.LogBandCount, r.bands.Length);
+        foreach (var b in r.bands) Assert.Equal(0f, b);
+    }
+
+    [Fact]
+    public void ComputeAll_Burst_Scales_With_Onset_And_Amp()
+    {
+        // Burst = onset * (0.4 + 0.6*amp) at react=1.
+        // 1) quiet: onset=1, amp=0 -> burst = 0.4
+        var quiet = AudioReactiveUniforms.ComputeAll(
+            0.5f, 0.5f, 0.5f, envelope: 0f, onsetPulse: 1f, centroid: 0.5f,
+            logBands: null, reactivity: 1f);
+        Assert.Equal(0.4f, quiet.burst, 3);
+        // 2) loud: onset=1, amp=1 -> burst = 1.0 (clamped)
+        var loud = AudioReactiveUniforms.ComputeAll(
+            0.5f, 0.5f, 0.5f, envelope: 1f, onsetPulse: 1f, centroid: 0.5f,
+            logBands: null, reactivity: 1f);
+        Assert.Equal(1f, loud.burst);
+        // 3) onset=0 -> burst=0 regardless of amp
+        var silent = AudioReactiveUniforms.ComputeAll(
+            0.5f, 0.5f, 0.5f, envelope: 1f, onsetPulse: 0f, centroid: 0.5f,
+            logBands: null, reactivity: 1f);
+        Assert.Equal(0f, silent.burst);
+    }
+
+    [Fact]
+    public void ComputeAll_Amp_Scales_With_Envelope_And_Reactivity()
+    {
+        var r1 = AudioReactiveUniforms.ComputeAll(
+            0.5f, 0.5f, 0.5f, envelope: 0.5f, onsetPulse: 0.5f, centroid: 0.5f,
+            logBands: null, reactivity: 1f);
+        Assert.Equal(0.5f, r1.amp);
+
+        var r2 = AudioReactiveUniforms.ComputeAll(
+            0.5f, 0.5f, 0.5f, envelope: 0.8f, onsetPulse: 0.5f, centroid: 0.5f,
+            logBands: null, reactivity: 2f);
+        Assert.Equal(1f, r2.amp); // 0.8*2 = 1.6, clamped to 1
+    }
+
+    [Fact]
+    public void ComputeAll_Hue_Passes_Centroid_Through()
+    {
+        var r = AudioReactiveUniforms.ComputeAll(
+            0.5f, 0.5f, 0.5f, envelope: 0.5f, onsetPulse: 0.5f, centroid: 0.37f,
+            logBands: null, reactivity: 1f);
+        Assert.Equal(0.37f, r.hue);
+    }
+
+    [Fact]
+    public void ComputeAll_LogBands_Clamped_Per_Element()
+    {
+        var bands = new float[AudioReactiveUniforms.LogBandCount];
+        for (var i = 0; i < bands.Length; i++) bands[i] = 0.9f;
+        // Push one band past 1 to verify clamping.
+        bands[3] = 5f;
+
+        var r = AudioReactiveUniforms.ComputeAll(
+            0.5f, 0.5f, 0.5f, envelope: 0.5f, onsetPulse: 0.5f, centroid: 0.5f,
+            logBands: bands, reactivity: 1f);
+
+        Assert.Equal(AudioReactiveUniforms.LogBandCount, r.bands.Length);
+        Assert.Equal(1f, r.bands[3]);     // clamped
+        Assert.Equal(0.9f, r.bands[0]);   // unchanged
+    }
+
+    [Fact]
+    public void ComputeAll_LogBands_Handle_Null_And_Short_Input()
+    {
+        // Null logBands -> all zeros.
+        var r1 = AudioReactiveUniforms.ComputeAll(
+            0.5f, 0.5f, 0.5f, envelope: 0.5f, onsetPulse: 0.5f, centroid: 0.5f,
+            logBands: null, reactivity: 1f);
+        Assert.All(r1.bands, b => Assert.Equal(0f, b));
+
+        // Shorter array -> remaining elements are zero.
+        var r2 = AudioReactiveUniforms.ComputeAll(
+            0.5f, 0.5f, 0.5f, envelope: 0.5f, onsetPulse: 0.5f, centroid: 0.5f,
+            logBands: new float[] { 0.1f, 0.2f }, reactivity: 1f);
+        Assert.Equal(0.1f, r2.bands[0]);
+        Assert.Equal(0.2f, r2.bands[1]);
+        Assert.All(r2.bands.Skip(2), b => Assert.Equal(0f, b));
+    }
 }

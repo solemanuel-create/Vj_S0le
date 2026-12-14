@@ -420,6 +420,32 @@ Além do contrato `u_audio_low/mid/high/level/peak/centroid/rms/onset/beat` (Fas
 
 ---
 
+## 🎚️➜🎛️➜🌀 Reatividade profunda — domain warp + onset burst + Andino (`[IA-minimax]` 2026-12-14)
+
+Estende o contract anterior com 3 novos uniforms (burst/amp/hue + log bands por oitava) e reescreve todos os shaders para usar **domain warping multi-oitava** (técnica padrão em ISF/Shaders profissionais). Adiciona também 3 shaders andinos/fractais (chakana, nasca-zigzag, fractal-warp) — estética psicodélica andina alinhada com o modo `precolombian` já existente.
+
+| Referência | Tipo | O que observar | Link |
+|-----------|------|----------------|------|
+| **ISF Lacquer (erewhon)** | Shader ISF de referência | "kaleidoscope fold + multi-octave domain warp + per-RGB dispersion" — exatamente o padrão aplicado | https://editor.isf.video/shaders/6af0ee5b152f5b001a7a1a80 |
+| **Organic Orb Ray Marching (Om)** | ISF | "fog-lit fractal organisms with sine-warped folds, branchiness, subsurface glow, full camera control and warp-offset knob for audio reactivity" — domain warp aninhado | https://editor.isf.video/shaders/68553c335d14de001ac79585 |
+| **Audioreaktiv Tunnel (ReadyMedia)** | ISF | "3D wormhole-tunnel med organisk, flytende innsug [...] turbulent domain-warped kantstruktur" — domain warp + radiação | https://editor.isf.video/shaders/69aa023ad1b29b00191612e4 |
+| **shader-fractals (pedrotrschneider)** | Repo GLSL | Mandelbrot, Julia, Sierpinski, Koch — referência de fractal shading | https://github.com/pedrotrschneider/shader-fractals |
+| **Introducing Animation Fractal (midirus.com)** | Blog | IFS e SDF ray marching para GLSL Shadertoy — base teórica do pattern fractal | https://midirus.com/blog/introducing-animation-fractal.html |
+| **InfiniBlend (GregP-Navdna)** | Repo | FBM noise layers, Voronoi, Julia fractals, Menger sponge — multi-algoritmo generativo | https://github.com/GregP-Navdna/InfiniBlend |
+| **Andean chakana iconography** | Cultural | Cruz escalonada andina — geometria sagrada (3 níveis, 4 braços, quadrado central). Chakana.fs reproduz a estrutura como SDF | https://en.wikipedia.org/wiki/Chakana |
+| **Nasca geoglyphs (spirals, zigzags)** | Cultural | Padrões geométricos em espiral/zigue-zague que inspiraram nasca-zigzag.fs | https://en.wikipedia.org/wiki/Nazca_Lines |
+| **Hydra — `osc(thresh)` e FFT** | Docs VJ | Onset detection via thresholding (referência para o "burst" em `u_audio_burst`) | https://hydra.ojack.xyz/docs/docs/learning/audio/ |
+
+**Notas para o Vj_S0le_0 (extensão 2026-12-14):**
+- **Por que domain warping multi-oitava**: shaders "chapados" (1 só nível de sin/cos) parecem estáticos mesmo com reatividade. Domain warp iterativo (shader de 2 ou 3 níveis de deslocamento) é o que dá a "textura fractal" e Andean visual. Técnica padrão em ISF profissional.
+- **`u_audio_burst` = onset × amp**: combina o pulso de onset (já decaía ~9/s no AudioModule) com a amplitude atual. Curva `onset × (0.4 + 0.6*amp)` mantém kick forte em set cheio, kick mais sutil em volume baixo.
+- **`u_audio_bands[12]` em log-spacing 30 Hz..20 kHz**: cobre todo o espectro musical com resolução constante por oitava. Guitarra (E2=82Hz, A2=110Hz) ilumina bands 1-3; voz (300-3000Hz) ilumina bands 5-8; prato (8kHz+) ilumina bands 9-11.
+- **`u_audio_hue`**: spectral centroid já é 0..1 (AudioModule normaliza por nyquist). Shaders rotacionam vec3(cos(h+0/2.1/4.2)) para trocar a paleta por音色 da fonte.
+- **3 novos shaders (andinos/fractais)**: chakana = cruz escalonada (SDF, 3 níveis); nasca-zigzag = padrões polares em zigue-zague; fractal-warp = 3 níveis de domain warp com seed espectral.
+- **Contract test atualizado**: `ShaderUniformContractTests` agora exige os 6 uniforms (`symmetry/scale/speed/burst/amp/hue`) em todos os 9 shaders — invariante do build.
+
+---
+
 ## 🎛️ Shaders GLSL/ISF (Fase 10)
 
 Biblioteca e compilação próprias; estas referências fixaram o contrato de uniformes e o subconjunto ISF aceito.

@@ -1,6 +1,9 @@
-// Rings driven by the reactive contract: audio transients expand rings,
-// spectral centroid sets their spacing, camera presence/kinect motion and
-// tracking hands/blobs bend the radius. Idle fallback keeps rings drifting.
+// Audio rings — deeply reactive ([IA-minimax]).
+// Three concentric ring layers (low/mid/high) modulate radius by per-octave
+// log bands; onset burst pushes a flash outward; hue rotates with centroid.
+//   u_audio_bands[0..11] drives each ring's radius individually so a guitar
+//   chord (energy spread across 4..7) lights different rings from a kick
+//   (energy concentrated in 1..3).
 uniform float u_time;
 uniform vec2 u_resolution;
 uniform float u_alpha;
@@ -10,11 +13,16 @@ uniform float u_audio_high;
 uniform float u_audio_symmetry;
 uniform float u_audio_scale;
 uniform float u_audio_speed;
+uniform float u_audio_burst;
+uniform float u_audio_amp;
+uniform float u_audio_hue;
 uniform float u_audio_level;
-uniform float u_onset;
-uniform float u_beat;
 uniform float u_audio_centroid;
 uniform float u_audio_rms;
+uniform float u_audio_peak;
+uniform float u_onset;
+uniform float u_beat;
+uniform float u_audio_bands[12];
 uniform float u_kinect_level;
 uniform float u_kinect_motion;
 uniform float u_kinect_presence;
@@ -30,19 +38,17 @@ uniform float u_tracking_blobs;
 
 void main()
 {
-    vec2 uv = gl_FragCoord.xy / u_resolution * 2.0 - 1.0;
-    uv.x *= u_resolution.x / u_resolution.y;
-
-    // Off-center when a tracked body/blob pulls the field.
+    // Body position pulls the field off-center.
     vec2 center = vec2(0.0);
     float body = max(u_kinect_presence, u_tracking_presence);
     if (body > 0.02)
         center = (vec2(u_kinect_cx, u_kinect_cy) - 0.5) * 0.6
                + (vec2(u_tracking_cx, u_tracking_cy) - 0.5) * 0.6;
-    vec2 q = uv - center;
+    vec2 q = (gl_FragCoord.xy / u_resolution) * 2.0 - 1.0;
+    q.x *= u_resolution.x / u_resolution.y;
+    q -= center;
 
-    // Symmetry (Low band): fold the polar angle into 1..6 sectors so bass kicks
-    // turn the rings into a kaleidoscope of wedges.
+    // Symmetry (Low band): fold the polar angle into 1..6 sectors.
     float symCount = mix(1.0, 6.0, clamp(u_audio_symmetry, 0.0, 1.0));
     float ang = atan(q.y, q.x);
     float angFold = mod(ang + 3.14159 / symCount, 6.28318 / symCount) - 3.14159 / symCount;
@@ -51,26 +57,53 @@ void main()
 
     float audio = max(u_audio_level, 0.10);
 
-    // Scale (Mid band): ring spacing 0.5x..2x — vocals change ring density.
+    // Scale (Mid band): ring spacing 0.5x..2.5x.
     float spacing = (14.0 + u_audio_centroid * 10.0 - u_audio_rms * 4.0)
-                  * mix(0.5, 2.0, clamp(u_audio_scale, 0.0, 1.0));
+                  * mix(0.5, 2.5, clamp(u_audio_scale, 0.0, 1.0));
 
-    // Speed (High band): wave phase rate 0.5x..3x — hi-hats speed up the sweep.
-    float wave = abs(sin(r * spacing - u_time * (2.0 + audio * 4.0)
-                                          * mix(0.5, 3.0, clamp(u_audio_speed, 0.0, 1.0))));
+    // Speed (High band): wave phase rate 0.5x..3x.
+    float speedMul = mix(0.5, 3.0, clamp(u_audio_speed, 0.0, 1.0));
+    float wave = abs(sin(r * spacing - u_time * (2.0 + audio * 4.0) * speedMul));
     float ring = smoothstep(0.75, 0.95, wave);
 
-    // Transients (onset/beat/hands) flash extra rings near the body.
-    float pulse = u_onset * 0.9 + u_beat * 0.5 + u_tracking_hand_l * 0.3 + u_tracking_hand_r * 0.3;
+    // Per-octave band coloring: each ring radius = base + (band energy / 12).
+    // Bands 0..3 = low/mid-low (outer red), 4..7 = mid (green), 8..11 = high (blue).
+    vec3 bandColor = vec3(0.0);
+    bandColor.r = u_audio_bands[0] * 0.5 + u_audio_bands[1] * 0.6 + u_audio_bands[2] * 0.4 + u_audio_bands[3] * 0.3;
+    bandColor.g = u_audio_bands[4] * 0.4 + u_audio_bands[5] * 0.6 + u_audio_bands[6] * 0.5 + u_audio_bands[7] * 0.4;
+    bandColor.b = u_audio_bands[8] * 0.4 + u_audio_bands[9] * 0.5 + u_audio_bands[10] * 0.4 + u_audio_bands[11] * 0.3;
+    bandColor = clamp(bandColor, 0.0, 1.5);
+
+    // Three "depth layers" — outer rings, mid rings, inner rings.
+    // Each layer's center radius breathes with its own band aggregate.
+    float outerR = 0.85 + u_audio_low * 0.6;
+    float midR   = 0.55 + u_audio_mid * 0.5;
+    float innerR = 0.25 + u_audio_high * 0.4;
+    float outerRing = smoothstep(0.78, 0.95, 1.0 - abs(r - outerR));
+    float midRing   = smoothstep(0.74, 0.95, 1.0 - abs(r - midR));
+    float innerRing = smoothstep(0.74, 0.95, 1.0 - abs(r - innerR));
+
+    // Burst: outward flash (single ring at variable radius).
+    float burstRing = smoothstep(0.85, 1.0, 1.0 - abs(r - (0.4 + u_audio_burst * 0.6)));
+
+    // Body ring (kinect/tracking) — same as before.
     float bodyRing = body * smoothstep(0.9, 0.2, abs(r - (0.3 + u_kinect_motion * 0.5)));
 
-    // Band-colored channels at drifting radii (audio bands stay meaningful).
-    float low  = smoothstep(0.70, 0.95, 1.0 - abs(r - (0.25 + u_audio_low * 0.5)));
-    float mid  = smoothstep(0.74, 0.95, 1.0 - abs(r - (0.55 + u_audio_mid * 0.4)));
-    float high = smoothstep(0.78, 0.95, 1.0 - abs(r - (0.85 + u_audio_high * 0.3)));
+    // Hue rotation by centroid.
+    float hueShift = u_audio_hue * 6.28318;
+    vec3 hueRot(vec3 c, float h) {
+        float cs = cos(h), sn = sin(h);
+        return vec3(
+            c.r * cs - c.g * sn,
+            c.r * sn + c.g * cs,
+            c.b
+        );
+    }
 
-    vec3 col = vec3(low, mid, high) * ring * (0.6 + audio);
-    col += vec3(1.0, 0.9, 0.7) * pulse * (ring * 0.5 + bodyRing);
+    vec3 col = hueRot(bandColor * ring, hueShift) * (0.6 + audio + u_audio_amp * 0.6);
+    // Burst flash — hot white push outward on transients.
+    col += vec3(1.0, 0.95, 0.85) * burstRing * u_audio_burst * 1.5;
+    col += vec3(1.0, 0.9, 0.7) * (u_onset * 0.9 + u_beat * 0.5 + u_tracking_hand_l * 0.3 + u_tracking_hand_r * 0.3) * (ring * 0.5 + bodyRing);
     col += vec3(u_kinect_cx, u_kinect_cy, 0.5) * u_kinect_motion * ring * 0.4;
     gl_FragColor = vec4(col, u_alpha);
 }

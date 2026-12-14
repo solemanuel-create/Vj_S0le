@@ -28,6 +28,9 @@ public class ShaderUniformContractTests
         "u_audio_symmetry",
         "u_audio_scale",
         "u_audio_speed",
+        "u_audio_burst",
+        "u_audio_amp",
+        "u_audio_hue",
     };
 
     /// <summary>

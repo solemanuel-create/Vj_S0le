@@ -1,0 +1,120 @@
+// Fractal warp — deeply reactive ([IA-minimax]).
+// Three levels of domain warp (IFS-style): each pass displaces the input
+// coordinates by a per-octave-band-seeded vector field, the result feeds the
+// next pass. The pattern fractalizes under amp/burst and reads as Mandelbrot-
+// inspired even though it stays in the GLSL 1.20 fast path. Hue rotates by
+// centroid; burst pushes a hot radial flash.
+uniform float u_time;
+uniform vec2 u_resolution;
+uniform float u_alpha;
+uniform float u_audio_low;
+uniform float u_audio_mid;
+uniform float u_audio_high;
+uniform float u_audio_symmetry;
+uniform float u_audio_scale;
+uniform float u_audio_speed;
+uniform float u_audio_burst;
+uniform float u_audio_amp;
+uniform float u_audio_hue;
+uniform float u_audio_level;
+uniform float u_audio_centroid;
+uniform float u_audio_rms;
+uniform float u_audio_peak;
+uniform float u_onset;
+uniform float u_beat;
+uniform float u_audio_bands[12];
+uniform float u_kinect_presence;
+uniform float u_kinect_motion;
+uniform float u_kinect_cx;
+uniform float u_kinect_cy;
+uniform float u_tracking_presence;
+uniform float u_tracking_motion;
+uniform float u_tracking_cx;
+uniform float u_tracking_cy;
+uniform float u_tracking_hand_l;
+uniform float u_tracking_hand_r;
+uniform float u_tracking_blobs;
+
+float h1(float n) { return fract(sin(n * 91.345) * 47453.5453); }
+
+void main()
+{
+    vec2 uv = (gl_FragCoord.xy / u_resolution) * 2.0 - 1.0;
+    uv.x *= u_resolution.x / u_resolution.y;
+
+    // Scale (Mid): spatial frequency 0.4x..3x.
+    float k = mix(0.4, 3.0, clamp(u_audio_scale, 0.0, 1.0));
+    // Speed (High): time multiplier 0.5x..3x.
+    float speedMul = mix(0.5, 3.0, clamp(u_audio_speed, 0.0, 1.0));
+    float t = u_time * speedMul;
+
+    // Body pull.
+    vec2 pull = vec2(u_kinect_cx, u_kinect_cy) - 0.5 + (vec2(u_tracking_cx, u_tracking_cy) - 0.5);
+    float body = max(u_kinect_presence, u_tracking_presence);
+
+    vec2 p = uv * k - pull * 0.4;
+
+    // Per-octave spectral seed.
+    float seed = 0.0;
+    for (int i = 0; i < 12; i++)
+        seed += u_audio_bands[i] * h1(float(i) * 7.31 + 1.0);
+
+    // Warp level 1 — broad folds driven by low/mid.
+    float w1 = 0.30 + 0.7 * u_audio_amp + u_audio_low * 0.5 + u_audio_mid * 0.4;
+    vec2 w1v = vec2(
+        sin(p.y * 1.3 + t * 0.6 + u_audio_low * 8.0 + seed),
+        cos(p.x * 1.3 - t * 0.5 + u_audio_mid * 8.0 - seed)
+    ) * w1;
+    p += w1v;
+
+    // Warp level 2 — mid-frequency detail driven by high/centroid.
+    float w2 = 0.18 + 0.55 * u_audio_amp + u_audio_high * 0.5;
+    vec2 w2v = vec2(
+        sin(p.x * 2.0 + t * 1.1 + u_audio_high * 6.0),
+        cos(p.y * 2.0 - t * 0.9 + u_audio_centroid * 6.0)
+    ) * w2;
+    p += w2v;
+
+    // Warp level 3 — high-frequency grain driven by burst + high bands.
+    float w3 = 0.08 + 0.45 * u_audio_amp + u_audio_burst * 1.2;
+    vec2 w3v = vec2(
+        sin(p.y * 3.5 - t * 1.7 + u_audio_high * 10.0 + seed * 2.0),
+        cos(p.x * 3.5 + t * 1.5 - u_audio_centroid * 10.0 - seed * 2.0)
+    ) * w3;
+    p += w3v;
+
+    // Symmetry (Low): polar fold 1..8.
+    float symCount = mix(1.0, 8.0, clamp(u_audio_symmetry, 0.0, 1.0));
+    float ang = atan(p.y, p.x);
+    float angFold = mod(ang + 3.14159 / symCount, 6.28318 / symCount) - 3.14159 / symCount;
+    vec2 pSym = length(p) > 1e-4 ? vec2(cos(angFold), sin(angFold)) * length(p) : p;
+
+    // Field — sin sum (cheap "fractal-ish" color).
+    float v = sin(pSym.x * 3.0 + t)
+            + sin(pSym.y * 4.0 - t * 1.3)
+            + sin((pSym.x + pSym.y) * 2.5 + t * 0.7)
+            + sin(length(pSym) * 5.0 - t * 2.0 + u_audio_centroid * 6.0);
+
+    // Hue rotation by centroid.
+    float hueShift = u_audio_hue * 6.28318;
+    float cs = cos(hueShift), sn = sin(hueShift);
+    vec3 base = 0.5 + 0.5 * cos(vec3(0.0, 2.1, 4.2) + v + hueShift);
+    base = vec3(base.r * cs - base.g * sn, base.r * sn + base.g * cs, base.b);
+
+    // Intensity: amp + body presence.
+    float intensity = 0.5 + u_audio_amp * 0.8 + body * 0.5 + u_audio_burst * 0.8;
+    vec3 col = base * intensity;
+
+    // Burst flash — radial.
+    float radFlash = u_audio_burst * (1.0 - smoothstep(0.0, 0.6, length(uv)));
+    col += vec3(1.0, 0.95, 0.85) * radFlash * 0.6;
+
+    // Onset flash.
+    col += vec3(1.0, 0.9, 0.7) * (u_onset * 0.6 + u_beat * 0.3);
+
+    // Tracking hands inject localized flash.
+    float handFlash = u_tracking_hand_l * 0.3 + u_tracking_hand_r * 0.3;
+    col += vec3(1.0, 0.85, 0.6) * handFlash;
+
+    gl_FragColor = vec4(col, u_alpha);
+}

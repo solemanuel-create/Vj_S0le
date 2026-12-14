@@ -1,5 +1,5 @@
 /*{
-    "DESCRIPTION": "Reactive gradient — audio bands, kinect presence and tracking motion bend hue/speed",
+    "DESCRIPTION": "Reactive gradient with domain warp — audio bands warp, hue rotates by centroid, burst flashes",
     "CATEGORY": "Generator",
     "INPUTS": [
         { "NAME": "speed", "TYPE": "float", "DEFAULT": 1.0, "MIN": 0.0, "MAX": 4.0 },
@@ -13,7 +13,16 @@ uniform float u_audio_high;
 uniform float u_audio_symmetry;
 uniform float u_audio_scale;
 uniform float u_audio_speed;
+uniform float u_audio_burst;
+uniform float u_audio_amp;
+uniform float u_audio_hue;
 uniform float u_audio_level;
+uniform float u_audio_centroid;
+uniform float u_audio_rms;
+uniform float u_audio_peak;
+uniform float u_onset;
+uniform float u_beat;
+uniform float u_audio_bands[12];
 uniform float u_kinect_presence;
 uniform float u_kinect_motion;
 uniform float u_kinect_cx;
@@ -29,36 +38,52 @@ void main()
     vec2 uv = gl_FragCoord.xy / RENDERSIZE;
     if (!horizontal) uv = uv.yx;
 
-    // Combined motion drive: any live camera/kinect/tracking source moves it.
-    float drive = u_audio_level + u_kinect_motion + u_tracking_motion
+    float drive = u_audio_level + u_audio_amp + u_kinect_motion + u_tracking_motion
                 + u_kinect_presence * 0.4 + u_tracking_presence * 0.4
                 + u_tracking_blobs * 0.05;
 
-    // Scale (Mid band): spatial frequency 0.5x..3x — vocals widen the bands.
+    // Scale (Mid): spatial frequency 0.5x..3x.
     float scaleMul = mix(0.5, 3.0, clamp(u_audio_scale, 0.0, 1.0));
-    float t = TIME * speed * (0.6 + drive * react);
 
-    // Speed (High band): user speed * reactivity * audio speed 0.5x..3x.
+    // Speed (High): user speed * audio speed 0.5x..3x.
     float speedMul = mix(0.5, 3.0, clamp(u_audio_speed, 0.0, 1.0));
-    t *= speedMul;
+    float t = TIME * speed * (0.6 + drive * react) * speedMul;
 
-    // Body position shifts the gradient phase — the shader "follows" the person.
+    // Body position shifts the gradient phase.
     vec2 focus = vec2(0.5);
     if (u_kinect_presence > 0.02 || u_tracking_presence > 0.02)
         focus = mix(vec2(u_kinect_cx, u_kinect_cy), vec2(u_tracking_cx, u_tracking_cy),
                     step(0.5, u_tracking_presence));
     vec2 phaseVec = (uv - focus) * vec2(2.0, 1.4) * scaleMul;
 
-    // Symmetry (Low band): mirror each axis (1..6 bass-driven kaleidoscope).
+    // Domain warp — single level, audio-driven.
+    vec2 warp = vec2(
+        sin(phaseVec.y * 1.5 + t * 0.6 + u_audio_low * 4.0),
+        cos(phaseVec.x * 1.5 - t * 0.5 + u_audio_mid * 4.0)
+    ) * (0.25 + 0.45 * u_audio_amp);
+    phaseVec += warp;
+
+    // Symmetry (Low): mirror each axis (1..6 kaleidoscope).
     float symCount = mix(1.0, 6.0, clamp(u_audio_symmetry, 0.0, 1.0));
     phaseVec.x = mix(phaseVec.x, abs(phaseVec.x), step(0.5, u_audio_symmetry));
     phaseVec.y = mix(phaseVec.y, abs(phaseVec.y), step(0.66, u_audio_symmetry));
     float phase = dot(phaseVec, vec2(1.0)) + t;
 
-    vec3 col = vec3(
-        0.5 + 0.5 * sin(phase + u_audio_low * 3.0),
-        0.5 + 0.5 * sin(phase * 1.3 - t * 0.7 + u_audio_mid * 3.0),
-        0.5 + 0.5 * sin(phase * 0.7 + u_audio_high * 3.0 + u_kinect_cy * 4.0)
+    // Hue rotation by centroid + per-band tint.
+    float hueBase = u_audio_hue * 6.28318;
+    vec3 bandTint = vec3(
+        u_audio_bands[2] + u_audio_bands[3],
+        u_audio_bands[6] + u_audio_bands[7],
+        u_audio_bands[10] + u_audio_bands[11]
     );
+
+    vec3 col = vec3(
+        0.5 + 0.5 * sin(phase + hueBase + u_audio_low * 3.0),
+        0.5 + 0.5 * sin(phase * 1.3 - t * 0.7 + u_audio_hue * 6.28 + u_audio_mid * 3.0),
+        0.5 + 0.5 * sin(phase * 0.7 + hueBase + u_audio_high * 3.0 + u_kinect_cy * 4.0)
+    );
+    col = mix(col, col * bandTint, 0.5);
+    // Burst white-out.
+    col += vec3(1.0, 0.95, 0.9) * u_audio_burst * 0.4;
     gl_FragColor = vec4(col, u_alpha);
 }

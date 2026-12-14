@@ -1,0 +1,106 @@
+// Nasca zigzag — Andean-style spiraling zig-zag lines, deeply reactive.
+// Inspired by Nasca geoglyphs (spirals, zig-zags). Lines are drawn as polar
+// zig-zag (sin of angle) modulated by radius and per-octave band energy.
+// The whole pattern rotates with bass, scales with mid, accelerates with
+// high, flashes on bursts, and hue rotates with centroid.
+uniform float u_time;
+uniform vec2 u_resolution;
+uniform float u_alpha;
+uniform float u_audio_low;
+uniform float u_audio_mid;
+uniform float u_audio_high;
+uniform float u_audio_symmetry;
+uniform float u_audio_scale;
+uniform float u_audio_speed;
+uniform float u_audio_burst;
+uniform float u_audio_amp;
+uniform float u_audio_hue;
+uniform float u_audio_level;
+uniform float u_audio_centroid;
+uniform float u_audio_rms;
+uniform float u_audio_peak;
+uniform float u_onset;
+uniform float u_beat;
+uniform float u_audio_bands[12];
+uniform float u_kinect_presence;
+uniform float u_kinect_motion;
+uniform float u_kinect_cx;
+uniform float u_kinect_cy;
+uniform float u_tracking_presence;
+uniform float u_tracking_motion;
+uniform float u_tracking_cx;
+uniform float u_tracking_cy;
+uniform float u_tracking_hand_l;
+uniform float u_tracking_hand_r;
+uniform float u_tracking_blobs;
+
+void main()
+{
+    vec2 uv = gl_FragCoord.xy / u_resolution;
+    vec2 aspect = vec2(u_resolution.x / u_resolution.y, 1.0);
+    vec2 p = (uv - 0.5) * 2.0;
+    p.x *= aspect.x;
+
+    // Body offset.
+    vec2 body = vec2(0.0);
+    float bodyW = max(u_kinect_presence, u_tracking_presence);
+    if (bodyW > 0.02)
+        body = (vec2(u_kinect_cx, u_kinect_cy) - 0.5) * 0.6
+             + (vec2(u_tracking_cx, u_tracking_cy) - 0.5) * 0.6;
+    p -= body;
+
+    float r = length(p);
+    float ang = atan(p.y, p.x);
+
+    // Symmetry (Low): 1..8 fold of the angle.
+    float symCount = mix(1.0, 8.0, clamp(u_audio_symmetry, 0.0, 1.0));
+    float angFold = mod(ang + 3.14159 / symCount, 6.28318 / symCount) - 3.14159 / symCount;
+
+    // Scale (Mid): line density 5..30 lines from center to edge.
+    float lines = mix(5.0, 30.0, clamp(u_audio_scale, 0.0, 1.0));
+    // Speed (High): rotation 0.5x..3x.
+    float speedMul = mix(0.5, 3.0, clamp(u_audio_speed, 0.0, 1.0));
+    float t = u_time * speedMul;
+
+    // Zig-zag pattern: |sin(angle * N + radius * k)|. The phase is driven
+    // by time + per-octave bands so each octave of the spectrum shifts the
+    // pattern's phase in its own direction.
+    float phase = angFold * symCount
+                + r * lines
+                + t * 2.0
+                + u_audio_low * 6.0 * cos(angFold * 2.0)
+                + u_audio_mid * 4.0 * sin(r * 3.0)
+                + u_audio_high * 3.0 * sin(angFold * 5.0);
+    // Per-octave micro-phase.
+    float micro = 0.0;
+    for (int i = 0; i < 12; i++)
+        micro += u_audio_bands[i] * sin(float(i) * 0.7 + angFold * float(i + 1) + r * (float(i) + 1.0) * 0.5);
+    phase += micro * 2.0;
+
+    // Zig-zag: triangle wave shape (more Andean than sine).
+    float tri = abs(fract(phase * 0.15915494) * 2.0 - 1.0);
+    float line = smoothstep(0.04, 0.0, abs(tri - 0.5) - 0.42);
+
+    // Spiral overlay: arms emerge at 8 cardinal angles.
+    float spiralArm = abs(sin(angFold * 4.0 + t * 0.5 + u_audio_low * 4.0));
+    spiralArm = smoothstep(0.85, 0.99, spiralArm);
+    float spiral = spiralArm * smoothstep(1.2, 0.0, r);
+
+    // Hue rotation by centroid.
+    float hueShift = u_audio_hue * 6.28318;
+    float cs = cos(hueShift), sn = sin(hueShift);
+
+    // Per-octave tint: warmer at low octaves, cooler at high.
+    vec3 lowTint = vec3(1.0, 0.5, 0.2) * (u_audio_bands[1] + u_audio_bands[2] + u_audio_bands[3]);
+    vec3 midTint = vec3(0.6, 1.0, 0.4) * (u_audio_bands[5] + u_audio_bands[6] + u_audio_bands[7]);
+    vec3 hiTint  = vec3(0.3, 0.5, 1.0) * (u_audio_bands[9] + u_audio_bands[10] + u_audio_bands[11]);
+    vec3 tint = (lowTint + midTint + hiTint);
+    tint = vec3(tint.r * cs - tint.g * sn, tint.r * sn + tint.g * cs, tint.b);
+
+    vec3 bg = vec3(0.04, 0.05, 0.10) + vec3(0.05, 0.04, 0.06) * u_audio_amp;
+    vec3 col = bg + tint * (line * 0.8 + spiral * 0.6);
+
+    // Burst flash — brightens the whole pattern.
+    col += vec3(1.0, 0.85, 0.6) * u_audio_burst * 0.4;
+    gl_FragColor = vec4(col, u_alpha);
+}

@@ -1,8 +1,12 @@
-// Plasma generator — fully reactive contract.
-// Animates on its own (idle fallback) and is driven by every live source:
-//   audio:  u_audio_low/mid/high, u_audio_level, u_onset, u_beat, u_audio_centroid, u_pitch_hz
-//   kinect: u_kinect_level/motion/presence/cx/cy   (kinect:* visual layers)
-//   track:  u_tracking_presence/motion/cx/cy/hand_l/hand_r/blobs (webcam_motion / kinect_skeleton)
+// Plasma generator — deeply reactive (Fase 22+, [IA-minimax]).
+// Multi-octave domain warp driven by audio bands + onset burst + hue rotation.
+//   audio bands drive:   u_audio_symmetry (fold count), u_audio_scale (freq),
+//                        u_audio_speed (time), u_audio_low/mid/high (warp seed)
+//   transients drive:    u_audio_burst (explosive deformation), u_audio_onset (flash)
+//   loudness drives:     u_audio_amp (global intensity), u_audio_level (idle floor)
+//   spectral drives:     u_audio_hue (color rotation), u_audio_centroid (warp phase)
+//   log bands drive:     u_audio_bands[0..11] (per-octave detail; spectral seed)
+//   kinect/tracking:     warp center, body presence, hands (pulls the field)
 // NDI/video layers feed the same audio bus; the camera image stays visible
 // underneath as the shader is an additive overlay (u_alpha blends it).
 uniform float u_time;
@@ -14,10 +18,16 @@ uniform float u_audio_high;
 uniform float u_audio_symmetry;
 uniform float u_audio_scale;
 uniform float u_audio_speed;
+uniform float u_audio_burst;
+uniform float u_audio_amp;
+uniform float u_audio_hue;
 uniform float u_audio_level;
+uniform float u_audio_centroid;
+uniform float u_audio_rms;
+uniform float u_audio_peak;
 uniform float u_onset;
 uniform float u_beat;
-uniform float u_audio_centroid;
+uniform float u_audio_bands[12];
 uniform float u_kinect_level;
 uniform float u_kinect_motion;
 uniform float u_kinect_presence;
@@ -31,6 +41,9 @@ uniform float u_tracking_hand_l;
 uniform float u_tracking_hand_r;
 uniform float u_tracking_blobs;
 
+// Cheap hash for spectral seed (per-octave jitter)
+float h1(float n) { return fract(sin(n) * 43758.5453); }
+
 void main()
 {
     vec2 uv = (gl_FragCoord.xy / u_resolution) * 2.0 - 1.0;
@@ -40,36 +53,73 @@ void main()
     float audio = max(u_audio_level, 0.12);
     float drive = audio + u_kinect_motion * 0.8 + u_tracking_motion * 0.8;
 
-    // Camera/kinect centroid steers the warp center; hands/bass pull it apart.
+    // Body position pulls the warp center; hands and bass amplify the pull.
     vec2 pull = vec2(u_kinect_cx, u_kinect_cy) - 0.5 + (vec2(u_tracking_cx, u_tracking_cy) - 0.5);
     float body = max(u_kinect_presence, u_tracking_presence);
     float spread = 0.35 + body * 1.4 + u_audio_low * 1.2 + u_tracking_blobs * 0.15;
 
-    // Scale (Mid band): spatial frequency 0.5..4x — vocals/instruments
-    // pump the wave density.
-    float k = mix(0.5, 4.0, clamp(u_audio_scale, 0.0, 1.0));
-    vec2 p = (uv - pull * spread * 0.35) * k;
-
-    // Symmetry (Low band): mirror the field across N axes (1..8) so bass kicks
-    // turn the warp into kaleidoscopic folds. Higher symmetry -> more bands.
+    // Symmetry (Low band): fold the field into 1..8 polar sectors — bass kicks
+    // turn the warp into a kaleidoscope of wedges.
     float symCount = mix(1.0, 8.0, clamp(u_audio_symmetry, 0.0, 1.0));
-    float ang = atan(p.y, p.x);
+    float ang = atan(uv.y, uv.x);
     float angFold = mod(ang + 3.14159 / symCount, 6.28318 / symCount) - 3.14159 / symCount;
-    vec2 symP = length(p) > 1e-4 ? vec2(cos(angFold), sin(angFold)) * length(p) : p;
+    vec2 p0 = length(uv) > 1e-4 ? vec2(cos(angFold), sin(angFold)) * length(uv) : uv;
 
-    // Speed (High band): time multiplier 0.5..3x — hi-hats/treble speed it up.
-    float t = u_time * (0.35 + u_audio_mid * 0.9 + u_kinect_motion * 0.6)
-                  * mix(0.5, 3.0, clamp(u_audio_speed, 0.0, 1.0));
+    // Scale (Mid band): spatial frequency 0.5x..4x — vocals/instruments pump
+    // the wave density.
+    float k = mix(0.5, 4.0, clamp(u_audio_scale, 0.0, 1.0));
+    vec2 p1 = (p0 - pull * spread * 0.35) * k;
 
-    float v = sin(symP.x * 3.0 + t)
-            + sin(symP.y * 4.0 - t * 1.3)
-            + sin((symP.x + symP.y) * 2.5 + t * 0.7)
-            + sin(length(symP) * 5.0 - t * 2.0 + u_audio_centroid * 6.0);
-    v += drive * 1.6 * sin(symP.y * 6.0 + t * 2.0);
+    // Speed (High band): time multiplier 0.5x..3x — hi-hats speed up the warp.
+    float speedMul = mix(0.5, 3.0, clamp(u_audio_speed, 0.0, 1.0));
+    float t = u_time * speedMul;
+
+    // Per-octave spectral seed: each log band nudges the warp in its slice
+    // of the spectrum, so a guitar chord lights different folds from a kick.
+    float seed = 0.0;
+    for (int i = 0; i < 12; i++)
+        seed += u_audio_bands[i] * h1(float(i) * 7.31 + 1.0);
+
+    // Domain warp — level 1: low/mid-frequency driven; amount grows with amp.
+    // At silent audio the warp still breathes (IdleFloor * 0.15 keeps the
+    // shader alive but quiet).
+    float w1Amount = 0.25 + 0.55 * u_audio_amp + u_audio_low * 0.4 + u_audio_mid * 0.3;
+    vec2 warp1 = vec2(
+        sin(p1.y * 1.7 + t * 0.7 + u_audio_low * 6.0 + seed),
+        cos(p1.x * 1.7 - t * 0.5 + u_audio_mid * 6.0 - seed)
+    ) * w1Amount;
+    vec2 p2 = p1 + warp1;
+
+    // Domain warp — level 2: high-frequency + centroid driven, smaller but
+    // sharper; reads as fine detail on top of the big folds.
+    float w2Amount = 0.12 + 0.45 * u_audio_amp + u_audio_high * 0.5;
+    vec2 warp2 = vec2(
+        sin(p2.x * 2.3 + t * 1.3 + u_audio_high * 4.0),
+        cos(p2.y * 2.3 - t * 0.9 + u_audio_centroid * 4.0)
+    ) * w2Amount;
+    vec2 p3 = p2 + warp2;
+
+    // Burst: explosive deformation on transients. Multiplies the warp amount
+    // for ~50ms after an onset so kicks/palms "explode" the geometry.
+    float burstBoost = 1.0 + u_audio_burst * 4.0;
+    vec2 p = p3 * burstBoost;
+
+    // Plasma field (4 harmonics + radial term).
+    float v = sin(p.x * 3.0 + t)
+            + sin(p.y * 4.0 - t * 1.3)
+            + sin((p.x + p.y) * 2.5 + t * 0.7)
+            + sin(length(p) * 5.0 - t * 2.0 + u_audio_centroid * 6.0);
+    v += drive * 1.6 * sin(p.y * 6.0 + t * 2.0);
 
     // Onset/beat flash: brief brightening on transients.
-    float flash = u_onset * 0.8 + u_beat * 0.4 + u_tracking_hand_l * 0.25 + u_tracking_hand_r * 0.25;
-    vec3 col = 0.5 + 0.5 * cos(vec3(0.0, 2.1, 4.2) + v + u_audio_mid + flash * 1.5);
-    col *= 0.75 + flash * 0.6;
+    float flash = u_onset * 0.8 + u_beat * 0.4 + u_audio_burst * 0.6
+                + u_tracking_hand_l * 0.25 + u_tracking_hand_r * 0.25;
+
+    // Hue rotation by centroid (0..1 -> 0..2π).
+    float hue = u_audio_hue * 6.28318;
+    vec3 col = 0.5 + 0.5 * cos(vec3(0.0, 2.1, 4.2) + v + hue);
+    col *= 0.65 + flash * 0.6 + u_audio_amp * 0.4;
+    // Burst white-out: kick pushes toward white briefly.
+    col += vec3(1.0, 0.95, 0.9) * u_audio_burst * 0.4;
     gl_FragColor = vec4(col, u_alpha);
 }

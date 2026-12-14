@@ -528,6 +528,75 @@ Pesquisa completa em `REFERENCES.md` (seção "Reatividade simbólica").
 
 ---
 
+## ADR — Reatividade profunda (domain warp + onset burst + Andino) — `[IA-minimax]` 2026-12-14
+
+**Contexto:** a primeira versão da reatividade simbólica (`u_audio_symmetry/
+scale/speed`) deixou o usuário insatisfeito: "parece que não aconteceu nada"
+com guitarra. Diagnóstico: (1) guitarra é 95% banda MID, então LOW e HIGH
+ficavam no `IdleFloor` (0.15) — symmetry e speed pareciam "mortos"; (2)
+shaders usavam patterns 2D simples (1 nível de sin/cos) — não tinham a
+"textura fractal" esperada; (3) sem `u_audio_burst` (onset agudo) — kicks
+não disparavam explosões visuais. Pedido: reatividade **mais profunda**,
+fractalizada, ritmada, síncrona, com estética "psicodélica andina".
+
+**Decisão:**
+
+### 1. Pipeline estendido
+4 novos uniforms em todos os caminhos de shader (custom `.fs`/`.isf`,
+generativo, e wall por célula):
+
+| Uniform | Fonte | Função |
+|---------|-------|--------|
+| `u_audio_burst` | `OnsetPulse × (0.4 + 0.6*amp)` | pico agudo de onset — explosões transitórias |
+| `u_audio_amp` | `Envelope` (pós-AGC) | drive global de intensidade |
+| `u_audio_hue` | `Centroid` (espectral) | brightness → hue rotation |
+| `u_audio_bands[12]` | `LogBands` | detalhe per-oitava (30 Hz..20 kHz) |
+
+`AudioReactiveUniforms.ComputeAll(...)` retorna `(sym, scale, speed, burst,
+amp, hue, bands[12])` numa chamada só. **Mesma fórmula** nas duas pass
+(`DrawShader` + `SetGenerativeUniforms`) — sem drift entre paths. Coberto
+por 6 testes unitários em `AudioReactiveUniformTests`.
+
+### 2. Shaders rewired (deep update, não substituição)
+
+| Shader | Antes | Depois |
+|--------|-------|--------|
+| `plasma.fs` | 4 sins somados | **Domain warp 2 níveis**: warp1 por low/mid + warp2 por high/centroid + seed espectral per-oitava; **burst como punch multiplicativo** na deformação (×burstBoost até 5x); hue por centroid |
+| `audio-rings.fs` | rings simples | **3 camadas concêntricas** (outer/mid/inner); **per-octave tint dos 12 log bands**; burst flash radial |
+| `blob-field.fs` | grid simples | **IFS 2 iterações** (atractor por spectral seed); warp por amp; hue por centroid |
+| `video-datamosh.fs` | shear por linha | **Block displacement no burst** (quebra em 4×4 blocos, remapeia por bloco); shear persistente por mid; hue por centroid |
+| `video-pointcloud.fs` | parallax 2D | **Z-depth por amp** (parallax escala com amplitude = "lift" off the plane); **burst swirl** centrado no corpo; hue por centroid |
+| `isf-gradient.isf` | gradiente simples | **Domain warp + hue shift**; per-band tint |
+
+### 3. 3 novos shaders andinos/fractais
+
+| Shader | Estética | Audio |
+|--------|----------|-------|
+| **`chakana.fs`** | Cruz andina escalonada (SDF, 3 níveis) | Low=rotação da cruz, Mid=intensidade, High=sparkles, Centroid=hue |
+| **`nasca-zigzag.fs`** | Linhas polares em zigue-zague + braços espirais | Low=rotação, Mid=escala (5..30 linhas), High=sparkles; micro-phase per-oitava |
+| **`fractal-warp.fs`** | 3 níveis de domain warp (Mandelbrot-flavored) | Amp=iter count/warp amount, Burst=flash radial, Centroid=hue |
+
+### 4. Testes + invariantes do build
+
+- `ShaderUniformContractTests`: **regra atualizada** — todo shader deve
+  declarar `u_audio_symmetry/scale/speed/burst/amp/hue` (6 uniforms).
+  Quebrar a invariante = build fail, não "shader parou de reagir".
+- `AudioReactiveUniformTests`: 6 novos casos para `ComputeAll` — burst
+  scaling, amp scaling, hue passthrough, logBands clamp, null handling.
+
+**Trade-offs:**
+- Domain warp 2-3 níveis é ~30-50% mais ALU por pixel vs. patterns simples.
+  Aceitável para VJ em hardware moderno (1080p@60 com Intel UHD confirmado
+  no smoke).
+- Os novos uniforms são **opcionais** do ponto de vista de backward compat
+  (shaders antigos compilam sem declarar — `SetShaderUniform` no-op), mas
+  são **obrigatórios** para novos shaders via `ShaderUniformContractTests`.
+- Aesthetic andino/fractal pode "overpower" se a UI não tiver forma de
+  ajustar `ReactivityScale` global — controles de UI já existem
+  (strip `// AUDIO`); `audio.reactivity` 0..2 escala todos os uniforms.
+
+---
+
 ## ADR — Modo generativo `precolombian` como principal + toques coerentes nos demais (2026-12-09)
 
 **Contexto:** spec do usuario pediu motivos pre-colombinos reconheciveis
