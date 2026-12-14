@@ -1372,3 +1372,23 @@ agora é editável. Não foi possível observar os ParLeds diretamente daqui.
 **Alternativas rejeitadas:** (a) pedir ao usuário para editar JSON — exatamente o bloqueio relatado; (b) criar um perfil compilado para cada aparelho — não dá autonomia em show; (c) fingir RDM na SL3000 — Open DMX não faz discovery; (d) sonda com todos os 7 canais em 255 — já provou que ativa macro/strobe e esconde o RGB.
 
 **Trade-offs/riscos:** o mapa é por fixture (não biblioteca global reutilizável ainda); copiar mapa entre aparelhos exige repetir a edição. A sonda usa janelas de até 10 s e sobrescreve só o bloco escolhido — se o usuário esquecer de parar, ela expira sozinha. Próximo passo natural: biblioteca de perfis do usuário (salvar/carregar mapa) e RDM real quando a Lumikit Pro2 for confirmada.
+
+## ADR — I/O DMX em thread dedicada (vídeo × iluminação)
+
+**Data:** 2026-12-14  
+**Status:** ✅ Aceito (build/testes verdes; validação física SL3000+shaders pendente do usuário)  
+**Contexto:** após corrigir o SL3000 para Enttec Open DMX (`serial` raw 250000 8N2 + break/MAB), o usuário relatou que a iluminação passou a funcionar mas "estragou os shaders e os parâmetros". O envio DMX rodava dentro de `LightingModule.UpdateAll`, na mesma thread do engine OpenGL. Um frame DMX512 tem 513 bytes; a 250000 8N2 (~20,8 kB/s úteis) isso custa ~20–25 ms por saída habilitada — na cadência de ~40 Hz equivale a ocupar a maior parte do frame budget de vídeo. Sintomas compatíveis: FPS/render dos shaders caindo, uniforms reativos respondendo atrasado ou parecendo "travados".
+
+**Referências (ver `REFERENCES.md` §2026-12-14-dmx-thread):** QLC+ rework moveu a transmissão DMX USB para fora do thread de engine (`DMX USB plugin asynchronous transmission`); Open Lighting Project tem `ThreadedUsbSender`; projetos Enttec Open DMX geram break/MAB no host e documentam jitter de software timing. A regra da comunidade é a mesma do projeto: **I/O bloqueante de dispositivo não pertence à thread de render/UI**.
+
+**Decisões:**
+1. `LightingModule.Update` continua na render thread, mas agora só **calcula** patches/probe/pixel-maps e **publica um `SenderFrame` imutável** (outputs snapshot + cópia dos universos já com master/blackout aplicados). A thread DMX nunca lê `_universes` vivos nem `Settings.Outputs` mutável — elimina a classe de bugs "vídeo e iluminação se pisando".
+2. Nova thread `Lighting-DMX` (`IsBackground`) executa o loop de envio: Art-Net OpDmx, sACN E1.31 e serial raw (incluindo break/MAB do SL3000). Rate-limit por output via `NextSend`; conexões UDP/serial são recriadas **somente** quando `protocol` ou `target` muda — trocar universe/endereço/fps não derruba a porta COM.
+3. `Shutdown` sinaliza `_senderStop`, acorda o wait e faz `Join(1000)` antes de dispor os estados; se o join estourar, loga warn e segue (a thread é background e morre com o processo).
+4. Nenhuma mudança de protocolo, schema ou comportamento visível do SL3000 — a única diferença é **onde** o frame é escrito. `FramesSent` continua contando frames efetivamente enviados.
+
+**Bug correlato corrigido no mesmo pacote:** `u_audio_bands[0..11]` era computado por `AudioReactiveUniforms.ComputeAll` mas nunca entrava no cache/localização de uniforms do passe de shader custom — o array chegava sempre 0. `CacheShaderUniforms` agora registra os 12 elementos e `ShaderUniformContractTests` exige `uniform float u_audio_bands[12];` em toda a `ShaderLibrary/`.
+
+**Alternativas rejeitadas:** (a) subir baud rate ou reduzir canais — não resolve o custo fixo do break/frame e muda protocolo já validado; (b) enviar DMX a cada N frames de vídeo — continua na mesma thread e só adia o bloqueio; (c) async/await com `SerialPort.BaseStream` — complica ownership do handle e não tira o write bloqueante da thread pool de forma determinística; (d) buffer de saída com timestamp/precisão — overkill para DMX ~40 Hz neste hardware.
+
+**Trade-offs/riscos:** a cópia por frame adiciona ~4 KB por universo habilitado (512 B × universos usados) — custo irrelevante perto dos ~20 ms economizados. O frame publicado tem um frame de latência (~16–33 ms) em relação ao estado vivo — aceitável para iluminação e melhor que corromper vídeo. Se o processo morrer sem `Shutdown`, a thread background morre junto; conexões serial/UDP são handles do processo e o SO limpa. Validação física pendente: usuário deve ligar SL3000 e observar shaders/params com iluminação ativa.

@@ -2076,6 +2076,8 @@ void main()
         };
         foreach (var name in names)
             _shaderUniforms[name] = gl.GetUniformLocation(program, name);
+        for (var bi = 0; bi < Vj_S0le_0.Audio.AudioReactiveUniforms.LogBandCount; bi++)
+            _shaderUniforms[$"u_audio_bands[{bi}]"] = gl.GetUniformLocation(program, $"u_audio_bands[{bi}]");
         foreach (var input in shader.ActiveInputs)
             _shaderUniforms[input.Name] = gl.GetUniformLocation(program, input.Name);
 

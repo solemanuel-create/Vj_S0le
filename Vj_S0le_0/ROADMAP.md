@@ -533,6 +533,7 @@ DMX, Art-Net, sACN, pixel mapping, ESP32.
 - [x] `LightingModule`: até 4 universos × 512ch em runtime; patches persistidos fonte→canal (const/audio.low|mid|high|level|onset, tracking.presence|motion|cx|cy, scene, manual) com remap in/out; master dimmer + blackout
 - [x] Outputs: Art-Net OpDmx (UDP 6454), sACN E1.31 (UDP 5568 uni/multicast), serial DMX — ~40 Hz
 - [x] **SL3000 = Enttec Open DMX (raw 250000 8N2 + break/MAB)** — corrigido o envio Enttec Pro; log `COM3 @250000 mode=raw-open`; 3 ParLeds acenderam no teste físico
+- [x] **Saída DMX fora da thread de render (2026-12-14, `[IA-devin]`):** `LightingModule` publica frame imutável e envia por thread dedicada `Lighting-DMX` (padrão QLC+/OLA) — serial raw SL3000 não bloqueia mais vídeo/shaders; `u_audio_bands[12]` passou a ser cacheado/localizado no passe de shader custom. Separação vídeo×iluminação sem mudar protocolo nem schema.
 - [x] Pixel maps → ESP32/WLED: `ProgramFramesReady` → downsample → packing "Multi RGB" (3ch/px, 170px/uni)
 - [x] UI `// LIGHT` no inspector + subjanela `DMX / Iluminacao...` (schema v17/v20) — catálogo de fixtures editável, perfis `RGB7`/`RGB7B`, teste FIXO seguro (efeitos=0)
 - [x] **Autonomia do operador (2026-12-14):** modo `Custom` com mapa de canais editável (função/fonte/valor por slot) e sonda de endereço na própria subjanela — adicionar/editar/remover aparelhos e parâmetros sem editar JSON

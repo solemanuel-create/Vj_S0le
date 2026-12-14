@@ -13,6 +13,17 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 | **Branch/Commits locais** | `main`; commits `[IA-devin]` desta sessão em push (último `9f1cd13`) |
 | **Status** | Build limpo, suíte **117/117** (96 anteriores + 7 sym/scale/speed originais + 6 deep + 6 boost/novo mapping + 2 contract). **2026-12-14 (`[IA-minimax]`)** — Reatividade profunda com novo mapeamento v2: Low→sym e High→scale passam por boost perceptual `pow(x,0.6)*1.5` (clamped 1) para que Low/High reajam "marcado"; Mid→speed fica linear. Helper `AudioReactiveUniforms.Compute` agora retorna `BoostLow(low)`×react, `BoostHigh(high)`×react, `mid*react`. Pipeline estendido (`u_audio_burst/amp/hue/bands[12]`) em `ComputeAll(...)`. Shaders rewired com domain warping multi-oitava (plasma 2 níveis, fractal-warp 3 níveis); 3 novos shaders andinos `chakana.fs`, `nasca-zigzag.fs`, `fractal-warp.fs`. Contract invariante: 6 uniforms reativos obrigatórios em todos os shaders. **Pendentes p/ próximo dia:** EOS Webcam Utility, Kinect (`kinect_depth`/`skeleton` — sensor precisa estar livre), vídeo local com áudio real, ASIO nativo da interface, LoopBe1 precisa do app rodando p/ rotear. |
 
+### 2026-12-14 — `[IA-devin]` vídeo × iluminação
+
+- **Sintoma:** SL3000 passou a funcionar, mas "estragou os shaders/parameters".
+- **Causa raiz (dupla):**
+  1. `LightingModule.SendOutputs()` rodava dentro de `UpdateAll` na mesma thread do OpenGL; SL3000/Open DMX raw a `250000 8N2` custa ~20 ms/frame de 513 bytes → frame rate/render dos shaders cai e uniforms param de responder.
+  2. `u_audio_bands[12]` era calculado em `AudioReactiveUniforms.ComputeAll`, mas `CacheShaderUniforms` nunca localizava `u_audio_bands[0..11]` no passe custom → array sempre 0.
+- **Fix:** render thread só publica `SenderFrame` imutável (outputs snapshot + universos já com master/blackout); thread dedicada `Lighting-DMX` faz Art-Net/sACN/serial, break/MAB, rate-limit por output e reopen só quando protocolo/alvo muda. `u_audio_bands[0..11]` entrou no cache de uniforms; contract dos shaders agora exige `u_audio_bands[12]`.
+- **Separação vídeo/iluminação:** Lighting continua consumindo os mesmos sinais vivos (audio/tracking/render), mas **não toca mais nos buffers vivos do vídeo** — a thread DMX só lê a cópia publicada. Nenhuma mudança de protocolo SL3000 nem de schema.
+- **Verificação:** build Debug/Release limpo; suíte **132/132**; smoke shader/generative ok. **Pendente do usuário:** teste físico SL3000 + shaders com iluminação ligada.
+- **Docs:** CHANGELOG (Fixed vídeo×iluminação), DECISIONS (ADR thread DMX), REFERENCES (QLC+/OLA/Enttec), ROADMAP Fase 16.
+
 ### ⏸️ Retomar depois — pendências Kinect (ver KNOWN_ISSUES.md)
 
 1. **`kinect:player` — validação física pendente:** fix do bridge commitado

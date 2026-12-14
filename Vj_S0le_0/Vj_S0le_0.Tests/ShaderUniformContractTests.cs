@@ -31,6 +31,7 @@ public class ShaderUniformContractTests
         "u_audio_burst",
         "u_audio_amp",
         "u_audio_hue",
+        "u_audio_bands[12]",
     };
 
     /// <summary>

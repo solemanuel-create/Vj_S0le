@@ -4,6 +4,7 @@ using System.IO.Ports;
 using System.Linq;
 using System.Net;
 using System.Net.Sockets;
+using System.Threading;
 using Vj_S0le_0.Audio;
 using Vj_S0le_0.Core;
 using Vj_S0le_0.Project;
@@ -31,23 +32,96 @@ public sealed class LightingModule : IModule
     private readonly ILogger _logger;
 
     private readonly byte[][] _universes;
-    private readonly object _sendLock = new();
-    private readonly Dictionary<int, UdpClient> _udp = new();
-    private readonly Dictionary<int, SerialPort> _serial = new();
-    private readonly Dictionary<int, DateTimeOffset> _nextSend = new();
+    private readonly Dictionary<int, OutputState> _senderStates = new();
+    private readonly HashSet<int> _seenOutputKeys = new();
+    private readonly List<int> _pruneOutputKeys = new();
+    private volatile SenderFrame? _senderFrame;
+    private readonly ManualResetEventSlim _senderWake = new(false);
+    private Thread? _senderThread;
+    private volatile bool _senderStop;
+    private bool _senderActive;
     private readonly byte[] _cid;
     private readonly byte[] _sacnName;
     private byte _sacnSeq;
-    private byte[] _scratch = new byte[DmxProtocol.UniverseSize];
 
     private bool _blackout;
     private bool _breakWarned;
     private double _master = 1.0;
     private int _framesSent;
     private ProbeState? _probe;
+    private readonly Dictionary<int, DateTimeOffset> _pixelNextSend = new();
 
     /// <summary>Sonda temporaria para descobrir endereco fisico na mesa.</summary>
     private readonly record struct ProbeState(int Universe, int Start, int Channels, DateTimeOffset Until);
+
+    /// <summary>Frame imutavel publicado pelo render thread para a thread de saida DMX.</summary>
+    private sealed class SenderFrame
+    {
+        public bool Enabled;
+        public OutputSnapshot[] Outputs = Array.Empty<OutputSnapshot>();
+        /// <summary>Universos ja com master/blackout aplicados; null = nao copiado neste frame.</summary>
+        public byte[][] Universes = Array.Empty<byte[]>();
+    }
+
+    private sealed class OutputSnapshot
+    {
+        public int Key;
+        public string Protocol = "";
+        public string Target = "";
+        public int SourceUniverse;
+        public int Address;
+        public bool Multicast;
+        public double Fps = 40.0;
+        public bool Enabled = true;
+
+        public static OutputSnapshot From(LightingOutput output, int key) => new()
+        {
+            Key = key,
+            Protocol = (output.Protocol ?? "").Trim().ToLowerInvariant(),
+            Target = (output.Target ?? "").Trim(),
+            SourceUniverse = output.SourceUniverse,
+            Address = output.Address,
+            Multicast = output.Multicast,
+            Fps = double.IsFinite(output.Fps) ? output.Fps : 40.0,
+            Enabled = output.Enabled
+        };
+    }
+
+    /// <summary>Estado de saida pertencente exclusivamente a thread DMX.</summary>
+    private sealed class OutputState
+    {
+        public string Protocol = "";
+        public string Target = "";
+        public int SourceUniverse;
+        public int Address;
+        public bool Multicast;
+        public DateTimeOffset NextSend;
+        public UdpClient? Udp;
+        public SerialPort? Serial;
+
+        // So protocolo+destino definem a conexao: trocar universo/endereco/fps
+        // nao pode derrubar a porta COM/cliente UDP aberta.
+        public bool Matches(OutputSnapshot output) =>
+            Protocol == output.Protocol
+            && Target == output.Target;
+
+        public void CopyConnection(OutputSnapshot output)
+        {
+            Protocol = output.Protocol;
+            Target = output.Target;
+            SourceUniverse = output.SourceUniverse;
+            Address = output.Address;
+            Multicast = output.Multicast;
+        }
+
+        public void DisposeResources()
+        {
+            try { Udp?.Dispose(); } catch { }
+            try { Serial?.Dispose(); } catch { }
+            Udp = null;
+            Serial = null;
+        }
+    }
 
     public LightingModule(ProjectModule project, ILogger logger,
         AudioModule? audio = null, TrackingModule? tracking = null,
@@ -122,6 +196,13 @@ public sealed class LightingModule : IModule
             Settings.PixelMaps ??= new List<LightingPixelMap>();
             if (_render != null)
                 _render.ProgramFramesReady += OnProgramFrame;
+            _senderStop = false;
+            _senderThread = new Thread(SenderLoop)
+            {
+                IsBackground = true,
+                Name = "Lighting-DMX"
+            };
+            _senderThread.Start();
             _logger.Info($"[Lighting] ready enabled={Settings.Enabled} outputs={Settings.Outputs.Count} patches={Settings.Patches.Count} pixelMaps={Settings.PixelMaps.Count}");
         }
         catch (Exception ex)
@@ -135,7 +216,15 @@ public sealed class LightingModule : IModule
     public void Update(double deltaTime)
     {
         if (Health == ModuleHealth.Faulted) return;
-        if (!Settings.Enabled) return;
+        if (!Settings.Enabled)
+        {
+            if (_senderActive)
+            {
+                PublishSenderFrame(false);
+                _senderActive = false;
+            }
+            return;
+        }
         _master = Math.Clamp(Settings.Master, 0.0, 1.0);
 
         foreach (var patch in Settings.Patches)
@@ -165,7 +254,18 @@ public sealed class LightingModule : IModule
             }
         }
 
-        SendOutputs();
+        var outputs = Settings.Outputs;
+        var anyEnabled = outputs != null && outputs.Any(o => o is { Enabled: true });
+        if (anyEnabled)
+        {
+            _senderActive = true;
+            PublishSenderFrame(true);
+        }
+        else if (_senderActive)
+        {
+            PublishSenderFrame(false);
+            _senderActive = false;
+        }
     }
 
     public void Render() { }
@@ -174,13 +274,13 @@ public sealed class LightingModule : IModule
     {
         if (_render != null)
             _render.ProgramFramesReady -= OnProgramFrame;
-        lock (_sendLock)
-        {
-            foreach (var u in _udp.Values) { try { u.Dispose(); } catch { } }
-            foreach (var s in _serial.Values) { try { s.Dispose(); } catch { } }
-            _udp.Clear();
-            _serial.Clear();
-        }
+        _senderStop = true;
+        _senderWake.Set();
+        var thread = _senderThread;
+        if (thread != null && thread.IsAlive && !thread.Join(1000))
+            _logger.Warn("[Lighting] sender thread did not stop in 1s");
+        foreach (var state in _senderStates.Values) state.DisposeResources();
+        _senderStates.Clear();
     }
 
     // ---------- fontes ----------
@@ -225,134 +325,232 @@ public sealed class LightingModule : IModule
             if (map is null || !map.Enabled || map.Width <= 0 || map.Height <= 0) continue;
             var interval = TimeSpan.FromSeconds(1.0 / Math.Clamp(map.Fps, 1.0, 60.0));
             var key = map.GetHashCode();
-            if (_nextSend.TryGetValue(-key, out var next) && now < next) continue;
-            _nextSend[-key] = now + interval;
+            if (_pixelNextSend.TryGetValue(key, out var next) && now < next) continue;
+            _pixelNextSend[key] = now + interval;
             PixelMapPacker.Pack(bgra, w, h, map.Width, map.Height, map.FlipV,
                 _universes, Math.Clamp(map.Universe, 0, _universes.Length - 1), _universes.Length);
         }
     }
 
-    // ---------- saida ----------
+    // ---------- saida (thread DMX dedicada) ----------
 
-    private void SendOutputs()
+    /// <summary>
+    /// Publica o estado vivo dos universos + os outputs habilitados para a
+    /// thread de saida. Chamado no render thread: copia só os universos
+    /// usados por outputs ligados e ja aplica master/blackout, entao a thread
+    /// DMX nunca toca nos buffers vivos do video.
+    /// </summary>
+    private void PublishSenderFrame(bool enabled)
     {
-        var outputs = Settings.Outputs;
-        if (outputs == null) return;
-        var now = DateTimeOffset.UtcNow;
-        foreach (var output in outputs)
+        OutputSnapshot[] outputs = Array.Empty<OutputSnapshot>();
+        byte[][] universes = Array.Empty<byte[]>();
+
+        if (enabled)
         {
-            if (output is null || !output.Enabled) continue;
-            var proto = (output.Protocol ?? "").Trim().ToLowerInvariant();
-            var fps = Math.Clamp(output.Fps, 1.0, 60.0);
-            var key = output.GetHashCode();
-            if (_nextSend.TryGetValue(key, out var next) && now < next) continue;
-            _nextSend[key] = now + TimeSpan.FromSeconds(1.0 / fps);
+            var list = Settings.Outputs;
+            if (list != null && list.Count > 0)
+            {
+                var snaps = new List<OutputSnapshot>(list.Count);
+                var needed = new bool[_universes.Length];
+                for (var i = 0; i < list.Count; i++)
+                {
+                    var output = list[i];
+                    if (output is null) continue;
+                    var snap = OutputSnapshot.From(output, i);
+                    snaps.Add(snap);
+                    if (snap.Enabled)
+                        needed[Math.Clamp(snap.SourceUniverse, 0, _universes.Length - 1)] = true;
+                }
+                outputs = snaps.ToArray();
+                if (outputs.Length > 0)
+                {
+                    universes = new byte[_universes.Length][];
+                    for (var u = 0; u < universes.Length; u++)
+                        if (needed[u]) universes[u] = SnapshotUniverse(u);
+                }
+            }
+        }
+
+        _senderFrame = new SenderFrame
+        {
+            Enabled = enabled,
+            Outputs = outputs,
+            Universes = universes
+        };
+        _senderWake.Set();
+    }
+
+    /// <summary>Copia um universo aplicando master + blackout (render thread).</summary>
+    private byte[] SnapshotUniverse(int sourceUniverse)
+    {
+        var src = _universes[Math.Clamp(sourceUniverse, 0, _universes.Length - 1)];
+        var dst = new byte[DmxProtocol.UniverseSize];
+        var scale = _blackout ? 0.0 : _master;
+        for (var i = 0; i < DmxProtocol.UniverseSize; i++)
+            dst[i] = (byte)Math.Clamp(Math.Round(src[i] * scale), 0, 255);
+        return dst;
+    }
+
+    /// <summary>
+    /// Loop dedicado de saida DMX. Referencias: QLC+ rework "DMX USB plugin
+    /// asynchronous transmission" e Open Lighting ThreadedUsbSender — I/O
+    /// serial/USB bloqueante nao pode rodar na thread de engine/UI.
+    /// </summary>
+    private void SenderLoop()
+    {
+        while (!_senderStop)
+        {
+            var waitMs = 1000;
             try
             {
-                switch (proto)
-                {
-                    case "artnet": SendArtNet(output); break;
-                    case "sacn": SendSacn(output); break;
-                    case "serial":
-                    case "serial_raw":
-                    case "raw":
-                    case "enttec_pro":
-                    case "enttec":
-                    case "sl3000":
-                    case "lumikit":
-                    case "lumikit_pro2_rdm":
-                        SendSerial(output); break;
-                    default:
-                        _logger.Warn($"[Lighting] protocolo desconhecido '{proto}' (output ignorado)");
-                        break;
-                }
+                waitMs = SendDueOutputs();
             }
             catch (Exception ex)
             {
-                // Descarta cliente/porta cacheados — proximo frame recria.
-                var cacheKey = output.GetHashCode();
-                if (_udp.Remove(cacheKey, out var deadUdp)) { try { deadUdp.Dispose(); } catch { } }
-                if (_serial.Remove(cacheKey, out var deadPort)) { try { deadPort.Dispose(); } catch { } }
+                _logger.Error("[Lighting] sender loop failed", ex);
+                waitMs = 250;
+            }
+            if (waitMs < 0) waitMs = 1000;
+            _senderWake.Wait(waitMs);
+            _senderWake.Reset();
+        }
+    }
+
+    /// <summary>Envia os outputs vencidos; retorna ms ate o proximo vencimento (-1 = idle).</summary>
+    private int SendDueOutputs()
+    {
+        var frame = _senderFrame;
+        if (frame == null || !frame.Enabled || frame.Outputs.Length == 0) return -1;
+
+        var nextMs = int.MaxValue;
+        _seenOutputKeys.Clear();
+        foreach (var output in frame.Outputs)
+        {
+            _seenOutputKeys.Add(output.Key);
+            if (!output.Enabled) continue;
+
+            var state = GetOutputState(output.Key);
+            var now = DateTimeOffset.UtcNow;
+            if (!state.Matches(output))
+            {
+                state.DisposeResources();
+                state.CopyConnection(output);
+                state.NextSend = now;
+            }
+
+            var intervalMs = 1000.0 / Math.Clamp(output.Fps, 1.0, 60.0);
+            if (now < state.NextSend)
+            {
+                nextMs = Math.Min(nextMs, Math.Max(1, (int)Math.Ceiling((state.NextSend - now).TotalMilliseconds)));
+                continue;
+            }
+
+            var dmx = output.SourceUniverse >= 0 && output.SourceUniverse < frame.Universes.Length
+                ? frame.Universes[output.SourceUniverse]
+                : null;
+            if (dmx == null || dmx.Length != DmxProtocol.UniverseSize) continue;
+
+            try
+            {
+                SendOutput(output, state, dmx);
+                state.NextSend = now.AddMilliseconds(intervalMs);
+                Interlocked.Increment(ref _framesSent);
+            }
+            catch (Exception ex)
+            {
+                // Descarta cliente/porta — a proxima tentativa recria.
+                state.DisposeResources();
+                state.NextSend = now.AddMilliseconds(intervalMs);
                 Health = ModuleHealth.Degraded;
-                LastError = $"{proto}: {ex.Message}";
-                _logger.Warn($"[Lighting] send {proto} falhou: {ex.Message}");
+                LastError = $"{output.Protocol}: {ex.Message}";
+                _logger.Warn($"[Lighting] send {output.Protocol} falhou: {ex.Message}");
             }
+        }
+
+        // Remove estados de outputs apagados do projeto (so quando ha frame ativo).
+        _pruneOutputKeys.Clear();
+        foreach (var key in _senderStates.Keys)
+            if (!_seenOutputKeys.Contains(key)) _pruneOutputKeys.Add(key);
+        foreach (var key in _pruneOutputKeys)
+            if (_senderStates.Remove(key, out var dead)) dead.DisposeResources();
+
+        return nextMs == int.MaxValue ? -1 : nextMs;
+    }
+
+    private OutputState GetOutputState(int key)
+    {
+        if (!_senderStates.TryGetValue(key, out var state))
+        {
+            state = new OutputState();
+            _senderStates[key] = state;
+        }
+        return state;
+    }
+
+    private void SendOutput(OutputSnapshot output, OutputState state, byte[] dmx)
+    {
+        switch (output.Protocol)
+        {
+            case "artnet": SendArtNet(output, state, dmx); break;
+            case "sacn": SendSacn(output, state, dmx); break;
+            case "serial":
+            case "serial_raw":
+            case "raw":
+            case "enttec_pro":
+            case "enttec":
+            case "sl3000":
+            case "lumikit":
+            case "lumikit_pro2_rdm":
+                SendSerial(output, state, dmx); break;
+            default:
+                _logger.Warn($"[Lighting] protocolo desconhecido '{output.Protocol}' (output ignorado)");
+                break;
         }
     }
 
-    /// <summary>Copia o universo aplicando master + blackout p/ o scratch.</summary>
-    private byte[] Snapshot(int sourceUniverse)
+    private IPEndPoint ResolveTarget(string protocol, string target, int address, bool multicast, int port)
     {
-        var src = _universes[Math.Clamp(sourceUniverse, 0, _universes.Length - 1)];
-        var scale = _blackout ? 0.0 : _master;
-        for (var i = 0; i < DmxProtocol.UniverseSize; i++)
-            _scratch[i] = (byte)Math.Clamp(Math.Round(src[i] * scale), 0, 255);
-        return _scratch;
-    }
-
-    private IPEndPoint ResolveTarget(LightingOutput output, int port)
-    {
-        var target = (output.Target ?? "").Trim();
-        if (string.IsNullOrEmpty(target))
-            target = output.Protocol == "sacn" && output.Multicast
-                ? new IPAddress(DmxProtocol.SacnMulticastAddress(output.Address)).ToString()
+        var t = (target ?? "").Trim();
+        if (string.IsNullOrEmpty(t))
+            t = protocol == "sacn" && multicast
+                ? new IPAddress(DmxProtocol.SacnMulticastAddress(address)).ToString()
                 : "255.255.255.255";
-        return new IPEndPoint(IPAddress.Parse(target), port);
+        return new IPEndPoint(IPAddress.Parse(t), port);
     }
 
-    private void SendArtNet(LightingOutput output)
+    private void SendArtNet(OutputSnapshot output, OutputState state, byte[] dmx)
     {
-        var uni = Math.Clamp(output.SourceUniverse, 0, _universes.Length - 1);
-        var packet = DmxProtocol.BuildArtNetPacket(Snapshot(uni), output.Address);
-        var ep = ResolveTarget(output, DmxProtocol.ArtNetPort);
-        lock (_sendLock)
-        {
-            if (!_udp.TryGetValue(output.GetHashCode(), out var udp))
-            {
-                udp = new UdpClient();
-                udp.EnableBroadcast = true;
-                _udp[output.GetHashCode()] = udp;
-            }
-            udp.Send(packet, packet.Length, ep);
-        }
-        _framesSent++;
+        var packet = DmxProtocol.BuildArtNetPacket(dmx, output.Address);
+        var ep = ResolveTarget(output.Protocol, output.Target, output.Address, output.Multicast, DmxProtocol.ArtNetPort);
+        state.Udp ??= new UdpClient { EnableBroadcast = true };
+        state.Udp.Send(packet, packet.Length, ep);
     }
 
-    private void SendSacn(LightingOutput output)
+    private void SendSacn(OutputSnapshot output, OutputState state, byte[] dmx)
     {
-        var uni = Math.Clamp(output.SourceUniverse, 0, _universes.Length - 1);
-        var packet = DmxProtocol.BuildSacnPacket(Snapshot(uni), output.Address,
+        var packet = DmxProtocol.BuildSacnPacket(dmx, output.Address,
             _cid, _sacnName, _sacnSeq++);
-        var ep = ResolveTarget(output, DmxProtocol.SacnPort);
-        lock (_sendLock)
-        {
-            if (!_udp.TryGetValue(output.GetHashCode(), out var udp))
-            {
-                udp = new UdpClient();
-                _udp[output.GetHashCode()] = udp;
-            }
-            udp.Send(packet, packet.Length, ep);
-        }
-        _framesSent++;
+        var ep = ResolveTarget(output.Protocol, output.Target, output.Address, output.Multicast, DmxProtocol.SacnPort);
+        state.Udp ??= new UdpClient();
+        state.Udp.Send(packet, packet.Length, ep);
     }
 
-    private void SendSerial(LightingOutput output)
+    private void SendSerial(OutputSnapshot output, OutputState state, byte[] dmx)
     {
-        var uni = Math.Clamp(output.SourceUniverse, 0, _universes.Length - 1);
-        var snap = Snapshot(uni);
-        var proto = (output.Protocol ?? "").Trim().ToLowerInvariant();
+        var proto = output.Protocol;
         var enttec = proto is "enttec_pro" or "enttec" or "sl3000" or "lumikit" or "lumikit_pro2_rdm";
-        var payload = enttec ? DmxProtocol.BuildEnttecDmxPacket(snap) : DmxProtocol.BuildRawDmxFrame(snap);
+        var payload = enttec ? DmxProtocol.BuildEnttecDmxPacket(dmx) : DmxProtocol.BuildRawDmxFrame(dmx);
 
         // Referencias (ver REFERENCES.md): SL3000/Sourlight declara compatibilidade
         // com Enttec Open DMX = serial cru 250000 8N2 + break/MAB. O frame
         // 0x7E/6/.../0xE7 e exclusivo do DMX USB Pro (Lumikit/generic Pro).
         var baud = enttec ? 115200 : 250000;
         var stopBits = enttec ? StopBits.One : StopBits.Two; // raw DMX: 8N2
+        var portName = output.Target;
 
-        SerialPort OpenPort(string portName)
+        SerialPort OpenPort(string name)
         {
-            var p = new SerialPort(portName, baud, Parity.None, 8, stopBits)
+            var p = new SerialPort(name, baud, Parity.None, 8, stopBits)
             {
                 WriteTimeout = 500,
                 ReadTimeout = 200,
@@ -367,55 +565,43 @@ public sealed class LightingModule : IModule
             return p;
         }
 
-        var key = output.GetHashCode();
-        lock (_sendLock)
+        var port = state.Serial;
+        if (port == null || !port.IsOpen
+            || !string.Equals(port.PortName, portName, StringComparison.OrdinalIgnoreCase)
+            || port.BaudRate != baud || port.StopBits != stopBits)
         {
-            if (!_serial.TryGetValue(key, out var port) || !port.IsOpen)
-            {
-                port?.Dispose();
-                var portName = (output.Target ?? "").Trim();
-                port = OpenPort(portName);
-                _serial[key] = port;
-                _logger.Info($"[Lighting] serial DMX aberto {portName} @{baud} mode={(enttec ? "enttec-pro" : "raw-open")}");
-            }
-            // Se baud/modo mudou (troca de perfil), recria a porta.
-            if (port.BaudRate != baud || port.StopBits != stopBits)
-            {
-                try { port.Dispose(); } catch { }
-                var portName = (output.Target ?? "").Trim();
-                port = OpenPort(portName);
-                _serial[key] = port;
-                _logger.Info($"[Lighting] serial DMX reaberto {portName} @{baud} mode={(enttec ? "enttec-pro" : "raw-open")}");
-            }
-
-            // Garante RTS/DTR limpos tambem em portas reaproveitadas.
-            try { port.DtrEnable = false; port.RtsEnable = false; } catch { }
-
-            if (enttec)
-            {
-                port.Write(payload, 0, payload.Length);
-            }
-            else
-            {
-                // Raw DMX512: break (>=88us) + MAB (>=8us) + start code + 512 canais.
-                // Windows da BreakState com resolucao grossa (~1ms); dentro da spec.
-                try
-                {
-                    port.BreakState = true; Thread.Sleep(1);
-                    port.BreakState = false; Thread.Sleep(1);
-                }
-                catch
-                {
-                    if (!_breakWarned)
-                    {
-                        _breakWarned = true;
-                        _logger.Warn("[Lighting] SerialPort.BreakState falhou: o driver pode nao gerar break DMX (SL3000/Open DMX).");
-                    }
-                }
-                port.Write(payload, 0, payload.Length);
-            }
+            try { port?.Dispose(); } catch { }
+            port = OpenPort(portName);
+            state.Serial = port;
+            _logger.Info($"[Lighting] serial DMX aberto {portName} @{baud} mode={(enttec ? "enttec-pro" : "raw-open")}");
         }
-        _framesSent++;
+
+        // Garante RTS/DTR limpos tambem em portas reaproveitadas.
+        try { port.DtrEnable = false; port.RtsEnable = false; } catch { }
+
+        if (enttec)
+        {
+            port.Write(payload, 0, payload.Length);
+        }
+        else
+        {
+            // Raw DMX512: break (>=88us) + MAB (>=8us) + start code + 512 canais.
+            // Windows da BreakState com resolucao grossa (~1ms); dentro da spec.
+            try
+            {
+                port.BreakState = true; Thread.Sleep(1);
+                port.BreakState = false; Thread.Sleep(1);
+            }
+            catch
+            {
+                if (!_breakWarned)
+                {
+                    _breakWarned = true;
+                    _logger.Warn("[Lighting] SerialPort.BreakState falhou: o driver pode nao gerar break DMX (SL3000/Open DMX).");
+                }
+            }
+            port.Write(payload, 0, payload.Length);
+        }
     }
 
     public static string[] ListComPorts()

@@ -1474,3 +1474,14 @@ Spout (Windows) e Syphon (macOS) exigem bridges nativas e ficam pendentes.
 
 **Aplicado:** `sl3000` passou a `serial` raw (250000/8N2 + break/MAB), com migração automática de projetos salvos; `lumikit_pro2_rdm`/`generic_dmx` seguem em `enttec_pro` até confirmação física. Catálogo de fixtures ganhou perfis `RGB7` e `RGB7B`; teste FIXO e patches audio-reativos passaram a respeitar canais de efeito. Fontes acima são as que orientaram a correção — não houve "chutar valores".
 
+## 2026-12-14-dmx-thread — I/O DMX fora da thread de render (vídeo × iluminação)
+
+| Recurso | O que foi observado |
+|---|---|
+| [QLC+ — DMX USB plugin rework](https://github.com/mcallegari/qlcplus/issues/1771) + [QLC+ `enttecdmxusbopen.cpp`](https://github.com/mcallegari/qlcplus/blob/master/plugins/dmxusb/src/enttecdmxusbopen.cpp) | O rework do plugin DMX USB do QLC+ tornou a transmissão **assíncrona**: o engine de show agenda frames e um sender dedicado escreve na porta — serial/USB bloqueante não roda no thread de UI/engine. É o mesmo padrão adotado aqui (`Lighting-DMX`). |
+| [Open Lighting Project — `ThreadedUsbSender`](https://github.com/OpenLightingProject/olp/tree/master/libs/libusb) | A biblioteca de envio DMX USB do OLP já usa uma thread dedicada para writes seriais; corrobora que DMX512 a ~40 Hz com break/MAB é trabalho de I/O thread, não de render loop. |
+| [gunim-dmx (GitHub)](https://github.com/omersayadi/gunim-dmx) + [stampzilla `opendmx_linux`](https://github.com/stampzilla/opendmx_linux) | Implementações Enttec Open DMX geram break/MAB no host via serial em ~250000 8N2; documentam que o timing é software e tem jitter — aceitável para DMX, mas reforça que o write não deve disputar CPU/thread com vídeo ao vivo. |
+| [Resolume forum — DMX output frame rate](https://forum.resolume.com/) | Comunidade VJ trata DMX como canal de controle de ~40 Hz; quando interface serial/USB satura, o sintoma relatado é exatamente travamento do preview/output — valida a separação vídeo×iluminação. |
+
+**Aplicado:** `LightingModule` publica `SenderFrame` imutável na render thread e a thread `Lighting-DMX` executa Art-Net/sACN/serial (break/MAB incluído). Nenhum protocolo mudou; SL3000 continua raw Open DMX. Bug correlato: `u_audio_bands[12]` passou a ser cacheado no passe de shader custom.
+
