@@ -4,6 +4,10 @@ Historico de mudancas no formato Keep a Changelog.
 
 ## [Unreleased]
 
+### Changed (2026-12-14 — ParLEDs 3 e 5: só LOW → só vermelho)
+- **ParLEDs 3 e 5 (end. 33/65) simplificados:** removido o MID — agora **só acendem com grave** e **só em vermelho**. Dimmer segue o ganho do LOW (piso mínimo 20 + `audio.low`→180), R = `audio.low`→235, G/B forçados a 0 (sem violeta). Sem bumbo = praticamente apagados. 100 patches.
+- **Divisão final de zonas:** ParLEDs 1, 2 e 4 = MID+HI · ParLEDs 3 e 5 = só LOW→vermelho.
+
 ### Changed (2026-12-14 — saída Lumikit PRO 2 RDM via Art-Net)
 - **Projeto:** output serial COM3 (SL3000) preservado mas `enabled=false`; novo output `artnet → 192.168.0.30` (unicast UDP 6454, OpDmx v14, universo 0, 40 fps) ativado. Estado SL3000 completo salvo em `projects/sl3000-5parleds.vjs0le.json` para restauração.
 - **Lumikit PRO 2 RDM:** interface Art-Net v14 com 2 universos DMX configuráveis via navegador (`http://192.168.0.30`) — saída XLR 0 deve escutar o universo Art-Net 0. Os mesmos 102 patches/5 fixtures são reutilizados (a lógica DMX é independente do transporte).
