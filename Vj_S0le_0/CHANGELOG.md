@@ -4,6 +4,12 @@ Historico de mudancas no formato Keep a Changelog.
 
 ## [Unreleased]
 
+### Fixed (2026-12-14 — ParLED 4 RGBW não respondia ao app)
+- **Causa:** o ParLED 4 (end. 49) é RGBW com mapa de canais diferente — o dimmer real fica fora do footprint assumido (49–55), então patches e sonda do app nunca o acendiam; só valores uniformes altos em **49–64** o ativavam (confirmado por sonda serial externa).
+- **Correção:** patches reativos **uniformes nos canais 49–64** — todos recebem o mesmo valor (piso const 60 + `audio.slow`→140 + `audio.mid`→50 + `audio.high`→50, combine=add), fazendo o LED "respirar" com a música sem depender da ordem dos canais. Fixture marcado como 16ch com nota explicativa. 102 patches.
+- **Divisão final de zonas:** ParLEDs 1, 2 e 4 = MID+HI (médio→violeta, agudo→branco/amarelo); ParLEDs 3 e 5 = LOW+MID (grave→vermelho, médio→violeta).
+- **README:** documentado o padrão "reatividade uniforme" para fixtures RGBW de mapa desconhecido.
+
 ### Fixed (2026-12-14 — flicker residual)
 - **Bandas/`audio.slow` agora suavizam por `deltaTime`** (attack/release exponencial em segundos) — antes era coeficiente por frame, então a suavidade variava com o FPS (~32 fps instável no render). Bandas: attack 0,12 s / release 0,45 s; nível lento: 0,30 s / 1,2 s.
 - **ParLEDs 1–2 (LOW):** `in_max` 0,5→0,7 e `out_max` 255→210 — o grave não satura mais em todo bumbo (menos estrobo).

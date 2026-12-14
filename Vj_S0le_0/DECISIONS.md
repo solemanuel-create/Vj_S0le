@@ -1445,3 +1445,13 @@ agora é editável. Não foi possível observar os ParLeds diretamente daqui.
 **Alternativas rejeitadas:** (a) corrigir `BandLevel` no `AudioModule` — melhoraria os shaders também, mas é mudança no domínio do vídeo sem necessidade (regra de isolamento); (b) bandas log de 12 (`LogBands`) agregadas — boa resolução, mas o nível por sub-banda ainda usava soma bruta e complicava o mapeamento LOW/MID/HI; (c) A-weighting — compensa audição humana, mas para luz o grave é desejado visível (kick → vermelho), então optou-se por resposta plana com pico.
 
 **Trade-offs/riscos:** `pico²` dá punch extra a tons puros (desejado p/ batidas); programas com muito ruído/hiss podem elevar o piso de todas as bandas — o `gate_threshold` do áudio mitiga. `SENS` >100% pode saturar canais — intencional (é "força da luz").
+
+## ADR — Fixture RGBW de mapa desconhecido: reatividade uniforme por janela
+
+**Data:** 2026-12-14
+**Status:** Aceito (validado fisicamente no ParLED 4)
+**Contexto:** o ParLED 4 (end. 49) é RGBW com ordem de canais diferente dos demais — o dimmer real fica fora do footprint assumido (49-55), então patches e a sonda do app nunca o acendiam; apenas valores uniformes altos em 49-64 o ativavam (sonda serial externa, janela leave-one-out).
+
+**Decisao:** quando o mapa de canais de um fixture RGBW nao e' conhecido, aplicar o MESMO valor reativo em toda a janela confirmada do aparelho (49-64): piso const + audio.slow + audio.mid + audio.high com combine=add. O LED inteiro "respira" com a musica (brilho segue nivel + medio/agudo) sem depender da ordem Dim/R/G/B/W. Vantagem: zero risco de escrever em canal de efeito errado e sincroniza com o grupo MID+HI. Limitacao: resposta monocromatica (branco/pastel) ate o mapa real ser descoberto — refinamento futuro via sonda de canal dedicada ou manual do fixture.
+
+**Alternativas rejeitadas:** (a) chutar layout RGBW comum (ex.: Dim,R,G,B,W,...): duas tentativas anteriores falharam — custo de iteracao maior que o beneficio; (b) estender a sonda do app para canais avulsos: feature util, mas nao destrava o fixture atual sem o mapa.
