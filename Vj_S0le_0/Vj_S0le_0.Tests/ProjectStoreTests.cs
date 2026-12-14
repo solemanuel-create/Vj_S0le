@@ -63,6 +63,24 @@ public class ProjectStoreTests : IDisposable
     }
 
     [Fact]
+    public void LightingPatch_Combine_Is_Normalized_On_Load()
+    {
+        var store = new ProjectStore(new NullLogger());
+        var path = Path.Combine(_dir, "patch-combine.vjs0le.json");
+        var doc = new ProjectDocument();
+        doc.Lighting.Patches.Add(new LightingPatch { Channel = 1, Combine = "ADD" });
+        doc.Lighting.Patches.Add(new LightingPatch { Channel = 2, Combine = "bogus" });
+        doc.Lighting.Patches.Add(new LightingPatch { Channel = 3 }); // default "replace"
+
+        store.Save(doc, path);
+        var loaded = store.Load(path);
+
+        Assert.Equal("add", loaded.Lighting.Patches[0].Combine);
+        Assert.Equal("replace", loaded.Lighting.Patches[1].Combine);
+        Assert.Equal("replace", loaded.Lighting.Patches[2].Combine);
+    }
+
+    [Fact]
     public void LoadOrCreate_ReturnsFactoryWhenMissing()
     {
         var store = new ProjectStore(new NullLogger());

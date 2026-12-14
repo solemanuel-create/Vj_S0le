@@ -1392,3 +1392,21 @@ agora é editável. Não foi possível observar os ParLeds diretamente daqui.
 **Alternativas rejeitadas:** (a) subir baud rate ou reduzir canais — não resolve o custo fixo do break/frame e muda protocolo já validado; (b) enviar DMX a cada N frames de vídeo — continua na mesma thread e só adia o bloqueio; (c) async/await com `SerialPort.BaseStream` — complica ownership do handle e não tira o write bloqueante da thread pool de forma determinística; (d) buffer de saída com timestamp/precisão — overkill para DMX ~40 Hz neste hardware.
 
 **Trade-offs/riscos:** a cópia por frame adiciona ~4 KB por universo habilitado (512 B × universos usados) — custo irrelevante perto dos ~20 ms economizados. O frame publicado tem um frame de latência (~16–33 ms) em relação ao estado vivo — aceitável para iluminação e melhor que corromper vídeo. Se o processo morrer sem `Shutdown`, a thread background morre junto; conexões serial/UDP são handles do processo e o SO limpa. Validação física pendente: usuário deve ligar SL3000 e observar shaders/params com iluminação ativa.
+
+## ADR — Mistura aditiva por canal DMX (`combine="add"`)
+
+**Data:** 2026-12-14  
+**Status:** ✅ Aceito (139/139 testes; validação física nos ParLEDs pendente)  
+**Contexto:** o usuário pediu reatividade dos ParLEDs por cor — LOW→dimmer+vermelho, MID→violeta, HIGH→branco/amarelo — **nos 4 fixtures ao mesmo tempo**. Violeta precisa de R+B e branco/amarelo de R+G+B no mesmo canal; o modelo antigo (um patch → um canal, último vence) tornava a mistura impossível.
+
+**Referências (ver `REFERENCES.md` §2026-12-14-mix):** QLC+ e consoles de iluminação usam precedência HTP/LTP **por canal** — um único valor DMX por canal; quando várias "funções" querem o mesmo canal, a mistura é responsabilidade do software de controle, não da linha DMX. Nossa soma de contribuições + clamp é exatamente isso: o byte DMX final continua sendo um valor 0–255 determinístico.
+
+**Decisões:**
+1. `LightingPatch.Combine`: `"replace"` (default, comportamento histórico — último patch vence) ou `"add"` (soma a contribuição remapeada sobre a base do frame). Campo JSON opcional `combine`, normalizado no sanitize para `add`/`replace` — projetos antigos migram sem bump de schema.
+2. **Duas fases determinísticas por Update:** (a) zera os canais que têm patch `add`; (b) escreve todos os `replace`; (c) soma todos os `add` com clamp 0..255. A ordem dos patches na lista **não** importa entre fases — `add` sempre aplica sobre a base `replace` (ou 0). Isso evita tanto o last-wins indesejado quanto a ordem-dependência.
+3. **Recomputado do zero a cada frame:** os canais aditivos são zerados antes das fases — a soma nunca acumula entre Updates (bug pego pelo teste de regressão: o `HashSet` de canais não era limpo e a 2ª versão acumulava até saturar 255).
+4. Retune dos ParLEDs 2–5 (endereços 33/49/65/81, RGB7): Dim=`audio.low`+piso `audio.level`; R=low+mid+high; G=mid+high; B=mid+high — grave→vermelho, médio→violeta, agudo→branco/amarelo. ParLED 1 (endereço 17, sem resposta física) ficou intacto até a sonda achar o endereço real.
+
+**Alternativas rejeitadas:** (a) um ParLED por faixa de frequência — mais simples mas não era o pedido ("todos iguais"); (b) `max()` em vez de soma — achataria o brilho (mid+high no mesmo canal não somariam); (c) channel_map por fixture com múltiplas fontes — o mapa já modela 1 fonte/canal e não expressa adição; (d) nova fonte `audio.mix` — embute a lógica no hardware errado: a mistura é propriedade do *patch*, não da fonte.
+
+**Trade-offs/riscos:** mais patches por fixture (12 vs 7) — custo irrelevante (44 iterações/frame). O piso `audio.level` no Dim mantém os LEDs visíveis em silêncio; se ficar "sempre aceso" demais, baixar `out_max` do patch aditivo. `combine` ainda não aparece no editor inline da UI — hoje só via JSON/regeneração de patches; expor na subjanela DMX é melhoria natural.

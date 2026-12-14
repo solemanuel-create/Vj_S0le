@@ -1242,6 +1242,14 @@ public sealed class LightingPatch
     [JsonPropertyName("value")]
     public double Value { get; set; } = 0.5;
 
+    /// <summary>Como combina com outros patches no mesmo canal DMX:
+    /// "replace" (default — o ultimo patch vence, comportamento historico)
+    /// ou "add" (soma a contribuicao sobre a base do frame, clamp 0..255 —
+    /// mistura RGB reativa: ex. low+mid+high no mesmo canal de cor).
+    /// A soma e' recomputada do zero a cada Update; nunca acumula.</summary>
+    [JsonPropertyName("combine")]
+    public string Combine { get; set; } = "replace";
+
     [JsonPropertyName("label")]
     public string Label { get; set; } = "";
 }

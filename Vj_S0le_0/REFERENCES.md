@@ -1485,3 +1485,13 @@ Spout (Windows) e Syphon (macOS) exigem bridges nativas e ficam pendentes.
 
 **Aplicado:** `LightingModule` publica `SenderFrame` imutável na render thread e a thread `Lighting-DMX` executa Art-Net/sACN/serial (break/MAB incluído). Nenhum protocolo mudou; SL3000 continua raw Open DMX. Bug correlato: `u_audio_bands[12]` passou a ser cacheado no passe de shader custom.
 
+
+## 2026-12-14-mix — mistura aditiva por canal DMX (RGB reativo)
+
+| Recurso | O que foi observado |
+|---|---|
+| [QLC+ Documentation — Channels (Fixture Definition Editor)](https://docs.qlcplus.org/v4/fixture-definition-editor/channels) | Canais têm **precedência HTP/LTP** — a consola resolve um único valor por canal antes de enviar DMX. Não existe "dois masters" somando no mesmo byte; a combinação acontece na lógica de funções/cenas. |
+| [QLC+ forum — Multiple functions to one single DMX channel](https://www.qlcplus.org/forum/viewtopic.php?t=16031) + [prosoundweb — DMX channels](https://forums.prosoundweb.com/index.php?topic=170171.0) | "Channels cannot overlap" — dois endereços no mesmo canal físico recebem o mesmo dado; para comportamento diferente é preciso endereço distinto. Reforça que a mistura RGB tem que acontecer **antes** do byte, no software. |
+| [nightfall-lightdesk / stageLX / ASLS Studio (GitHub, já citados)](https://github.com/stewartadam/nightfall-lightdesk) | Patch visual de fixtures com `DmxChannelMap` pré-computado por fixture — mesmo modelo "um valor final por canal"; a soma de fontes é resolvida na geração do mapa/valor. |
+
+**Aplicado:** `LightingPatch.Combine="add"` — patches aditivos somam sobre a base do frame com clamp 0..255, em duas fases determinísticas (replace → add), zerados a cada Update para nunca acumular. Usado no retune dos ParLEDs: LOW→Dim+R, MID→violeta (R+B), HIGH→branco/amarelo (RGB).

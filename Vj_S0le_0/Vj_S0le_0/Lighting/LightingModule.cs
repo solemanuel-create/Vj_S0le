@@ -50,6 +50,8 @@ public sealed class LightingModule : IModule
     private int _framesSent;
     private ProbeState? _probe;
     private readonly Dictionary<int, DateTimeOffset> _pixelNextSend = new();
+    private readonly List<(int Uni, int Ch)> _addChannels = new();
+    private readonly HashSet<(int Uni, int Ch)> _addChannelSet = new();
 
     /// <summary>Sonda temporaria para descobrir endereco fisico na mesa.</summary>
     private readonly record struct ProbeState(int Universe, int Start, int Channels, DateTimeOffset Until);
@@ -227,14 +229,35 @@ public sealed class LightingModule : IModule
         }
         _master = Math.Clamp(Settings.Master, 0.0, 1.0);
 
+        // Canais alvo de patches aditivos sao zerados no inicio do frame:
+        // a mistura e' recomputada do zero (base dos patches replace +
+        // todas as contribuicoes "add"), nunca acumula entre Updates.
+        _addChannels.Clear();
+        _addChannelSet.Clear();
         foreach (var patch in Settings.Patches)
         {
-            if (patch is null || !patch.Enabled) continue;
+            if (patch is null || !patch.Enabled || !IsAdditive(patch)) continue;
+            var uni = Math.Clamp(patch.Universe, 0, _universes.Length - 1);
+            var ch = Math.Clamp(patch.Channel, 1, DmxProtocol.UniverseSize) - 1;
+            if (_addChannelSet.Add((uni, ch))) _addChannels.Add((uni, ch));
+        }
+        foreach (var (uni, ch) in _addChannels) _universes[uni][ch] = 0;
+
+        // Fase 1 — patches "replace" (default): ultimo patch vence.
+        foreach (var patch in Settings.Patches)
+        {
+            if (patch is null || !patch.Enabled || IsAdditive(patch)) continue;
+            WritePatch(patch);
+        }
+        // Fase 2 — patches "add": somam sobre a base do frame (replace ou 0).
+        foreach (var patch in Settings.Patches)
+        {
+            if (patch is null || !patch.Enabled || !IsAdditive(patch)) continue;
             var raw = SampleSource(patch.Source, patch);
             var value = LightingMath.Remap(raw, patch.InMin, patch.InMax, patch.OutMin, patch.OutMax);
             var uni = Math.Clamp(patch.Universe, 0, _universes.Length - 1);
             var ch = Math.Clamp(patch.Channel, 1, DmxProtocol.UniverseSize) - 1;
-            _universes[uni][ch] = (byte)value;
+            _universes[uni][ch] = (byte)Math.Clamp(_universes[uni][ch] + value, 0, 255);
         }
 
         // Sonda de endereco: sobrescreve os patches apenas no bloco escolhido.
@@ -284,6 +307,18 @@ public sealed class LightingModule : IModule
     }
 
     // ---------- fontes ----------
+
+    private static bool IsAdditive(LightingPatch patch)
+        => string.Equals(patch.Combine, "add", StringComparison.OrdinalIgnoreCase);
+
+    private void WritePatch(LightingPatch patch)
+    {
+        var raw = SampleSource(patch.Source, patch);
+        var value = LightingMath.Remap(raw, patch.InMin, patch.InMax, patch.OutMin, patch.OutMax);
+        var uni = Math.Clamp(patch.Universe, 0, _universes.Length - 1);
+        var ch = Math.Clamp(patch.Channel, 1, DmxProtocol.UniverseSize) - 1;
+        _universes[uni][ch] = (byte)value;
+    }
 
     private float SampleSource(string? source, LightingPatch patch)
     {

@@ -553,6 +553,8 @@ public sealed class ProjectStore
             patch.OutMin = ClampV("lighting.patch.out_min", patch.OutMin, 0.0, 255.0, 0.0);
             patch.OutMax = ClampV("lighting.patch.out_max", patch.OutMax, 0.0, 255.0, 255.0);
             patch.Value = ClampV("lighting.patch.value", patch.Value, 0.0, 1.0, 0.5);
+            var combine = (patch.Combine ?? "").Trim().ToLowerInvariant();
+            patch.Combine = combine == "add" ? "add" : "replace";
         }
         light.Patches.RemoveAll(p => p is null);
         foreach (var map in light.PixelMaps)
