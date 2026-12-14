@@ -4,6 +4,9 @@ Historico de mudancas no formato Keep a Changelog.
 
 ## [Unreleased]
 
+### Changed (2026-12-14 — zonas de frequência por fixture)
+- **ParLEDs 1–2 (end. 1/17) = só LOW:** R reage a `audio.low` (0–255), G/B forçados a 0 — vermelho no grave. **ParLEDs 3–5 (end. 33/49/65) = MID+HI:** médio→violeta (R+B), agudo→branco/amarelo (RGB); contribuição LOW removida. Dimmer idêntico nos 5 (piso 100 + `audio.slow`). 46 patches.
+
 ### Added (2026-12-14 — anti pisca-pisca)
 - **Fonte `audio.slow`:** nível geral com attack ~10 frames / release ~50 próprio — feita para dimmer "respirar" sem bombear a cada transient (o `audio.level`/Envelope tem attack instantâneo). Disponível nos editores de patch (inline + subjanela DMX).
 - **Bandas mais suaves:** attack das bandas LOW/MID/HI relaxado (k 0.55→0.35, release 0.12→0.08) — cores respondem à música sem estrobo por nota.
