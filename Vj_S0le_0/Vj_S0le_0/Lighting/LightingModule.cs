@@ -60,8 +60,10 @@ public sealed class LightingModule : IModule
     /// normalizada) — separacao limpa sem tocar as bandas dos shaders.</summary>
     private readonly float[] _musicBands = new float[3];
     private readonly float[] _bandScratch = new float[3];
-    /// <summary>Nivel geral lento (fonte audio.slow) — p/ dimmer "respirar"
-    /// sem o pisca-pisca do envelope de attack instantaneo.</summary>
+    /// <summary>Nivel geral da iluminacao (fonte audio.slow) — soma
+    /// ponderada das bandas LOW/MID/HI ja suavizadas, com attack/release
+    /// curtos para o dimmer pulsar no ritmo do grave. NAO usa o Envelope
+    /// do AudioModule (release ~2s, feito p/ shaders — isolamento).</summary>
     private float _slowLevel;
     private int _framesSent;
     private ProbeState? _probe;
@@ -408,12 +410,12 @@ public sealed class LightingModule : IModule
         }
 
         // stretch 1x (s=0) .. ~19x (s=0.95): taus curtos no base, longos no max.
-        // Release ~metade do anterior: o fade-out agora "solta" a nota em
-        // ~0,4s no SMOOTH=0,7 em vez de ~0,9s — sincroniza com o decay do
-        // baixo sem reintroduzir tremulação (attack segue curto).
+        // Release ~0,17s no SMOOTH=0,7: o ultimo elo da cadeia tambem
+        // fica ritmico — o DMX "segue" a nota em vez de suavizar o ritmo.
+        // Attack continua curto; o expo por canal ainda evita flicker.
         var stretch = 1.0 + s * 19.0;
-        var attackTau = 0.008 * stretch;
-        var releaseTau = 0.030 * stretch;
+        var attackTau = 0.006 * stretch;
+        var releaseTau = 0.012 * stretch;
         for (var u = 0; u < _universes.Length; u++)
         {
             var tgt = _universes[u];
@@ -441,24 +443,27 @@ public sealed class LightingModule : IModule
         var audio = _audio;
         var spec = audio?.Spectrum;
 
-        // Nivel lento p/ dimmer: acompanha o envelope da nota — attack
-        // ~0,1s (fade-in na entrada do som) e release ~0,45s (fade-out
-        // ritmado quando o som decai), sem o rabo longo que deixava o LED
-        // aceso ~2s depois do silencio.
-        var env = audio?.Envelope ?? 0f;
-        _slowLevel = (float)SmoothToward(_slowLevel, env, dt, 0.10, 0.45);
-
         if (spec == null || spec.Length == 0 || audio!.SampleRate <= 0 || audio.FftSize <= 0)
         {
             for (var i = 0; i < _musicBands.Length; i++)
                 _musicBands[i] = (float)SmoothToward(_musicBands[i], 0.0, dt, 0.15, 0.6);
+            // Sem espectro: o nivel de iluminacao tambem decai — LED apaga.
+            _slowLevel = (float)SmoothToward(_slowLevel, 0.0, dt, 0.06, 0.20);
             return;
         }
         LightingBandAnalyzer.Compute(spec, audio.SampleRate, audio.FftSize, _bandScratch);
-        // Bandas: attack ~0,12s (responde ao beat sem estrobo), release
-        // ~0,35s (a cor "solta" a nota junto com o decay do baixo).
+        // Bandas: attack ~0,07s e release ~0,20s — a cor "morde" o
+        // transiente do baixo e solta junto com o decay da nota (ritmo).
         for (var i = 0; i < _musicBands.Length; i++)
-            _musicBands[i] = (float)SmoothToward(_musicBands[i], _bandScratch[i], dt, 0.12, 0.35);
+            _musicBands[i] = (float)SmoothToward(_musicBands[i], _bandScratch[i], dt, 0.07, 0.20);
+
+        // Nivel geral da iluminacao (fonte audio.slow): soma ponderada das
+        // bandas JA suavizadas — grave pesa mais porque e' ele que marca o
+        // ritmo. NAO usa AudioModule.Envelope: aquele release (~2s) existe
+        // para os shaders e e' intocavel (isolamento video x luz). Assim o
+        // dimmer e as cores pulsarem juntos, no mesmo clock das bandas.
+        var lvl = _musicBands[0] * 0.5f + _musicBands[1] * 0.3f + _musicBands[2] * 0.2f;
+        _slowLevel = (float)SmoothToward(_slowLevel, lvl, dt, 0.06, 0.20);
     }
 
     /// <summary>Suavizacao exponencial attack/release por tempo (segundos).</summary>

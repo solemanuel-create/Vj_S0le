@@ -4,6 +4,12 @@ Historico de mudancas no formato Keep a Changelog.
 
 ## [Unreleased]
 
+### Changed (2026-12-14 — ritmo: `audio.slow` desacoplado do Envelope dos shaders)
+- **Causa raiz do "fica ligado":** `audio.slow` usava `AudioModule.Envelope`, cujo release ~2 s existe para os shaders e é intocável (isolamento vídeo × luz) — o dimmer herdava o rabo inteiro.
+- **`audio.slow` agora = nível próprio da iluminação:** soma ponderada das bandas LOW/MID/HI já suavizadas (grave pesa 50%), attack 0,06 s / release 0,20 s — dimmer e cores pulsam **no mesmo clock das bandas**, marcando o ritmo do grave.
+- **Bandas mais rápidas:** attack 0,12→0,07 s, release 0,35→0,20 s — as cores "mordem" o transiente e soltam com o decay da nota.
+- **Fade de saída DMX:** attackTau 0,008→0,006, releaseTau 0,030→0,012 (×stretch) — ~0,17 s de release no SMOOTH=0,7; o último elo da cadeia também ficou rítmico. 148/148 testes.
+
 ### Changed (2026-12-14 — fade in/out sincronizado com a nota)
 - **`audio.slow` (dimmer) retunado:** attack 0,30→0,10 s e release 1,2→0,45 s — o dimmer agora "abre" quando o som entra e "solta" junto com o decay da nota, em vez de ficar aceso ~2 s depois do silêncio.
 - **Fade de saída DMX:** `releaseTau` 0,060→0,030×stretch (~0,43 s no SMOOTH=0,7) — metade do rabo anterior, sem reintroduzir tremulação (attack inalterado).
