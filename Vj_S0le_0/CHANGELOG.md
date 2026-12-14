@@ -4,6 +4,11 @@ Historico de mudancas no formato Keep a Changelog.
 
 ## [Unreleased]
 
+### Fixed (2026-12-14 — flicker residual)
+- **Bandas/`audio.slow` agora suavizam por `deltaTime`** (attack/release exponencial em segundos) — antes era coeficiente por frame, então a suavidade variava com o FPS (~32 fps instável no render). Bandas: attack 0,12 s / release 0,45 s; nível lento: 0,30 s / 1,2 s.
+- **ParLEDs 1–2 (LOW):** `in_max` 0,5→0,7 e `out_max` 255→210 — o grave não satura mais em todo bumbo (menos estrobo).
+- Verificado: log da sessão sem erros seriais/reconexões; FPS ~32 estável; sem conflito vídeo↔DMX remanescente (sender thread dedicada + frame imutável + sinais read-only).
+
 ### Changed (2026-12-14 — zonas de frequência por fixture)
 - **ParLEDs 1–2 (end. 1/17) = só LOW:** R reage a `audio.low` (0–255), G/B forçados a 0 — vermelho no grave. **ParLEDs 3–5 (end. 33/49/65) = MID+HI:** médio→violeta (R+B), agudo→branco/amarelo (RGB); contribuição LOW removida. Dimmer idêntico nos 5 (piso 100 + `audio.slow`). 46 patches.
 

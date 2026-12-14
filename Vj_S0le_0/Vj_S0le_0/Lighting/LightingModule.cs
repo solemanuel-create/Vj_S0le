@@ -260,7 +260,7 @@ public sealed class LightingModule : IModule
         }
         _master = Math.Clamp(Settings.Master, 0.0, 1.0);
         _sensitivity = Math.Clamp(Settings.Sensitivity, 0.0, 4.0);
-        UpdateMusicBands();
+        UpdateMusicBands(deltaTime);
 
         // Canais alvo de patches aditivos sao zerados no inicio do frame:
         // a mistura e' recomputada do zero (base dos patches replace +
@@ -428,33 +428,41 @@ public sealed class LightingModule : IModule
     }
 
     /// <summary>Recalcula as bandas LOW/MID/HI do audio com densidade
-    /// normalizada (ver LightingBandAnalyzer) e suaviza com attack/release
-    /// por banda — ataque rapido p/ o LED "responder", release lento p/
-    /// nao piscar. Roda na render thread junto do Update; custo ~3×N bins.</summary>
-    private void UpdateMusicBands()
+    /// normalizada (ver LightingBandAnalyzer) e suaviza por deltaTime —
+    /// attack/release exponencial em segundos, consistente em qualquer
+    /// FPS (o smoothing por frame variava com a taxa de render).
+    /// Roda na render thread junto do Update; custo ~3×N bins.</summary>
+    private void UpdateMusicBands(double deltaTime)
     {
+        var dt = Math.Max(0.0, deltaTime);
         var audio = _audio;
         var spec = audio?.Spectrum;
 
-        // Nivel lento p/ dimmer: attack ~10 frames, release ~50 — o brilho
-        // acompanha o "peso" da musica em vez de bombear a cada transient.
+        // Nivel lento p/ dimmer: o brilho acompanha o "peso" da musica em
+        // vez de bombear a cada transient (attack ~0,3s, release ~1,2s).
         var env = audio?.Envelope ?? 0f;
-        var ks = env > _slowLevel ? 0.10f : 0.02f;
-        _slowLevel += (env - _slowLevel) * ks;
+        _slowLevel = (float)SmoothToward(_slowLevel, env, dt, 0.30, 1.2);
 
         if (spec == null || spec.Length == 0 || audio!.SampleRate <= 0 || audio.FftSize <= 0)
         {
-            for (var i = 0; i < _musicBands.Length; i++) _musicBands[i] *= 0.9f;
+            for (var i = 0; i < _musicBands.Length; i++)
+                _musicBands[i] = (float)SmoothToward(_musicBands[i], 0.0, dt, 0.15, 0.6);
             return;
         }
         LightingBandAnalyzer.Compute(spec, audio.SampleRate, audio.FftSize, _bandScratch);
+        // Bandas: attack ~0,12s (responde ao beat sem estrobo), release
+        // ~0,45s (a cor "segura" a nota em vez de piscar a cada ataque).
         for (var i = 0; i < _musicBands.Length; i++)
-        {
-            var t = _bandScratch[i];
-            var c = _musicBands[i];
-            var k = t > c ? 0.35f : 0.08f; // attack ~3 frames, release ~12
-            _musicBands[i] = c + (t - c) * k;
-        }
+            _musicBands[i] = (float)SmoothToward(_musicBands[i], _bandScratch[i], dt, 0.12, 0.45);
+    }
+
+    /// <summary>Suavizacao exponencial attack/release por tempo (segundos).</summary>
+    private static double SmoothToward(double cur, double target, double dt,
+        double attackTau, double releaseTau)
+    {
+        var tau = target > cur ? attackTau : releaseTau;
+        var a = 1.0 - Math.Exp(-dt / tau);
+        return cur + (target - cur) * a;
     }
 
     // ---------- pixel maps (ESP32/WLED) ----------
