@@ -171,4 +171,39 @@ public class LightingProtocolTests
         // 340px precisa de 2 universos; firstUniverse=3 → só cabe 1
         Assert.Equal(0, PixelMapPacker.Pack(bgra, 4, 4, 20, 17, false, universes, 3, 4));
     }
+
+    [Fact]
+    public void EnttecProPacket_HasStartLabelLenPayloadEnd()
+    {
+        var dmx = new byte[DmxProtocol.UniverseSize];
+        for (var i = 0; i < dmx.Length; i++) dmx[i] = (byte)(i & 0xFF);
+        var packet = DmxProtocol.BuildEnttecDmxPacket(dmx);
+
+        Assert.Equal(5 + 1 + 512, packet.Length); // 0x7E,label,lenLSB,lenMSB,startCode+512,0xE7
+        Assert.Equal(0x7E, packet[0]);
+        Assert.Equal(6, packet[1]); // DMX output label
+        Assert.Equal((byte)(513 & 0xFF), packet[2]);
+        Assert.Equal((byte)((513 >> 8) & 0xFF), packet[3]);
+        Assert.Equal(0x00, packet[4]); // DMX start code
+        Assert.Equal(dmx[0], packet[5]);
+        Assert.Equal(dmx[511], packet[5 + 511]);
+        Assert.Equal(0xE7, packet[^1]);
+    }
+
+    [Fact]
+    public void RawDmxFrame_HasStartCodeAnd512Slots()
+    {
+        // SL3000 / Enttec Open DMX: nao tem 0x7E/label/0xE7 — e so
+        // start code 0x00 seguido dos 512 canais.
+        var dmx = new byte[DmxProtocol.UniverseSize];
+        for (var i = 0; i < dmx.Length; i++) dmx[i] = (byte)(i & 0xFF);
+
+        var frame = DmxProtocol.BuildRawDmxFrame(dmx);
+
+        Assert.Equal(513, frame.Length);
+        Assert.Equal(0x00, frame[0]);
+        Assert.Equal(dmx[0], frame[1]);
+        Assert.Equal(dmx[511], frame[512]);
+        Assert.NotEqual((byte)0x7E, frame[0]); // nao e frame Enttec Pro
+    }
 }

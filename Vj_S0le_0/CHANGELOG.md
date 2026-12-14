@@ -4,6 +4,10 @@ Historico de mudancas no formato Keep a Changelog.
 
 ## [Unreleased]
 
+### Fixed (2026-12-14 — SL3000 / 5 ParLeds)
+- **SL3000 não fazia os ParLeds reagirem:** o perfil usava Enttec Pro (`0x7E/6/.../0xE7`, 115200 8N1). Sourlight SL3000 é **Enttec Open DMX** — serial cru `250000 8N2` com break/MAB. `BuildRawDmxFrame` + `RTS/DTR` limpos após abrir a porta; log agora mostra `COM3 @250000 mode=raw-open`. Projetos antigos com `sl3000` + `enttec_pro` migram sozinhos na carga (`ProjectStore`). Testes de regressão (+3) e fontes em `REFERENCES.md`.
+- **"Teste FIXO (todos ON)" apagava/sequestrava ParLeds de 7 canais:** o botão punha **todos** os canais em 255, incluindo strobe/macro/mode. Agora Dim/RGB vão a 255 e canais de efeito ficam em 0. Perfis explícitos `RGB7` (Dim,R,G,B,Strobe,Macro,Speed) e `RGB7B` (R,G,B,Macro,Strobe,Mode,Dim — mapa OFL/Stairville); legado `RGB`+7ch é normalizado para `RGB7`. 5 novos testes (`DmxFixtureProfileTests`), suíte 126/126.
+
 ### Changed
 - **UI — rodada 1 de coerência (diagnóstico→proposta→implementação):**
   - **Inspector direito:** seções secundárias viraram `Expander` colapsáveis por padrão — `// SCHEDULE`, `// LIGHT`, `// OSC`, `// WALL`, `// PROGRAM OUT`. O header do Expander mantém label + status ("on/off"), então o estado do módulo segue visível recolhido; **auto-expansão quando o módulo liga** (scheduler/lighting/osc/program-out/wall habilitados abrem sozinhos no refresh). Fontes (CAMERA/NDI/VIDEO/KINECT), `// TRACKING`, `// LAYERS`, `// MATRIX` e `// MAPPING CONTEXT` seguem sempre abertos — trabalho diário no primeiro plano.
@@ -22,6 +26,7 @@ Historico de mudancas no formato Keep a Changelog.
     - **Pendente (rodada 5+):** medir scroll do inspector em 768p, estados vazios do MAPPING CONTEXT já existem ("sem surfaces"/"--"), considerar colapsar `// CAMERA` (lista+NDI+vídeo) quando a cena já tem fontes suficientes.
 
 ### Added
+- **Subjanela `Configurações > DMX / Iluminacao...` + catálogo editável de fixtures:** perfis de interface (`SL3000`, `Lumikit Pro2 RDM`, DMX genérico, Art-Net/sACN), output, lista de equipamentos com DMX range/mapa/patches e botões **Editar/Remover selecionado**. Botão `Preset 5 ParLeds (5x 7ch)` gera fixtures e patches audio-reativos coerentes com o perfil. Permite corrigir o endereço de um ParLed sem recriar o projeto (necessário porque só 4 dos 5 endereços foram informados — `65` foi assumido).
 - **Reatividade áudio→shader simbólica (`u_audio_symmetry`/`scale`/`speed`):**
   - **Mapeamento banda→símbolo em todos os shaders da biblioteca (v2, 2026-12-14):** Low (20–250 Hz) → `u_audio_symmetry` (calha/fold, **com boost perceptual**); **High (2–8 kHz) → `u_audio_scale`** (densidade/frequência espacial, **com boost perceptual**); **Mid (250 Hz–2 kHz) → `u_audio_speed`** (taxa/tempo, linear). O boost Low/High usa curva `pow(x, 0.6) * 1.5` clamped em 1, para que um pluck grave de guitarra já acenda `u_audio_scale` e o body grave já acenda `u_audio_symmetry` mesmo em volume baixo. Mid→speed fica linear para que vocais/instrumentos não estourem a rotação.
   - **Helper testável `Vj_S0le_0.Audio.AudioReactiveUniforms.Compute`** (`AudioReactiveUniforms.cs`): mesma fórmula usada nas duas pass de render (shader principal + generativo). Chão de 0.15 quando o áudio está ausente (shader não congela), clamp em 0..1, escala pela `ReactivityScale` global. Métodos `BoostLow(x)`/`BoostHigh(x)` expostos como helpers puros para visualização da curva sem precisar do pipeline completo.

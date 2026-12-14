@@ -1317,3 +1317,40 @@ recém-estável (`net9.0`), `AsioOut`/`AsioDevice` implementam `IWavePlayer`
 não de tracking ao vivo; `AsioDevice.InitDuplex` ficaria para uso DSP real.
 MME mantido como fallback, não como caminho principal (WASAPI cobre quase
 tudo em Win10/11).
+
+## ADR — SL3000 = Enttec Open DMX (raw 250k) e perfis de fixture 7ch
+
+**Data:** 2026-12-14  
+**Status:** ✅ Aceito (validação física parcial: 3 de 5 ParLeds acenderam)  
+**Contexto:** o SL3000 mostrava sinal, mas os ParLeds não reagiam. O log
+confirmava `COM3 @115200 mode=enttec-pro`. A pesquisa (ver `REFERENCES.md`)
+mostrou que a Sourlight declara compatibilidade com **Enttec Open DMX**,
+enquanto o frame `0x7E/6/.../0xE7` é proprietário do DMX USB **Pro**.
+
+**Decisões:**
+1. `sl3000` usa `LightingOutput.Protocol = "serial"` → `250000 8N2`,
+   `Handshake.None`, RTS/DTR limpos **após** `Open()`, break ≥88 µs + MAB
+   ≥8 µs (via `BreakState`, ~1 ms no Windows) e payload
+   `start code 0x00 + 512 slots`. `lumikit_pro2_rdm` e `generic_dmx`
+   permanecem em `enttec_pro` até teste físico confirmar o contrário.
+2. Migração automática na carga: projeto com `interface_profile=sl3000` e
+   output `enttec_pro` passa a `serial` (com log de sanitização). Nenhuma
+   mudança de schema: apenas o valor do campo.
+3. "Teste FIXO" deixou de ser "todos os canais em 255". Perfis explícitos:
+   - `RGB7` = `Dim,R,G,B,Strobe,Macro,Speed` (Dim/RGB=255, efeitos=0);
+   - `RGB7B` = `R,G,B,Macro,Speed/Strobe,Mode,Dim` (RGB/Dim=255, efeitos=0,
+     mapa observado na Open Fixture Library/Stairville).
+   Legado `RGB` + 7 canais é normalizado para `RGB7`; o catálogo permite
+   editar endereço/modo de cada fixture sem recriar o projeto.
+
+**Alternativas rejeitadas:** (a) continuar em Enttec Pro "porque o LED
+pisca" — piscar só prova tráfego serial, não protocolo; (b) ligar todos os
+canais em 255 no teste — ativa strobe/macro e sequestra o RGB; (c) assumir
+um único mapa de 7 canais — as referências mostram pelo menos duas ordens
+incompatíveis.
+
+**Trade-offs/riscos:** `SerialPort.BreakState` tem resolução grosseira no
+Windows; o break de ~1 ms é longo, porém aceito por FTDI/DMX512 e validado
+fisicamente em 3 fixtures. O 5º endereço (`65`) ainda é uma suposição — os
+2 primeiros ParLeds podem estar em endereços diferentes; por isso o catálogo
+agora é editável. Não foi possível observar os ParLeds diretamente daqui.

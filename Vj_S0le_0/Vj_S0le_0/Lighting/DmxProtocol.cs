@@ -106,4 +106,40 @@ public static class DmxProtocol
         Array.Copy(bytes, buf, Math.Min(bytes.Length, 64));
         return buf;
     }
+
+    /// <summary>
+    /// Enttec DMX USB Pro (e compativeis como SL3000/Lumikit Pro2 em modo serial)
+    /// frame: 0x7E | label | lenLSB | lenMSB | payload | 0xE7.
+    /// Label 6 = "Output Only Send DMX Packet Request": payload = [startCode=0] + 512 DMX bytes.
+    /// Referencia: Enttec DMX USB Pro API / OpenLighting USB Protocol Extensions.
+    /// </summary>
+    public static byte[] BuildEnttecDmxPacket(ReadOnlySpan<byte> dmx512)
+    {
+        const byte start = 0x7E;
+        const byte end = 0xE7;
+        const byte labelDmx = 6;
+        const int dataLen = 1 + UniverseSize; // start code + 512
+        var packet = new byte[5 + dataLen];
+        packet[0] = start;
+        packet[1] = labelDmx;
+        packet[2] = (byte)(dataLen & 0xFF);
+        packet[3] = (byte)((dataLen >> 8) & 0xFF);
+        packet[4] = 0x00; // DMX start code
+        dmx512.Slice(0, UniverseSize).CopyTo(packet.AsSpan(5));
+        packet[^1] = end;
+        return packet;
+    }
+
+    /// <summary>
+    /// DMX512 cru (Enttec Open DMX / SL3000): 1 byte de start code 0x00
+    /// seguido dos 512 slots. O break/MAB é gerado na porta serial pelo
+    /// chamador — aqui apenas o payload bytes é montado (testável).
+    /// </summary>
+    public static byte[] BuildRawDmxFrame(ReadOnlySpan<byte> dmx512)
+    {
+        var frame = new byte[1 + UniverseSize];
+        frame[0] = 0x00; // DMX start code
+        dmx512.Slice(0, UniverseSize).CopyTo(frame.AsSpan(1));
+        return frame;
+    }
 }

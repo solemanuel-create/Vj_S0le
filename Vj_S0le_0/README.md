@@ -13,7 +13,7 @@ open source; registrar fonte, licença e decisão em `REFERENCES.md`.
 ## Interface (menus)
 - **Arquivo**: Novo, Abrir, Salvar, Salvar como, Reverter (volta ao ultimo salvo em disco).
 - **Opcoes**: REC (gravar saida), Tela cheia, Test card, Video Wall, qualidade de render e ajuste de midia (Fill/Fit).
-- **Configuracoes**: centraliza drivers e hardware (audio/video/MIDI/NDI), audio e captura, camera/sensores, Kinect, protocolos (MIDI learn, OSC, DMX/Art-Net/sACN/Serial, NDI output) e Program Out/projetor.
+- **Configuracoes**: centraliza drivers e hardware (audio/video/MIDI/NDI), audio e captura, camera/sensores, Kinect, protocolos (MIDI learn, OSC, DMX/Art-Net/sACN/Serial, NDI output) e Program Out/projetor. O item **DMX / Iluminacao...** abre a subjanela autonoma: escolhe a interface (`SL3000` = Enttec Open DMX serial raw 250k, `Lumikit Show Pro2 RDM`/DMX generico = Enttec Pro, Art-Net/sACN para QLC+/GrandMA), edita fixtures (endereco, canais, perfil `RGB7`/`RGB7B`) e testa com seguranca (strobe/macro/mode sempre em 0).
 - **Efeitos**: Shader e Generativo (modulos opcionais; desligado = neutro/pass-through).
 - **Ajuda**: "Como funciona" (guia rapido) + atalhos de teclado.
 

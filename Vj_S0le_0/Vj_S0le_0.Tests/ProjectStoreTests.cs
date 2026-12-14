@@ -132,6 +132,56 @@ public class ProjectStoreTests : IDisposable
     }
 
     [Fact]
+    public void Load_MigratesSl3000FromEnttecProToOpenDmxRaw()
+    {
+        // Bug: SL3000 e Enttec Open DMX (raw 250k). Projetos antigos salvaram
+        // enttec_pro por engano — o LED piscava mas os ParLeds nao reagiam.
+        var store = new ProjectStore(new NullLogger());
+        var path = Path.Combine(_dir, "sl3000-migration.vjs0le.json");
+        var json = """
+        {
+          "schema_version": 20,
+          "name": "sl3000-migration",
+          "lighting": {
+            "enabled": true,
+            "interface_profile": "sl3000",
+            "outputs": [{ "protocol": "enttec_pro", "target": "COM3", "enabled": true, "fps": 40 }]
+          }
+        }
+        """;
+        File.WriteAllText(path, json, new UTF8Encoding(false));
+
+        var loaded = store.Load(path);
+        var output = Assert.Single(loaded.Lighting.Outputs);
+
+        Assert.Equal("serial", output.Protocol);
+        Assert.Equal("COM3", output.Target);
+        Assert.True(output.Enabled);
+    }
+
+    [Fact]
+    public void Load_KeepsGenericDmxOnEnttecPro()
+    {
+        var store = new ProjectStore(new NullLogger());
+        var path = Path.Combine(_dir, "generic-pro.vjs0le.json");
+        var json = """
+        {
+          "schema_version": 20,
+          "name": "generic-pro",
+          "lighting": {
+            "interface_profile": "generic_dmx",
+            "outputs": [{ "protocol": "enttec_pro", "target": "COM4", "enabled": true }]
+          }
+        }
+        """;
+        File.WriteAllText(path, json, new UTF8Encoding(false));
+
+        var loaded = store.Load(path);
+
+        Assert.Equal("enttec_pro", Assert.Single(loaded.Lighting.Outputs).Protocol);
+    }
+
+    [Fact]
     public void Load_RepairsExplicitlyNullSections()
     {
         var store = new ProjectStore(new NullLogger());

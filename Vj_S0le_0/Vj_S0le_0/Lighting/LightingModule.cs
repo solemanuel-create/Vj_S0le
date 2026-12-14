@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO.Ports;
+using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 using Vj_S0le_0.Audio;
@@ -40,6 +41,7 @@ public sealed class LightingModule : IModule
     private byte[] _scratch = new byte[DmxProtocol.UniverseSize];
 
     private bool _blackout;
+    private bool _breakWarned;
     private double _master = 1.0;
     private int _framesSent;
 
@@ -211,7 +213,18 @@ public sealed class LightingModule : IModule
                 {
                     case "artnet": SendArtNet(output); break;
                     case "sacn": SendSacn(output); break;
-                    case "serial": SendSerial(output); break;
+                    case "serial":
+                    case "serial_raw":
+                    case "raw":
+                    case "enttec_pro":
+                    case "enttec":
+                    case "sl3000":
+                    case "lumikit":
+                    case "lumikit_pro2_rdm":
+                        SendSerial(output); break;
+                    default:
+                        _logger.Warn($"[Lighting] protocolo desconhecido '{proto}' (output ignorado)");
+                        break;
                 }
             }
             catch (Exception ex)
@@ -286,23 +299,88 @@ public sealed class LightingModule : IModule
     private void SendSerial(LightingOutput output)
     {
         var uni = Math.Clamp(output.SourceUniverse, 0, _universes.Length - 1);
-        var frame = new byte[DmxProtocol.UniverseSize + 1]; // start code 0x00 + 512ch
-        frame[0] = 0x00;
         var snap = Snapshot(uni);
-        Array.Copy(snap, 0, frame, 1, DmxProtocol.UniverseSize);
+        var proto = (output.Protocol ?? "").Trim().ToLowerInvariant();
+        var enttec = proto is "enttec_pro" or "enttec" or "sl3000" or "lumikit" or "lumikit_pro2_rdm";
+        var payload = enttec ? DmxProtocol.BuildEnttecDmxPacket(snap) : DmxProtocol.BuildRawDmxFrame(snap);
+
+        // Referencias (ver REFERENCES.md): SL3000/Sourlight declara compatibilidade
+        // com Enttec Open DMX = serial cru 250000 8N2 + break/MAB. O frame
+        // 0x7E/6/.../0xE7 e exclusivo do DMX USB Pro (Lumikit/generic Pro).
+        var baud = enttec ? 115200 : 250000;
+        var stopBits = enttec ? StopBits.One : StopBits.Two; // raw DMX: 8N2
+
+        SerialPort OpenPort(string portName)
+        {
+            var p = new SerialPort(portName, baud, Parity.None, 8, stopBits)
+            {
+                WriteTimeout = 500,
+                ReadTimeout = 200,
+                Handshake = Handshake.None,
+                DtrEnable = false,
+                RtsEnable = false
+            };
+            p.Open();
+            // Drivers FTDI ignoram DTR/RTS configurados antes do Open: limpar
+            // depois e o que faz Freestyler/QLC+ funcionarem com Open DMX.
+            try { p.DtrEnable = false; p.RtsEnable = false; } catch { }
+            return p;
+        }
+
         var key = output.GetHashCode();
         lock (_sendLock)
         {
             if (!_serial.TryGetValue(key, out var port) || !port.IsOpen)
             {
                 port?.Dispose();
-                port = new SerialPort((output.Target ?? "").Trim(), 250000);
-                port.Open();
+                var portName = (output.Target ?? "").Trim();
+                port = OpenPort(portName);
                 _serial[key] = port;
-                _logger.Info($"[Lighting] serial DMX aberto {output.Target} @250000");
+                _logger.Info($"[Lighting] serial DMX aberto {portName} @{baud} mode={(enttec ? "enttec-pro" : "raw-open")}");
             }
-            port.Write(frame, 0, frame.Length);
+            // Se baud/modo mudou (troca de perfil), recria a porta.
+            if (port.BaudRate != baud || port.StopBits != stopBits)
+            {
+                try { port.Dispose(); } catch { }
+                var portName = (output.Target ?? "").Trim();
+                port = OpenPort(portName);
+                _serial[key] = port;
+                _logger.Info($"[Lighting] serial DMX reaberto {portName} @{baud} mode={(enttec ? "enttec-pro" : "raw-open")}");
+            }
+
+            // Garante RTS/DTR limpos tambem em portas reaproveitadas.
+            try { port.DtrEnable = false; port.RtsEnable = false; } catch { }
+
+            if (enttec)
+            {
+                port.Write(payload, 0, payload.Length);
+            }
+            else
+            {
+                // Raw DMX512: break (>=88us) + MAB (>=8us) + start code + 512 canais.
+                // Windows da BreakState com resolucao grossa (~1ms); dentro da spec.
+                try
+                {
+                    port.BreakState = true; Thread.Sleep(1);
+                    port.BreakState = false; Thread.Sleep(1);
+                }
+                catch
+                {
+                    if (!_breakWarned)
+                    {
+                        _breakWarned = true;
+                        _logger.Warn("[Lighting] SerialPort.BreakState falhou: o driver pode nao gerar break DMX (SL3000/Open DMX).");
+                    }
+                }
+                port.Write(payload, 0, payload.Length);
+            }
         }
         _framesSent++;
+    }
+
+    public static string[] ListComPorts()
+    {
+        try { return SerialPort.GetPortNames().OrderBy(p => p, StringComparer.OrdinalIgnoreCase).ToArray(); }
+        catch { return Array.Empty<string>(); }
     }
 }

@@ -527,14 +527,15 @@ Sensores, estados persistentes, watchdog, boot automático.
 ### Fase 16 — Iluminação
 DMX, Art-Net, sACN, pixel mapping, ESP32.
 
-**Status:** 🚧 Em implementação (2026-12-10 — software base implementado, gate físico pendente).
+**Status:** 🚧 Em implementação (2026-12-14 — SL3000 validado com 3/5 ParLeds; 2 restantes dependem de endereço/mapa físico).
 
-**Escopo (ADR em DECISIONS.md, fontes em REFERENCES.md §Fase 16):**
+**Escopo (ADR em DECISIONS.md, fontes em REFERENCES.md §Fase 16 + §2026-12-14):**
 - [x] `LightingModule`: até 4 universos × 512ch em runtime; patches persistidos fonte→canal (const/audio.low|mid|high|level|onset, tracking.presence|motion|cx|cy, scene, manual) com remap in/out; master dimmer + blackout
-- [x] Outputs: Art-Net OpDmx (UDP 6454), sACN E1.31 (UDP 5568 uni/multicast), serial DMX best-effort — ~40 Hz
+- [x] Outputs: Art-Net OpDmx (UDP 6454), sACN E1.31 (UDP 5568 uni/multicast), serial DMX — ~40 Hz
+- [x] **SL3000 = Enttec Open DMX (raw 250000 8N2 + break/MAB)** — corrigido o envio Enttec Pro; log `COM3 @250000 mode=raw-open`; 3 ParLeds acenderam no teste físico
 - [x] Pixel maps → ESP32/WLED: `ProgramFramesReady` → downsample → packing "Multi RGB" (3ch/px, 170px/uni)
-- [x] UI `// LIGHT` no inspector + persistência (schema v17)
-- [ ] **Pendente:** fixture editor (perfis moving head), MIDI learn p/ canais, DDP, validação com hardware real (node Art-Net→DMX, WLED)
+- [x] UI `// LIGHT` no inspector + subjanela `DMX / Iluminacao...` (schema v17/v20) — catálogo de fixtures editável, perfis `RGB7`/`RGB7B`, teste FIXO seguro (efeitos=0)
+- [ ] **Pendente:** confirmar endereço dos 2 primeiros ParLeds (17/33?) e a ordem real dos 7 canais; testar Lumikit Pro2 RDM; fixture profiles de moving head, MIDI learn p/ canais, DDP, validação com node Art-Net→DMX/WLED
 
 ### Fase 17 — Profundidade
 Estudo de viabilidade de RealSense, Kinect, etc.

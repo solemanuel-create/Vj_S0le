@@ -311,7 +311,7 @@
             <MenuItem Header="Protocolos e controle">
                 <MenuItem Header="MIDI / learn (Ctrl+M / mapa)" Click="CfgMidi_Click"/>
                 <MenuItem Header="OSC (abrir painel)" Click="CfgOsc_Click"/>
-                <MenuItem Header="DMX / Art-Net / sACN / Serial (abrir painel)" Click="CfgLight_Click"/>
+                <MenuItem Header="DMX / Iluminacao (SL3000, Lumikit Pro2 RDM, QLC/GrandMA...)..." Click="CfgLight_Click"/>
                 <MenuItem Header="NDI output (rede)" Click="DevNdiOut_Click"/>
             </MenuItem>
             <Separator/>

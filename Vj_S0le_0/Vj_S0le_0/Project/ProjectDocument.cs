@@ -1084,6 +1084,14 @@ public sealed class LightingSettings
     [JsonPropertyName("master")]
     public double Master { get; set; } = 1.0;
 
+    /// <summary>Perfil de interface: sl3000 | lumikit_pro2_rdm | generic_dmx | artnet_node | sacn_node.</summary>
+    [JsonPropertyName("interface_profile")]
+    public string InterfaceProfile { get; set; } = "sl3000";
+
+    /// <summary>Nome amigavel da interface (exibicao/log).</summary>
+    [JsonPropertyName("interface_name")]
+    public string InterfaceName { get; set; } = "SL3000";
+
     [JsonPropertyName("outputs")]
     public List<LightingOutput> Outputs { get; set; } = new();
 
@@ -1092,6 +1100,27 @@ public sealed class LightingSettings
 
     [JsonPropertyName("pixel_maps")]
     public List<LightingPixelMap> PixelMaps { get; set; } = new();
+
+    /// <summary>Fixtures declarados pelo operador (catalogo local do projeto).</summary>
+    [JsonPropertyName("fixtures")]
+    public List<LightingFixture> Fixtures { get; set; } = new();
+}
+
+/// <summary>Fixture de iluminacao declarado pelo operador.</summary>
+public sealed class LightingFixture
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    [JsonPropertyName("name")] public string Name { get; set; } = "Par LED";
+    /// <summary>par_rgb | par_dimmer | generic_dmx</summary>
+    [JsonPropertyName("type")] public string Type { get; set; } = "par_rgb";
+    [JsonPropertyName("universe")] public int Universe { get; set; }
+    [JsonPropertyName("start_channel")] public int StartChannel { get; set; } = 1;
+    /// <summary>Quantidade de canais usados (3=RGB, 4=DRGB, 1=dimmer).</summary>
+    [JsonPropertyName("channels")] public int Channels { get; set; } = 3;
+    /// <summary>Modo: RGB, DRGB, Dimmer, RGBA, RGBAW, Custom.</summary>
+    [JsonPropertyName("mode")] public string Mode { get; set; } = "RGB";
+    [JsonPropertyName("enabled")] public bool Enabled { get; set; } = true;
+    [JsonPropertyName("note")] public string Note { get; set; } = "";
 }
 
 /// <summary>

@@ -491,18 +491,51 @@ public sealed class ProjectStore
 
         var light = doc.Lighting ??= new LightingSettings();
         light.Master = ClampV("lighting.master", light.Master, 0.0, 1.0, 1.0);
+        var profile = (light.InterfaceProfile ?? "").Trim().ToLowerInvariant();
+        if (profile is not ("sl3000" or "lumikit_pro2_rdm" or "generic_dmx" or "artnet_node" or "sacn_node"))
+        {
+            fixes.Add($"lighting.interface_profile '{light.InterfaceProfile}' -> sl3000");
+            light.InterfaceProfile = "sl3000";
+            profile = "sl3000";
+        }
+        light.InterfaceName ??= "";
         light.Outputs ??= new List<LightingOutput>();
         light.Patches ??= new List<LightingPatch>();
         light.PixelMaps ??= new List<LightingPixelMap>();
+        light.Fixtures ??= new List<LightingFixture>();
         foreach (var output in light.Outputs)
         {
             if (output is null) continue;
             var proto = (output.Protocol ?? "").Trim().ToLowerInvariant();
-            if (proto is not ("artnet" or "sacn" or "serial"))
+            if (proto is not ("artnet" or "sacn" or "serial" or "serial_raw" or "raw"
+                              or "enttec_pro" or "enttec" or "sl3000"
+                              or "lumikit" or "lumikit_pro2_rdm"))
             {
                 fixes.Add($"lighting.output.protocol '{output.Protocol}' -> artnet");
                 output.Protocol = "artnet";
+                proto = "artnet";
             }
+            else
+            {
+                // Aliases históricos → protocolos canônicos usados pelo LightingModule.
+                proto = proto switch
+                {
+                    "serial_raw" or "raw" => "serial",
+                    "enttec" or "sl3000" or "lumikit" or "lumikit_pro2_rdm" => "enttec_pro",
+                    _ => proto
+                };
+                output.Protocol = proto;
+            }
+
+            // SL3000 (Sourlight) é Enttec Open DMX — serial raw 250k, não o
+            // frame Enttec Pro. Migra projetos salvos antes dessa descoberta.
+            if (profile == "sl3000" && proto == "enttec_pro")
+            {
+                fixes.Add("lighting.output.protocol 'enttec_pro' -> 'serial' (SL3000/Open DMX)");
+                output.Protocol = "serial";
+                proto = "serial";
+            }
+
             output.SourceUniverse = Math.Clamp(output.SourceUniverse, 0, Vj_S0le_0.Lighting.DmxProtocol.MaxAppUniverses - 1);
             output.Fps = ClampV("lighting.output.fps", output.Fps, 1.0, 60.0, 40.0);
             output.Address = proto == "sacn"
@@ -531,6 +564,19 @@ public sealed class ProjectStore
             map.Fps = ClampV("lighting.pixel_map.fps", map.Fps, 1.0, 60.0, 20.0);
         }
         light.PixelMaps.RemoveAll(m => m is null);
+        foreach (var fx in light.Fixtures)
+        {
+            if (fx is null) continue;
+            fx.Name = string.IsNullOrWhiteSpace(fx.Name) ? "Fixture" : fx.Name.Trim();
+            var t = (fx.Type ?? "generic_dmx").Trim().ToLowerInvariant();
+            fx.Type = t is ("par_rgb" or "par_dimmer" or "generic_dmx") ? t : "generic_dmx";
+            fx.Mode = string.IsNullOrWhiteSpace(fx.Mode) ? "RGB" : fx.Mode.Trim();
+            fx.Universe = Math.Clamp(fx.Universe, 0, Vj_S0le_0.Lighting.DmxProtocol.MaxAppUniverses - 1);
+            fx.StartChannel = Math.Clamp(fx.StartChannel, 1, Vj_S0le_0.Lighting.DmxProtocol.UniverseSize);
+            fx.Channels = Math.Clamp(fx.Channels, 1, 64);
+            fx.Note ??= "";
+        }
+        light.Fixtures.RemoveAll(f => f is null);
 
         var advanced = doc.AdvancedOutput ??= new AdvancedOutputSettings();
         advanced.Screens ??= new List<AdvancedScreenData>();

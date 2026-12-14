@@ -7527,7 +7527,22 @@ void main()
     }
 
     private void CfgOsc_Click(object sender, RoutedEventArgs e) => OpenInspectorExpander(OscSectionExp);
-    private void CfgLight_Click(object sender, RoutedEventArgs e) => OpenInspectorExpander(LightSectionExp);
+    private void CfgLight_Click(object sender, RoutedEventArgs e)
+    {
+        if (_project == null || _lighting == null) { OpenInspectorExpander(LightSectionExp); return; }
+        try
+        {
+            var win = new Lighting.LightingConfigWindow(_project, _lighting) { Owner = this };
+            win.ShowDialog();
+            RefreshLightingPanel();
+            StatusText.Text = "Status: configuracao de iluminacao atualizada.";
+        }
+        catch (Exception ex)
+        {
+            _logger?.Warn($"[Lighting] config window falhou: {ex.Message}");
+            OpenInspectorExpander(LightSectionExp);
+        }
+    }
     private void CfgProgramOut_Click(object sender, RoutedEventArgs e) => OpenInspectorExpander(ProgramOutSectionExp);
 
     private void HelpClose_Click(object sender, RoutedEventArgs e)
