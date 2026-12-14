@@ -471,9 +471,9 @@ qual — `u_audio_low` é um float sem semântica. O pedido foi: dar nomes
 mudança técnica, é uma mudança de contrato que tem que estar certo porque
 shaders novos vão referenciar.
 
-**Decisão:** três novos uniforms em TODOS os caminhos de shader (custom `.fs`
-/`.isf`, generativo, e wall por célula), com mapeamento banda→efeito
-**fixo** (helper estático testável):
+**Decisão (versão original, 2026-12-14 manhã):** três novos uniforms em TODOS os
+caminhos de shader (custom `.fs`/`.isf`, generativo, e wall por célula), com
+mapeamento banda→efeito **fixo** (helper estático testável):
 
 | Uniform | Banda | Efeito perceptual | Função |
 |---------|-------|------------------|--------|
@@ -481,14 +481,43 @@ shaders novos vão referenciar.
 | `u_audio_scale`    | Mid (250–2000 Hz) | "corpo" | densidade/frequência espacial |
 | `u_audio_speed`    | High (2–8 kHz) | "ritmo" | taxa/tempo da animação |
 
-O mapeamento Low→sym / Mid→scale / High→speed é **convenção universal** em
-software VJ (Resolume, VDMX, TouchDesigner, ISF) — não é invenção local.
-Pesquisa completa em `REFERENCES.md` (seção "Reatividade simbólica").
+**Decisão revisada (v2, 2026-12-14 tarde):** após teste em show ao vivo com
+guitarra, o usuário pediu "Low/Sym e High/Scale mais marcados". Nova mapping:
+
+| Uniform | Banda (v2) | Efeito perceptual | Boost |
+|---------|-------|------------------|-------|
+| `u_audio_symmetry` | Low (20–250 Hz) | "peso" | `pow(x,0.6)*1.5` (clamped 1) |
+| `u_audio_scale`    | **High (2–8 kHz)** | **"ritmo/densidade"** | `pow(x,0.6)*1.5` (clamped 1) |
+| `u_audio_speed`    | **Mid (250–2000 Hz)** | **"corpo/rotação"** | linear (× reactivity) |
+
+**Por que a mudança:** guitarra tem energia distribuída entre corpo (grave
+~80–250 Hz) e pluck/agudo (~2–8 kHz). Com a mapping original, guitarra acendia
+apenas `u_audio_scale` (Mid=corpo) e deixava `u_audio_symmetry` (Low) e
+`u_audio_speed` (High) quase no chão. A mapping v2 troca Scale e Speed — o
+agudo agora controla densidade/escala (mais perceptível no pluck) e o médio
+passa a controlar a rotação (mais estável em vocais contínuos).
+
+**Por que o boost perceptual:** guitarra raramente atinge 0.5+ na banda Low
+(80 Hz com corte de palco, geralmente fica em 0.2–0.3). Sem boost, o
+`u_audio_symmetry` ficaria em ~0.2 e o efeito "calha" do shader ficaria
+invisível. A curva `pow(x, 0.6) * 1.5` levanta o chão sem saturar o teto:
+
+| input | boosted |
+|-------|---------|
+| 0.15 (idle floor) | 0.48 |
+| 0.20 | 0.57 |
+| 0.30 | 0.73 |
+| 0.40 | 0.87 |
+| 0.50 | 0.99 |
+| 0.80+ | 1.0 (clamp) |
+
+Mid→speed fica **linear** para que vocais contínuos (geralmente 0.3–0.6 na
+banda Mid) não estourem a rotação.
 
 **Aplicação sem exceção nos 6 shaders da `ShaderLibrary/`:**
 
-| Shader | symmetry (Low) | scale (Mid) | speed (High) |
-|--------|----------------|-------------|--------------|
+| Shader | symmetry (Low+boost) | scale (High+boost) | speed (Mid linear) |
+|--------|---------------------|--------------------|--------------------|
 | `plasma.fs` | fold angular (1→8 eixos) | freq. espacial 0.5x..4x | tempo 0.5x..3x |
 | `audio-rings.fs` | gomos radiais (1→6) | spacing 0.5x..2x | sweep 0.5x..3x |
 | `blob-field.fs` | mirror horizontal/vertical do grid | grid 12x7..40x22 | breathe 0.5x..3x |
@@ -498,30 +527,38 @@ Pesquisa completa em `REFERENCES.md` (seção "Reatividade simbólica").
 
 **Implementação:**
 - `Vj_S0le_0.Audio.AudioReactiveUniforms.Compute` (helper estático, testável
-  sem GL): `lowBand*react` → sym, `midBand*react` → scale, `highBand*react`
-  → speed, chão de 0.15 quando áudio ausente, clamp 0..1, escala por
-  `ReactivityScale` global. **Mesma fórmula** nas duas pass (`DrawShader` +
-  `SetGenerativeUniforms`) — sem drift entre paths.
+  sem GL): `BoostLow(low)*react` → sym, `BoostHigh(high)*react` → scale,
+  `mid*react` → speed, chão de 0.15 quando áudio ausente, clamp 0..1.
+- `BoostLow(x)` / `BoostHigh(x)`: helpers puros públicos (mesma curva) para
+  visualização/teste sem precisar do pipeline completo.
+- **Mesma fórmula** nas duas pass (`DrawShader` + `SetGenerativeUniforms`)
+  — sem drift entre paths.
 - Cache de locations (`CacheShaderUniforms` + lista do generativo) ganhou
   as 3 entradas novas — `GetUniformLocation` retorna -1 quando o shader
   não declara; `SetShaderUniform` no-op nesse caso. Custo zero para
   shaders que ignoram.
 
-**Testes de regressão:**
-- `AudioReactiveUniformTests` (7 casos): pino do mapping Low→sym/Mid→scale/
-  High→speed, chão, reatividade, clamp, idle estável (0.15).
+**Testes de regressão (117/117 verde):**
+- `AudioReactiveUniformTests` (15 casos): pino do mapping v2 (Low→sym,
+  High→scale, Mid→speed), pino da curva boost (`BoostLow`/`BoostHigh`
+  idênticos), chão, reatividade, clamp, idle estável (0.15), ComputeAll
+  (burst/amp/hue/logBands).
 - `ShaderUniformContractTests` (2 casos): "todo shader da `ShaderLibrary/`
-  declara os 3 uniforms". Garante que um shader novo sem a contract falhe
-  o build em vez de ficar visualmente inerte (uniform declarado mas
-  não usado é otimizado pelo linker).
+  declara os 6 uniforms" (sym/scale/speed + burst/amp/hue). Garante que
+  um shader novo sem a contract falhe o build em vez de ficar visualmente
+  inerte (uniform declarado mas não usado é otimizado pelo linker).
 
 **Trade-offs:**
 - Os 3 uniforms são **redundantes** com `u_audio_low/mid/high` (você pode
   derivar um do outro). Mantidos por **legibilidade do shader** (autor
   escreve `u_audio_symmetry * 8.0` em vez de `u_audio_low * 8.0` + comentário
   "low=sym"). Documentado no comment header de cada shader.
-- Chão de 0.15 quando áudio ausente: shader não congela em silêncio, mas
-  silêncio ainda é distinto de um grave quieto (0.15 vs ~0.0 num set).
+- Boost perceptual: guitarra/violão com corte de palco (Low passa por
+  HPF) vai ficar com `u_audio_symmetry` em ~0.4 mesmo com notas graves —
+  aceitável (efeito visível > fidelidade ao raw FFT).
+- Chão de 0.15 quando áudio ausente, elevado a 0.48 pelo boost: shader
+  não congela em silêncio, mas silêncio ainda é distinto de um grave
+  quieto (0.48 vs ~0.0 num set).
 - Aplicação a 100% dos shaders sem exceção é **invariante do build** (regra
   pinada em `ShaderUniformContractTests`); quebrar a invariante num shader
   novo é build fail, não "shader parou de reagir".

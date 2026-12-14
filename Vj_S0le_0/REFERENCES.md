@@ -414,8 +414,9 @@ Além do contrato `u_audio_low/mid/high/level/peak/centroid/rms/onset/beat` (Fas
 | **ISF docs — Reactive contracts** | Spec | Como shaders declaram `uniform float` e leem reatividade externa | https://www.interactiveshaderformat.com/programmers |
 
 **Notas para o Vj_S0le_0 (extensão 2026-12-14):**
-- O mapeamento exato `Low → symmetry, Mid → scale, High → speed` é a convenção dominante (Resolume, VDMX, TouchDesigner) — não algo inventado aqui. Foi escolhido por **leitura perceptual**: baixo é "peso" (gravita em torno de eixos), médio é "corpo" (define escala), agudo é "ritmo" (define cadência).
+- **Mapeamento v2 (2026-12-14)**: Low → symmetry, **High → scale** (era MID), **Mid → speed** (era HIGH). O pedido do usuário foi "Low/Sym e High/Scale mais marcados" — então Low e High passam por boost perceptual `pow(x,0.6)*1.5` (clamp 1) enquanto Mid fica linear. Guitarra (body grave + pluck agudo) acende `u_audio_symmetry` no corpo e `u_audio_scale` no ataque.
 - Implementação em `Vj_S0le_0.Audio.AudioReactiveUniforms.Compute` (helper estático, testável); mesma fórmula nas duas pass de render (`DrawShader` para shader ativo + `SetGenerativeUniforms` para a pass generativa). Chão de 0.15 quando o áudio está ausente — shader não congela em silêncio mas silêncio ainda é distinto de um grave quieto.
+- A leitura perceptual continua válida: **baixo é "peso" (gravita em torno de eixos), agudo é "ritmo" (define cadência e densidade), médio é "corpo"** (define escala/rotação). O que mudou é o mapeamento High→scale (agora o agudo controla densidade/frequência espacial, não mais velocidade de rotação).
 - Aplicação nos 6 shaders sem exceção (plasma/audio-rings/blob-field/video-datamosh/video-pointcloud/isf-gradient): cada shader consome os 3 uniforms de forma idiomática (lista exata em `DECISIONS.md`). Teste `ShaderUniformContractTests` garante que um shader novo sem a contract falhe o build em vez de ficar visualmente inerte.
 
 ---

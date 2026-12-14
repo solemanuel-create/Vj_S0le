@@ -8,13 +8,19 @@ namespace Vj_S0le_0.Tests;
 /// Regression tests for the audio -> shader reactive contract.
 /// The renderer sets three symbolic uniforms on every shader pass and every
 /// generative pass:
-///   u_audio_symmetry  -> LowBand  (20..250 Hz)
-///   u_audio_scale     -> MidBand  (250..2000 Hz)
-///   u_audio_speed     -> HighBand (2..8 kHz)
+///   u_audio_symmetry  -> LowBand  (20..250 Hz)  with perceptual boost
+///   u_audio_scale     -> HighBand (2..8 kHz)    with perceptual boost
+///   u_audio_speed     -> MidBand  (250..2000 Hz) linear
+///
+/// Mapping v2 (2026-12-14): user-facing request was "Low/Sym and High/Scale
+/// stronger, more marked" — so the Low and High bands go through a pow(0.6)
+/// + 1.5x gain curve (clamped at 1) so a quiet guitar pluck already lights
+/// up `u_audio_scale`. Mid → speed stays linear so vocals don't blow up the
+/// rotation rate.
 ///
 /// These tests pin the mapping so a refactor (e.g. someone renames a band,
-/// forgets the idle floor, or breaks reactivity scaling) cannot regress the
-/// visual contract without failing the build.
+/// forgets the idle floor, breaks reactivity scaling, or strips the boost)
+/// cannot regress the visual contract without failing the build.
 /// </summary>
 public class AudioReactiveUniformTests
 {
@@ -44,18 +50,64 @@ public class AudioReactiveUniformTests
     }
 
     [Fact]
-    public void Mapping_Is_Low_Symmetry_Mid_Scale_High_Speed()
+    public void Mapping_Is_Low_Symmetry_High_Scale_Mid_Speed()
     {
-        // Low -> symmetry, Mid -> scale, High -> speed. The mapping is the
-        // documented contract; tests pin it so a refactor cannot silently swap
-        // bands.
+        // Mapping v2 (2026-12-14): Low -> symmetry, High -> scale, Mid -> speed.
+        // The mapping is the documented contract; tests pin it so a refactor
+        // cannot silently swap bands.
+        //
+        // pow(0.6) * 1.5 curve (verified empirically by running the helper):
+        //   0.15 -> 0.481    0.20 -> 0.571    0.30 -> 0.728
+        //   0.40 -> 0.866    0.50 -> 0.990    0.80+ -> 1.0 (clamped)
         var (sym, scale, speed) = AudioReactiveUniforms.Compute(
-            lowBand: 0.8f, midBand: 0.5f, highBand: 0.3f, reactivity: 1f);
+            lowBand: 0.3f, midBand: 0.3f, highBand: 0.3f, reactivity: 1f);
 
-        // Direct mapping, react = 1.
-        Assert.Equal(0.8f, sym);
-        Assert.Equal(0.5f, scale);
-        Assert.Equal(0.3f, speed);
+        // Low boosted -> 0.728; High boosted -> 0.728; Mid linear -> 0.3.
+        Assert.Equal(0.728f, sym, 3);
+        Assert.Equal(0.728f, scale, 3);
+        Assert.Equal(0.3f,   speed);
+
+        // Pinning the asymmetry: now High drives scale, not Mid.
+        var high = AudioReactiveUniforms.Compute(lowBand: 0.1f, midBand: 0.1f, highBand: 0.8f, reactivity: 1f);
+        Assert.True(high.scale > high.speed, "High band should drive scale (boosted); Mid drives speed linearly.");
+        Assert.Equal(1f, high.scale); // 0.8 boosted clamps to 1
+    }
+
+    [Fact]
+    public void Low_Band_Goes_Through_Boost_For_Symmetry()
+    {
+        // pow(0.6) * 1.5 lift: low input becomes visible. Quiet kick at 0.2
+        // would normally be a faint fold; with the boost it's ~0.571.
+        var (sym, _, _) = AudioReactiveUniforms.Compute(0.2f, 0.2f, 0.2f, reactivity: 1f);
+        Assert.Equal(0.571f, sym, 3);
+
+        // Clamped at 1 when boosted past 1.
+        var (sym2, _, _) = AudioReactiveUniforms.Compute(0.8f, 0.8f, 0.8f, reactivity: 1f);
+        Assert.Equal(1f, sym2);
+    }
+
+    [Fact]
+    public void High_Band_Goes_Through_Boost_For_Scale()
+    {
+        // Same curve as Low — symmetry of the design: guitar pluck at 0.4
+        // already pushes scale to ~0.866.
+        var (_, scale, _) = AudioReactiveUniforms.Compute(0.4f, 0.4f, 0.4f, reactivity: 1f);
+        Assert.Equal(0.866f, scale, 3);
+
+        var (_, scale2, _) = AudioReactiveUniforms.Compute(0.8f, 0.8f, 0.8f, reactivity: 1f);
+        Assert.Equal(1f, scale2);
+    }
+
+    [Fact]
+    public void Mid_Band_Is_Linear_For_Speed()
+    {
+        // Mid band does NOT get the perceptual boost — vocals/instruments
+        // shouldn't blow up rotation rate. Linear with reactivity.
+        var (_, _, speed) = AudioReactiveUniforms.Compute(0.5f, 0.5f, 0.5f, reactivity: 1f);
+        Assert.Equal(0.5f, speed);   // 0.5 * 1 = 0.5 (no boost)
+
+        var (_, _, speed2) = AudioReactiveUniforms.Compute(0.5f, 0.5f, 0.5f, reactivity: 2f);
+        Assert.Equal(1f, speed2);    // clamped at 1
     }
 
     [Fact]
@@ -73,22 +125,28 @@ public class AudioReactiveUniformTests
     [Fact]
     public void Reactivity_Scales_All_Three_Uniforms()
     {
-        var (s1, sc1, sp1) = AudioReactiveUniforms.Compute(0.4f, 0.4f, 0.4f, reactivity: 1.0f);
-        var (s2, sc2, sp2) = AudioReactiveUniforms.Compute(0.4f, 0.4f, 0.4f, reactivity: 2.0f);
-        var (s0, sc0, sp0) = AudioReactiveUniforms.Compute(0.4f, 0.4f, 0.4f, reactivity: 0.0f);
+        // Mid -> speed linear (no boost): expect straight doubling with react.
+        var (_, _, sp0) = AudioReactiveUniforms.Compute(0.4f, 0.4f, 0.4f, reactivity: 0.0f);
+        var (_, _, sp1) = AudioReactiveUniforms.Compute(0.4f, 0.4f, 0.4f, reactivity: 1.0f);
+        var (_, _, sp2) = AudioReactiveUniforms.Compute(0.4f, 0.4f, 0.4f, reactivity: 2.0f);
 
-        // react = 2 doubles the values (or clamps to 1).
-        Assert.Equal(0.4f, s1);
-        Assert.Equal(0.8f, s2);
-        Assert.Equal(0f, s0);
-
-        Assert.Equal(0.4f, sc1);
-        Assert.Equal(0.8f, sc2);
-        Assert.Equal(0f, sc0);
-
+        Assert.Equal(0f, sp0);
         Assert.Equal(0.4f, sp1);
         Assert.Equal(0.8f, sp2);
-        Assert.Equal(0f, sp0);
+
+        // Low/High go through boost: 0.4 boosted -> 0.866, then × reactivity.
+        // react=2 -> 0.866*2 = 1.73, clamped to 1.
+        var (sym0, scale0, _) = AudioReactiveUniforms.Compute(0.4f, 0.4f, 0.4f, reactivity: 0.0f);
+        var (sym1, scale1, _) = AudioReactiveUniforms.Compute(0.4f, 0.4f, 0.4f, reactivity: 1.0f);
+        var (sym2, scale2, _) = AudioReactiveUniforms.Compute(0.4f, 0.4f, 0.4f, reactivity: 2.0f);
+
+        Assert.Equal(0f, sym0);
+        Assert.Equal(0.866f, sym1, 3);
+        Assert.Equal(1f, sym2);    // clamped
+
+        Assert.Equal(0f, scale0);
+        Assert.Equal(0.866f, scale1, 3);
+        Assert.Equal(1f, scale2);  // clamped
     }
 
     [Fact]
@@ -109,6 +167,29 @@ public class AudioReactiveUniformTests
         // Pinning the floor value guards against a future "make it 0.3 for
         // more life" tweak silently turning a silence scene into motion.
         Assert.Equal(0.15f, AudioReactiveUniforms.IdleFloor);
+    }
+
+    [Fact]
+    public void BoostLow_Is_Pure_Helper()
+    {
+        // Curve pin: pow(0.6)*1.5 — independent of reactivity so callers can
+        // preview the boost without the full Compute pipeline.
+        Assert.Equal(0f, AudioReactiveUniforms.BoostLow(0f));
+        Assert.Equal(0f, AudioReactiveUniforms.BoostLow(-1f)); // clamped input
+        Assert.Equal(1f, AudioReactiveUniforms.BoostLow(1f));
+        Assert.Equal(1f, AudioReactiveUniforms.BoostLow(5f));  // clamped output
+        Assert.Equal(0.481f, AudioReactiveUniforms.BoostLow(0.15f), 3); // idle floor lifted
+    }
+
+    [Fact]
+    public void BoostHigh_Matches_BoostLow_Curve()
+    {
+        // Symmetry of design: BoostHigh is intentionally identical to BoostLow
+        // so a future tweak has to be applied to both or the contract drifts.
+        Assert.Equal(AudioReactiveUniforms.BoostLow(0.3f),
+                     AudioReactiveUniforms.BoostHigh(0.3f));
+        Assert.Equal(AudioReactiveUniforms.BoostLow(0.7f),
+                     AudioReactiveUniforms.BoostHigh(0.7f));
     }
 
     // ---- Extended contract (burst / amp / hue / log bands) -----------------
@@ -205,5 +286,20 @@ public class AudioReactiveUniformTests
         Assert.Equal(0.1f, r2.bands[0]);
         Assert.Equal(0.2f, r2.bands[1]);
         Assert.All(r2.bands.Skip(2), b => Assert.Equal(0f, b));
+    }
+
+    [Fact]
+    public void ComputeAll_Uses_New_Mapping_With_Boost()
+    {
+        // Sanity: same input bands (0.5 each) -> sym/scale boosted, speed linear.
+        var r = AudioReactiveUniforms.ComputeAll(
+            lowBand: 0.5f, midBand: 0.5f, highBand: 0.5f,
+            envelope: 0.5f, onsetPulse: 0.5f, centroid: 0.5f,
+            logBands: null, reactivity: 1f);
+
+        // 0.5 boosted -> 0.99; 0.5 linear -> 0.5.
+        Assert.Equal(0.99f, r.symmetry, 2);
+        Assert.Equal(0.99f, r.scale, 2);
+        Assert.Equal(0.5f,  r.speed);
     }
 }

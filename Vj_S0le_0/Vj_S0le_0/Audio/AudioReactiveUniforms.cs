@@ -8,10 +8,14 @@ namespace Vj_S0le_0.Audio;
 /// the main shader pass and the generative pass — kept as a static so it can
 /// be unit-tested without a GL context.
 ///
-/// Mapping convention (kept stable across all shaders):
-///   Low  band (20..250 Hz)   -> u_audio_symmetry  (bass-driven mirror/fold)
-///   Mid  band (250..2000 Hz) -> u_audio_scale     (body/vocal-driven size)
-///   High band (2..8 kHz)     -> u_audio_speed     (hi-hat/treble-driven rate)
+/// Mapping convention (kept stable across all shaders, v2 — `[IA-minimax]` 2026-12-14):
+///   Low  band (20..250 Hz)   -> u_audio_symmetry  (bass-driven mirror/fold — STRONG)
+///   High band (2..8 kHz)     -> u_audio_scale     (treble-driven density/size — MARKED)
+///   Mid  band (250..2000 Hz) -> u_audio_speed     (body/vocal-driven rate)
+///
+/// The Low and High ends of the spectrum get a perceptual boost (pow 0.6 + 1.5x
+/// gain, clamped) so the visual coupling is "marcado" even on quiet input —
+/// guitar plucks light up `u_audio_scale`, bass notes light up `u_audio_symmetry`.
 ///
 /// Extended reactive contract (deep reactivity — domain warping + onset bursts):
 ///   Envelope          -> u_audio_amp    (global loudness drive)
@@ -35,10 +39,30 @@ public static class AudioReactiveUniforms
     /// frequency bins from 30 Hz to 20 kHz.</summary>
     public const int LogBandCount = 12;
 
+    /// <summary>Perceptual boost on the Low band so bass notes have visible
+    /// impact on `u_audio_symmetry` even on quiet input (guitar body, kick
+    /// in sparse mixes). pow(0.6) lifts small values, ×1.5 pushes the result
+    /// into the visible range, clamped at 1. Final formula:
+    /// <c>boost(x) = clamp(pow(x, 0.6) * 1.5, 0, 1)</c>.</summary>
+    public static float BoostLow(float x)
+        => Math.Clamp(MathF.Pow(Math.Clamp(x, 0f, 1f), 0.6f) * 1.5f, 0f, 1f);
+
+    /// <summary>Perceptual boost on the High band so plucks/cymbals have
+    /// visible impact on `u_audio_scale` (was MID in the previous mapping).
+    /// Same curve shape as <see cref="BoostLow"/>; symmetry of the design.</summary>
+    public static float BoostHigh(float x)
+        => Math.Clamp(MathF.Pow(Math.Clamp(x, 0f, 1f), 0.6f) * 1.5f, 0f, 1f);
+
     /// <summary>
     /// Lightweight 3-uniform version (sym/scale/speed only). Kept for the
     /// few callers that don't need the extended contract; <see cref="ComputeAll"/>
     /// is the preferred entry point for the renderer.
+    ///
+    /// Mapping v2 (2026-12-14): Low → sym, High → scale (was MID), Mid → speed.
+    /// Low and High pass through <see cref="BoostLow"/>/<see cref="BoostHigh"/>
+    /// so the visual coupling on guitar (bass body + pluck attack) reads as
+    /// "marcado" (perceptual boost: pow 0.6 + 1.5x gain). Mid → speed stays
+    /// linear so vocals/instruments don't blow up the rotation rate.
     /// </summary>
     public static (float symmetry, float scale, float speed) Compute(
         float? lowBand, float? midBand, float? highBand, float reactivity)
@@ -46,10 +70,13 @@ public static class AudioReactiveUniforms
         var r = Math.Clamp(reactivity, 0f, 2f);
         if (lowBand == null || midBand == null || highBand == null)
             return (IdleFloor, IdleFloor, IdleFloor);
+
+        // Apply reactivity as a multiplier AFTER the perceptual boost so the
+        // global reactivity slider still scales the result consistently.
         return (
-            Math.Clamp(lowBand.Value  * r, 0f, 1f),
-            Math.Clamp(midBand.Value  * r, 0f, 1f),
-            Math.Clamp(highBand.Value * r, 0f, 1f));
+            Math.Clamp(BoostLow(lowBand.Value)  * r, 0f, 1f),
+            Math.Clamp(BoostHigh(highBand.Value) * r, 0f, 1f),
+            Math.Clamp(midBand.Value            * r, 0f, 1f));
     }
 
     /// <summary>
