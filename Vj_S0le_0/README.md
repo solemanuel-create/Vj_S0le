@@ -439,7 +439,9 @@ Medido nesta maquina: `mapping=ok:surfaces=8:persist=ok:probe=px=255,0,0:fps8=86
 - Pipeline experimental `RGBA32F` UV Lookup + Remap disponível com `R` ou `--uv-remap`: o mapa é reconstruído apenas quando a geometria/UV muda e a composição mestre é desenhada por um único shader de lookup.
 - O roteamento por `source_surface_id` está ativo no caminho geométrico legado/Advanced Output. No Remap UV, as superfícies visíveis são compostas primeiro em um FBO RGBA8 e depois remapeadas pelo mapa UV.
 - `Tab` alterna `InputSelection`/`OutputTransformation`; `T` alterna a grade de calibração (test card). O snap magnético e a matemática de homografia ficam disponíveis no `AdvancedOutputModule`.
-- Editor WPF de quad já disponível com handles, alternância Input/Output (`Tab`), zoom e pan; abas visuais, handles de aresta/centro e mesh Bezier permanecem como gate de UX.
+- Gestão de telas/slices pela UI: no painel `// MAPPING CONTEXT` a linha **TELAS** lista as telas do advanced output com `+`/`−` para adicionar/remover (uma tela agrupa slices e carrega resolução própria no modelo) e **SLICES** ganhou `+`/`−` para criar/remover slices na tela selecionada — antes disso só era possível via JSON ou criação automática ao abrir o overlay.
+- **Correção de cor por slice na UI:** expander `CORREÇÃO DE COR` no inspector com sliders BRIGHT/CONTRAST/RED/GREEN/BLUE (0–200%, neutro = 100%) — os uniforms `u_map_brightness/contrast/color_rgb` já existiam no shader de remap; agora têm controle visual.
+- Editor WPF de quad já disponível com handles, alternância Input/Output (`Tab`), zoom e pan; abas visuais, handles de aresta/centro e mesh Bezier permanecem como evolução de UX.
 - Validação (2026-12-07): build Release com **0 erros e 0 avisos**, **23 testes aprovados** na suíte `dotnet test`, shaders UV/Remap compilados em OpenGL 4.6 e smoke de shutdown limpo (`handles_delta=0`, GL 4.6.0). O smoke de mapping foi executado, mas permanece `mapping=pending` por timing do harness e não é tratado como gate concluído.
 
 ## Fase 7 - MIDI (concluída — APC40 validado, Gate B)

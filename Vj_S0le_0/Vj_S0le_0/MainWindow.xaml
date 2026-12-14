@@ -1523,8 +1523,26 @@
                                                Margin="0,4,0,5" TextWrapping="Wrap"/>
                                     <TextBlock Text="SURFACES" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/>
                                     <StackPanel x:Name="SurfaceSelectionPanel" Orientation="Horizontal" Margin="0,3,0,5"/>
-                                    <TextBlock Text="SLICES" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/>
-                                    <StackPanel x:Name="SliceSelectionPanel" Orientation="Horizontal" Margin="0,3,0,0"/>
+                                    <TextBlock Text="TELAS (advanced output)" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/>
+                                    <DockPanel Margin="0,3,0,0">
+                                        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                                            <Button x:Name="ScreenAddBtn" Style="{StaticResource SegBtn}" Padding="6,2" Margin="1,0"
+                                                    Click="ScreenAddBtn_Click" ToolTip="Adiciona uma tela (grupo de slices) ao advanced output"><TextBlock Text="+" FontSize="8"/></Button>
+                                            <Button x:Name="ScreenDelBtn" Style="{StaticResource SegBtn}" Padding="6,2" Margin="1,0"
+                                                    Click="ScreenDelBtn_Click" ToolTip="Remove a tela selecionada e seus slices"><TextBlock Text="−" FontSize="8"/></Button>
+                                        </StackPanel>
+                                        <StackPanel x:Name="ScreenSelectionPanel" Orientation="Horizontal"/>
+                                    </DockPanel>
+                                    <TextBlock Text="SLICES" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}" Margin="0,5,0,0"/>
+                                    <DockPanel Margin="0,3,0,0">
+                                        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                                            <Button x:Name="SliceAddBtn" Style="{StaticResource SegBtn}" Padding="6,2" Margin="1,0"
+                                                    Click="SliceAddBtn_Click" ToolTip="Adiciona um slice na tela selecionada"><TextBlock Text="+" FontSize="8"/></Button>
+                                            <Button x:Name="SliceDelBtn" Style="{StaticResource SegBtn}" Padding="6,2" Margin="1,0"
+                                                    Click="SliceDelBtn_Click" ToolTip="Remove o slice selecionado"><TextBlock Text="−" FontSize="8"/></Button>
+                                        </StackPanel>
+                                        <StackPanel x:Name="SliceSelectionPanel" Orientation="Horizontal"/>
+                                    </DockPanel>
                                 </StackPanel>
                             </Border>
                             <Border Padding="10,8" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1" Background="#121821">
@@ -1653,6 +1671,47 @@
                                                     IsSnapToTickEnabled="True" ValueChanged="MappingInspectorSlider_ValueChanged" Tag="grid-rows"/>
                                         </StackPanel>
                                     </Grid>
+                                    <Expander IsExpanded="False" BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,0" Margin="0,6,0,0" Padding="0">
+                                        <Expander.Header>
+                                            <TextBlock Text="CORREÇÃO DE COR (slice)" Style="{StaticResource Mono}" FontSize="8"
+                                                       Foreground="{StaticResource Faint}" Margin="0,6,0,0"/>
+                                        </Expander.Header>
+                                        <StackPanel Margin="0,2,0,4">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                                <StackPanel Grid.Column="0" Margin="0,0,5,0">
+                                                    <TextBlock Text="BRIGHT" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/>
+                                                    <Slider x:Name="CcBrightnessSlider" Style="{StaticResource ThinSlider}" Minimum="0" Maximum="2"
+                                                            ValueChanged="MappingInspectorSlider_ValueChanged" Tag="cc-brightness"/>
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="1" Margin="5,0,0,0">
+                                                    <TextBlock Text="CONTRAST" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/>
+                                                    <Slider x:Name="CcContrastSlider" Style="{StaticResource ThinSlider}" Minimum="0" Maximum="2"
+                                                            ValueChanged="MappingInspectorSlider_ValueChanged" Tag="cc-contrast"/>
+                                                </StackPanel>
+                                            </Grid>
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Grid.Column="0" Margin="0,0,4,0">
+                                                    <TextBlock Text="RED" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/>
+                                                    <Slider x:Name="CcRedSlider" Style="{StaticResource ThinSlider}" Minimum="0" Maximum="2"
+                                                            ValueChanged="MappingInspectorSlider_ValueChanged" Tag="cc-red"/>
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="1" Margin="4,0">
+                                                    <TextBlock Text="GREEN" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/>
+                                                    <Slider x:Name="CcGreenSlider" Style="{StaticResource ThinSlider}" Minimum="0" Maximum="2"
+                                                            ValueChanged="MappingInspectorSlider_ValueChanged" Tag="cc-green"/>
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="2" Margin="4,0,0,0">
+                                                    <TextBlock Text="BLUE" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/>
+                                                    <Slider x:Name="CcBlueSlider" Style="{StaticResource ThinSlider}" Minimum="0" Maximum="2"
+                                                            ValueChanged="MappingInspectorSlider_ValueChanged" Tag="cc-blue"/>
+                                                </StackPanel>
+                                            </Grid>
+                                        </StackPanel>
+                                    </Expander>
                                 </StackPanel>
                             </Border>
 

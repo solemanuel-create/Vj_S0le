@@ -4,6 +4,13 @@ Historico de mudancas no formato Keep a Changelog.
 
 ## [Unreleased]
 
+### Added (2026-12-14 — gestão de telas/slices + correção de cor na UI do mapping)
+- **TELAS no // MAPPING CONTEXT:** nova linha lista as telas do Advanced Output (nome, resolução e nº de slices no tooltip) com botões `+`/`−` para adicionar/remover telas — antes só existia criação automática ao abrir o overlay ou edição de JSON.
+- **SLICES com `+`/`−`:** criar/remover slices na tela selecionada direto na UI (o overlay dizia "use o modelo JSON" — hint atualizado).
+- **`AdvancedOutputModule`:** novos `SelectScreen`, `RemoveSlice`, `RemoveScreen` (seleção sempre com clamp) e `SetSliceColorCorrection` (brightness/contrast/RGB, clamp 0–4, `BakeRevision++` — o bake UV só refaz quando a geometria muda, mas cor entra no passe de remap por frame).
+- **CORREÇÃO DE COR (slice):** expander no inspector com 5 sliders (BRIGHT/CONTRAST/RED/GREEN/BLUE, 0–200%) — os uniforms `u_map_*` já eram consumidos pelo shader de remap, faltava o controle.
+- **Testes:** `AdvancedOutputModuleTests` (5) — seleção/remoção de telas e slices com clamp, color correction set/clamp/reject. Suíte **153/153**.
+
 ### Fixed (2026-12-14 — menu Ajuda não mostrava nada)
 - **"Atalhos de teclado" e "Sobre" não davam feedback visível** — só escreviam uma linha no StatusText (o usuário não via nada). Agora os dois abrem conteúdo real: atalhos abrem o guia completo e Sobre abre `MessageBox` com versão/info da build.
 - **Novo item "Iluminação DMX (guia)"** no menu Ajuda — abre o overlay na seção 7 dedicada a luz.

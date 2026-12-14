@@ -1417,7 +1417,7 @@ public partial class MainWindow : System.Windows.Window
             foreach (var handle in _advancedMeshHandles) handle.Visibility = Visibility.Collapsed;
             foreach (var handle in _advancedMaskHandles) handle.Visibility = Visibility.Collapsed;
             foreach (var handle in _advancedBBoxHandles) handle.Visibility = Visibility.Collapsed;
-            AdvancedOutputHintText.Text = "Sem slice. Use o modelo JSON para criar uma ou pressione Tab novamente.";
+            AdvancedOutputHintText.Text = "Sem slice. Use + em SLICES no painel // MAPPING CONTEXT ou pressione Tab novamente.";
             return;
         }
 
@@ -8781,6 +8781,7 @@ void main()
         {
             MappingSelectionText.Text = "Layer -- · Surface -- · Slice --";
             SurfaceSelectionPanel.Children.Clear();
+            ScreenSelectionPanel.Children.Clear();
             SliceSelectionPanel.Children.Clear();
             if (LayerOpacitySlider != null) LayerOpacitySlider.IsEnabled = false;
             if (LayerOpacityText != null) LayerOpacityText.Text = "--";
@@ -8824,6 +8825,38 @@ void main()
             SurfaceSelectionPanel.Children.Add(new TextBlock
             {
                 Text = "sem surfaces",
+                Style = (Style)FindResource("Mono"),
+                FontSize = 8,
+                Foreground = (Brush)FindResource("Faint")
+            });
+        }
+
+        ScreenSelectionPanel.Children.Clear();
+        var screens = _advancedOutput?.Settings.Screens;
+        if (screens is { Count: > 0 })
+        {
+            for (var index = 0; index < screens.Count; index++)
+            {
+                var button = new Button
+                {
+                    Content = (index + 1).ToString("D2"),
+                    Width = 34,
+                    Height = 20,
+                    Padding = new Thickness(0),
+                    Margin = new Thickness(1),
+                    Tag = index,
+                    ToolTip = $"{screens[index].Name} · {screens[index].Width}×{screens[index].Height} · {screens[index].Slices.Count} slice(s)",
+                    Style = (Style)FindResource(index == _advancedOutput!.SelectedScreenIndex ? "SegBtnOn" : "SegBtn")
+                };
+                button.Click += ScreenSelectionBtn_Click;
+                ScreenSelectionPanel.Children.Add(button);
+            }
+        }
+        else
+        {
+            ScreenSelectionPanel.Children.Add(new TextBlock
+            {
+                Text = "sem telas",
                 Style = (Style)FindResource("Mono"),
                 FontSize = 8,
                 Foreground = (Brush)FindResource("Faint")
@@ -8999,6 +9032,23 @@ void main()
                 ? "SegBtnOn" : "SegBtn");
             MeshSmoothBtn.Style = (Style)FindResource(hasSlice && slice!.OutputMesh?.Smooth == true
                 ? "SegBtnOn" : "SegBtn");
+
+            ScreenAddBtn.IsEnabled = _advancedOutput != null;
+            ScreenDelBtn.IsEnabled = (_advancedOutput?.Settings.Screens.Count ?? 0) > 0;
+            SliceAddBtn.IsEnabled = _advancedOutput != null;
+            SliceDelBtn.IsEnabled = hasSlice;
+
+            var cc = slice?.ColorCorrection;
+            CcBrightnessSlider.IsEnabled = hasSlice;
+            CcContrastSlider.IsEnabled = hasSlice;
+            CcRedSlider.IsEnabled = hasSlice;
+            CcGreenSlider.IsEnabled = hasSlice;
+            CcBlueSlider.IsEnabled = hasSlice;
+            CcBrightnessSlider.Value = cc?.Brightness ?? 1.0;
+            CcContrastSlider.Value = cc?.Contrast ?? 1.0;
+            CcRedSlider.Value = cc?.Red ?? 1.0;
+            CcGreenSlider.Value = cc?.Green ?? 1.0;
+            CcBlueSlider.Value = cc?.Blue ?? 1.0;
         }
         finally
         {
@@ -9035,6 +9085,8 @@ void main()
             _advancedOutput.SetSliceOpacity(slice, e.NewValue);
         else if (target == "mask-feather" && _advancedOutput?.SelectedSlice is { Mask: not null } maskSlice)
             _advancedOutput.SetSliceMaskFeather(maskSlice, e.NewValue);
+        else if (target.StartsWith("cc-", StringComparison.Ordinal) && _advancedOutput?.SelectedSlice is { } ccSlice)
+            _advancedOutput.SetSliceColorCorrection(ccSlice, target[3..], e.NewValue);
         else if (target is "grid-columns" or "grid-rows" && _advancedOutput?.SelectedSlice is { } meshSlice)
         {
             var columns = target == "grid-columns"
@@ -9248,6 +9300,60 @@ void main()
         PersistMappingRoute();
         ToggleAdvancedOutputOverlay(true);
         RefreshMappingContext();
+    }
+
+    private void ScreenSelectionBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_advancedOutput == null || sender is not Button { Tag: int index }) return;
+        _advancedOutput.SelectScreen(index);
+        PersistMappingRoute();
+        ToggleAdvancedOutputOverlay(true);
+        RefreshMappingContext();
+    }
+
+    private void ScreenAddBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_advancedOutput == null) return;
+        var count = _advancedOutput.Settings.Screens.Count;
+        _advancedOutput.AddScreen($"Screen {count + 1}", "", 1920, 1080);
+        ToggleAdvancedOutputOverlay(true);
+        RefreshMappingContext();
+        StatusText.Text = $"Status: tela {count + 1} adicionada ({_advancedOutput.Settings.Screens.Count} total)";
+    }
+
+    private void ScreenDelBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_advancedOutput == null) return;
+        var index = _advancedOutput.SelectedScreenIndex;
+        if (!_advancedOutput.RemoveScreen(index)) return;
+        ToggleAdvancedOutputOverlay(true);
+        RefreshMappingContext();
+        StatusText.Text = $"Status: tela {index + 1} removida ({_advancedOutput.Settings.Screens.Count} restantes)";
+    }
+
+    private void SliceAddBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_advancedOutput == null) return;
+        if (_advancedOutput.SelectedScreen == null)
+        {
+            _advancedOutput.AddScreen("Screen", "", 1920, 1080);
+        }
+        var screen = _advancedOutput.SelectedScreen!;
+        var slice = _advancedOutput.AddSlice($"Slice {screen.Slices.Count + 1}");
+        ToggleAdvancedOutputOverlay(true);
+        RefreshMappingContext();
+        StatusText.Text = $"Status: slice {slice.Name} adicionado (tela {_advancedOutput.SelectedScreenIndex + 1})";
+    }
+
+    private void SliceDelBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_advancedOutput == null) return;
+        var screenIndex = _advancedOutput.SelectedScreenIndex;
+        var sliceIndex = _advancedOutput.SelectedSliceIndex;
+        if (!_advancedOutput.RemoveSlice(screenIndex, sliceIndex)) return;
+        ToggleAdvancedOutputOverlay(true);
+        RefreshMappingContext();
+        StatusText.Text = $"Status: slice {sliceIndex + 1} removido";
     }
 
     private void RefreshLayerMatrix()

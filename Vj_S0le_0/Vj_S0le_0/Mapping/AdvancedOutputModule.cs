@@ -130,6 +130,74 @@ public sealed class AdvancedOutputModule : IModule
         BakeRevision++;
     }
 
+    /// <summary>Selects which screen the editor context points at.</summary>
+    public void SelectScreen(int index)
+    {
+        if (index < 0 || index >= Settings.Screens.Count) return;
+        if (SelectedScreenIndex == index) return;
+        SelectedScreenIndex = index;
+        SelectedSliceIndex = 0;
+        _project.MarkDirty("advanced-output-screen-select");
+    }
+
+    /// <summary>Removes a slice; selection clamps to a remaining slice.</summary>
+    public bool RemoveSlice(int screenIndex, int sliceIndex)
+    {
+        if (screenIndex < 0 || screenIndex >= Settings.Screens.Count) return false;
+        var slices = Settings.Screens[screenIndex].Slices;
+        if (sliceIndex < 0 || sliceIndex >= slices.Count) return false;
+        slices.RemoveAt(sliceIndex);
+        if (SelectedScreenIndex == screenIndex)
+            SelectedSliceIndex = Math.Min(SelectedSliceIndex, Math.Max(0, slices.Count - 1));
+        _project.MarkDirty("advanced-output-slice-remove");
+        BakeRevision++;
+        return true;
+    }
+
+    /// <summary>Removes a whole screen (and its slices); selection clamps.</summary>
+    public bool RemoveScreen(int screenIndex)
+    {
+        if (screenIndex < 0 || screenIndex >= Settings.Screens.Count) return false;
+        Settings.Screens.RemoveAt(screenIndex);
+        SelectedScreenIndex = Math.Min(SelectedScreenIndex, Math.Max(0, Settings.Screens.Count - 1));
+        SelectedSliceIndex = 0;
+        _project.MarkDirty("advanced-output-screen-remove");
+        BakeRevision++;
+        return true;
+    }
+
+    /// <summary>
+    /// Per-slice color correction already consumed by the remap shader
+    /// (u_map_brightness/contrast/color_rgb). channel: brightness|contrast|red|green|blue.
+    /// </summary>
+    public bool SetSliceColorCorrection(AdvancedSliceData slice, string channel, double value)
+    {
+        if (slice?.ColorCorrection == null) return false;
+        var v = Math.Clamp(value, 0.0, 4.0);
+        var changed = channel switch
+        {
+            "brightness" => slice.ColorCorrection.Brightness != v,
+            "contrast" => slice.ColorCorrection.Contrast != v,
+            "red" => slice.ColorCorrection.Red != v,
+            "green" => slice.ColorCorrection.Green != v,
+            "blue" => slice.ColorCorrection.Blue != v,
+            _ => false
+        };
+        if (!changed) return false;
+        switch (channel)
+        {
+            case "brightness": slice.ColorCorrection.Brightness = v; break;
+            case "contrast": slice.ColorCorrection.Contrast = v; break;
+            case "red": slice.ColorCorrection.Red = v; break;
+            case "green": slice.ColorCorrection.Green = v; break;
+            case "blue": slice.ColorCorrection.Blue = v; break;
+            default: return false;
+        }
+        _project.MarkDirty("advanced-output-color-correction");
+        BakeRevision++;
+        return true;
+    }
+
     public bool SetMeshPoint(AdvancedSliceData slice, int index, double x, double y)
     {
         if (slice?.OutputMesh?.Vertices is not { } vertices || index < 0 || index >= vertices.Count)
