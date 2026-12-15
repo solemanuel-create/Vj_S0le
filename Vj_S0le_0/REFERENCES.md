@@ -1612,3 +1612,11 @@ de contraste viraram a linha de base dos itens I1–I9.
 | [Protocolo APC40 mkII (AKAI)](https://openaudiovisual.com/controllers/akai-apc40-mk2/) | Clip launch = notes por canal de track; scene launch = notes 82-86; bank/select mudam a janela visível do grid. | Nosso `NoteNameForDevice` já decodifica APC40/APC Key 25; ações novas usam o mesmo edge-gate de `scene.switch` (note-on ou CC≥64) — pads são o controle pretendido, faders contínuos não são. |
 | [Phosphor — "Listen" em qualquer controle](https://phosphorfx.com/) | Learn por controle direto na UI (botão direito → Listen), não só overlay central. | O MIDI MAP overlay (Ctrl+M) já cobre; click-to-learn direto nos pads da futura pad grid (Fase B) segue o mesmo padrão. |
 | [Verso — esquema OSC `/composition/layers/N/clips/M/connect`](https://github.com/elisalien/verso) | Convenção de endereçamento layer/clip adotada por VJs open-source. | Reforça índice RAW de layer como target estável de mappings (layers ocultas continuam endereçáveis — resolvido `EditingLayers` as filtraria). |
+
+### Fontes LED (Fase D)
+
+| Fonte | O que foi observado | Aplicação |
+|---|---|---|
+| [APC mini mk2 Communications Protocol v1.0 (AKAI)](https://cdn.inmusicbrands.com/akai/attachments/APC%20mini%20mk2%20-%20Communication%20Protocol%20-%20v1.0.pdf) | LEDs por note-on de 3 bytes: byte1=status+canal (canal define comportamento — 6=0x96 sólido 100%), byte2=pad/botão, byte3=cor RGB (pads) ou estado (botões). | `MaybeRefreshApcFeedback` usa canal 6 para mappings "any channel" — sólido total, sem cor (velocity 127). |
+| [APC40 Communications Protocol (AKAI)](https://cdn.inmusicbrands.com/akai/apc40/APC40_Communications_Protocol_rev_1.pdf_1db97c1fdba23bacf47df0f9bf64e913.pdf) | LEDs por note-on: "note number" identifica o LED, canal indica track para certos LEDs, velocity = estado/cor. | APC40 recebe note+channel do próprio mapping (canal=track). |
+| [Bome Forum — APC mini mk2 LED mapping](https://forum.bome.com/t/new-akai-pro-apc-mini-mk2-initial-led-mapping-summary/4752) | Matrix LED note numbers iguais ao APC mini original; canal >7 cria velocidades de blink. | Confirma que notes dos pads servem de id de LED — reutilizamos mapping.Number. |

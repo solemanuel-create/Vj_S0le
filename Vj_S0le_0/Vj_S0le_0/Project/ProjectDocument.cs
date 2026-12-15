@@ -611,6 +611,15 @@ public sealed class MidiSettings
 
     [JsonPropertyName("mappings")]
     public List<MidiMappingData> Mappings { get; set; } = new();
+
+    /// <summary>
+    /// Controle APC cujo preset default já foi semeado neste projeto
+    /// ("apc40"/"apc25"/"apcmini"). Vazio = ainda não semeou — permite
+    /// re-semear se o usuário trocar de controller, e impede re-seed a
+    /// cada abertura (learns/deleções manuais são respeitados).
+    /// </summary>
+    [JsonPropertyName("apc_preset")]
+    public string ApcPreset { get; set; } = "";
 }
 
 /// <summary>Motion-to-MIDI instrument (Webcam Piano): frame differencing over a pad grid.</summary>

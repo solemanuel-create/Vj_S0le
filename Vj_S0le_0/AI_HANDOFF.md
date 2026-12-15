@@ -69,6 +69,12 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - **2026-12-15 (fatia 2, mesmo dia) — `[IA-devin]`:** SISTEMA subdividida → 5ª aba **SAÍDA** (audio reativo + monitor out/driver + saida/projetor); cabeçalho de abas em 2 linhas (coluna tem 252 px). **Aba contextual por workspace:** `_inspectorTabLive`/`_inspectorTabMapping` lembram a última aba por workspace LIVE/MAP, default MAPA; `WorkspaceModeBtn_Click` → `ApplyWorkspaceInspectorTab`. `CfgAudio_Click` → aba SAÍDA. Build limpo, suíte **179/179** (cópia isolada). Também nesta sessão: fix vídeo de pasta (exts do picker decodificadas no `MediaModule` + `MediaMode=Fit` no `VideoPick_Click` — commit `8337a8d`).
 - **Working tree:** WIP de outras IAs intacto e **não commitado** (`LightingConfigWindow.*`, `DmxInput.cs`, `QlcInterop.cs`, `LightingInteropTests.cs`, `QlcExportTool.cs` — interop DMX schema v21). Este commit staged apenas `MainWindow.xaml`, `MainWindow.xaml.cs`, `UiLabelContractTests.cs` e docs.
 
+### 2026-12-15 — `[IA-devin]` MIDI pads Fases C+D: preset APC + LED feedback
+
+- **Entregue:** `MidiSettings.ApcPreset` + `MaybeSeedApcPreset`/`SeedApcMappings` (apc40/apc25/apcmini — pads, faders, cenas, selects; dedupe respeita learns) + `MaybeRefreshApcFeedback` (LEDs via note-on/off, throttle 250ms, diff-cache `_apcLedSent`). +4 testes `MidiModuleTests` (**211/211**).
+- **⚠️ Não verificado em hardware:** endereçamento de LED é best-effort por protocolo público (APC mini mk2: canal=comportamento, 6=sólido; APC40: nota+canal do track). Se LEDs não acenderem ou acenderem errado, ajustar `MaybeRefreshApcFeedback` — não afeta nada além do feedback.
+- **Fila:** I7 restante (`// handlers`, PROGRAM OUT, output transform, smokes, GL draw); validação física com APC real pendente do usuário.
+
 ### 2026-12-15 — `[IA-devin]` MIDI pads Fase B: grade // PADS no inspector
 
 - **Entregue:** `LayerPadsPanel` (WrapPanel) na aba MAPA abaixo de // LAYERS; `RefreshLayerPads()` chamada no fim de `RefreshLayers()` e em `OnMidiMappingsChanged` (badge M). Pads por índice RAW; clique=toggle visibilidade, Shift+clique=selecionar via `SelectLayerByRawIndex` (dedup do OnMidiSelectLayer). Contrato novo em UiLabelContractTests (**207/207**).

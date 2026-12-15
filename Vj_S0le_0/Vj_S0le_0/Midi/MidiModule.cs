@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
+using System.Linq;
 using Vj_S0le_0.Core;
 using Vj_S0le_0.Project;
 using Vj_S0le_0.Scenes;
@@ -160,6 +161,7 @@ public MidiLearnTarget Learn { get; private set; } = MidiLearnTarget.None;
         }
 
         PollDevices();
+        MaybeRefreshApcFeedback();
     }
 
     public void Render() { }
@@ -672,6 +674,171 @@ public MidiLearnTarget Learn { get; private set; } = MidiLearnTarget.None;
         _inHandle = handle;
         InputDeviceName = _inputDevices[index];
         _logger.Info($"[MIDI] input opened: {InputDeviceName}");
+        MaybeSeedApcPreset();
+    }
+
+    /// <summary>
+    /// Fase C — preset default para controladores APC (ADR-006): quando um
+    /// APC40/APC Key 25/APC Mini abre e o projeto ainda não foi semeado
+    /// (<see cref="MidiSettings.ApcPreset"/> vazio), cria os mappings
+    /// convencionais sem sobrescrever learns existentes. Roda uma vez por
+    /// projeto por tipo de device — deleções manuais persistem.
+    /// </summary>
+    private void MaybeSeedApcPreset()
+    {
+        if (!string.IsNullOrEmpty(Settings.ApcPreset)) return;
+        var preset = InputDeviceName.Contains("APC40", StringComparison.OrdinalIgnoreCase) ? "apc40"
+            : InputDeviceName.Contains("APC Key 25", StringComparison.OrdinalIgnoreCase) ? "apc25"
+            : InputDeviceName.Contains("APC MINI", StringComparison.OrdinalIgnoreCase) ? "apcmini"
+            : null;
+        if (preset == null) return;
+
+        var added = SeedApcMappings(preset);
+        Settings.ApcPreset = preset;
+        _project.MarkDirty("midi-apc-preset");
+        _logger.Info($"[MIDI] APC preset '{preset}' semeado: {added} mappings novos");
+        if (added > 0) MappingsChanged?.Invoke($"preset APC {preset}: {added} controles mapeados");
+    }
+
+    /// <summary>
+    /// Convenção APC → ações do app (ver REFERENCES.md 2026-12-15-midi-pads):
+    /// pads = layer.visible (índice raw), faders = layer.opacity,
+    /// botões de cena = scene.switch, botões laterais APC25 = layer.select.
+    /// Pulos: não sobrescreve (control,number,channel) já mapeado — learns
+    /// manuais vencem o preset. Retorna quantos mappings foram adicionados.
+    /// Público para smoke/testes (mesmo padrão de InjectForSmoke).
+    /// </summary>
+    public int SeedApcMappings(string preset)
+    {
+        var layers = EditingLayerCount();
+        var scenes = _project.Current.Scenes.Count;
+        var added = 0;
+
+        void Add(string control, int number, int channel, string action, int target)
+        {
+            var exists = Settings.Mappings.Any(m =>
+                m.Control == control && m.Number == number && m.Channel == channel);
+            if (exists) return;
+            Settings.Mappings.Add(new MidiMappingData
+            {
+                Control = control,
+                Number = number,
+                Channel = channel,
+                Action = action,
+                Target = target.ToString(CultureInfo.InvariantCulture)
+            });
+            added++;
+        }
+
+        switch (preset)
+        {
+            case "apc40":
+                // 8 tracks (ch 0-7) × 5 linhas: clip pad = note 53+linha.
+                // layer i -> track i/5, linha i%5 (mesma ordem do decoder).
+                for (var i = 0; i < layers && i < 40; i++)
+                    Add("note", 53 + i % 5, i / 5, "layer.visible", i);
+                for (var i = 0; i < layers && i < 8; i++)
+                    Add("cc", 7, i, "layer.opacity", i);
+                for (var s = 0; s < scenes && s < 5; s++)
+                    Add("note", 82 + s, -1, "scene.switch", s);
+                break;
+
+            case "apc25":
+                // Grade 5×8 row-major: pad i = note i (0-39).
+                for (var i = 0; i < layers && i < 40; i++)
+                    Add("note", i, -1, "layer.visible", i);
+                for (var i = 0; i < layers && i < 8; i++)
+                    Add("cc", 7, i, "layer.opacity", i);
+                for (var i = 0; i < layers && i < 8; i++)
+                    Add("note", 64 + i, -1, "layer.select", i);
+                for (var s = 0; s < scenes && s < 5; s++)
+                    Add("note", 82 + s, -1, "scene.switch", s);
+                break;
+
+            case "apcmini":
+                // 64 pads row-major notes 0-63; cenas 112-116.
+                for (var i = 0; i < layers && i < 64; i++)
+                    Add("note", i, -1, "layer.visible", i);
+                for (var i = 0; i < layers && i < 8; i++)
+                    Add("cc", 7, i, "layer.opacity", i);
+                for (var s = 0; s < scenes && s < 5; s++)
+                    Add("note", 112 + s, -1, "scene.switch", s);
+                break;
+        }
+        return added;
+    }
+
+    private int EditingLayerCount()
+    {
+        var index = _scenes.EditingSceneIndex;
+        var scenes = _project.Current.Scenes;
+        return index >= 0 && index < scenes.Count ? scenes[index].Layers.Count : 0;
+    }
+
+    // ---- Fase D — feedback de LED nos pads APC --------------------------------
+    //
+    // Best-effort: os protocolos de LED diferem por modelo/versão (APC40 mkI
+    // usa note-on com o id do LED; APC mini mk2/APC Key 25 usam note-on no
+    // canal que define o comportamento — canal 6 = sólido 100%). Enviamos
+    // note-on vel=127 / note-off no MESMO note+channel do mapping, canal de
+    // comportamento 6 quando o mapping é "any channel". Sem hardware para
+    // validar: falhas são silenciosas (SendShort só loga warn) e o estado
+    // visual dos pads na UI continua sendo a fonte de verdade.
+
+    private DateTimeOffset _nextApcFeedback = DateTimeOffset.MinValue;
+    private readonly Dictionary<string, int> _apcLedSent = new();
+
+    private void MaybeRefreshApcFeedback()
+    {
+        if (_outHandle == IntPtr.Zero || string.IsNullOrEmpty(OutputDeviceName)) return;
+        var isApc = OutputDeviceName.Contains("APC40", StringComparison.OrdinalIgnoreCase)
+            || OutputDeviceName.Contains("APC Key 25", StringComparison.OrdinalIgnoreCase)
+            || OutputDeviceName.Contains("APC MINI", StringComparison.OrdinalIgnoreCase);
+        if (!isApc) return;
+
+        var now = DateTimeOffset.UtcNow;
+        if (now < _nextApcFeedback) return;
+        _nextApcFeedback = now.AddMilliseconds(250);
+
+        var editIndex = _scenes.EditingSceneIndex;
+        var scenes = _project.Current.Scenes;
+        var rawLayers = editIndex >= 0 && editIndex < scenes.Count ? scenes[editIndex].Layers : null;
+        var activeScene = _scenes.ActiveSceneIndex;
+
+        foreach (var mapping in Settings.Mappings)
+        {
+            if (mapping.Control != "note") continue;
+            int ledNote, ledChannel;
+            int want; // 127 = aceso, 0 = apagado
+            switch (mapping.Action)
+            {
+                case "layer.visible":
+                {
+                    if (!int.TryParse(mapping.Target, NumberStyles.Integer, CultureInfo.InvariantCulture, out var li)) continue;
+                    if (rawLayers == null || li < 0 || li >= rawLayers.Count) continue;
+                    ledNote = mapping.Number;
+                    ledChannel = mapping.Channel >= 0 ? mapping.Channel : 6;
+                    want = rawLayers[li].Visible ? 127 : 0;
+                    break;
+                }
+                case "scene.switch":
+                {
+                    if (!int.TryParse(mapping.Target, NumberStyles.Integer, CultureInfo.InvariantCulture, out var si)) continue;
+                    ledNote = mapping.Number;
+                    ledChannel = mapping.Channel >= 0 ? mapping.Channel : 6;
+                    want = si == activeScene ? 127 : 0;
+                    break;
+                }
+                default:
+                    continue;
+            }
+
+            var key = $"{ledChannel}:{ledNote}";
+            if (_apcLedSent.TryGetValue(key, out var sent) && sent == want) continue;
+            _apcLedSent[key] = want;
+            if (want > 0) SendNoteOn(ledChannel, ledNote, want);
+            else SendNoteOff(ledChannel, ledNote);
+        }
     }
 
     private void TryOpenOutput()
