@@ -182,4 +182,36 @@ public class UiLabelContractTests
         Assert.Contains("PreviewLayerOverlay_MouseUp", xaml);
         Assert.Contains("_layerBoundsDragging", cs);
     }
+
+    [Fact]
+    public void OverlayBoundsTrackVisibleQuad_NotRawRect()
+    {
+        var cs = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.xaml.cs"));
+
+        // Bug real: em modo "fit" a mídia é letterboxed DENTRO do rect — os
+        // handles desenhados no rect ficavam "fora do vídeo". O overlay deve
+        // usar o quad visível (GetOverlayQuadPx) e o resize de layer
+        // letterboxed é uniforme (aspecto travado na fonte; Shift = livre).
+        Assert.Contains("GetOverlayQuadPx", cs);
+        Assert.Contains("OverlayFitLocksAspect", cs);
+        Assert.Contains("FitLocked", cs);
+        Assert.Contains("ModifierKeys.Shift", cs);
+    }
+
+    [Fact]
+    public void LayerChips_AndInspectorGenModes_AreWired()
+    {
+        var xaml = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.xaml"));
+        var cs = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.xaml.cs"));
+
+        // Resolume-style layer deck: chips sobre o preview (select/×/+)
+        // e card // GENERATIVE MODE no inspector com os mesmos botões de
+        // modo do GenModePanel da strip (highlight compartilhado).
+        Assert.Contains("LayerChipsPanel", xaml);
+        Assert.Contains("LayerChipAddBtn", xaml);
+        Assert.Contains("RefreshLayerChips", cs);
+        Assert.Contains("InspectorGenPanel", xaml);
+        Assert.Contains("InspectorGenPanel", cs);
+        Assert.Contains("DeleteSelectedLayer", cs);
+    }
 }

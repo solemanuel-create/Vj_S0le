@@ -8328,6 +8328,45 @@ void main()
         return true;
     }
 
+    /// <summary>
+    /// Mirror of RenderModule.GetLayerQuad in overlay pixel space: returns the
+    /// quad the renderer actually draws for the layer. "fit" letterboxes the
+    /// source inside the rect (aspect-preserved, centered); "cover"/"stretch"
+    /// and generative clips fill the whole rect.
+    /// </summary>
+    private void GetOverlayQuadPx(SceneLayer layer, double rx, double ry, double rw, double rh,
+        double dispW, double dispH,
+        out double qx, out double qy, out double qw, out double qh)
+    {
+        qx = rx * dispW; qy = ry * dispH; qw = rw * dispW; qh = rh * dispH;
+        var data = layer.Data;
+        if (data == null || !string.IsNullOrEmpty(data.GenMode)) return;
+        if (!OverlayFitLocksAspect(layer)) return;
+        var sw = layer.Source?.Width ?? 0;
+        var sh = layer.Source?.Height ?? 0;
+        if (sw <= 0 || sh <= 0 || qw <= 0 || qh <= 0) return;
+        var srcAspect = (double)sw / sh;
+        var rectAspect = qw / qh;
+        double aw, ah;
+        if (srcAspect > rectAspect) { aw = qw; ah = qw / srcAspect; }
+        else { ah = qh; aw = qh * srcAspect; }
+        qx += (qw - aw) / 2.0;
+        qy += (qh - ah) / 2.0;
+        qw = aw; qh = ah;
+    }
+
+    /// <summary>
+    /// True when the layer's effective fit mode letterboxes the source inside
+    /// its rect — same rule as RenderModule.EffectiveFitMode (per-layer
+    /// fit_mode wins; null inherits the global MediaMode).
+    /// </summary>
+    private bool OverlayFitLocksAspect(SceneLayer layer)
+    {
+        var fit = LayerData.NormalizeFitMode(layer.Data?.FitMode);
+        var mode = fit ?? (_render?.MediaMode == Vj_S0le_0.Render.MediaFillMode.Fit ? "cover" : "fit");
+        return mode == "fit";
+    }
+
     private void BuildLayerOverlay(Canvas canvas, IReadOnlyList<SceneLayer> layers, int selectedIndex, bool isPreview, bool interactive)
     {
         if (canvas == null) return;
@@ -8351,10 +8390,15 @@ void main()
             var rh = Math.Clamp(data.RectH, 0.0, 1.0);
             if (rw <= 0.001 || rh <= 0.001) continue;
 
-            var x = ox + rx * dispW;
-            var y = oy + ry * dispH;
-            var w = rw * dispW;
-            var h = rh * dispH;
+            // Bounds = o quad VISÍVEL (o que o RenderModule desenha), não o
+            // rect cru: em modo "fit" a mídia é letterboxed DENTRO do rect e
+            // os handles fora do quad ficavam "fora do vídeo" (queixa real).
+            GetOverlayQuadPx(layers[i], rx, ry, rw, rh, dispW, dispH,
+                out var qfx, out var qfy, out var qfw, out var qfh);
+            var x = ox + qfx;
+            var y = oy + qfy;
+            var w = qfw;
+            var h = qfh;
             var x0 = Math.Max(0, x);
             var y0 = Math.Max(0, y);
             var x1 = Math.Min(canvas.ActualWidth, x + w);
@@ -8490,7 +8534,8 @@ void main()
         public required Grid Group;
         public required int LayerIndex;
         public required string Kind;
-        public double StartX, StartY;      // pointer, control px
+        public bool FitLocked;          // "fit" letterbox → resize keeps aspect
+        public double StartX, StartY;   // pointer, control px
         public double OrigX, OrigY, OrigW, OrigH; // normalized rect at drag start
     }
 
@@ -8535,7 +8580,10 @@ void main()
             OrigX = Math.Clamp(d.RectX, 0.0, 1.0),
             OrigY = Math.Clamp(d.RectY, 0.0, 1.0),
             OrigW = Math.Clamp(d.RectW, 0.001, 1.0),
-            OrigH = Math.Clamp(d.RectH, 0.001, 1.0)
+            OrigH = Math.Clamp(d.RectH, 0.001, 1.0),
+            FitLocked = sl != null && string.IsNullOrEmpty(d.GenMode)
+                && OverlayFitLocksAspect(sl)
+                && (sl.Source?.Width ?? 0) > 0 && (sl.Source?.Height ?? 0) > 0
         };
         PreviewLayerOverlay.CaptureMouse();
         _project?.MarkDirty("layer-rect-drag");
@@ -8553,8 +8601,34 @@ void main()
         var dx = (pos.X - drag.StartX) / dispW;
         var dy = (pos.Y - drag.StartY) / dispH;
 
+        var sl = _scenes.EditingLayers.ElementAtOrDefault(drag.LayerIndex);
         double nx = drag.OrigX, ny = drag.OrigY, nw = drag.OrigW, nh = drag.OrigH;
-        switch (drag.Kind)
+        // "fit" letterbox: o aspecto do quad é travado na fonte — resize livre
+        // por eixo não faria sentido (a letra muda, não o vídeo). Escala
+        // uniforme sobre o centro; Shift+drag libera o resize livre do rect.
+        var freeResize = (System.Windows.Input.Keyboard.Modifiers
+            & System.Windows.Input.ModifierKeys.Shift) != 0;
+        if (drag.FitLocked && drag.Kind != "move" && !freeResize)
+        {
+            var cfx = drag.OrigX + drag.OrigW / 2.0;
+            var cfy = drag.OrigY + drag.OrigH / 2.0;
+            var ccx = ox + cfx * dispW;
+            var ccy = oy + cfy * dispH;
+            var d0x = drag.StartX - ccx;
+            var d0y = drag.StartY - ccy;
+            var d0 = Math.Sqrt(d0x * d0x + d0y * d0y);
+            if (d0 > 4)
+            {
+                var d1x = pos.X - ccx;
+                var d1y = pos.Y - ccy;
+                var k = Math.Clamp(Math.Sqrt(d1x * d1x + d1y * d1y) / d0, 0.02, 10.0);
+                nw = Math.Clamp(drag.OrigW * k, 0.02, 1.0);
+                nh = Math.Clamp(drag.OrigH * k, 0.02, 1.0);
+                nx = Math.Clamp(cfx - nw / 2.0, 0.0, Math.Max(0.0, 1.0 - nw));
+                ny = Math.Clamp(cfy - nh / 2.0, 0.0, Math.Max(0.0, 1.0 - nh));
+            }
+        }
+        else switch (drag.Kind)
         {
             case "move":
                 nx = Math.Clamp(drag.OrigX + dx, 0.0, 1.0 - drag.OrigW);
@@ -8573,14 +8647,26 @@ void main()
                 break;
         }
 
-        var sl = _scenes.EditingLayers.ElementAtOrDefault(drag.LayerIndex);
         if (sl != null) _scenes.SetLayerRect(sl, nx, ny, nw, nh);
         // Track the video live: move/resize the overlay group manually —
-        // RefreshLayerOverlays stays suppressed until MouseUp.
-        Canvas.SetLeft(drag.Group, ox + nx * dispW);
-        Canvas.SetTop(drag.Group, oy + ny * dispH);
-        drag.Group.Width = Math.Max(2, nw * dispW);
-        drag.Group.Height = Math.Max(2, nh * dispH);
+        // RefreshLayerOverlays stays suppressed until MouseUp. O grupo segue
+        // o QUAD visível (letterbox), não o rect cru.
+        if (sl != null)
+        {
+            GetOverlayQuadPx(sl, nx, ny, nw, nh, dispW, dispH,
+                out var gqx, out var gqy, out var gqw, out var gqh);
+            Canvas.SetLeft(drag.Group, ox + gqx);
+            Canvas.SetTop(drag.Group, oy + gqy);
+            drag.Group.Width = Math.Max(2, gqw);
+            drag.Group.Height = Math.Max(2, gqh);
+        }
+        else
+        {
+            Canvas.SetLeft(drag.Group, ox + nx * dispW);
+            Canvas.SetTop(drag.Group, oy + ny * dispH);
+            drag.Group.Width = Math.Max(2, nw * dispW);
+            drag.Group.Height = Math.Max(2, nh * dispH);
+        }
         e.Handled = true;
     }
 
@@ -10140,6 +10226,7 @@ void main()
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(58) });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16) });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(14) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(14) });
             var tagBlock = new Border
             {
                 BorderBrush = (Brush)FindResource("Hairline"),
@@ -10268,6 +10355,26 @@ void main()
             };
             zPanel.Children.Add(zUp);
             zPanel.Children.Add(zDown);
+            // × por linha: remove a layer direto da lista (mesma confirmação
+            // do botão − / Delete — cobre "tirar layers" sem caçar o painel).
+            var rowDel = new TextBlock
+            {
+                Text = "×",
+                FontSize = 11,
+                FontWeight = FontWeights.Bold,
+                Foreground = (Brush)FindResource("Faint"),
+                HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+                VerticalAlignment = System.Windows.VerticalAlignment.Center,
+                Cursor = System.Windows.Input.Cursors.Hand,
+                ToolTip = "Remover esta layer (pede confirmação)"
+            };
+            var rowDelIndex = layerIndex;
+            rowDel.MouseLeftButtonDown += (_, e) =>
+            {
+                e.Handled = true;
+                _selectedLayerIndex = rowDelIndex;
+                DeleteSelectedLayer();
+            };
             // Per-layer audio toggle: so' em layers de video com transporte
             // (arquivo local). "A" aceso = trilha entra na mix (VideoAudioBus).
             var audioPanel = new StackPanel { VerticalAlignment = System.Windows.VerticalAlignment.Center };
@@ -10306,10 +10413,13 @@ void main()
             Grid.SetColumn(opPanel, 2);
             Grid.SetColumn(audioPanel, 3);
             Grid.SetColumn(zPanel, 4);
+            Grid.SetColumn(rowDel, 5);
             row.Children.Add(tagBlock);
             row.Children.Add(nameText);
             row.Children.Add(opPanel);
+            row.Children.Add(audioPanel);
             row.Children.Add(zPanel);
+            row.Children.Add(rowDel);
             LayerListPanel.Children.Add(row);
             i++;
         }
@@ -10323,6 +10433,80 @@ void main()
                 Foreground = (Brush)FindResource("Faint"),
                 Margin = new Thickness(0, 4, 0, 4)
             });
+        }
+        RefreshLayerChips(resolved);
+    }
+
+    /// <summary>
+    /// LAYER CHIPS sobre o PREVIEW (deck estilo Resolume): uma chip por layer
+    /// da cena em edição — clique seleciona, × remove (com confirmação), +
+    /// adiciona. Espelha a lista // LAYERS mas no alcance do monitor.
+    /// </summary>
+    private void RefreshLayerChips(IReadOnlyList<SceneLayer> resolved)
+    {
+        if (LayerChipsPanel == null) return;
+        LayerChipsPanel.Children.Clear();
+        for (var i = 0; i < resolved.Count; i++)
+        {
+            var layer = resolved[i];
+            var data = layer.Data;
+            var name = data?.Name
+                ?? Path.GetFileName(data?.MediaUri ?? layer.Source.Uri);
+            if (string.IsNullOrEmpty(name)) name = "layer";
+            var drafted = _scenes?.HasLayerDraft(data?.Id) == true;
+            var selected = i == _selectedLayerIndex;
+            var chipIndex = i;
+
+            var chip = new Border
+            {
+                Background = selected
+                    ? new SolidColorBrush(Color.FromArgb(0x33, 0x45, 0xC8, 0xF0))
+                    : new SolidColorBrush(Color.FromArgb(0x14, 0x45, 0xC8, 0xF0)),
+                BorderBrush = selected ? (Brush)FindResource("Acc") : (Brush)FindResource("Hairline"),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(3),
+                Padding = new Thickness(6, 1, 3, 1),
+                Margin = new Thickness(0, 0, 4, 3),
+                Cursor = System.Windows.Input.Cursors.Hand,
+                ToolTip = $"Layer {i + 1}: {name} — clique para selecionar; use os contornos no PREVIEW para mover/redimensionar"
+            };
+            var sp = new StackPanel { Orientation = Orientation.Horizontal };
+            sp.Children.Add(new TextBlock
+            {
+                Text = $"{(drafted ? "✎ " : "")}L{i + 1:D2} {name}",
+                FontFamily = new FontFamily("Consolas"),
+                FontSize = 9,
+                Foreground = drafted ? (Brush)FindResource("Acc") : (Brush)FindResource("Text"),
+                VerticalAlignment = System.Windows.VerticalAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                MaxWidth = 140
+            });
+            var del = new TextBlock
+            {
+                Text = " ×",
+                FontSize = 10,
+                FontWeight = FontWeights.Bold,
+                Foreground = (Brush)FindResource("Faint"),
+                VerticalAlignment = System.Windows.VerticalAlignment.Center,
+                Margin = new Thickness(4, 0, 0, 0),
+                Cursor = System.Windows.Input.Cursors.Hand,
+                ToolTip = "Remover esta layer (pede confirmação)"
+            };
+            del.MouseLeftButtonDown += (_, e) =>
+            {
+                e.Handled = true;
+                _selectedLayerIndex = chipIndex;
+                DeleteSelectedLayer();
+            };
+            sp.Children.Add(del);
+            chip.Child = sp;
+            chip.MouseLeftButtonDown += (_, _) =>
+            {
+                _selectedLayerIndex = chipIndex;
+                RefreshMappingContext();
+                RefreshLayers();
+            };
+            LayerChipsPanel.Children.Add(chip);
         }
     }
 
@@ -10422,22 +10606,31 @@ void main()
         if (!_genModesBuilt)
         {
             _genModesBuilt = true;
-            GenModePanel.Children.Clear();
             _genModeButtons.Clear();
-            foreach (var mode in GenerativeModule.Modes)
+            // Chips aparecem em DOIS lugares: strip EFEITOS VISUAIS (com os
+            // parâmetros) e o card // GENERATIVE MODE do inspector — os dois
+            // conjuntos compartilham _genModeButtons para o highlight de modo.
+            var panels = new List<WrapPanel>();
+            if (GenModePanel != null) panels.Add(GenModePanel);
+            if (InspectorGenPanel != null) panels.Add(InspectorGenPanel);
+            foreach (var panel in panels)
             {
-                var m = mode;
-                var btn = new Button
+                panel.Children.Clear();
+                foreach (var mode in GenerativeModule.Modes)
                 {
-                    Content = new TextBlock { Text = mode.ToUpperInvariant(), FontSize = 9, FontWeight = FontWeights.SemiBold },
-                    Style = (Style)FindResource("SegBtn"),
-                    Margin = new Thickness(0, 0, 3, 0),
-                    Tag = m,
-                    ToolTip = mode
-                };
-                btn.Click += GenModeBtn_Click;
-                GenModePanel.Children.Add(btn);
-                _genModeButtons.Add(btn);
+                    var m = mode;
+                    var btn = new Button
+                    {
+                        Content = new TextBlock { Text = mode.ToUpperInvariant(), FontSize = 9, FontWeight = FontWeights.SemiBold },
+                        Style = (Style)FindResource("SegBtn"),
+                        Margin = new Thickness(0, 0, 3, 3),
+                        Tag = m,
+                        ToolTip = $"{mode} — FX global (frame inteiro). Para uma layer só, use LAYER SHADER."
+                    };
+                    btn.Click += GenModeBtn_Click;
+                    panel.Children.Add(btn);
+                    _genModeButtons.Add(btn);
+                }
             }
         }
         foreach (var b in _genModeButtons)

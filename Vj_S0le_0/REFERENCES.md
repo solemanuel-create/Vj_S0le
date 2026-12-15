@@ -1596,3 +1596,10 @@ de contraste viraram a linha de base dos itens I1–I9.
 |---|---|---|
 | `mockups/vj-live-deck/index.html` (mockup fornecido pelo usuário) | Grid 48px/1fr/180px: topo = logo+LEDs+clock+BPM+PANIC; esquerda = SCENE/CLIP GRID; centro = monitor PREVIEW (topo) sobre monitor PROGRAM/OUTPUT (embaixo) com transport; direita = INSPECTOR + QUICK FX + GENERATIVE MODE chips; base = XY pad + faders + BPM + PANIC. | Layout adotado no centro: PREVIEW (imagem WPF) sobre PROGRAM (canvas GL real). O card COMPOSITION-imagem foi removido — no WPF o `OpenGLControl` é `HwndHost` e **não aceita overlay WPF**, então bounds interativos/badges do programa vivem só no preview; o GL já É o programa visível. Controles S/M/L/XL de tamanho removidos (mockup usa altura fixa proporcional). QUICK FX/gen chips do mockup já existem como `GenModePanel`+params nas strips inferiores — mantidos (equivalentes funcionais, mover seria cosmético). |
 | WPF/Win32 — `HwndHost` airspace | Elementos WPF não renderizam sobre janelas-filhas HWND (OpenGL/WinForms); o oposto (GL sobre WPF) funciona. | Confirma a limitação que definiu o novo layout: monitor program **não pode** ter overlay WPF de layers — por isso o preview é a superfície de composição e o programa mostra só status/badges no header. |
+
+## 2026-12-15-overlay-quad — bounds interativos sobre o quad renderizado
+
+| Fonte | O que foi observado | Aplicação no projeto |
+|---|---|---|
+| [OBS Studio — source transform / bounding box](https://obsproject.com/kb/source-transform) | O bounding box do preview envolve a fonte **como ela é exibida**; com letterbox o box segue o conteúdo visível, não o retângulo teórico. | `GetOverlayQuadPx` espelha `GetLayerQuad`: bounds = quad visível (letterbox), não o rect cru. |
+| [Resolume — clip aspect / bounds](https://resolume.com/support/en/) | Clips mantêm aspecto da fonte ao redimensionar pelas bordas; Shift/modificadores liberam o aspecto. | Resize uniforme sob "fit" (aspecto travado), Shift+drag = livre. |

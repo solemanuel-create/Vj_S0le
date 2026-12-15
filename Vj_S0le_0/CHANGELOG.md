@@ -5,6 +5,12 @@ Historico de mudancas no formato Keep a Changelog.
 ## [Unreleased]
 
 ### Added
+- **Overlay de bounds segue o QUAD visível (fix "handles fora do vídeo"):** em modo `fit` a mídia é letterboxed **dentro** do rect — os contornos/handles eram desenhados no rect cru e ficavam fora da imagem (queixa real do usuário com a webcam HD User Facing). `GetOverlayQuadPx` espelha `RenderModule.GetLayerQuad` em pixels de overlay (letterbox por aspect da fonte); outlines de todas as layers, grupo selecionado e tracking durante o drag agora usam o quad. **Resize de layer letterboxed é uniforme** (aspecto travado na fonte — resize livre por eixo não faria sentido); **Shift+drag** libera o resize livre do rect. Layers `cover`/`stretch`/generativas: quad = rect, comportamento inalterado.
+- **Monitores lado a lado (PREVIEW | PROGRAM) + layer deck Resolume-style:**
+  - Centro dividido em **colunas** (preview esquerda, programa GL direita) em vez de empilhado — como no Resolume Arena. Preview ganhou fileira de **LAYER CHIPS** (`LayerChipsPanel`): uma chip `L01 nome` por layer da cena em edição — clique seleciona, **×** remove (com confirmação), **+ LAYER** adiciona vazia. `✎` marca rascunho.
+  - **`// GENERATIVE MODE · FX GLOBAL`** no inspector (aba MAPA): os mesmos chips de modo do `GenModePanel` da strip, sempre visíveis na coluna direita — highlight de modo ativo compartilhado via `_genModeButtons`. Dica inline aponta LAYER SHADER para shader por layer e SO VIDEO para desligar o FX global.
+  - **`// LAYERS`:** cada linha ganhou **×** de remoção direta (mesma confirmação) e o toggle de áudio **"A" por layer foi corrigido** — `audioPanel` era criado com `Grid.SetColumn` mas nunca adicionado ao `row.Children` (bug pré-existente: o controle existia mas era invisível).
+  - Contratos novos: `OverlayBoundsTrackVisibleQuad_NotRawRect`, `LayerChips_AndInspectorGenModes_AreWired`. Suíte **201/201**.
 - **Layout estilo "Live Deck" (mockup `mockups/vj-live-deck/index.html`) — monitores no centro em tamanho máximo:**
   - **Coluna esquerda** passa a ser o deck de cenas em altura total (`// CENAS` ocupam a coluna; `DualMonitorPanel`/`SceneBankText` removidos).
   - **Centro** = PREVIEW (card de imagem, topo) sobre o **PROGRAM** (canvas GL real embaixo) — padrão Resolume Arena: bancada de trabalho em cima, saída ao vivo embaixo. O card PREVIEW ganhou header `PREVIEW / AUDIÇÃO` + tag `CENA EM AUDIÇÃO`/`ESPELHO` e botões TAKE/DESCARTAR.

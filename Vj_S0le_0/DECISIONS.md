@@ -1742,3 +1742,21 @@ compor layers.
 **Trade-offs:** perde-se a leitura visual do "programa" como bitmap reticulado
 (o GL mostra a saída real, que é melhor); o preview carrega toda a interatividade
 de layer; video wall/feed NDI seguem renderizando do RenderModule — intocados.
+
+## ADR-004 — Bounds do overlay = quad visível; resize uniforme em "fit"
+
+**Contexto:** com `fit_mode=fit` (letterbox) a layer desenha a mídia
+proporcional **dentro** do rect (`GetLayerQuad`), mas o overlay WPF
+desenhava o rect cru — handles "fora do vídeo" (reclamação do usuário).
+
+**Decisão:**
+- `GetOverlayQuadPx` replica o letterbox do renderer em pixels de overlay;
+  outlines/handles/tracking usam o quad, não o rect.
+- Sob "fit" o aspecto do quad é travado na fonte → resize por eixo livre é
+  semanticamente impossível (moveria a letterbox, não o vídeo). Handles
+  viram **resize uniforme** sobre o centro (escala k na razão de distâncias
+  do ponteiro); **Shift+drag** = resize livre do rect (ajusta a letterbox).
+- `cover`/`stretch`/generativas: quad = rect → resize livre inalterado.
+
+**Trade-offs:** sob "fit" não dá para mudar o aspecto do rect pelo mouse
+(usar Shift ou LAYER FIT); o centro do resize é o do rect = do quad.

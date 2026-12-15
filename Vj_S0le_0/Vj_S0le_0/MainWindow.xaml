@@ -494,26 +494,26 @@
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
-                <!-- MONITOR STAGE (Live Deck): PREVIEW em cima (audição/edição,
-                     não-comitado), PROGRAM embaixo = canvas GL real (o que vai
-                     à saída). Os monitores são grandes porque ocupam o centro. -->
+                <!-- MONITOR STAGE (Live Deck / Resolume): PREVIEW à esquerda
+                     (audição/edição, não-comitado), PROGRAM à direita = canvas
+                     GL real (o que vai à saída). Lado a lado como no Arena. -->
                 <Grid Grid.Row="0">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="*"/>
-                        <RowDefinition Height="6"/>
-                        <RowDefinition Height="*"/>
-                    </Grid.RowDefinitions>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="6"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
 
                     <!-- PREVIEW: mostra a cena em edição/audição (clique numa
                          cena do deck). Enquanto a cena em audição difere da
                          ativa, renderiza a cena preparada — o programa
-                         (PROGRAM abaixo) continua na cena ativa até o TAKE. -->
-                    <Border x:Name="PreviewMonitorCard" Grid.Row="0" Background="#C90E1218"
+                         (PROGRAM à direita) continua na cena ativa até o TAKE. -->
+                    <Border x:Name="PreviewMonitorCard" Grid.Column="0" Background="#C90E1218"
                             BorderBrush="{StaticResource Hairline}" BorderThickness="1" CornerRadius="3" Padding="6"
-                            Margin="6,6,6,0"
+                            Margin="6,6,0,6"
                             ToolTip="Mostra a cena em edição/audição (clique numa cena do deck). Enquanto a cena em audição difere da ativa, este monitor renderiza a cena preparada — o programa (PROGRAM) continua na cena ativa até o TAKE.">
                         <Grid>
-                            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                             <DockPanel>
                                 <TextBlock Text="PREVIEW / AUDIÇÃO" Style="{StaticResource Lbl}" Foreground="{StaticResource Acc}"/>
                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
@@ -530,7 +530,21 @@
                                     <TextBlock x:Name="PreviewModeTag" Text="ESPELHO DA COMPOSITION" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </DockPanel>
-                            <Border Grid.Row="1" Margin="0,5" Background="#331F2B38" BorderBrush="#334455" BorderThickness="1">
+                            <!-- LAYER CHIPS (Resolume deck): uma chip por layer da
+                                 cena em edição — clique seleciona, × remove,
+                                 + adiciona layer vazia. -->
+                            <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,4,0,0">
+                                <Button x:Name="LayerChipAddBtn" Style="{StaticResource SegBtn}" Padding="5,0" Margin="0,0,4,0"
+                                        VerticalAlignment="Center"
+                                        ToolTip="Adiciona uma layer vazia na cena em edição (depois atribua mídia ou shader)"
+                                        Click="LayerAddBtn_Click">
+                                    <TextBlock Text="+ LAYER" FontSize="8" FontWeight="Bold"/>
+                                </Button>
+                                <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                                    <WrapPanel x:Name="LayerChipsPanel"/>
+                                </ScrollViewer>
+                            </StackPanel>
+                            <Border Grid.Row="2" Margin="0,5" Background="#331F2B38" BorderBrush="#334455" BorderThickness="1">
                                 <Grid>
                                     <Image x:Name="PreviewMonitorImage" Stretch="UniformToFill" Opacity="0.86" IsHitTestVisible="False"/>
                                     <TextBlock Text="CENA EM AUDIÇÃO" Style="{StaticResource Mono}" FontSize="9" Foreground="{StaticResource Muted}"
@@ -542,13 +556,13 @@
                                             MouseLeftButtonUp="PreviewLayerOverlay_MouseUp"/>
                                 </Grid>
                             </Border>
-                            <TextBlock x:Name="PreviewMonitorText" Grid.Row="2" Text="scene -- · no source" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock x:Name="PreviewMonitorText" Grid.Row="3" Text="scene -- · no source" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis"/>
                         </Grid>
                     </Border>
 
                     <!-- PROGRAM: o canvas GL — é o próprio monitor de programa
                          (o frame que vai ao projetor/gravação/NDI). -->
-                    <Grid Grid.Row="2" Margin="0,0,6,6">
+                    <Grid Grid.Column="2" Margin="0,0,6,6">
                         <Grid x:Name="LiveOutputArea" Background="#FF2020">
                             <gl:OpenGLControl x:Name="GlControl"
                                               OpenGLInitialized="GlControl_OpenGLInitialized"
@@ -1560,6 +1574,22 @@
                                 </DockPanel>
                             </Border>
                             <StackPanel x:Name="LayerListPanel" Margin="6,4"/>
+                            <!-- GENERATIVE MODE chips (mockup Live Deck): modos
+                                 visuais globais sempre à mão na coluna direita;
+                                 por layer use o combo LAYER SHADER abaixo. -->
+                            <Border Padding="12,7" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1">
+                                <StackPanel>
+                                    <DockPanel>
+                                        <TextBlock Text="// GENERATIVE MODE · FX GLOBAL" Style="{StaticResource Lbl}"/>
+                                        <TextBlock Text="cobre o frame todo" Style="{StaticResource Mono}" FontSize="8"
+                                                   Foreground="{StaticResource Faint}" HorizontalAlignment="Right"/>
+                                    </DockPanel>
+                                    <WrapPanel x:Name="InspectorGenPanel" Margin="0,4,0,0"/>
+                                    <TextBlock Text="Shader SÓ numa layer: combo LAYER SHADER (// CAMADA E MAPEAMENTO). DESLIGA o FX global: SO VIDEO nas strips."
+                                               Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"
+                                               TextWrapping="Wrap" Margin="0,3,0,0"/>
+                                </StackPanel>
+                            </Border>
                             <Border Padding="12,7" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1">
                                 <DockPanel>
                                     <TextBlock Text="// MATRIX · LINHA=LAYER / COLUNA=CENA" Style="{StaticResource Lbl}"/>
