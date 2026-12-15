@@ -285,11 +285,11 @@
             <Separator/>
             <MenuItem Header="Sair" Click="ExitMenu_Click" ToolTip="Fecha o Vj_S0le_0"/>
         </MenuItem>
-        <MenuItem x:Name="OptionsMenuRoot" Header="Opcoes" SubmenuOpened="OptionsMenu_SubmenuOpened">
+        <MenuItem x:Name="OptionsMenuRoot" Header="Opcoes" ToolTip="Opções de saída: gravação REC, tela cheia, test card, video wall e qualidade de render" SubmenuOpened="OptionsMenu_SubmenuOpened">
             <MenuItem Header="REC - Gravar saida (Ctrl+R)" IsCheckable="True" Tag="out:record" Click="OptRecord_Click" ToolTip="Inicia/para gravação da saída (FFmpeg). Atalho: Ctrl+R"/>
             <MenuItem Header="Tela cheia na saida (F11)" Click="OptFullscreen_Click" ToolTip="Alterna tela cheia na saída de programa (F11)"/>
             <MenuItem Header="Carta de teste / test card (T)" IsCheckable="True" Tag="out:testcard" Click="OptTestCard_Click" ToolTip="Mostra carta de teste na saída (T) para calibrar projetor"/>
-            <MenuItem x:Name="FxWallItem" Header="Video Wall (varias telas)" IsCheckable="True" Tag="wall" Click="FxToggle_Click"/>
+            <MenuItem x:Name="FxWallItem" Header="Video Wall (varias telas)" IsCheckable="True" Tag="wall" Click="FxToggle_Click" ToolTip="Liga/desliga o video wall: a saída é dividida em uma grade de telas"/>
             <Separator/>
             <MenuItem Header="Qualidade de render" SubmenuOpened="OptionsMenu_SubmenuOpened" ToolTip="Supersampling do render (1x = nativo, maior = mais nítido e mais GPU)">
                 <MenuItem Header="Supersampling 1x (nativo)" IsCheckable="True" Tag="scale:1" Click="OptScale_Click" ToolTip="Render em resolução nativa (menor custo de GPU)"/>
@@ -319,8 +319,8 @@
             <MenuItem Header="Program Out / projetor (abrir painel)" Click="CfgProgramOut_Click" ToolTip="Foca painel da saída de programa/projetor"/>
         </MenuItem>
         <MenuItem Header="Efeitos" SubmenuOpened="EffectsMenu_SubmenuOpened" ToolTip="Shader/FX e generativo">
-            <MenuItem x:Name="FxShaderItem" Header="Shader (arquivo GLSL/ISF)" IsCheckable="True" Tag="shader" Click="FxToggle_Click"/>
-            <MenuItem x:Name="FxGenItem" Header="Generativo (visual reativo)" IsCheckable="True" Tag="generative" Click="FxToggle_Click"/>
+            <MenuItem x:Name="FxShaderItem" Header="Shader (arquivo GLSL/ISF)" IsCheckable="True" Tag="shader" Click="FxToggle_Click" ToolTip="Aplica um shader GLSL/ISF (arquivo externo) sobre a composição inteira"/>
+            <MenuItem x:Name="FxGenItem" Header="Generativo (visual reativo)" IsCheckable="True" Tag="generative" Click="FxToggle_Click" ToolTip="Liga o visual generativo reativo (áudio/sinais) sobre a composição inteira"/>
         </MenuItem>
         <MenuItem Header="Ajuda" ToolTip="Guia rápido, atalhos e sobre">
             <MenuItem Header="Como funciona (guia rapido)" Click="HelpMenu_Click" ToolTip="Guia rápido de uso do Vj_S0le_0"/>
@@ -1123,7 +1123,7 @@
                                         ToolTip="Desliga o aparelho: a imagem some da cena, a câmera é liberada (luz apaga) e o resto da composição fica. Para ligar de novo, clique no nome da câmera na lista."/>
                                 <TextBlock x:Name="CameraHint" Text="" FontSize="8"
                                            Foreground="{StaticResource Faint}" Margin="0,4,0,0" TextWrapping="Wrap"/>
-                                <Expander x:Name="NdiSectionExp" IsExpanded="False" Margin="0,10,0,0" BorderBrush="{StaticResource Hairline}" BorderThickness="0" Foreground="{StaticResource Text}">
+                                <Expander x:Name="NdiSectionExp" ToolTip="Fontes NDI recebidas pela rede — entram como layers de vídeo" IsExpanded="False" Margin="0,10,0,0" BorderBrush="{StaticResource Hairline}" BorderThickness="0" Foreground="{StaticResource Text}">
                                     <Expander.Header>
                                         <TextBlock Text="NDI FONTES" Style="{StaticResource Lbl}"/>
                                     </Expander.Header>
@@ -1144,7 +1144,7 @@
                                         ToolTip="Abre arquivos de vídeo locais (mp4/mov/avi/webm/mkv...) como layers na cena ativa. O áudio da trilha entra na mix da composição e alimenta os shaders reativos — ative/desative pelo botão AUDIO do transport."/>
                                 <TextBlock x:Name="VideoHint" Text="" FontSize="8"
                                            Foreground="{StaticResource Faint}" Margin="0,4,0,0" TextWrapping="Wrap"/>
-                                <Expander x:Name="KinectSectionExp" IsExpanded="False" Margin="0,10,0,0" BorderBrush="{StaticResource Hairline}" BorderThickness="0" Foreground="{StaticResource Text}">
+                                <Expander x:Name="KinectSectionExp" ToolTip="Kinect v1 (1473): esqueleto, player e microfone — clique num modo para ativar" IsExpanded="False" Margin="0,10,0,0" BorderBrush="{StaticResource Hairline}" BorderThickness="0" Foreground="{StaticResource Text}">
                                     <Expander.Header>
                                         <StackPanel Orientation="Horizontal">
                                             <TextBlock Text="KINECT  v1 / 1473 (SDK 1.8)" Style="{StaticResource Lbl}"/>
@@ -1228,7 +1228,7 @@
                             </Border>
                             </StackPanel>
                             <StackPanel x:Name="TabPanelSchedule" Visibility="Collapsed">
-                            <Expander x:Name="ScheduleSectionExp" IsExpanded="False" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1" Padding="0">
+                            <Expander x:Name="ScheduleSectionExp" ToolTip="Agendador de cenas: dispara trocas automáticas por horário" IsExpanded="False" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1" Padding="0">
                                 <Expander.Header>
                                     <DockPanel Margin="12,4,12,0">
                                         <TextBlock Text="// SCHEDULE" Style="{StaticResource Lbl}"/>
@@ -1286,7 +1286,7 @@
                             </Expander>
                             </StackPanel>
                             <StackPanel x:Name="TabPanelLuz" Visibility="Collapsed">
-                            <Expander x:Name="LightSectionExp" IsExpanded="False" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1" Padding="0">
+                            <Expander x:Name="LightSectionExp" ToolTip="Iluminação DMX/Art-Net (SL3000, Lumikit, QLC+) — abre a subjanela // LIGHT" IsExpanded="False" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1" Padding="0">
                                 <Expander.Header>
                                     <DockPanel Margin="12,4,12,0">
                                         <TextBlock Text="// LIGHT" Style="{StaticResource Lbl}"/>
@@ -1473,7 +1473,7 @@
                             </Expander>
                             </StackPanel>
                             <StackPanel x:Name="TabPanelSistemaA" Visibility="Collapsed">
-                            <Expander x:Name="OscSectionExp" IsExpanded="False" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1" Padding="0">
+                            <Expander x:Name="OscSectionExp" ToolTip="Ponte OSC /vj/*: recebe e envia sinais de controle (TouchDesigner, Ableton, Resolume...)" IsExpanded="False" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1" Padding="0">
                                 <Expander.Header>
                                     <DockPanel Margin="12,4,12,0">
                                         <TextBlock Text="// OSC" Style="{StaticResource Lbl}"/>
@@ -1515,7 +1515,7 @@
                                                Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}" Margin="0,2,0,0" TextWrapping="Wrap"/>
                                 </StackPanel>
                             </Expander>
-                            <Expander x:Name="WallSectionExp" IsExpanded="False" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1" Padding="0">
+                            <Expander x:Name="WallSectionExp" ToolTip="Video wall: divide a saída em uma grade de telas" IsExpanded="False" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1" Padding="0">
                                 <Expander.Header>
                                     <DockPanel Margin="12,4,12,0">
                                         <TextBlock Text="// WALL" Style="{StaticResource Lbl}"/>
@@ -1525,7 +1525,7 @@
                                 </Expander.Header>
                                 <StackPanel x:Name="WallCellsPanel" Margin="8,4,8,2"/>
                             </Expander>
-                            <Expander x:Name="ProgramOutSectionExp" IsExpanded="False" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1" Padding="0">
+                            <Expander x:Name="ProgramOutSectionExp" ToolTip="Saída de programa/projetor: posição, escala e corte do frame final" IsExpanded="False" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1" Padding="0">
                                 <Expander.Header>
                                     <DockPanel Margin="12,4,12,0">
                                         <TextBlock Text="// PROGRAM OUT" Style="{StaticResource Lbl}"/>
@@ -1775,7 +1775,7 @@
                                                     IsSnapToTickEnabled="True" ValueChanged="MappingInspectorSlider_ValueChanged" Tag="grid-rows" ToolTip="Número de linhas da grade do mesh/slice"/>
                                         </StackPanel>
                                     </Grid>
-                                    <Expander IsExpanded="False" BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,0" Margin="0,6,0,0" Padding="0">
+                                    <Expander ToolTip="Ajusta brilho/contraste/RGB do recorte (slice) do advanced output" IsExpanded="False" BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,0" Margin="0,6,0,0" Padding="0">
                                         <Expander.Header>
                                             <TextBlock Text="CORREÇÃO DE COR (slice)" Style="{StaticResource Mono}" FontSize="8"
                                                        Foreground="{StaticResource Faint}" Margin="0,6,0,0"/>
@@ -1866,7 +1866,7 @@
                                         <TextBlock x:Name="AudioRmsText" Text="-" Style="{StaticResource Mono}" FontSize="11"/>
                                     </StackPanel>
                                 </Grid>
-                                <Expander IsExpanded="False" BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,0" Margin="0,8,0,0" Padding="0">
+                                <Expander ToolTip="Escolhe o dispositivo e o driver de saída de áudio para monitorar a mídia local" IsExpanded="False" BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,0" Margin="0,8,0,0" Padding="0">
                                     <Expander.Header>
                                         <DockPanel Margin="0,8,0,0">
                                             <TextBlock Text="MONITOR OUT / DRIVER DE SAIDA" FontSize="8" FontWeight="SemiBold"
@@ -1932,7 +1932,7 @@
                                 </Expander>
                             </StackPanel>
 
-                            <Expander IsExpanded="False" BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,1" Padding="0">
+                            <Expander ToolTip="Escala, posição e corte da saída de programa no projetor" IsExpanded="False" BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,1" Padding="0">
                                 <Expander.Header>
                                     <DockPanel Margin="12,4,12,0">
                                         <TextBlock Text="SAIDA / PROJETOR (posicao e corte)" Style="{StaticResource Lbl}"/>
@@ -2007,7 +2007,7 @@
                                        Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
                             <TextBlock x:Name="MidiText" Text="MIDI: --" Style="{StaticResource Mono}" FontSize="9"
                                        Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,2,0,0"/>
-                            <Expander x:Name="PianoSectionExp" IsExpanded="False" BorderBrush="{StaticResource Hairline}" BorderThickness="1" Margin="0,8,0,0" Padding="0" Background="#0B0F14">
+                            <Expander x:Name="PianoSectionExp" ToolTip="Piano por câmera: o movimento detectado vira notas; ajuste a sensibilidade e o mapeamento" IsExpanded="False" BorderBrush="{StaticResource Hairline}" BorderThickness="1" Margin="0,8,0,0" Padding="0" Background="#0B0F14">
                                 <Expander.Header>
                                     <TextBlock Text="PIANO POR CAMERA (movimento -> notas)" Style="{StaticResource Lbl}" Margin="0,4,0,0"/>
                                 </Expander.Header>
@@ -2170,7 +2170,7 @@
                     <DockPanel Margin="0,0,0,8">
                         <TextBlock Text="// DRIVERS E HARDWARE" Style="{StaticResource Lbl}"/>
                         <Button Content="✕" Style="{StaticResource PanelBtn}" HorizontalAlignment="Right"
-                                Click="DevicesClose_Click"/>
+                                Click="DevicesClose_Click" ToolTip="Fecha o painel de drivers e hardware"/>
                     </DockPanel>
                     <TextBlock Text="MIDI INPUT" Style="{StaticResource Lbl}" Margin="0,2,0,0"/>
                     <ComboBox x:Name="MidiInCombo" Margin="0,2,0,6"
@@ -2211,7 +2211,7 @@
                         <DockPanel Margin="0,0,0,8">
                             <TextBlock Text="// COMO FUNCIONA - GUIA RAPIDO" Style="{StaticResource Lbl}" Foreground="{StaticResource Acc}"/>
                             <Button Content="X" Style="{StaticResource PanelBtn}" HorizontalAlignment="Right"
-                                    Click="HelpClose_Click"/>
+                                    Click="HelpClose_Click" ToolTip="Fecha a ajuda"/>
                         </DockPanel>
 
                         <TextBlock x:Name="HelpSecIntro" Text="1. COMECE AQUI (fluxo do show)" Style="{StaticResource Lbl}" Margin="0,4,0,2" Foreground="{StaticResource Acc}"/>

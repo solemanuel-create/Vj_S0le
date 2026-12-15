@@ -69,6 +69,14 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - **2026-12-15 (fatia 2, mesmo dia) — `[IA-devin]`:** SISTEMA subdividida → 5ª aba **SAÍDA** (audio reativo + monitor out/driver + saida/projetor); cabeçalho de abas em 2 linhas (coluna tem 252 px). **Aba contextual por workspace:** `_inspectorTabLive`/`_inspectorTabMapping` lembram a última aba por workspace LIVE/MAP, default MAPA; `WorkspaceModeBtn_Click` → `ApplyWorkspaceInspectorTab`. `CfgAudio_Click` → aba SAÍDA. Build limpo, suíte **179/179** (cópia isolada). Também nesta sessão: fix vídeo de pasta (exts do picker decodificadas no `MediaModule` + `MediaMode=Fit` no `VideoPick_Click` — commit `8337a8d`).
 - **Working tree:** WIP de outras IAs intacto e **não commitado** (`LightingConfigWindow.*`, `DmxInput.cs`, `QlcInterop.cs`, `LightingInteropTests.cs`, `QlcExportTool.cs` — interop DMX schema v21). Este commit staged apenas `MainWindow.xaml`, `MainWindow.xaml.cs`, `UiLabelContractTests.cs` e docs.
 
+### 2026-12-15 — `[IA-devin]` I4: tooltips 100 % no MainWindow.xaml
+
+- **Pedido do usuário:** "continuar com otimização da interface sem estragar nada".
+- **Entregue:** varredura automatizada dos controles interativos sem `ToolTip` — `MainWindow.xaml` tinha 17 pendentes reais (o `ToggleButton` dentro do `ControlTemplate` do ComboBox é parte de template, não controle — ficou de fora). Adicionados tooltips em: 4 `MenuItem` (Opções, Video Wall, Shader, Generativo), 11 `Expander` de seção (NDI/Kinect/Schedule/Light/OSC/Wall/ProgramOut/Correção de cor/Monitor Out/Saída-Projetor/Piano) e 2 botões de fechar overlay (drivers ✕, ajuda X). Textos descritivos no mesmo estilo do arquivo.
+- **Não tocado (conflito evitado):** `LightingConfigWindow.xaml` tem ~46 controles sem tooltip, mas está em **WIP ativo de outra IA** (interop DMX/QLC não commitado) — mexer lá arriscaria conflito. I4 fecha de vez quando esse WIP assentar.
+- **Validação:** build Debug limpo (0 avisos/0 erros); suíte **201/201** em Release (agora compilou — o apphost destravou). Aviso `xUnit1013` em `QlcExportTool.cs` é do WIP alheio, não meu.
+- **Próximos cortes:** I4 na LightingConfigWindow (após WIP), I2 (Grid Columns × Layers — coluna = trigger), subdivisões restantes de I1.
+
 ### 2026-12-15 — `[IA-devin]` layers add/remove + LAYER SHADER (schema v22)
 
 - **Pedido do usuário:** "separar os shaders por layers e columnas com possibilidade de adicionar e restar layers" — modelo Arena (preview editável → TAKE p/ composition ficou para a **Fatia C**, ainda não iniciada).
