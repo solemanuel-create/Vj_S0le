@@ -1701,4 +1701,5 @@ de contraste viraram a linha de base dos itens I1–I9.
 ## 2026-12-15 — composição, ordem e escala por layer
 - [Resolume — Layers](https://resolume.com/support/layers): descreve composição de baixo para cima, reordenação por arraste, blend alpha e opacidade que revela layers inferiores. Aplicação: lista do Vj ordena FRENTE→FUNDO com comandos visíveis e shader alpha sobre a fonte da layer.
 - [Resolume — Effects](https://resolume.com/support/en/effects): efeitos na layer processam o conteúdo que toca nela. Aplicação: shader selecionado por layer, mantendo mídia local/câmera na própria composição.
+- Confirmação de UX para ADR-018: a documentação permite aplicar efeito diretamente à layer; por isso o picker `FX DA LAYER` fica na própria linha da fonte e o FX de composição continua separado. Pesquisa não justificou introduzir uma camada de efeito de dados separada neste projeto.
 - [TouchDesigner — Transform TOP](https://docs.derivative.ca/Transform_TOP): escala é transformação da imagem separável de translação/rotação. Aplicação: `gen_scale` altera o padrão generativo daquela layer, sem alterar `fit_mode` da mídia.

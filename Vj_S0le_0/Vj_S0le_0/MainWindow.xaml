@@ -1640,7 +1640,7 @@
                                          AllowDrop="True" DragOver="PadsDragOver" Drop="PadsDrop"/>
                             <Border Padding="12,8" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1">
                                 <DockPanel>
-                                    <TextBlock Text="// LAYERS · LISTA" Style="{StaticResource Lbl}"/>
+                                    <TextBlock Text="// LAYERS · FRENTE NO TOPO" Style="{StaticResource Lbl}" ToolTip="Cada linha é uma layer; a primeira desenha por cima das seguintes."/>
                                     <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
                                         <Button x:Name="LayerAddBtn" Style="{StaticResource SegBtn}" Padding="6,1" Margin="0,0,3,0"
                                                 Click="LayerAddBtn_Click" ToolTip="Adiciona uma layer vazia na cena ativa (depois atribua mídia ou shader)">
@@ -1657,9 +1657,7 @@
                             </Border>
                             <StackPanel x:Name="LayerListPanel" Margin="6,4"/>
 
-                            <!-- GENERATIVE MODE chips (mockup Live Deck): modos
-                                 visuais globais sempre à mão na coluna direita;
-                                 por layer use o combo LAYER SHADER abaixo. -->
+                            <!-- Os seletores FX da layer vivem em cada linha; estes chips afetam o frame global. -->
                             <Border Padding="12,7" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1">
                                 <StackPanel>
                                     <DockPanel>
@@ -1668,11 +1666,11 @@
                                                    Foreground="{StaticResource Faint}" HorizontalAlignment="Right"/>
                                     </DockPanel>
                                     <WrapPanel x:Name="InspectorGenPanel" Margin="0,4,0,0"/>
-                                    <TextBlock Text="FX por layer: selecione uma linha em LAYERS · LISTA e escolha o shader aqui. A lista começa pela layer da FRENTE."
+                                    <TextBlock Text="Os FX por layer são escolhidos na própria linha da fonte. Esta lista vai da FRENTE (topo) para o FUNDO."
                                                Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"
                                                TextWrapping="Wrap" Margin="0,3,0,0"/>
                                     <DockPanel Margin="0,6,0,2">
-                                        <TextBlock Text="SHADER DA LAYER SELECIONADA" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Acc}"/>
+                                        <TextBlock Text="AJUSTES DA LAYER SELECIONADA" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Acc}"/>
                                     </DockPanel>
                                     <ComboBox x:Name="LayerShaderCombo" FontSize="9" Margin="0,0,0,4"
                                               SelectionChanged="LayerShaderCombo_SelectionChanged"

@@ -671,3 +671,9 @@ Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
 - UX: controles de shader e escala movidos para junto da lista; a lista inicia pela frente e mostra `↑ Frente` / `↓ Fundo`; `Mídia (sem shader)` limpa o override.
 - Isolamento mantido: alteração somente no renderer de vídeo/shader. Nenhum código de lighting/DMX tocado. Fontes e trade-off de custo registrados em `REFERENCES.md`/`DECISIONS.md`.
 - Testes/regressões: draft/commit/clamp de escala e mistura por layer; default/clamp no load; contrato de UI para seleção, escala, mistura e ordem. Release: 227/227 testes e build com 0 avisos. Preview visual validado no app com FX global e controles da aba MAPA; falta o artista validar suas fontes reais local video + HD User Facing.
+
+### Clareza de FX por layer — 2026-12-15
+- Relato do artista: a distinção dos layers de shader ainda não estava clara.
+- WIP aplicado: combo `FX DA LAYER` visível em cada linha de fonte; opção sem shader explícita; tag da linha identifica mídia; combo sincroniza a seleção para ajustes do inspector sem reconstruir a linha durante a interação; cabeçalho diz `FRENTE NO TOPO`; texto separa FX local do FX GLOBAL.
+- Regra UX confirmada em Resolume: efeito pode ser atribuído diretamente à layer e efeito de composição opera após a mixagem; fonte em `REFERENCES.md`, decisão em ADR-018.
+- Verificado nesta rodada: build Release sem avisos; suíte Release 228/228; app aberto na aba MAPA e seletor `FX DA LAYER` visível junto à linha da mídia em inspeção visual. Atribuição por camada pode ser validada pelo artista escolhendo um modo no combo da linha. Não tocou vídeo/DMX ou renderer.

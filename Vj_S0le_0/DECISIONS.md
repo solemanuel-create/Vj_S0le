@@ -2013,3 +2013,17 @@ Expor a seleção, escala e mistura perto da lista de layers. Persistir `gen_sca
 
 ### Consequências
 Vídeo, HD User Facing/câmera, imagem e NDI podem servir de base da própria layer; escala do padrão, enquadramento da mídia e mistura do shader são independentes. Isso aumenta o trabalho de composição por frame em layers com shader e mídia simultâneos; permanece limitado ao retângulo da layer. Validar visualmente a mistura no hardware do artista.
+
+## ADR-018: seletor de FX explícito em cada linha de layer
+
+**Data:** 2026-12-15
+**Status:** Aceito
+
+### Contexto
+Mesmo com o shader junto da lista, ainda era necessário inferir qual layer estava selecionada antes de usar o combo do inspector. Isso deixava ambíguo qual mídia recebia o shader numa situação de performance.
+
+### Decisão
+Cada linha de layer apresenta um combo de largura integral `FX DA LAYER`, com a mídia associada identificada na linha. A primeira opção restaura `Mídia (sem shader)`; as demais atribuem um modo àquela layer. O combo do inspector continua para ajustes da layer selecionada. O controle `FX GLOBAL` permanece separado e rotulado como efeito sobre o frame completo. A lista começa pela frente e declara isso no cabeçalho.
+
+### Consequências
+A atribuição pode ser conferida e alterada no ponto de origem, sem criar um segundo modelo de layers nem alterar render, composição, mídia ou DMX. A altura das linhas aumenta para dar espaço legível ao seletor; os comandos de opacidade, áudio, ordem e remoção seguem na linha superior.

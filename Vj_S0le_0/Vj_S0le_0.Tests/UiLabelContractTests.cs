@@ -69,6 +69,20 @@ public class UiLabelContractTests
     }
 
     [Fact]
+    public void LayerShaderPicker_IsVisibleOnEachLayerRowAndSeparateFromGlobalFx()
+    {
+        var xaml = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.xaml"));
+        var panels = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.Panels.cs"));
+
+        Assert.Contains("// LAYERS · FRENTE NO TOPO", xaml);
+        Assert.Contains("FX DA LAYER · Mídia (sem shader)", panels);
+        Assert.Contains("FX DA LAYER · gen:", panels);
+        Assert.Contains("FX GLOBAL", xaml);
+        Assert.Contains("Os FX por layer são escolhidos na própria linha da fonte", xaml);
+        Assert.Contains("SetLayerGenMode(pickerLayer", panels);
+    }
+
+    [Fact]
     public void ArtNetDiscoveryDoesNotBlockTheWpfDispatcher()
     {
         var code = ReadSource(Path.Combine("Vj_S0le_0", "Lighting", "LightingConfigWindow.xaml.cs"));
@@ -296,7 +310,8 @@ public class UiLabelContractTests
         Assert.Contains("\"gen_mode\"", doc);
         Assert.Contains("LayerShaderCombo", xaml);
         Assert.Contains("LayerShaderCombo_SelectionChanged", xaml);
-        Assert.Contains("SHADER DA LAYER SELECIONADA", xaml);
+        Assert.Contains("AJUSTES DA LAYER SELECIONADA", xaml);
+        Assert.Contains("FX DA LAYER · Mídia (sem shader)", ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.Panels.cs")));
         Assert.Contains("ESCALA DO SHADER NA LAYER", xaml);
         Assert.Contains("MISTURA SHADER / MÍDIA", xaml);
         Assert.Contains("↑ Frente", ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.Panels.cs")));

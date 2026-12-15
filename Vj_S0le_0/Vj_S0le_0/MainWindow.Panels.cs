@@ -540,9 +540,7 @@ public partial class MainWindow
             var data = layer.Data;
             var uri = data?.MediaUri ?? layer.Source.Uri;
             var name = data?.Name ?? Path.GetFileName(uri);
-            var tag = !string.IsNullOrEmpty(data?.GenMode)
-                ? "GEN"
-                : string.IsNullOrEmpty(uri) ? "EMPTY" : UriPrefix(uri);
+            var tag = string.IsNullOrEmpty(uri) ? "VAZIA" : UriPrefix(uri);
             var selected = layerIndex == _selectedLayerIndex;
             var row = new Grid
             {
@@ -552,8 +550,16 @@ public partial class MainWindow
                     : Brushes.Transparent,
                 Cursor = System.Windows.Input.Cursors.Hand
             };
-            row.MouseLeftButtonDown += (_, _) =>
+            row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            row.MouseLeftButtonDown += (_, e) =>
             {
+                var source = e.OriginalSource as DependencyObject;
+                while (source != null && !ReferenceEquals(source, row))
+                {
+                    if (source is System.Windows.Controls.ComboBox) return;
+                    source = VisualTreeHelper.GetParent(source);
+                }
                 _selectedLayerIndex = layerIndex;
                 RefreshMappingContext();
                 RefreshLayers();
@@ -587,6 +593,66 @@ public partial class MainWindow
                 Foreground = drafted ? (Brush)FindResource("Acc") : (Brush)FindResource("Text"),
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 VerticalAlignment = System.Windows.VerticalAlignment.Center
+            };
+            // O FX aparece dentro da própria linha da fonte, sem depender do inspector.
+            var shaderPicker = new System.Windows.Controls.ComboBox
+            {
+                FontSize = 8,
+                Height = 22,
+                Margin = new Thickness(2, 2, 2, 0),
+                Padding = new Thickness(3, 0, 2, 0),
+                ToolTip = "Shader desta layer. Mídia mantém a fonte original; os modos gen: compõem sobre ela."
+            };
+            shaderPicker.Items.Add(new ComboBoxItem { Content = "FX DA LAYER · Mídia (sem shader)", Tag = "" });
+            foreach (var modeName in GenerativeModule.Modes)
+            {
+                shaderPicker.Items.Add(new ComboBoxItem
+                {
+                    Content = GenerativeModule.ModeRequiresFeedback(modeName)
+                        ? $"FX DA LAYER · gen: {modeName} (só global)"
+                        : $"FX DA LAYER · gen: {modeName}",
+                    Tag = modeName,
+                    IsEnabled = !GenerativeModule.ModeRequiresFeedback(modeName)
+                });
+            }
+            var selectedShaderIndex = 0;
+            if (!string.IsNullOrWhiteSpace(data?.GenMode))
+            {
+                var normalizedMode = GenerativeModule.NormalizeModeName(data!.GenMode);
+                for (var shaderIndex = 1; shaderIndex < shaderPicker.Items.Count; shaderIndex++)
+                {
+                    if (string.Equals((shaderPicker.Items[shaderIndex] as ComboBoxItem)?.Tag as string,
+                            normalizedMode, StringComparison.Ordinal))
+                    {
+                        selectedShaderIndex = shaderIndex;
+                        break;
+                    }
+                }
+            }
+            shaderPicker.SelectedIndex = selectedShaderIndex;
+            var pickerLayer = layer;
+            var pickerIndex = layerIndex;
+            shaderPicker.PreviewMouseLeftButtonDown += (_, _) =>
+            {
+                if (_selectedLayerIndex == pickerIndex) return;
+                _selectedLayerIndex = pickerIndex;
+                row.Background = new SolidColorBrush(Color.FromArgb(0x26, 0x45, 0xC8, 0xF0));
+                RefreshMappingContext();
+            };
+            shaderPicker.SelectionChanged += (_, _) =>
+            {
+                if (_scenes == null || _project == null || shaderPicker.SelectedItem is not ComboBoxItem item)
+                    return;
+                var mode = item.Tag as string;
+                if (!_scenes.SetLayerGenMode(pickerLayer, string.IsNullOrEmpty(mode) ? null : mode)) return;
+                _selectedLayerIndex = pickerIndex;
+                _project.MarkDirty("layer-gen-mode");
+                _layerSig = "";
+                RefreshMappingContext();
+                RefreshLayers();
+                StatusText.Text = string.IsNullOrEmpty(mode)
+                    ? "Status: shader removido desta layer — mídia original"
+                    : $"Status: FX '{GenerativeModule.NormalizeModeName(mode)}' aplicado à layer";
             };
             const double opTrackW = 42;
             var opFill = new Border
@@ -747,12 +813,17 @@ public partial class MainWindow
             }
             Grid.SetColumn(tagBlock, 0);
             Grid.SetColumn(nameText, 1);
+            Grid.SetRow(nameText, 0);
+            Grid.SetColumn(shaderPicker, 0);
+            Grid.SetRow(shaderPicker, 1);
+            Grid.SetColumnSpan(shaderPicker, 6);
             Grid.SetColumn(opPanel, 2);
             Grid.SetColumn(audioPanel, 3);
             Grid.SetColumn(zPanel, 4);
             Grid.SetColumn(rowDel, 5);
             row.Children.Add(tagBlock);
             row.Children.Add(nameText);
+            row.Children.Add(shaderPicker);
             row.Children.Add(opPanel);
             row.Children.Add(audioPanel);
             row.Children.Add(zPanel);

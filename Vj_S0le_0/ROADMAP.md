@@ -11,7 +11,7 @@ Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 - [ ] Otimizar o fallback: build validada mostrou cerca de 15 FPS; investigar pitch real com `IMF2DBuffer::Lock2D` ou decode MF por software.
 
 ### Composição por layer e escala de shader (2026-12-15)
-- [x] Tornar a seleção do shader visível junto à lista de layers e expor a ordem FRENTE/FUNDO.
+- [x] Tornar o seletor `FX DA LAYER` visível em cada linha da fonte e expor a ordem FRENTE/FUNDO; diferenciar do FX GLOBAL.
 - [x] Persistir escala generativa por layer, com draft de Preview/Take, independente do enquadramento da mídia e do FX global.
 - [x] Persistir opacidade/mistura do shader por layer, independente das outras layers e do FX global.
 - [x] Compor o shader sobre a mídia da mesma layer e respeitar mistura alpha independente por layer.
