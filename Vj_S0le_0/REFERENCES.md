@@ -1603,3 +1603,12 @@ de contraste viraram a linha de base dos itens I1–I9.
 |---|---|---|
 | [OBS Studio — source transform / bounding box](https://obsproject.com/kb/source-transform) | O bounding box do preview envolve a fonte **como ela é exibida**; com letterbox o box segue o conteúdo visível, não o retângulo teórico. | `GetOverlayQuadPx` espelha `GetLayerQuad`: bounds = quad visível (letterbox), não o rect cru. |
 | [Resolume — clip aspect / bounds](https://resolume.com/support/en/) | Clips mantêm aspecto da fonte ao redimensionar pelas bordas; Shift/modificadores liberam o aspecto. | Resize uniforme sob "fit" (aspecto travado), Shift+drag = livre. |
+
+## 2026-12-15-midi-pads — ações de pad para APC40/APC25 (Fase A)
+
+| Fonte | O que foi observado | Aplicação no projeto |
+|---|---|---|
+| [openVJ — clip grid + MIDI learn](https://github.com/openwave-studio/openvj) | Modelo quase idêntico ao nosso: clip grid layers×colunas, header de coluna = launch da coluna inteira, learn Cmd+M com comportamentos Fader/Toggle/Press/Hold por mapping. | Valida o desenho: ações de pad (`layer.visible` toggle, `layer.select`, `layer.genmode.cycle`) como mappings normais com learn — não um modo especial. Comportamento Press/Toggle do openVJ fica como evolução futura do `MidiMappingData` se o edge-gate atual se mostrar insuficiente. |
+| [Protocolo APC40 mkII (AKAI)](https://openaudiovisual.com/controllers/akai-apc40-mk2/) | Clip launch = notes por canal de track; scene launch = notes 82-86; bank/select mudam a janela visível do grid. | Nosso `NoteNameForDevice` já decodifica APC40/APC Key 25; ações novas usam o mesmo edge-gate de `scene.switch` (note-on ou CC≥64) — pads são o controle pretendido, faders contínuos não são. |
+| [Phosphor — "Listen" em qualquer controle](https://phosphorfx.com/) | Learn por controle direto na UI (botão direito → Listen), não só overlay central. | O MIDI MAP overlay (Ctrl+M) já cobre; click-to-learn direto nos pads da futura pad grid (Fase B) segue o mesmo padrão. |
+| [Verso — esquema OSC `/composition/layers/N/clips/M/connect`](https://github.com/elisalien/verso) | Convenção de endereçamento layer/clip adotada por VJs open-source. | Reforça índice RAW de layer como target estável de mappings (layers ocultas continuam endereçáveis — resolvido `EditingLayers` as filtraria). |

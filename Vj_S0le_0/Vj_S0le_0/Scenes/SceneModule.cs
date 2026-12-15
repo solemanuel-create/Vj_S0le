@@ -812,6 +812,65 @@ public sealed class SceneModule : IModule
     }
 
     /// <summary>
+    /// Layer visibility addressed by RAW index in the editing scene's layer
+    /// list — unlike the resolved <see cref="EditingLayers"/>, hidden layers
+    /// stay reachable so a pad can switch them back on. Visibility is a
+    /// structural op (comment at the draft block): committed directly, no
+    /// audition draft. Caller decides when to mark dirty. Returns the new
+    /// visible state via <paramref name="visible"/>.
+    /// </summary>
+    public bool ToggleLayerVisible(int layerIndex, out bool visible)
+    {
+        lock (_gate)
+        {
+            visible = false;
+            var editIndex = EditingSceneIndex;
+            var scenes = _project.Current.Scenes;
+            if (editIndex < 0 || editIndex >= scenes.Count) return false;
+            var layers = scenes[editIndex].Layers;
+            if (layerIndex < 0 || layerIndex >= layers.Count) return false;
+            var layer = layers[layerIndex];
+            layer.Visible = !layer.Visible;
+            visible = layer.Visible;
+            RefreshAfterEdit(editIndex);
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Advances the generative shader of the layer at RAW index in the
+    /// editing scene to the next entry of
+    /// <see cref="Generative.GenerativeModule.Modes"/> (wraps; a media layer
+    /// with no gen_mode starts at the first mode). Visual edit — goes to the
+    /// audition draft while <see cref="PreviewDiverges"/>. Returns the new
+    /// normalized mode name, or null when the index is invalid.
+    /// </summary>
+    public string? CycleLayerGenMode(int layerIndex)
+    {
+        lock (_gate)
+        {
+            var editIndex = EditingSceneIndex;
+            var scenes = _project.Current.Scenes;
+            if (editIndex < 0 || editIndex >= scenes.Count) return null;
+            var layers = scenes[editIndex].Layers;
+            if (layerIndex < 0 || layerIndex >= layers.Count) return null;
+            var modes = Generative.GenerativeModule.Modes;
+            var current = layers[layerIndex].GenMode;
+            var index = current == null ? -1
+                : Array.IndexOf(modes, Generative.GenerativeModule.NormalizeModeName(current));
+            var mode = modes[(index + 1) % modes.Length];
+            if (PreviewDiverges)
+                EnsureDraft(layers[layerIndex]).GenMode = mode;
+            else
+            {
+                layers[layerIndex].GenMode = mode;
+                RefreshAfterEdit(editIndex);
+            }
+            return mode;
+        }
+    }
+
+    /// <summary>
     /// Per-layer aspect mode (schema v23): "fit" letterboxes inside the rect,
     /// "cover" fills cropping overflow, "stretch" ignores aspect; null/empty
     /// inherits the global <c>RenderModule.MediaMode</c>. Visual edit — goes

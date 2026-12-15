@@ -367,4 +367,49 @@ public class SceneModuleTests : IDisposable
         Assert.Equal(0, scenes.PendingDraftCount);
         Assert.Equal(0.8, data.Opacity, 3);
     }
+
+    [Fact]
+    public void ToggleLayerVisible_HidesAndReshows_ByRawIndex()
+    {
+        var (scenes, project) = Create();
+        var scene = project.Current.Scenes[scenes.ActiveSceneIndex];
+        var data = Layer("pad", "img:a.png");
+        scene.Layers.Add(data);
+        scenes.Reapply();
+
+        // Índice raw inclui layers ocultas — EditingLayers as filtraria.
+        Assert.True(scenes.ToggleLayerVisible(0, out var visible));
+        Assert.False(visible);
+        Assert.False(data.Visible);
+        Assert.Empty(scenes.EditingLayers);
+
+        Assert.True(scenes.ToggleLayerVisible(0, out visible));
+        Assert.True(visible);
+        Assert.True(data.Visible);
+        Assert.Single(scenes.EditingLayers);
+
+        Assert.False(scenes.ToggleLayerVisible(9, out _)); // fora do range
+    }
+
+    [Fact]
+    public void CycleLayerGenMode_AdvancesWraps_AndStartsFromMedia()
+    {
+        var (scenes, project) = Create();
+        var scene = project.Current.Scenes[scenes.ActiveSceneIndex];
+        var data = Layer("fx", "");
+        scene.Layers.Add(data);
+        scenes.Reapply();
+
+        // Sem gen_mode (mídia) o primeiro ciclo entra no modo 0.
+        Assert.Equal("noise", scenes.CycleLayerGenMode(0));
+        Assert.Equal("noise", data.GenMode);
+        Assert.Equal("geometry", scenes.CycleLayerGenMode(0));
+        Assert.Equal("geometry", data.GenMode);
+
+        // Volta ao início depois do último modo.
+        data.GenMode = Vj_S0le_0.Generative.GenerativeModule.Modes[^1];
+        Assert.Equal("noise", scenes.CycleLayerGenMode(0));
+
+        Assert.Null(scenes.CycleLayerGenMode(9)); // fora do range
+    }
 }

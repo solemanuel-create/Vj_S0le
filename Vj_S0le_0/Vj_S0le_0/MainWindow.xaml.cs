@@ -751,7 +751,12 @@ public partial class MainWindow : System.Windows.Window
             var active = Math.Clamp(_scenes.ActiveSceneIndex, 0, doc.Scenes.Count - 1);
             var layers = doc.Scenes[active].Layers;
             for (var i = 0; i < layers.Count; i++)
+            {
                 _midiMapItems.Add(("layer.opacity", i, $"Opacidade camada {i + 1} ({doc.Scenes[active].Name})"));
+                _midiMapItems.Add(("layer.visible", i, $"Camada {i + 1} — liga/desliga ({layers[i].Name})"));
+                _midiMapItems.Add(("layer.select", i, $"Camada {i + 1} — selecionar no inspector"));
+                _midiMapItems.Add(("layer.genmode.cycle", i, $"Camada {i + 1} — shader (próximo)"));
+            }
         }
 
         if (_midiMapItems.Count == 0)
@@ -2149,6 +2154,7 @@ public partial class MainWindow : System.Windows.Window
         _scenes = new SceneModule(_project, _media, _logger);
         _midi = new MidiModule(_project, _scenes, _logger, _midiInSpec, _midiOutSpec);
         _midi.MappingsChanged += OnMidiMappingsChanged;
+        _midi.SelectLayerRequested += OnMidiSelectLayer;
         var pianoWebcam = string.IsNullOrWhiteSpace(_pianoWebcamSpec) ? _webcamUri : _pianoWebcamSpec;
         _piano = new PianoModule(_project, _media, _midi, _logger, pianoWebcam,
             autoEnable: !_smokePiano, forceEnable: _pianoArg);

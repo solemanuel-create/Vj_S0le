@@ -98,6 +98,14 @@ public MidiLearnTarget Learn { get; private set; } = MidiLearnTarget.None;
     /// <summary>Raised after a mapping is captured or removed ("MIDI MAP" rows refresh).</summary>
     public event Action<string>? MappingsChanged;
 
+    /// <summary>
+    /// Raised by the "layer.select" action with the RAW layer index in the
+    /// editing scene. Selection lives in the UI (_selectedLayerIndex over the
+    /// resolved EditingLayers), so the module only announces — MainWindow
+    /// converts raw→resolved and refreshes.
+    /// </summary>
+    public event Action<int>? SelectLayerRequested;
+
     public MidiSettings Settings => _project.Current.Midi;
 
     public MidiModule(
@@ -459,6 +467,49 @@ public MidiLearnTarget Learn { get; private set; } = MidiLearnTarget.None;
                     }
                 }
                 return;
+
+            // Pad-style actions (APC clip launch semantics): edge-triggered —
+            // note-on, or CC rising through the >=64 gate like scene.switch.
+            // Mapping a continuous fader to these retriggers per message;
+            // pads/buttons are the intended control.
+            case "layer.visible":
+            {
+                if (message.IsNoteOff) return;
+                if (message.IsControlChange && message.Data2 < 64) return;
+                if (!int.TryParse(mapping.Target, NumberStyles.Integer, CultureInfo.InvariantCulture, out var lv)) return;
+                if (_scenes.ToggleLayerVisible(lv, out var visible))
+                {
+                    MappingsApplied++;
+                    _project.MarkDirty("midi-layer-visible");
+                    _logger.Info($"[MIDI] apply layer.visible -> layer {lv} visible={visible}");
+                }
+                return;
+            }
+
+            case "layer.genmode.cycle":
+            {
+                if (message.IsNoteOff) return;
+                if (message.IsControlChange && message.Data2 < 64) return;
+                if (!int.TryParse(mapping.Target, NumberStyles.Integer, CultureInfo.InvariantCulture, out var gm)) return;
+                var mode = _scenes.CycleLayerGenMode(gm);
+                if (mode != null)
+                {
+                    MappingsApplied++;
+                    _project.MarkDirty("midi-genmode");
+                    _logger.Info($"[MIDI] apply layer.genmode.cycle -> layer {gm} mode={mode}");
+                }
+                return;
+            }
+
+            case "layer.select":
+            {
+                if (message.IsNoteOff) return;
+                if (message.IsControlChange && message.Data2 < 64) return;
+                if (!int.TryParse(mapping.Target, NumberStyles.Integer, CultureInfo.InvariantCulture, out var sel)) return;
+                SelectLayerRequested?.Invoke(sel);
+                MappingsApplied++;
+                return;
+            }
         }
     }
 

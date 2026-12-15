@@ -42,6 +42,33 @@ public partial class MainWindow
 
     private LayerData? SelectedLayerData() => SelectedSceneLayer()?.Data;
 
+    /// <summary>
+    /// MIDI "layer.select": o alvo do mapping é o índice RAW na lista de
+    /// layers da cena em edição (inclui layers ocultas, que não aparecem em
+    /// EditingLayers). Converte para o índice resolvido — layers ocultas não
+    /// têm chip/fader no inspector, então o pedido é ignorado para elas.
+    /// </summary>
+    private void OnMidiSelectLayer(int rawIndex)
+    {
+        if (_scenes == null || _project == null) return;
+        var editIndex = _scenes.EditingSceneIndex;
+        var scenes = _project.Current.Scenes;
+        if (editIndex < 0 || editIndex >= scenes.Count) return;
+        var raw = scenes[editIndex].Layers;
+        if (rawIndex < 0 || rawIndex >= raw.Count) return;
+        var id = raw[rawIndex].Id;
+        var resolved = _scenes.EditingLayers;
+        for (var i = 0; i < resolved.Count; i++)
+        {
+            if (resolved[i].Data?.Id != id) continue;
+            _selectedLayerIndex = i;
+            RefreshLayers();
+            RefreshMappingContext();
+            RefreshLayerOverlays();
+            return;
+        }
+    }
+
     private void PositionLayerXYDot()
     {
         if (LayerXYDot == null || LayerXYPad == null) return;

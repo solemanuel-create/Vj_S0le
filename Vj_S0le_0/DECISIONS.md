@@ -1790,3 +1790,35 @@ há splitters redimensionáveis hoje; quando existirem, entram como campos
 novos no mesmo `UiWorkspaceData` sem quebrar schema (dict extensível).
 Expanders criados em code-behind (se houver) ficam fora do capture —
 hoje todos os persistidos são declarativos no XAML.
+
+## ADR-006 — Ações MIDI de pad (Fase A): layer.visible/select/genmode.cycle
+
+**Contexto:** pedido do usuário — organizar layers como pads mapeáveis em
+controladores APC40/APC25 (e compatíveis), sem quebrar o projeto. O
+`MidiModule` já tinha learn + mappings persistidos, mas `Apply()` só
+despachava `scene.switch` e `layer.opacity`.
+
+**Decisão:**
+- Novas ações despachadas em `MidiModule.Apply`, todas **edge-triggered**
+  (note-on ou CC≥64, mesmo gate de `scene.switch`):
+  - `layer.visible` — toggle de `LayerData.Visible` via novo
+    `SceneModule.ToggleLayerVisible(int, out bool)` endereçado por índice
+    **raw** (layers ocultas não aparecem em `EditingLayers`, mas precisam
+    voltar). Visibilidade é op estrutural → commit direto, sem draft.
+  - `layer.genmode.cycle` — avança o shader generativo da layer via novo
+    `SceneModule.CycleLayerGenMode(int)` (wrap em `GenerativeModule.Modes`,
+    layer de mídia começa no modo 0; draft-aware como os demais edits
+    visuais).
+  - `layer.select` — evento `SelectLayerRequested` (o módulo não conhece
+    `_selectedLayerIndex`); `MainWindow.OnMidiSelectLayer` converte
+    raw→resolvido por `LayerData.Id` e ignora layers ocultas.
+- MIDI MAP (Ctrl+M) ganha 3 linhas por layer: liga/desliga, selecionar,
+  shader próximo — targets int, learn genérico já existente.
+- Convenção APC (pads = clip launch/toggle) registrada em REFERENCES.md;
+  preset automático por device e LED feedback ficam para fases futuras.
+
+**Trade-offs:** mapeamentos `layer.*` usam índice raw — reordenar layers
+invalida o alvo (mesmo comportamento de `layer.opacity` hoje); um banco
+de pads (Fase B/C) poderá re-semear por posição de pad em vez de índice.
+Ações edge-triggered em CC contínuo disparam por mensagem ≥64 — documentado
+no código; o controle pretendido é pad/botão.
