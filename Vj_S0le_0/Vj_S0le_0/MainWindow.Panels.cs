@@ -12,6 +12,7 @@ using Brushes = System.Windows.Media.Brushes;
 using FontFamily = System.Windows.Media.FontFamily;
 using Orientation = System.Windows.Controls.Orientation;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using Vj_S0le_0.Audio;
 using Vj_S0le_0.Cinema;
 using Vj_S0le_0.Core;
@@ -720,6 +721,42 @@ public partial class MainWindow
     /// de pad/clip launch); Shift+clique = seleciona para editar. Badge "M"
     /// quando a layer tem mapping MIDI.
     /// </summary>
+    // Cache de thumbnails do deck: chave = path resolvido + ticks do arquivo
+    // (recarrega se a imagem for substituida em disco). null = falhou/nao imagem.
+    private readonly Dictionary<string, ImageSource?> _padThumbCache = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Thumbnail da layer para o slot do deck — só imagens WPF por ora
+    /// (vídeo exigiria decoder de frame; fica no backlog).</summary>
+    private ImageSource? TryPadThumb(string? mediaUri)
+    {
+        if (string.IsNullOrEmpty(mediaUri) || !SceneModule.IsImageFile(mediaUri)) return null;
+        var path = ProjectStore.ResolveMediaPath(mediaUri);
+        if (!File.Exists(path)) return null;
+        var key = $"{path}|{File.GetLastWriteTimeUtc(path).Ticks}";
+        if (_padThumbCache.TryGetValue(key, out var cached)) return cached;
+        ImageSource? bmp = null;
+        try
+        {
+            var b = new BitmapImage();
+            b.BeginInit();
+            b.UriSource = new Uri(path, UriKind.Absolute);
+            b.DecodePixelWidth = 220;
+            b.CacheOption = BitmapCacheOption.OnLoad;
+            b.EndInit();
+            b.Freeze();
+            bmp = b;
+        }
+        catch { /* thumbnail é best-effort — cai no thumb colorido */ }
+        _padThumbCache[key] = bmp;
+        // evita crescimento ilimitado: mantém as 64 entradas mais recentes
+        if (_padThumbCache.Count > 64)
+        {
+            var first = _padThumbCache.Keys.First();
+            _padThumbCache.Remove(first);
+        }
+        return bmp;
+    }
+
     private void RefreshLayerPads()
     {
         if (LayerPadsPanel == null || _scenes == null || _project == null) return;
@@ -781,6 +818,7 @@ public partial class MainWindow
             if (string.IsNullOrEmpty(name)) name = "layer";
 
             var opacity = Math.Clamp(data.Opacity, 0.0, 1.0);
+            var padImg = TryPadThumb(data.MediaUri);
             var thumbBrush = genMode != null
                 ? new SolidColorBrush(Color.FromArgb(0x55, 0xFF, 0xB3, 0x40))
                 : data.MediaUri != null
@@ -798,7 +836,7 @@ public partial class MainWindow
             var pad = new Border
             {
                 Width = 108,
-                Height = 68,
+                Height = 84,
                 Margin = new Thickness(0, 0, 5, 5),
                 Padding = new Thickness(6, 3, 6, 2),
                 CornerRadius = new CornerRadius(3),
@@ -823,7 +861,7 @@ public partial class MainWindow
 
             var grid = new Grid();
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(18) });
+            grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(30) });
             grid.RowDefinitions.Add(new RowDefinition());
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(4) });
@@ -873,11 +911,13 @@ public partial class MainWindow
 
             var thumb = new Border
             {
-                Height = 18,
+                Height = 30,
                 Margin = new Thickness(0, 2, 0, 3),
                 CornerRadius = new CornerRadius(2),
-                Background = thumbBrush,
-                Child = new TextBlock
+                Background = padImg != null
+                    ? new ImageBrush(padImg) { Stretch = Stretch.UniformToFill }
+                    : thumbBrush,
+                Child = padImg != null ? null : new TextBlock
                 {
                     Text = extGlyph,
                     Style = (Style)FindResource("Mono"),
@@ -979,7 +1019,7 @@ public partial class MainWindow
         var addPad = new Border
         {
             Width = 108,
-            Height = 68,
+            Height = 84,
             Margin = new Thickness(0, 0, 5, 5),
             CornerRadius = new CornerRadius(3),
             Cursor = System.Windows.Input.Cursors.Hand,

@@ -29,6 +29,17 @@ public sealed class SceneModule : IModule
     public static bool IsMediaFile(string? path)
         => !string.IsNullOrEmpty(path) && MediaExts.Contains(Path.GetExtension(path));
 
+    // Subconjunto decodificável por BitmapImage (WPF) — usado para thumbnails
+    // de clipes no deck. .wdp fica de fora (WPF não decodifica).
+    private static readonly HashSet<string> ImageExts = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".png", ".jpg", ".jpeg", ".bmp", ".gif", ".tif", ".tiff", ".ico"
+    };
+
+    /// <summary>True se o path é imagem decodificável por WPF (thumbnail).</summary>
+    public static bool IsImageFile(string? path)
+        => !string.IsNullOrEmpty(path) && ImageExts.Contains(Path.GetExtension(path));
+
     // Imagens (decode WPF) + vídeos (Media Foundation). Formatos que o MF não
     // decodifica caem em MissingMediaSource/WPF fallback — a extensão só
     // controla se o arquivo ENTRA no banco/picker, não se toca.
