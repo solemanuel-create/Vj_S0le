@@ -69,6 +69,12 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - **2026-12-15 (fatia 2, mesmo dia) — `[IA-devin]`:** SISTEMA subdividida → 5ª aba **SAÍDA** (audio reativo + monitor out/driver + saida/projetor); cabeçalho de abas em 2 linhas (coluna tem 252 px). **Aba contextual por workspace:** `_inspectorTabLive`/`_inspectorTabMapping` lembram a última aba por workspace LIVE/MAP, default MAPA; `WorkspaceModeBtn_Click` → `ApplyWorkspaceInspectorTab`. `CfgAudio_Click` → aba SAÍDA. Build limpo, suíte **179/179** (cópia isolada). Também nesta sessão: fix vídeo de pasta (exts do picker decodificadas no `MediaModule` + `MediaMode=Fit` no `VideoPick_Click` — commit `8337a8d`).
 - **Working tree:** WIP de outras IAs intacto e **não commitado** (`LightingConfigWindow.*`, `DmxInput.cs`, `QlcInterop.cs`, `LightingInteropTests.cs`, `QlcExportTool.cs` — interop DMX schema v21). Este commit staged apenas `MainWindow.xaml`, `MainWindow.xaml.cs`, `UiLabelContractTests.cs` e docs.
 
+### 2026-12-15 — `[IA-devin]` I7 fatia 4: MainWindow.Osc.cs
+
+- **Entregue:** bloco `// OSC (Fase 19)` (~198 linhas) → `MainWindow.Osc.cs`, incluindo `_syncingOscUi` (uso exclusivo no painel). `_osc` ficou no principal — criado no boot e referenciado por outros domínios.
+- **Validação:** suíte **204/204** em `%TEMP%\vjs0le_i4check`.
+- **Próximas fatias I7:** Deck/transport (linhas ~7700+), Mapping/advanced output, mídia, GL draw/project open-save (bloco 6234+ no arquivo pré-extração).
+
 ### 2026-12-15 — `[IA-devin]` I7 fatia 3: MainWindow.Lighting.cs
 
 - **Entregue:** bloco `// LIGHT` inteiro (~543 linhas, o maior restante) → `MainWindow.Lighting.cs`, incluindo os campos privados `_lightingSelected*`/`_*Signature`/`_syncingLightingUi`/`_lightingEditorKind` (verificado zero uso fora do bloco). Usings extras vs. template: `System.Globalization`, `Vj_S0le_0.Core`.
