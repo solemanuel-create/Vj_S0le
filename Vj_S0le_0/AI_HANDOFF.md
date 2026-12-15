@@ -69,6 +69,12 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - **2026-12-15 (fatia 2, mesmo dia) — `[IA-devin]`:** SISTEMA subdividida → 5ª aba **SAÍDA** (audio reativo + monitor out/driver + saida/projetor); cabeçalho de abas em 2 linhas (coluna tem 252 px). **Aba contextual por workspace:** `_inspectorTabLive`/`_inspectorTabMapping` lembram a última aba por workspace LIVE/MAP, default MAPA; `WorkspaceModeBtn_Click` → `ApplyWorkspaceInspectorTab`. `CfgAudio_Click` → aba SAÍDA. Build limpo, suíte **179/179** (cópia isolada). Também nesta sessão: fix vídeo de pasta (exts do picker decodificadas no `MediaModule` + `MediaMode=Fit` no `VideoPick_Click` — commit `8337a8d`).
 - **Working tree:** WIP de outras IAs intacto e **não commitado** (`LightingConfigWindow.*`, `DmxInput.cs`, `QlcInterop.cs`, `LightingInteropTests.cs`, `QlcExportTool.cs` — interop DMX schema v21). Este commit staged apenas `MainWindow.xaml`, `MainWindow.xaml.cs`, `UiLabelContractTests.cs` e docs.
 
+### 2026-12-15 — `[IA-devin]` I7 fatia 9: MainWindow.ConsoleUi.cs
+
+- **Entregue:** Console UI (~547 linhas) → `MainWindow.ConsoleUi.cs`.
+- **Validação:** suíte **204/204** em `%TEMP%\vjs0le_i4check`.
+- **Restante no cluster:** direct manipulation (~6259→6675), scene mgmt + LAYERS, DECK (strip/crossfader/opacity), LAYER XY pad, handlers, PROGRAM OUT, output transform — marcadores `----` seguem válidos (shift -547 a partir de 6806 antigo).
+
 ### 2026-12-15 — `[IA-devin]` I7 fatia 8: MainWindow.Inspector.cs
 
 - **Entregue:** inspector tabs I1 + menu Configurações + `ApplyProjectToRuntime` + fingerprint (~176 linhas) → `MainWindow.Inspector.cs`.

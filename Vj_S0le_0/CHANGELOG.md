@@ -5,6 +5,7 @@ Historico de mudancas no formato Keep a Changelog.
 ## [Unreleased]
 
 ### Added
+- **I7 fatia 9 — split do code-behind:** Console UI (~547 linhas — chrome, painel // WALL, dual monitors, frames prontos, overlay de layers) migrou para **`MainWindow.ConsoleUi.cs`** + campos `_wallPanelSig`/`_monitorFrameW/H`. Suíte **204/204** em cópia isolada.
 - **I7 fatia 8 — split do code-behind:** abas contextuais do inspector (I1), menu Configurações, `ApplyProjectToRuntime` e chip de fingerprint (~176 linhas) migraram para **`MainWindow.Inspector.cs`**. `_inspectorTabLive/Mapping` compartilhados com Workspaces via partial. Suíte **204/204** em cópia isolada.
 - **I7 fatia 7 — split do code-behind:** chrome de menus (~178 linhas — menu bar, devices overlay, ajuda guiada, Opções, Configurações, `ToggleTestCard`) migrou para **`MainWindow.Menus.cs`** junto com `_devicesPopulating`. `UiLabelContractTests` ganhou helper `ReadMainWindowCode()` que concatena todos os partials `MainWindow*.cs` — contratos futuros não quebram mais a cada extração. Suíte **204/204** em cópia isolada.
 - **I7 fatia 6 — split do code-behind:** bloco Recording H.264 (~227 linhas — `ToggleRecording`, `StartRecording`, `TickCliRecord`, `UpdateRecordUi`, smoke de gravação, `DecodeCheck`) migrou para **`MainWindow.Recording.cs`**. `_recorder`/`_recordArg` ficaram no principal (draw loop, menu, cleanup). Suíte **204/204** em cópia isolada.
