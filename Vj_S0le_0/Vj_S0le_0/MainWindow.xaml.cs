@@ -167,7 +167,6 @@ public partial class MainWindow : System.Windows.Window
     private string _layerSig = "";
     private string _matrixSig = "";
     private string _workspaceMode = "live";
-     private string _monitorSize = "medium";
     private int _selectedLayerIndex;
     private (SceneLayer Layer, double StartOpacity, double StartX, Border Track, Border Fill, TextBlock Val)? _layerOpDrag;
     private string? _cinemaDragCueId;
@@ -315,7 +314,6 @@ public partial class MainWindow : System.Windows.Window
         ParseArgs(App.StartupArgs);
         PreviewKeyDown += MainWindow_PreviewKeyDown;
         PreviewLayerOverlay.SizeChanged += (_, _) => RefreshLayerOverlays();
-        CompositionLayerOverlay.SizeChanged += (_, _) => RefreshLayerOverlays();
     }
 
     private void MainWindow_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
@@ -570,6 +568,19 @@ public partial class MainWindow : System.Windows.Window
                 e.Handled = true;
                 return;
             }
+        }
+
+        // Delete/Backspace remove a layer selecionada — mesmo caminho do
+        // botão "−" do // LAYERS. Ignorado com foco em TextBox (digitação)
+        // e com o editor de mapping aberto (que já tem seu próprio Delete).
+        if (!ctrl && !e.IsRepeat
+            && (e.Key == System.Windows.Input.Key.Delete || e.Key == System.Windows.Input.Key.Back)
+            && _scenes != null
+            && System.Windows.Input.Keyboard.FocusedElement is not System.Windows.Controls.TextBox)
+        {
+            DeleteSelectedLayer();
+            e.Handled = true;
+            return;
         }
 
         if (_scenes != null && e.Key >= System.Windows.Input.Key.D1 && e.Key <= System.Windows.Input.Key.D9)
@@ -8181,19 +8192,21 @@ void main()
         LiveWorkspaceBtn.Style = (Style)FindResource(mapping ? "SegBtn" : "SegBtnOn");
         MappingWorkspaceBtn.Style = (Style)FindResource(mapping ? "SegBtnOn" : "SegBtn");
         if (WorkspaceModeText != null)
-            WorkspaceModeText.Text = mapping ? "MAPPING STAGE" : "LIVE OUTPUT";
+            WorkspaceModeText.Text = mapping ? "MAPPING STAGE" : "COMPOSITION / PROGRAMA";
         if (OutInfoText != null)
             OutInfoText.Text = mapping
                 ? "source → slice → mesh → output"
-                : "layers → composition → output (preview = cópia)";
+                : "O QUE VAI À SAÍDA";
         RefreshDualMonitors();
     }
 
     private void RefreshDualMonitors()
     {
-        if (DualMonitorPanel == null) return;
+        if (PreviewMonitorCard == null) return;
         var mapping = string.Equals(_workspaceMode, "mapping", StringComparison.OrdinalIgnoreCase);
-        DualMonitorPanel.Visibility = mapping ? Visibility.Collapsed : Visibility.Visible;
+        // Live Deck: no mapping stage o PREVIEW sai de cena e o PROGRAM
+        // (canvas GL) fica — o operador precisa ver o output enquanto mapeia.
+        PreviewMonitorCard.Visibility = mapping ? Visibility.Collapsed : Visibility.Visible;
         if (mapping) return;
 
         // PREVIEW is a non-committed projection of the same render graph that
@@ -8223,7 +8236,8 @@ void main()
                 ? "advanced output"
                 : "live composition";
         var compositionFboState = _render?.CompositionOutputReady == true ? "FBO ready" : "FBO standby";
-        CompositionMonitorText.Text = $"programa · {compositionState} · {compositionFboState}";
+        if (ProgramStatusText != null)
+            ProgramStatusText.Text = $"programa · {compositionState} · {compositionFboState}";
 
         var previewSynced = _render?.IsPreviewSynchronized == true;
         var previewState = !previewSynced
@@ -8254,39 +8268,17 @@ void main()
             PreviewFxBadge.Text = fxText;
             PreviewFxBadge.Visibility = fxParts.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
-        if (CompositionFxBadge != null)
+        if (ProgramFxBadge != null)
         {
-            CompositionFxBadge.Text = fxText;
-            CompositionFxBadge.Visibility = fxParts.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            ProgramFxBadge.Text = fxText;
+            ProgramFxBadge.Visibility = fxParts.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
         RefreshLayerOverlays();
-    }
-
-    private void MonitorSizeBtn_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is Button { Tag: string size }) ApplyMonitorSize(size);
-    }
-
-    private void ApplyMonitorSize(string size)
-    {
-        _monitorSize = size.ToLowerInvariant();
-        DualMonitorPanel.Height = _monitorSize switch
-        {
-            "small" => 216,
-            "large" => 380,
-            "xl" => 620,
-            _ => 312
-        };
-        MonitorSizeSmallBtn.Style = (Style)FindResource(_monitorSize == "small" ? "SegBtnOn" : "PanelBtn");
-        MonitorSizeMediumBtn.Style = (Style)FindResource(_monitorSize == "medium" ? "SegBtnOn" : "PanelBtn");
-        MonitorSizeLargeBtn.Style = (Style)FindResource(_monitorSize == "large" ? "SegBtnOn" : "PanelBtn");
-        MonitorSizeXLBtn.Style = (Style)FindResource(_monitorSize == "xl" ? "SegBtnOn" : "PanelBtn");
     }
 
     private void OnMonitorFramesReady(byte[] preview, byte[] composition, int width, int height)
     {
         PreviewMonitorImage.Source = CreateMonitorBitmap(preview, width, height);
-        CompositionMonitorImage.Source = CreateMonitorBitmap(composition, width, height);
         if (width != _monitorFrameW || height != _monitorFrameH)
         {
             _monitorFrameW = width;
@@ -8301,11 +8293,11 @@ void main()
     /// <summary>
     /// OBS-style scene-item bounds (ver REFERENCES: OBS sources guide —
     /// selected source gets a bounding box in the preview): every visible
-    /// layer of the scene shown on each monitor gets a thin outline so the
+    /// layer of the audition/editing scene gets a thin outline so the
     /// operator can see WHERE each source lives; the selected layer gets the
-    /// bright outline + label. PREVIEW outlines the audition/editing layers
-    /// (draft layers dashed); COMPOSITION outlines the program layers and
-    /// highlights the selected one only when it exists in the active scene.
+    /// bright outline + label and is draggable/resizable (draft-aware).
+    /// The PROGRAM monitor is the GL canvas itself (HwndHost) — WPF cannot
+    /// overlay it, so bounds live on PREVIEW only.
     /// Pure WPF overlay — never touches GL/FBOs, so it cannot leak into
     /// program-out, recording or NDI.
     /// </summary>
@@ -8315,19 +8307,10 @@ void main()
         if (_scenes == null)
         {
             PreviewLayerOverlay?.Children.Clear();
-            CompositionLayerOverlay?.Children.Clear();
             return;
         }
         var editLayers = _scenes.EditingLayers;
         BuildLayerOverlay(PreviewLayerOverlay, editLayers, _selectedLayerIndex, isPreview: true, interactive: true);
-
-        var selId = editLayers.ElementAtOrDefault(_selectedLayerIndex)?.Data?.Id;
-        var active = _scenes.Layers;
-        var compSel = -1;
-        if (selId != null)
-            for (var i = 0; i < active.Count; i++)
-                if (active[i].Data?.Id == selId) { compSel = i; break; }
-        BuildLayerOverlay(CompositionLayerOverlay, active, compSel, isPreview: false, interactive: false);
     }
 
     /// <summary>Shared UniformToFill transform: normalized frame coords → control px.</summary>
@@ -8913,7 +8896,14 @@ void main()
         StatusText.Text = "Status: layer vazia criada — selecione-a e atribua mídia ou shader";
     }
 
-    private void LayerDelBtn_Click(object sender, RoutedEventArgs e)
+    private void LayerDelBtn_Click(object sender, RoutedEventArgs e) => DeleteSelectedLayer();
+
+    /// <summary>
+    /// Remove a layer selecionada da cena em edição — mesmo caminho do
+    /// botão "−" do // LAYERS e da tecla Delete/Backspace (guardada contra
+    /// foco em TextBox para não apagar texto digitado).
+    /// </summary>
+    private void DeleteSelectedLayer()
     {
         if (_scenes == null || _project == null) return;
         var resolved = _scenes.EditingLayers;

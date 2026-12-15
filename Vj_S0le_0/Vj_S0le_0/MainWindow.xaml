@@ -454,109 +454,30 @@
                 <ColumnDefinition Width="252"/>
             </Grid.ColumnDefinitions>
 
-            <!-- LEFT: SCENES -->
+            <!-- LEFT: SCENE DECK (Live Deck layout — monitores moram no centro) -->
             <Border x:Name="ChromeLeft" Grid.Column="0" Background="{StaticResource Panel}" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,1,0">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
                         <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
                     <Border Padding="12,9" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1">
                         <DockPanel>
-                            <TextBlock Text="// CENAS / MONITORES" Style="{StaticResource Lbl}" VerticalAlignment="Center"
-                                       ToolTip="Banco de cenas (clique para ativar) e os dois monitores do operador. As colunas de cena ficam na MATRIX, no inspector."/>
+                            <TextBlock Text="// CENAS / DECK" Style="{StaticResource Lbl}" VerticalAlignment="Center"
+                                       ToolTip="Colunas de cena (clique para ativar/audicionar, duplo-clique renomeia, botão direito exclui). A cena em edição aparece no PREVIEW; TAKE leva ao programa."/>
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                                 <Button x:Name="AddSceneBtn" Content="+" Style="{StaticResource PanelBtn}"
-                                        Padding="6,1" FontSize="10" Margin="0,0,6,0"
+                                        Padding="6,1" FontSize="10"
                                         Click="AddSceneBtn_Click"
-                                        ToolTip="Nova cena (duplo-clique renomeia, botão direito exclui)"/>
-                                <TextBlock Text="MON" Style="{StaticResource Mono}" FontSize="8"
-                                           Foreground="{StaticResource Faint}" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                                <Button x:Name="MonitorSizeSmallBtn" Content="S" Tag="small" Style="{StaticResource PanelBtn}"
-                                        Padding="4,1" FontSize="8" Click="MonitorSizeBtn_Click" ToolTip="Monitores compactos"/>
-                                <Button x:Name="MonitorSizeMediumBtn" Content="M" Tag="medium" Style="{StaticResource PanelBtn}"
-                                        Padding="4,1" FontSize="8" Click="MonitorSizeBtn_Click" ToolTip="Monitores medios"/>
-                                <Button x:Name="MonitorSizeLargeBtn" Content="L" Tag="large" Style="{StaticResource PanelBtn}"
-                                        Padding="4,1" FontSize="8" Click="MonitorSizeBtn_Click" ToolTip="Monitores grandes"/>
-                                <Button x:Name="MonitorSizeXLBtn" Content="XL" Tag="xl" Style="{StaticResource PanelBtn}"
-                                        Padding="4,1" FontSize="8" Click="MonitorSizeBtn_Click" ToolTip="Program monitor grande (composition em destaque)"/>
+                                        ToolTip="Nova cena/coluna (duplo-clique renomeia, botão direito exclui)"/>
                             </StackPanel>
                         </DockPanel>
                     </Border>
                     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
                         <StackPanel x:Name="SceneListPanel" Margin="6"/>
                     </ScrollViewer>
-                    <Grid x:Name="DualMonitorPanel" Grid.Row="2" Height="312" Margin="6,6,6,0"
-                          HorizontalAlignment="Stretch">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="*"/>
-                            <RowDefinition Height="6"/>
-                            <RowDefinition Height="*"/>
-                        </Grid.RowDefinitions>
-                        <Border x:Name="PreviewMonitorCard" Grid.Row="0" Background="#C90E1218"
-                                BorderBrush="{StaticResource Hairline}" BorderThickness="1" CornerRadius="3" Padding="6"
-                                ToolTip="Mostra a cena em edição/audição (clique numa cena do deck). Enquanto a cena em audição difere da ativa, este monitor renderiza a cena preparada — o programa (COMPOSITION) continua na cena ativa até o TAKE.">
-                            <Grid>
-                                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                                <DockPanel>
-                                    <TextBlock Text="PREVIEW / CONSOLE" Style="{StaticResource Lbl}" Foreground="{StaticResource Acc}"/>
-                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                                        <Button x:Name="DiscardDraftBtn" Content="↺ DESCARTAR" Padding="8,1" Margin="0,0,6,0"
-                                                Style="{StaticResource SegBtn}" Visibility="Collapsed"
-                                                ToolTip="Descarta as edições de layer feitas na audição (opacidade/posição/shader) — a cena volta ao estado commitado"
-                                                Click="DiscardDraftBtn_Click"/>
-                                        <Button x:Name="TakeSceneBtn" Content="TAKE →" Padding="8,1" Margin="0,0,8,0"
-                                                Style="{StaticResource SegBtn}" Visibility="Collapsed"
-                                                ToolTip="Ativa a cena em audição: ela passa a ser o programa (COMPOSITION). Edits de layer em rascunho são confirmados."
-                                                Click="TakeSceneBtn_Click"/>
-                                        <TextBlock x:Name="PreviewFxBadge" Text="" Style="{StaticResource Mono}" FontSize="8"
-                                                   Foreground="{StaticResource Amber}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                        <TextBlock x:Name="PreviewModeTag" Text="ESPELHO DA COMPOSITION" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}" VerticalAlignment="Center"/>
-                                    </StackPanel>
-                                </DockPanel>
-                                <Border Grid.Row="1" Margin="0,5" Background="#331F2B38" BorderBrush="#334455" BorderThickness="1">
-                                    <Grid>
-                                        <Image x:Name="PreviewMonitorImage" Stretch="UniformToFill" Opacity="0.86" IsHitTestVisible="False"/>
-                                        <TextBlock Text="CENA EM AUDIÇÃO" Style="{StaticResource Mono}" FontSize="9" Foreground="{StaticResource Muted}"
-                                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                        <Border Width="18" Height="18" HorizontalAlignment="Left" VerticalAlignment="Top" BorderBrush="{StaticResource Acc}" BorderThickness="1,0,0,1"/>
-                                        <Border Width="18" Height="18" HorizontalAlignment="Right" VerticalAlignment="Bottom" BorderBrush="{StaticResource Acc}" BorderThickness="0,1,1,0"/>
-                                        <Canvas x:Name="PreviewLayerOverlay" Background="Transparent"
-                                                MouseMove="PreviewLayerOverlay_MouseMove"
-                                                MouseLeftButtonUp="PreviewLayerOverlay_MouseUp"/>
-                                    </Grid>
-                                </Border>
-                                <TextBlock x:Name="PreviewMonitorText" Grid.Row="2" Text="scene -- · no source" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis"/>
-                            </Grid>
-                        </Border>
-                        <Border x:Name="CompositionMonitorCard" Grid.Row="2" Background="#C90E1218"
-                                BorderBrush="{StaticResource AccDim}" BorderThickness="1" CornerRadius="3" Padding="6"
-                                ToolTip="Resultado final (layers + efeitos + mapeamento). É este frame que vai ao projetor, à gravação e ao NDI.">
-                            <Grid>
-                                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                                <DockPanel>
-                                    <TextBlock Text="COMPOSITION / PROGRAMA" Style="{StaticResource Lbl}" Foreground="{StaticResource Acc}"/>
-                                    <TextBlock Text="O QUE VAI À SAÍDA" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}" HorizontalAlignment="Right"/>
-                                    <TextBlock x:Name="CompositionFxBadge" Text="" Style="{StaticResource Mono}" FontSize="8"
-                                               Foreground="{StaticResource Amber}" VerticalAlignment="Center" Margin="0,0,8,0" HorizontalAlignment="Right"/>
-                                </DockPanel>
-                                <Border Grid.Row="1" Margin="0,5" Background="#33202E29" BorderBrush="#3D625A4A" BorderThickness="1">
-                                    <Grid>
-                                        <Image x:Name="CompositionMonitorImage" Stretch="UniformToFill" Opacity="0.86" IsHitTestVisible="False"/>
-                                        <TextBlock Text="RESULTADO FINAL (FX + MAPA)" Style="{StaticResource Mono}" FontSize="9" Foreground="{StaticResource Muted}"
-                                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                        <Border Width="18" Height="18" HorizontalAlignment="Left" VerticalAlignment="Top" BorderBrush="{StaticResource AccDim}" BorderThickness="1,0,0,1"/>
-                                        <Border Width="18" Height="18" HorizontalAlignment="Right" VerticalAlignment="Bottom" BorderBrush="{StaticResource AccDim}" BorderThickness="0,1,1,0"/>
-                                        <Canvas x:Name="CompositionLayerOverlay" IsHitTestVisible="False"/>
-                                    </Grid>
-                                </Border>
-                                <TextBlock x:Name="CompositionMonitorText" Grid.Row="2" Text="master · output standby" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis"/>
-                            </Grid>
-                        </Border>
-                    </Grid>
-                    <Border Grid.Row="3" Padding="12,8" BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,0">
+                    <Border Grid.Row="2" Padding="12,8" BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,0">
                         <TextBlock x:Name="SceneBankText" Style="{StaticResource Mono}" FontSize="9"
                                    Foreground="{StaticResource Faint}" Text="0 scenes"/>
                     </Border>
@@ -573,47 +494,108 @@
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
-                <!-- LIVE OUTPUT: o GL renderiza somente dentro desta area —
-                     painéis laterais/inferiores nunca sobrepõem o programa. -->
-                <Grid x:Name="LiveOutputArea" Grid.Row="0" Background="#FF2020">
-                    <gl:OpenGLControl x:Name="GlControl"
-                                      OpenGLInitialized="GlControl_OpenGLInitialized"
-                                      OpenGLDraw="GlControl_OpenGLDraw"
-                                      Resized="GlControl_Resized"
-                                      RenderContextType="FBO"
-                                      RenderTrigger="Manual"
-                                      DrawFPS="False"/>
-                    <Grid x:Name="ChromeVf" IsHitTestVisible="False">
-                        <Border x:Name="VfTl" Width="14" Height="14" HorizontalAlignment="Left" VerticalAlignment="Top"
-                                Margin="10,8,0,0" BorderBrush="{StaticResource Acc}" BorderThickness="1,0,0,1"/>
-                        <Border x:Name="VfTr" Width="14" Height="14" HorizontalAlignment="Right" VerticalAlignment="Top"
-                                Margin="0,8,10,0" BorderBrush="{StaticResource Acc}" BorderThickness="0,0,1,1"/>
-                        <Border x:Name="VfBl" Width="14" Height="14" HorizontalAlignment="Left" VerticalAlignment="Bottom"
-                                Margin="10,0,0,8" BorderBrush="{StaticResource Acc}" BorderThickness="1,0,0,0"/>
-                        <Border x:Name="VfBr" Width="14" Height="14" HorizontalAlignment="Right" VerticalAlignment="Bottom"
-                                Margin="0,0,10,8" BorderBrush="{StaticResource Acc}" BorderThickness="0,0,1,0"/>
-                        <TextBlock x:Name="VpTagText" Style="{StaticResource Mono}" FontSize="10"
-                                   Foreground="{StaticResource Muted}" Margin="18,34,0,0"
-                                   HorizontalAlignment="Left" VerticalAlignment="Top">
-                            <Run Text="SCENE --"/><Run Text=" · standby" Foreground="{StaticResource Faint}"/>
-                        </TextBlock>
-                        <TextBlock x:Name="VpHudText" Style="{StaticResource Mono}" FontSize="9"
-                                   Foreground="{StaticResource Acc}" Opacity="0.6" Margin="0,0,18,26"
-                                   HorizontalAlignment="Right" VerticalAlignment="Bottom" Text="OUT·AUX1"/>
-                        <TextBlock x:Name="VpResText" Style="{StaticResource Mono}" FontSize="9"
-                                   Foreground="{StaticResource Faint}" Margin="0,34,18,0"
-                                   HorizontalAlignment="Right" VerticalAlignment="Top" Text=""/>
+                <!-- MONITOR STAGE (Live Deck): PREVIEW em cima (audição/edição,
+                     não-comitado), PROGRAM embaixo = canvas GL real (o que vai
+                     à saída). Os monitores são grandes porque ocupam o centro. -->
+                <Grid Grid.Row="0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="6"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- PREVIEW: mostra a cena em edição/audição (clique numa
+                         cena do deck). Enquanto a cena em audição difere da
+                         ativa, renderiza a cena preparada — o programa
+                         (PROGRAM abaixo) continua na cena ativa até o TAKE. -->
+                    <Border x:Name="PreviewMonitorCard" Grid.Row="0" Background="#C90E1218"
+                            BorderBrush="{StaticResource Hairline}" BorderThickness="1" CornerRadius="3" Padding="6"
+                            Margin="6,6,6,0"
+                            ToolTip="Mostra a cena em edição/audição (clique numa cena do deck). Enquanto a cena em audição difere da ativa, este monitor renderiza a cena preparada — o programa (PROGRAM) continua na cena ativa até o TAKE.">
+                        <Grid>
+                            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                            <DockPanel>
+                                <TextBlock Text="PREVIEW / AUDIÇÃO" Style="{StaticResource Lbl}" Foreground="{StaticResource Acc}"/>
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <Button x:Name="DiscardDraftBtn" Content="↺ DESCARTAR" Padding="8,1" Margin="0,0,6,0"
+                                            Style="{StaticResource SegBtn}" Visibility="Collapsed"
+                                            ToolTip="Descarta as edições de layer feitas na audição (opacidade/posição/shader) — a cena volta ao estado commitado"
+                                            Click="DiscardDraftBtn_Click"/>
+                                    <Button x:Name="TakeSceneBtn" Content="TAKE →" Padding="8,1" Margin="0,0,8,0"
+                                            Style="{StaticResource SegBtn}" Visibility="Collapsed"
+                                            ToolTip="Ativa a cena em audição: ela passa a ser o programa (PROGRAM). Edits de layer em rascunho são confirmados."
+                                            Click="TakeSceneBtn_Click"/>
+                                    <TextBlock x:Name="PreviewFxBadge" Text="" Style="{StaticResource Mono}" FontSize="8"
+                                               Foreground="{StaticResource Amber}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                    <TextBlock x:Name="PreviewModeTag" Text="ESPELHO DA COMPOSITION" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </DockPanel>
+                            <Border Grid.Row="1" Margin="0,5" Background="#331F2B38" BorderBrush="#334455" BorderThickness="1">
+                                <Grid>
+                                    <Image x:Name="PreviewMonitorImage" Stretch="UniformToFill" Opacity="0.86" IsHitTestVisible="False"/>
+                                    <TextBlock Text="CENA EM AUDIÇÃO" Style="{StaticResource Mono}" FontSize="9" Foreground="{StaticResource Muted}"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    <Border Width="18" Height="18" HorizontalAlignment="Left" VerticalAlignment="Top" BorderBrush="{StaticResource Acc}" BorderThickness="1,0,0,1"/>
+                                    <Border Width="18" Height="18" HorizontalAlignment="Right" VerticalAlignment="Bottom" BorderBrush="{StaticResource Acc}" BorderThickness="0,1,1,0"/>
+                                    <Canvas x:Name="PreviewLayerOverlay" Background="Transparent"
+                                            MouseMove="PreviewLayerOverlay_MouseMove"
+                                            MouseLeftButtonUp="PreviewLayerOverlay_MouseUp"/>
+                                </Grid>
+                            </Border>
+                            <TextBlock x:Name="PreviewMonitorText" Grid.Row="2" Text="scene -- · no source" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis"/>
+                        </Grid>
+                    </Border>
+
+                    <!-- PROGRAM: o canvas GL — é o próprio monitor de programa
+                         (o frame que vai ao projetor/gravação/NDI). -->
+                    <Grid Grid.Row="2" Margin="0,0,6,6">
+                        <Grid x:Name="LiveOutputArea" Background="#FF2020">
+                            <gl:OpenGLControl x:Name="GlControl"
+                                              OpenGLInitialized="GlControl_OpenGLInitialized"
+                                              OpenGLDraw="GlControl_OpenGLDraw"
+                                              Resized="GlControl_Resized"
+                                              RenderContextType="FBO"
+                                              RenderTrigger="Manual"
+                                              DrawFPS="False"/>
+                            <Grid x:Name="ChromeVf" IsHitTestVisible="False">
+                                <Border x:Name="VfTl" Width="14" Height="14" HorizontalAlignment="Left" VerticalAlignment="Top"
+                                        Margin="10,8,0,0" BorderBrush="{StaticResource Acc}" BorderThickness="1,0,0,1"/>
+                                <Border x:Name="VfTr" Width="14" Height="14" HorizontalAlignment="Right" VerticalAlignment="Top"
+                                        Margin="0,8,10,0" BorderBrush="{StaticResource Acc}" BorderThickness="0,0,1,1"/>
+                                <Border x:Name="VfBl" Width="14" Height="14" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                                        Margin="10,0,0,8" BorderBrush="{StaticResource Acc}" BorderThickness="1,0,0,0"/>
+                                <Border x:Name="VfBr" Width="14" Height="14" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                        Margin="0,0,10,8" BorderBrush="{StaticResource Acc}" BorderThickness="0,0,1,0"/>
+                                <TextBlock x:Name="VpTagText" Style="{StaticResource Mono}" FontSize="10"
+                                           Foreground="{StaticResource Muted}" Margin="18,34,0,0"
+                                           HorizontalAlignment="Left" VerticalAlignment="Top">
+                                    <Run Text="SCENE --"/><Run Text=" · standby" Foreground="{StaticResource Faint}"/>
+                                </TextBlock>
+                                <TextBlock x:Name="VpHudText" Style="{StaticResource Mono}" FontSize="9"
+                                           Foreground="{StaticResource Acc}" Opacity="0.6" Margin="0,0,18,26"
+                                           HorizontalAlignment="Right" VerticalAlignment="Bottom" Text="OUT·AUX1"/>
+                                <TextBlock x:Name="VpResText" Style="{StaticResource Mono}" FontSize="9"
+                                           Foreground="{StaticResource Faint}" Margin="0,34,18,0"
+                                           HorizontalAlignment="Right" VerticalAlignment="Top" Text=""/>
+                            </Grid>
+                        </Grid>
+                        <Border VerticalAlignment="Top" Background="#B30E1218" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1">
+                            <DockPanel Margin="12,7">
+                                <TextBlock x:Name="WorkspaceModeText" Text="COMPOSITION / PROGRAMA" FontSize="10" FontWeight="Bold"
+                                           Foreground="{StaticResource Acc}" VerticalAlignment="Center"/>
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <TextBlock x:Name="ProgramFxBadge" Text="" Style="{StaticResource Mono}" FontSize="8"
+                                               Foreground="{StaticResource Amber}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                    <TextBlock x:Name="ProgramStatusText" Text="" Style="{StaticResource Mono}" FontSize="8"
+                                               Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                    <TextBlock x:Name="OutInfoText" Style="{StaticResource Mono}" FontSize="9"
+                                               Foreground="{StaticResource Muted}" VerticalAlignment="Center"
+                                               Text="O QUE VAI À SAÍDA"/>
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
                     </Grid>
                 </Grid>
-                <Border VerticalAlignment="Top" Background="#B30E1218" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1">
-                    <DockPanel Margin="12,7">
-                                    <TextBlock x:Name="WorkspaceModeText" Text="LIVE OUTPUT" FontSize="10" FontWeight="Bold"
-                                   Foreground="{StaticResource Acc}" VerticalAlignment="Center"/>
-                                    <TextBlock x:Name="OutInfoText" Style="{StaticResource Mono}" FontSize="9"
-                                   Foreground="{StaticResource Muted}" HorizontalAlignment="Right"
-                                   Text="composition → preview → output"/>
-                    </DockPanel>
-                </Border>
 
                 <!-- VIDEO TRANSPORT STRIP -->
                 <Border x:Name="ChromeVt" Grid.Row="1" Background="{StaticResource Panel}" BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,0">

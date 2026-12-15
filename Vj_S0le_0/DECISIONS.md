@@ -1713,3 +1713,32 @@ o FBO — correto, só desperdiça. `u_video` (modo particles) usa o snapshot
 do último `DrawLayer` — para layer 100% generativa pode amostrar a mídia
 de outra layer; aceitável no v1. Contrato em
 `UiLabelContractTests.LayerGenMode_WiredFromPickerToPerLayerFbo`.
+
+## ADR-003 — Layout Live Deck: preview WPF sobre program GL, composition-imagem removida
+
+**Contexto:** o usuário pediu adaptação ao mockup `mockups/vj-live-deck/index.html`
+(preview em cima, program/output embaixo, cenas à esquerda). O app tinha DOIS
+monitores-imagem (PREVIEW espelho/audição + COMPOSITION) mais o canvas GL real
+de saída — três visões do mesmo programa, e o preview "muito pequeno" para
+compor layers.
+
+**Decisão:**
+- Centro da janela = **PREVIEW (card-imagem, topo)** sobre **PROGRAM
+  (canvas GL, embaixo)**. O card-imagem COMPOSITION foi removido: o GL já é
+  a saída real em tela cheia interna — duplicá-lo como bitmap custava área e
+  CPU (`CreateMonitorBitmap` por frame) sem informação nova.
+- **Limitação WPF/Win32 (airspace):** `OpenGLControl` é `HwndHost` — nenhum
+  elemento WPF (bounds de layer, badges) pode renderizar sobre ele. Por isso
+  os overlays interativos ficaram **só no preview** e o programa recebeu
+  apenas header com badges FX (`ProgramFxBadge`) e status (`ProgramStatusText`).
+  Consequência aceita: não há drag de layer direto sobre o programa — o
+  preview É a bancada de composição (modelo Arena: on-deck vs live).
+- Controles de tamanho S/M/L/XL removidos — monitores sempre maximizados
+  (mockup usa proporção fixa; o usuário pediu área útil).
+- Esquerda = deck de cenas em altura total (`// CENAS`), direita = inspector
+  com abas (I1). QUICK FX/GENERATIVE chips do mockup já existem funcionalmente
+  (`GenModePanel` + params nas strips) — não duplicados.
+
+**Trade-offs:** perde-se a leitura visual do "programa" como bitmap reticulado
+(o GL mostra a saída real, que é melhor); o preview carrega toda a interatividade
+de layer; video wall/feed NDI seguem renderizando do RenderModule — intocados.

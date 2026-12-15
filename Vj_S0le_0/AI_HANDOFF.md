@@ -13,6 +13,14 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 | **Branch/Commits locais** | `main`; commits `[IA-devin]` desta sessão em push (último `9f1cd13`) |
 | **Status** | Build limpo, suíte **117/117** (96 anteriores + 7 sym/scale/speed originais + 6 deep + 6 boost/novo mapping + 2 contract). **2026-12-14 (`[IA-minimax]`)** — Reatividade profunda com novo mapeamento v2: Low→sym e High→scale passam por boost perceptual `pow(x,0.6)*1.5` (clamped 1) para que Low/High reajam "marcado"; Mid→speed fica linear. Helper `AudioReactiveUniforms.Compute` agora retorna `BoostLow(low)`×react, `BoostHigh(high)`×react, `mid*react`. Pipeline estendido (`u_audio_burst/amp/hue/bands[12]`) em `ComputeAll(...)`. Shaders rewired com domain warping multi-oitava (plasma 2 níveis, fractal-warp 3 níveis); 3 novos shaders andinos `chakana.fs`, `nasca-zigzag.fs`, `fractal-warp.fs`. Contract invariante: 6 uniforms reativos obrigatórios em todos os shaders. **Pendentes p/ próximo dia:** EOS Webcam Utility, Kinect (`kinect_depth`/`skeleton` — sensor precisa estar livre), vídeo local com áudio real, ASIO nativo da interface, LoopBe1 precisa do app rodando p/ rotear. |
 
+### 2026-12-15 — `[IA-devin]` modelo Arena completo + layout Live Deck
+
+- **Ciclo Arena (3 fatias):** cena em audição (`SetEditingScene`/`EditingLayers`/`PreviewDiverges` — clique = preview/edição, TAKE = ativação), LAYER SHADER por layer (schema v22, FBO privado por layer), `fit_mode` por layer (schema v23) e draft descartável por layer (clone privado, TAKE confirma / DESCARTAR cancela — modelo OBS Studio Mode).
+- **Composição direta no preview:** contornos de layer interativos (select/drag/resize 8 handles) → `SetLayerRect` draft-aware; EJECT descarrega clipe preservando a layer.
+- **Layout Live Deck** (`mockups/vj-live-deck/index.html`): esquerda = deck de cenas; centro = PREVIEW (imagem) sobre PROGRAM (canvas GL); card COMPOSITION-imagem removido (o GL já é o programa real — overlay WPF não pode cobrir `HwndHost`); badges FX/status no header GL; monitores sempre maximizados (controles S/M/L/XL removidos).
+- **Em aberto:** vídeo "distorcido" sem print — suspeitas: PAR/SAR não lido no `MediaFoundationVideoSource`, color matrix BT.709 vs BT.601, ou FX global (`G`) sobrepondo. Pedir print do preview com contornos.
+- Suíte **199/199**. Commits `[IA-devin]` até `5eda824`+ (EJECT `a6d12aa`, layout nesta sessão).
+
 ### 2026-12-14 — `[IA-devin]` vídeo × iluminação
 
 - **Sintoma:** SL3000 passou a funcionar, mas "estragou os shaders/parameters".

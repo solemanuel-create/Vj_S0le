@@ -32,7 +32,7 @@ public class UiLabelContractTests
     {
         var xaml = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.xaml"));
 
-        Assert.Contains("PREVIEW / CONSOLE", xaml);
+        Assert.Contains("PREVIEW / AUDIÇÃO", xaml);
         Assert.Contains("ESPELHO DA COMPOSITION", xaml);
         Assert.Contains("COMPOSITION / PROGRAMA", xaml);
         Assert.Contains("O QUE VAI À SAÍDA", xaml);
@@ -145,12 +145,13 @@ public class UiLabelContractTests
         var cs = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.xaml.cs"));
 
         // Separação visual por layer (padrão OBS bounding box / Resolume clip
-        // bounds): os dois monitores precisam dos overlays Canvas, dos badges
-        // de FX global e do refresh ligado à seleção/moldura/frames.
+        // bounds): o PREVIEW precisa do overlay Canvas interativo e dos badges
+        // de FX global; o PROGRAM é o canvas GL (HwndHost — WPF não sobrepõe),
+        // então seus badges/status vivem no header da área de saída.
         Assert.Contains("PreviewLayerOverlay", xaml);
-        Assert.Contains("CompositionLayerOverlay", xaml);
         Assert.Contains("PreviewFxBadge", xaml);
-        Assert.Contains("CompositionFxBadge", xaml);
+        Assert.Contains("ProgramFxBadge", xaml);
+        Assert.Contains("ProgramStatusText", xaml);
         Assert.Contains("RefreshLayerOverlays", cs);
         Assert.Contains("BuildLayerOverlay", cs);
         Assert.Contains("UniformToFill", cs);
