@@ -1,0 +1,321 @@
+using System;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using Button = System.Windows.Controls.Button;
+using Brush = System.Windows.Media.Brush;
+using Brushes = System.Windows.Media.Brushes;
+using Color = System.Windows.Media.Color;
+using FontFamily = System.Windows.Media.FontFamily;
+using Orientation = System.Windows.Controls.Orientation;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using SharpGL.WPF;
+using Vj_S0le_0.Audio;
+using Vj_S0le_0.Cinema;
+using Vj_S0le_0.Core;
+using Vj_S0le_0.Generative;
+using Vj_S0le_0.Mapping;
+using Vj_S0le_0.Media;
+using Vj_S0le_0.Midi;
+using Vj_S0le_0.Output;
+using Vj_S0le_0.Piano;
+using Vj_S0le_0.Project;
+using Vj_S0le_0.Render;
+using Vj_S0le_0.Scenes;
+using Vj_S0le_0.Shaders;
+using Forms = System.Windows.Forms;
+
+namespace Vj_S0le_0;
+
+/// <summary>
+/// I7 fatia 21 — boot/render loop: TryLoadDefaultMedia, GL init, TryInitialize, render loop, audio meters strip, kinect sync, LTC demo, LocalAudioPlayer, video/local audio feed, audio file/play/cal. Extraido de MainWindow.xaml.cs sem mudanca de logica
+/// (partial class — I7).
+/// </summary>
+public partial class MainWindow
+{
+    private void TryLoadDefaultMedia()
+    {
+        if (_media == null) return;
+        try
+        {
+            var mediaDir = Path.Combine(AppContext.BaseDirectory, "media");
+            Directory.CreateDirectory(mediaDir);
+            var sample = _mediaFile ?? Path.Combine(mediaDir, "sample.png");
+            if (_mediaFile == null && !File.Exists(sample)) CreateSmokePng(sample, 320, 180);
+            _media.SetPrimary(sample);
+            _logger?.Info($"[Media] Default sample loaded: {sample}");
+        }
+        catch (Exception ex)
+        {
+            _logger?.Warn($"[Media] Default sample failed: {ex.Message}");
+        }
+    }
+
+    private void GlControl_OpenGLInitialized(object sender, OpenGLRoutedEventArgs args)
+    {
+        TryInitialize();
+    }
+
+    private void TryInitialize()
+    {
+        if (_initialized || _modules == null || _render == null) return;
+        try
+        {
+            _modules.InitializeAll();
+            CaptureSmokeProjectSnapshot();
+            if (_uvRemapArg && _advancedOutput != null)
+            {
+                _advancedOutput.AddScreen("UV Remap", "", 1920, 1080);
+                _advancedOutput.AddSlice("UV Remap Full");
+                _advancedOutput.SetEnabled(true);
+                _advancedOutput.SetUseUvRemap(true);
+            }
+            _initialized = true;
+            if (_output != null)
+            {
+                if (_screenIndex >= 0)
+                {
+                    // Coerente para VJ: UI de operacao fica na tela principal;
+                    // a saida fullscreen limpa vai para a tela escolhida (--screen).
+                    // Assim a operacao nunca some atras do projetor.
+                    var screens = Forms.Screen.AllScreens;
+                    var target = (_screenIndex < screens.Length) ? _screenIndex : 0;
+                    var primaryIdx = Array.FindIndex(screens, s => s.Primary);
+                    if (primaryIdx < 0) primaryIdx = 0;
+                    if (target != primaryIdx)
+                    {
+                        _programOutRequested = true;
+                        _outScreenArg = target;
+                        _logger?.Info($"[Output] --screen {target} => program-out on display, UI stays on primary");
+                    }
+                    else
+                    {
+                        _output.Apply(target, fullscreen: true);
+                    }
+                }
+                else if (_fullscreenRequested) _output.Apply(0, fullscreen: true);
+            }
+            ApplyWallConfig();
+            ApplyProgramOutConfig();
+            ApplyOutputTransform();
+            GlText.Text = $"OpenGL: {_render.GlVersion}{(_render.GlVersionOk ? "" : " (!<4.5)")} | {_render.GlRenderer}";
+            StatusText.Text = "Status: rodando";
+            _logger?.Info("Initialization complete");
+            SyncAudioUi();
+            TryLoadDefaultMedia();
+            StartRenderLoop();
+            _uiTimer.Tick += (_, _) => RefreshConsoleUi();
+            _uiTimer.Start();
+            UpdateRecordUi();
+        }
+        catch (Exception ex)
+        {
+            _logger?.Error("Initialization failed", ex);
+            StatusText.Text = "Status: falha na inicializacao";
+        }
+    }
+
+    private void StartRenderLoop()
+    {
+        if (_renderLoopActive) return;
+        CompositionTarget.Rendering += OnCompositionTargetRendering;
+        _renderLoopActive = true;
+        _logger?.Info("Render loop: CompositionTarget.Rendering + OpenGLControl.DoRender (Manual)");
+    }
+
+    private void StopRenderLoop()
+    {
+        if (!_renderLoopActive) return;
+        CompositionTarget.Rendering -= OnCompositionTargetRendering;
+        _renderLoopActive = false;
+    }
+
+    private void OnCompositionTargetRendering(object? sender, EventArgs e)
+    {
+        if (!_initialized || _modules == null) return;
+        // Drives SharpGL manual render; this will raise OpenGLDraw.
+        GlControl.DoRender();
+    }
+
+    // ---- // AUDIO strip: LOW/MID/HIGH/RMS meters from AudioModule bands ----
+
+    private int _meterTick;
+
+    /// <summary>
+    /// Kinect v1 SDK is single-owner: whenever a resolved scene layer uses a
+    /// kinect:* visual stream, the skeleton bridge must stay suspended — and
+    /// vice-versa. Runs every ~15 frames so project loads, scene switches and
+    /// crossfades all converge without hooking every Reapply call site.
+    /// </summary>
+    private int _kinectSyncTick;
+
+    private void SyncKinectVisualState()
+    {
+        if (_kinect == null || _scenes == null || (_kinectSyncTick++ & 15) != 0) return;
+        var hasVisual = false;
+        foreach (var layer in _scenes.Layers)
+            if (layer.Data?.MediaUri?.StartsWith("kinect:", StringComparison.OrdinalIgnoreCase) == true)
+            { hasVisual = true; break; }
+        if (!hasVisual)
+            foreach (var layer in _scenes.OutgoingLayers)
+                if (layer.Data?.MediaUri?.StartsWith("kinect:", StringComparison.OrdinalIgnoreCase) == true)
+                { hasVisual = true; break; }
+        if (hasVisual) _kinect.SuspendForVisual(); else _kinect.ResumeAfterVisual();
+    }
+
+    private void UpdateAudioMeters()
+    {
+        if ((_meterTick++ & 3) != 0) return; // ~15-20 Hz is plenty for meters
+        var a = _audio;
+        if (MeterLowFill == null) return;
+        // Band energies are unbounded FFT sums; gain+clamp gives a usable 0..1.
+        SetMeter(MeterLowFill, a?.LowBand ?? 0f);
+        SetMeter(MeterMidFill, a?.MidBand ?? 0f);
+        SetMeter(MeterHighFill, a?.HighBand ?? 0f);
+        SetMeter(MeterRmsFill, a?.Rms ?? 0f);
+    }
+
+    private static void SetMeter(System.Windows.Controls.Border fill, float v)
+    {
+        var level = Math.Clamp(v * 5f, 0f, 1f);
+        fill.Height = level * 28.0;
+    }
+
+    // --ltc-demo: injecta LTC sintetico (LtcEncoder) no funil de PCM do
+    // AudioModule — valida decoder+cinema sem hardware de timecode.
+    private float[]? _ltcDemoPcm;
+    private int _ltcDemoPos;
+
+    private void FeedLtcDemo(double dt)
+    {
+        if (!_ltcDemo || _audio == null) return;
+        if (_ltcDemoPcm == null)
+        {
+            // PCM sintetico = mesmo caminho do smoke: Active via _smokeActive,
+            // sem captura waveIn — senao ruido do mic corrompe o sinal LTC.
+            _audio.EnableForSmoke();
+            var rate = _audio.SampleRate;
+            _ltcDemoPcm = Vj_S0le_0.Audio.LtcEncoder.Render(rate, 30, 0, 0, 0, 0, 30 * 30);
+            _logger?.Info($"[LTC] demo feed started rate={rate} frames={_ltcDemoPcm.Length}");
+        }
+        var need = Math.Max(64, (int)(_audio.SampleRate * dt) + 32);
+        if (_ltcDemoPos + need > _ltcDemoPcm.Length) _ltcDemoPos = 0;
+        var chunk = new float[need];
+        Array.Copy(_ltcDemoPcm, _ltcDemoPos, chunk, 0, need);
+        _ltcDemoPos += need;
+        _audio.InjectExternalPcm(chunk, _audio.SampleRate);
+    }
+
+    // Player local (mp3/wav): decode completo via AudioFileDecoder e feed
+    // chunked pelo funil do AudioModule — shaders reagem como se fosse mic.
+    private readonly LocalAudioPlayer _player = new();
+    private bool _playerArgBooted;
+
+    // Audio das trilhas de video locais (camadas com audio_enabled): decode
+    // PCM uma vez por arquivo e mix por frame seguindo o PositionSeconds do
+    // transporte — seek/loop/in-out/ping-pong ficam em sync de graca.
+    private Media.VideoAudioBus? _videoAudioBus;
+    private Media.VideoAudioBus VideoAudioBus => _videoAudioBus ??= new Media.VideoAudioBus(_logger);
+
+    private void FeedVideoAudio(double dt)
+    {
+        if (_audio == null || _scenes == null) return;
+        List<Media.VideoAudioBus.FeedItem>? items = null;
+        foreach (var sl in _scenes.Layers.Concat(_scenes.OutgoingLayers))
+        {
+            if (sl.Data?.AudioEnabled != true || sl.Data.MediaUri.Length == 0) continue;
+            if (sl.Source is not Media.IVideoTransport tv) continue;
+            var uri = sl.Data.MediaUri;
+            VideoAudioBus.Ensure(uri);
+            (items ??= new List<Media.VideoAudioBus.FeedItem>()).Add(new Media.VideoAudioBus.FeedItem
+            {
+                Key = sl.Data.Id,
+                MediaUri = uri,
+                Transport = tv
+            });
+        }
+        if (items == null) return;
+        VideoAudioBus.Feed(dt, _audio, _audioOut, items);
+    }
+
+    private void FeedLocalAudio(double dt)
+    {
+        if (_audio == null) return;
+        if (!_playerArgBooted)
+        {
+            _playerArgBooted = true;
+            if (!string.IsNullOrEmpty(_pcmFileArg))
+                _ = BootPcmFileAsync(_pcmFileArg);
+        }
+        // Saida monitorada: ApplyProjectToRuntime so' roda em open/new/reopen
+        // de projeto — no boot o wiring acontece aqui, na primeira vez que ha'
+        // PCM para tocar (cria o device lazy e aplica as settings salvas).
+        if (_player.Output == null)
+            ApplyAudioOutputSettings();
+        _player.Feed(dt, _audio);
+        FeedVideoAudio(dt);
+        if (AudioTrackText != null)
+            AudioTrackText.Text = _player.StatusText;
+    }
+
+    private async Task BootPcmFileAsync(string path)
+    {
+        var err = await _player.AddFileAsync(path);
+        if (err == null) { _player.Play(); _logger?.Info($"[PCM] file feed '{path}'"); }
+        else _logger?.Warn($"[PCM] cannot load '{path}': {err}");
+    }
+
+    private async void AudioFile_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Abrir audio local (analise reativa)",
+            Filter = "Audio (*.mp3;*.wav;*.wma;*.m4a;*.aac;*.ogg)|*.mp3;*.wav;*.wma;*.m4a;*.aac;*.ogg|Todos (*.*)|*.*",
+            CheckFileExists = true,
+            Multiselect = true
+        };
+        if (dlg.ShowDialog(this) != true) return;
+        var lastErr = "";
+        var added = 0;
+        foreach (var f in dlg.FileNames)
+        {
+            // Decode is heavy (whole file -> PCM): keep it off the UI thread
+            // and show progress — a full song used to freeze the app for
+            // minutes (soak 2026-12-10).
+            StatusText.Text = $"Status: decodificando {Path.GetFileName(f)}...";
+            var err = await _player.AddFileAsync(f);
+            if (err == null) added++;
+            else { lastErr = $"{Path.GetFileName(f)}: {err}"; _logger?.Warn($"[PCM] {lastErr}"); }
+        }
+        if (added > 0)
+        {
+            _player.Play();
+            StatusText.Text = $"Status: audio local '{_player.Current?.Name}'";
+        }
+        else if (lastErr.Length > 0)
+            StatusText.Text = $"Status: audio invalido — {lastErr}";
+    }
+
+    private void AudioPlay_Click(object sender, RoutedEventArgs e)
+    {
+        if (_player.Current == null)
+        {
+            AudioFile_Click(sender, e);
+            return;
+        }
+        _player.PlayPause();
+        StatusText.Text = $"Status: {_player.StatusText}";
+    }
+
+    private void AudioCal_Click(object sender, RoutedEventArgs e)
+    {
+        _audio?.Calibrate();
+        StatusText.Text = "Status: calibrando noise gate — 1.5s de silencio";
+    }
+
+}
