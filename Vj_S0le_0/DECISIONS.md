@@ -1580,3 +1580,7 @@ Menus de Configuracoes (`CfgOsc_Click`, `CfgProgramOut_Click` → sistema; `CfgL
 
 **Trade-offs/riscos:** a aba SISTEMA ainda e' longa (schedule+OSC+wall+program-out+audio+saida) — aceitavel porque esses paineis sao `Expander` collapsed por default; mitigacao futura = subdividir SISTEMA ou default contextual por workspace (LIVE→MAPA, MAP→MAPA, luz ligada→LUZ). `BringIntoView` de handlers que apontam para paineis colapsados continua funcionando porque a aba e' ativada antes no caminho `Cfg*`. Contrato em `UiLabelContractTests.InspectorTabsCoverEveryScrollSection` impede regressao de cobertura.
 
+
+
+**Adendo (2026-12-15, fatia 2):** SISTEMA foi subdividida — TabPanelSistemaB (audio reativo + monitor out + saida/projetor) virou a aba **SAIDA** propria, porque sao controles de performance diaria, nao de configuracao de show. Aba default passou a ser **contextual por workspace**: _inspectorTabLive/_inspectorTabMapping lembram a ultima aba usada em cada workspace LIVE/MAP (default MAPA nos dois). Custo: zero — continua sendo so visibilidade; o contrato de teste cobre os 6 paineis/5 abas.
+

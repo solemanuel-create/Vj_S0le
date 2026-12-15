@@ -7538,6 +7538,11 @@ void main()
     /// de paineis sem mover nenhum x:Name — handlers/bindings intactos.
     /// "sistema" reune schedule + OSC + wall + program out + audio/saida.
     /// </summary>
+    // Aba lembrada por workspace (LIVE/MAP): trocar de workspace restaura a
+    // aba que o operador usava naquele contexto — default "mapa" nos dois.
+    private string _inspectorTabLive = "mapa";
+    private string _inspectorTabMapping = "mapa";
+
     private void ShowInspectorTab(string tab)
     {
         var visible = new Dictionary<string, bool>
@@ -7547,14 +7552,14 @@ void main()
             ["luz"] = tab == "luz",
             ["schedule"] = tab == "sistema",
             ["sistemaa"] = tab == "sistema",
-            ["sistemab"] = tab == "sistema",
+            ["saida"] = tab == "saida",
         };
         if (TabPanelFontes != null) TabPanelFontes.Visibility = visible["fontes"] ? Visibility.Visible : Visibility.Collapsed;
         if (TabPanelMapa != null) TabPanelMapa.Visibility = visible["mapa"] ? Visibility.Visible : Visibility.Collapsed;
         if (TabPanelLuz != null) TabPanelLuz.Visibility = visible["luz"] ? Visibility.Visible : Visibility.Collapsed;
         if (TabPanelSchedule != null) TabPanelSchedule.Visibility = visible["schedule"] ? Visibility.Visible : Visibility.Collapsed;
         if (TabPanelSistemaA != null) TabPanelSistemaA.Visibility = visible["sistemaa"] ? Visibility.Visible : Visibility.Collapsed;
-        if (TabPanelSistemaB != null) TabPanelSistemaB.Visibility = visible["sistemab"] ? Visibility.Visible : Visibility.Collapsed;
+        if (TabPanelSaida != null) TabPanelSaida.Visibility = visible["saida"] ? Visibility.Visible : Visibility.Collapsed;
 
         void Style(Button? b, bool on)
         {
@@ -7564,6 +7569,21 @@ void main()
         Style(TabMapaBtn, tab == "mapa");
         Style(TabLuzBtn, tab == "luz");
         Style(TabSistemaBtn, tab == "sistema");
+        Style(TabSaidaBtn, tab == "saida");
+
+        // Memoriza a aba por workspace sem reentrar na troca de workspace.
+        if (string.Equals(_workspaceMode, "mapping", StringComparison.OrdinalIgnoreCase))
+            _inspectorTabMapping = tab;
+        else
+            _inspectorTabLive = tab;
+    }
+
+    /// <summary>Troca LIVE/MAP: o inspector volta para a aba usada naquele
+    /// workspace (mapping abre em MAPA por default — é a tarefa do estágio).</summary>
+    private void ApplyWorkspaceInspectorTab()
+    {
+        var mapping = string.Equals(_workspaceMode, "mapping", StringComparison.OrdinalIgnoreCase);
+        ShowInspectorTab(mapping ? _inspectorTabMapping : _inspectorTabLive);
     }
 
     private void InspectorTab_Click(object sender, RoutedEventArgs e)
@@ -7583,6 +7603,7 @@ void main()
 
     private void CfgAudio_Click(object sender, RoutedEventArgs e)
     {
+        ShowInspectorTab("saida");
         OpenInspectorExpander(null);
         if (AudioDriverCombo != null) AudioDriverCombo.BringIntoView();
         StatusText.Text = "Status: configuracao de audio / drivers (painel direito)";
@@ -8147,6 +8168,7 @@ void main()
             StatusText.Text = "Status: Live Output ativo";
         }
         RefreshWorkspaceMode();
+        ApplyWorkspaceInspectorTab();
         RefreshMappingContext();
     }
 

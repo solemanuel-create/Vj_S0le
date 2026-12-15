@@ -242,7 +242,7 @@ que ocupa a tela toda — é didactic, fecha com `Esc`).
 
 #### I1 — Inspector: de 1 scroll de 127 controles para 6 abas contextuais
 
-> **Status (2026-12-15, `[IA-devin]`): fatia 1 entregue** — abas FONTES / MAPA / LUZ / SISTEMA no topo do `ChromeRight`, por **visibilidade** dos grupos existentes (6 `TabPanel*`), sem mover nenhum `x:Name`. Menus de Configurações ativam a aba certa. Próximas fatias possíveis: subdividir SISTEMA (schedule/osc/wall/audio) e default contextual por workspace.
+> **Status (2026-12-15, `[IA-devin]`): fatias 1-2 entregues** — 5 abas FONTES / MAPA / LUZ / SISTEMA / SAÍDA no topo do `ChromeRight`, por **visibilidade** dos grupos existentes (6 `TabPanel*`), sem mover nenhum `x:Name`; aba lembrada por workspace LIVE/MAP (default MAPA). Menus de Configurações ativam a aba certa. Próximas fatias possíveis: default contextual mais fino (ex.: LUZ quando iluminação ativa) e a visão final de 6 painéis reais.
 
 **ANTES**
 

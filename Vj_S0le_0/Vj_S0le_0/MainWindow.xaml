@@ -1055,26 +1055,32 @@
 
                     <!-- Abas contextuais do inspector (I1): visibilidade, sem mover x:Name.
                          FONTES=camera/NDI/video/kinect/tracking · MAPA=layers/matrix/mapping ·
-                         LUZ=// LIGHT · SISTEMA=schedule/osc/wall/program out/audio/saída -->
-                    <Border Grid.Row="0" Padding="10,6" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="// INSPECTOR" Style="{StaticResource Lbl}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                            <Button x:Name="TabFontesBtn" Style="{StaticResource SegBtn}" Padding="8,2" Margin="0,0,4,0"
+                         LUZ=// LIGHT · SISTEMA=schedule/osc/wall/program out · SAÍDA=audio reativo/monitor/saída -->
+                    <Border Grid.Row="0" Padding="10,4" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1">
+                        <StackPanel>
+                            <TextBlock Text="// INSPECTOR" Style="{StaticResource Lbl}" Margin="0,0,0,4"/>
+                            <StackPanel Orientation="Horizontal">
+                            <Button x:Name="TabFontesBtn" Style="{StaticResource SegBtn}" Padding="6,1" Margin="0,0,3,0"
                                     Click="InspectorTab_Click" Tag="fontes" ToolTip="Fontes: câmera, NDI, vídeo local, Kinect e tracking">
                                 <TextBlock Text="FONTES" FontSize="8" FontWeight="Bold"/>
                             </Button>
-                            <Button x:Name="TabMapaBtn" Style="{StaticResource SegBtnOn}" Padding="8,2" Margin="0,0,4,0"
+                            <Button x:Name="TabMapaBtn" Style="{StaticResource SegBtnOn}" Padding="6,1" Margin="0,0,3,0"
                                     Click="InspectorTab_Click" Tag="mapa" ToolTip="Mapa: layers, matriz cena×layer e contexto de mapeamento">
                                 <TextBlock Text="MAPA" FontSize="8" FontWeight="Bold"/>
                             </Button>
-                            <Button x:Name="TabLuzBtn" Style="{StaticResource SegBtn}" Padding="8,2" Margin="0,0,4,0"
+                            <Button x:Name="TabLuzBtn" Style="{StaticResource SegBtn}" Padding="6,1" Margin="0,0,3,0"
                                     Click="InspectorTab_Click" Tag="luz" ToolTip="Luz: painel // LIGHT (DMX, fixtures, patches, sonda)">
                                 <TextBlock Text="LUZ" FontSize="8" FontWeight="Bold"/>
                             </Button>
-                            <Button x:Name="TabSistemaBtn" Style="{StaticResource SegBtn}" Padding="8,2"
-                                    Click="InspectorTab_Click" Tag="sistema" ToolTip="Sistema: schedule, OSC, wall, program out, áudio e saída/projetor">
+                            <Button x:Name="TabSistemaBtn" Style="{StaticResource SegBtn}" Padding="6,1" Margin="0,0,3,0"
+                                    Click="InspectorTab_Click" Tag="sistema" ToolTip="Sistema: schedule, OSC, video wall e program out">
                                 <TextBlock Text="SISTEMA" FontSize="8" FontWeight="Bold"/>
                             </Button>
+                            <Button x:Name="TabSaidaBtn" Style="{StaticResource SegBtn}" Padding="6,1"
+                                    Click="InspectorTab_Click" Tag="saida" ToolTip="Saída: áudio reativo, monitor out e saída/projetor">
+                                <TextBlock Text="SAÍDA" FontSize="8" FontWeight="Bold"/>
+                            </Button>
+                            </StackPanel>
                         </StackPanel>
                     </Border>
 
@@ -1758,7 +1764,7 @@
                             </Border>
                             </StackPanel>
 
-                            <StackPanel x:Name="TabPanelSistemaB" Visibility="Collapsed">
+                            <StackPanel x:Name="TabPanelSaida" Visibility="Collapsed">
                             <Border Padding="12,9" BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,1" Background="#121821">
                                 <DockPanel>
                                     <TextBlock Text="AUDIO REATIVO (niveis)" Style="{StaticResource Lbl}"/>
