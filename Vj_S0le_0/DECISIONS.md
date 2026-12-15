@@ -1971,3 +1971,17 @@ Cada arquivo local importado começa com `LayerData.FitMode="fit"` e o import n�
 
 ### Consequências
 Adicionar vídeo não altera o framing das layers existentes. A inspeção do repositório não encontrou o arquivo de mídia que reproduz a distorção; streams com pixels não quadrados (PAR diferente de 1:1) continuam como hipótese separada, documentada em `REFERENCES.md`, até validação de um exemplo real.
+
+## ADR-015: Clip Grid é o workspace de performance padrão e visível
+
+**Data:** 2026-12-15
+**Status:** Aceito
+
+### Contexto
+A primeira validação visual mostrou que a grade, embora disponível, ficava atrás de um botão pequeno e o projeto sem workspace ativo abria na lista de cenas. Os pads também eram pequenos e sem contorno suficiente para leitura rápida em performance.
+
+### Decisão
+Sem workspace salvo válido, iniciar no layout `PERFORMANCE` com `CLIP GRID`. Manter `LISTA` a um clique. Dar mais largura ao deck lateral, aumentar as colunas/pads, mostrar `TAKE` nos cabeçalhos e diferenciar mídia e shader pelas bordas ciano/magenta, destacando a célula selecionada.
+
+### Consequências
+A primeira tela evidencia o fluxo artista→clipe→layer→look e reduz a descoberta de controles. O fluxo existente de Preview/Program, cenas e layers permanece a fonte de verdade; a grade segue rolável horizontalmente e workspaces salvos prevalecem sobre o padrão.

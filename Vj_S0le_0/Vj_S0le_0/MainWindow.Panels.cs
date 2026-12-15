@@ -365,18 +365,26 @@ public partial class MainWindow
             {
                 Text = sceneName,
                 Style = (Style)FindResource("Mono"),
-                FontSize = 7,
+                FontSize = 8,
                 TextTrimming = TextTrimming.CharacterEllipsis,
-                MaxWidth = 82,
+                MaxWidth = 110,
+                HorizontalAlignment = System.Windows.HorizontalAlignment.Center
+            });
+            sceneLabel.Children.Add(new TextBlock
+            {
+                Text = "TAKE",
+                Style = (Style)FindResource("Mono"),
+                FontSize = 6,
+                Foreground = (Brush)FindResource("Acc"),
                 HorizontalAlignment = System.Windows.HorizontalAlignment.Center
             });
             var sceneButton = new Button
             {
                 Content = sceneLabel,
-                Width = 90,
-                Height = 36,
-                Padding = new Thickness(2),
-                Margin = new Thickness(1, 0, 1, 2),
+                Width = 120,
+                Height = 48,
+                Padding = new Thickness(3),
+                Margin = new Thickness(2, 0, 2, 4),
                 Tag = sceneIndex,
                 Style = (Style)FindResource(sceneIndex == _scenes.ActiveSceneIndex ? "SegBtnOn" : "SegBtn"),
                 ToolTip = $"Coluna {sceneIndex + 1:D2} · {sceneName} — clique dispara o look inteiro no programa; pads abaixo são as layers"
@@ -442,7 +450,7 @@ public partial class MainWindow
                     Style = (Style)FindResource("Mono"),
                     FontSize = 7,
                     TextTrimming = TextTrimming.CharacterEllipsis,
-                    MaxWidth = 82,
+                    MaxWidth = 110,
                     HorizontalAlignment = System.Windows.HorizontalAlignment.Center
                 });
                 cellContent.Children.Add(new TextBlock
@@ -456,16 +464,22 @@ public partial class MainWindow
                 var cell = new Button
                 {
                     Content = cellContent,
-                    Width = 90,
-                    Height = 42,
-                    Padding = new Thickness(2),
-                    Margin = new Thickness(1),
+                    Width = 120,
+                    Height = 56,
+                    Padding = new Thickness(4),
+                    Margin = new Thickness(2),
                     Tag = new MatrixCellSelection { SceneIndex = sceneIndex, LayerIndex = layerIndex },
                     IsEnabled = exists,
                     Opacity = layerData?.Visible == false ? 0.48 : 1.0,
                     Style = (Style)FindResource(sceneIndex == _scenes.EditingSceneIndex && exists &&
                         activeRawToResolved != null && layerIndex < activeRawToResolved.Length &&
-                        activeRawToResolved[layerIndex] == _selectedLayerIndex ? "SegBtnOn" : "SegBtn"),
+                        activeRawToResolved[layerIndex] == _selectedLayerIndex ? "ClipPadBtnOn" : "ClipPadBtn"),
+                    BorderBrush = layerData?.Visible == false
+                        ? (Brush)FindResource("Hairline")
+                        : layerData?.GenMode is { Length: > 0 }
+                            ? (Brush)FindResource("Mag")
+                            : layerData != null ? (Brush)FindResource("Acc") : (Brush)FindResource("Hairline"),
+                    BorderThickness = new Thickness(1),
                     ToolTip = exists
                         ? $"{sceneName} · Layer {layerIndex + 1:D2}: {clipName} — clique coloca a cena em audição e seleciona a layer"
                         : $"{sceneName} · Layer {layerIndex + 1:D2}: slot vazio"

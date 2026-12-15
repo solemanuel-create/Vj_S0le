@@ -85,6 +85,19 @@
             <Setter Property="Background" Value="#2645C8F0"/>
             <Setter Property="Foreground" Value="{StaticResource Acc}"/>
         </Style>
+        <Style x:Key="ClipPadBtn" TargetType="Button" BasedOn="{StaticResource SegBtn}">
+            <Setter Property="Background" Value="#161E2A36"/>
+            <Setter Property="Foreground" Value="{StaticResource Text}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource Hairline}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="5,4"/>
+            <Setter Property="FontSize" Value="10"/>
+        </Style>
+        <Style x:Key="ClipPadBtnOn" TargetType="Button" BasedOn="{StaticResource ClipPadBtn}">
+            <Setter Property="Background" Value="#3033BDEB"/>
+            <Setter Property="Foreground" Value="{StaticResource Acc}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource Acc}"/>
+        </Style>
         <Style x:Key="SceneBtn" TargetType="Button">
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="BorderThickness" Value="0"/>
@@ -454,7 +467,7 @@
         <!-- ================= APP ================= -->
         <Grid x:Name="ChromeApp" Grid.Row="1">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="280"/>
+                <ColumnDefinition Width="340"/>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="252"/>
             </Grid.ColumnDefinitions>
@@ -469,15 +482,15 @@
                     </Grid.RowDefinitions>
                     <Border Padding="12,9" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1">
                         <DockPanel>
-                            <TextBlock Text="// CENAS / DECK" Style="{StaticResource Lbl}" VerticalAlignment="Center"
+                            <TextBlock Text="// LIVE DECK" Style="{StaticResource Lbl}" VerticalAlignment="Center"
                                        ToolTip="Colunas de cena (clique para ativar/audicionar, duplo-clique renomeia, botão direito exclui). A cena em edição aparece no PREVIEW; TAKE leva ao programa."/>
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                                <Button x:Name="SceneListViewBtn" Content="CENAS" Style="{StaticResource SegBtnOn}"
-                                        Padding="5,1" Margin="0,0,3,0" FontSize="8" Click="LiveDeckView_Click" Tag="scenes"
+                                <Button x:Name="SceneListViewBtn" Content="LISTA" Style="{StaticResource SegBtnOn}"
+                                        Padding="8,3" Margin="0,0,4,0" FontSize="9" Click="LiveDeckView_Click" Tag="scenes"
                                         ToolTip="Lista de cenas/colunas — clique ativa para o programa; duplo-clique renomeia"/>
-                                <Button x:Name="ClipGridViewBtn" Content="GRID" Style="{StaticResource SegBtn}"
-                                        Padding="5,1" Margin="0,0,3,0" FontSize="8" Click="LiveDeckView_Click" Tag="grid"
-                                        ToolTip="Grade prática: linhas = layers, colunas = cenas; clique na coluna dispara o look inteiro"/>
+                                <Button x:Name="ClipGridViewBtn" Content="CLIP GRID" Style="{StaticResource SegBtn}"
+                                        Padding="9,3" Margin="0,0,4,0" FontSize="9" Click="LiveDeckView_Click" Tag="grid"
+                                        ToolTip="Pads de performance: linhas = layers sobrepostas; colunas = cenas/looks. Célula audiciona; cabeçalho faz TAKE"/>
                                 <Button x:Name="AddSceneBtn" Content="+" Style="{StaticResource PanelBtn}"
                                         Padding="6,1" FontSize="10"
                                         Click="AddSceneBtn_Click"

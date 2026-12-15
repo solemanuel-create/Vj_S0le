@@ -54,8 +54,8 @@ public class UiLabelContractTests
         var xaml = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.xaml"));
 
         Assert.Contains("LINHA=LAYER / COLUNA=CENA", xaml);
-        Assert.Contains("linhas = layers, colunas = cenas", xaml);
-        Assert.Contains("clique na coluna dispara o look inteiro", xaml);
+        Assert.Contains("Cada pad é um clipe da layer", xaml);
+        Assert.Contains("LINHA=LAYER / COLUNA=CENA", xaml);
     }
 
     [Fact]
@@ -148,6 +148,9 @@ public class UiLabelContractTests
         Assert.Contains("Content = cellContent", cs);
         Assert.Contains("SceneIndex = sceneIndex, LayerIndex = layerIndex", cs);
         Assert.Contains("_scenes.SwitchTo(idx)", cs);
+        Assert.Contains("else ApplyWorkspaceLayout(BuiltInWorkspace(\"performance\"), persistActive: false)", cs);
+        Assert.Contains("x:Key=\"ClipPadBtn\"", xaml);
+        Assert.Contains("Content=\"CLIP GRID\"", xaml);
     }
 
     [Fact]
@@ -193,7 +196,7 @@ public class UiLabelContractTests
         var take = cs.IndexOf("_scenes.SwitchTo(idx)", handler, StringComparison.Ordinal);
         Assert.True(handler >= 0 && take > handler,
             "MatrixColumnHeader_Click deve chamar _scenes.SwitchTo(idx)");
-        Assert.Contains("dispara o look inteiro", xaml);
+        Assert.Contains("Text = \"TAKE\"", cs);
     }
 
     [Fact]

@@ -286,7 +286,7 @@ public partial class MainWindow
         if (_project == null || WorkspaceCombo == null) return;
         var ws = FindWorkspace((_project.Current.Ui ??= new UiSettings()).ActiveWorkspace);
         if (ws != null) ApplyWorkspaceLayout(ws, persistActive: false);
-        else RefreshWorkspaceCombo();
+        else ApplyWorkspaceLayout(BuiltInWorkspace("performance"), persistActive: false);
     }
 
     private void RefreshWorkspaceMode()

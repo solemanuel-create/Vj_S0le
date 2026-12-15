@@ -15,9 +15,9 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 
 ### WIP atual — 2026-12-15 (Codex)
 
-- **Interface LIVE DECK:** `CENAS/GRID` no deck esquerdo. `GRID` reaproveita `LayerMatrixSection` existente: linhas=layers, colunas=scenes/looks; cada pad mostra o nome da mídia/shader; clique na célula audiciona/seleciona, cabeçalho dispara TAKE da coluna. `PERFORMANCE` abre o grid; workspaces guardam `ui.workspaces[].clip_grid` como campo opcional no schema v25. Não duplicar nem remodelar `SceneData`/`LayerData` sem novo ADR.
+- **Interface LIVE DECK (feedback do artista / ADR-015):** descoberta inicial ficou fraca porque o app abriu `CENAS` e o botão `GRID` era discreto. Agora o fallback sem workspace válido inicia em `PERFORMANCE/CLIP GRID`; controle evidente `LISTA/CLIP GRID`, deck lateral de 340px, pads 120×56 com bordas por tipo e `TAKE` explícito por coluna. A grade continua reaproveitando `LayerMatrixSection`: linhas=layers, colunas=scenes/looks; célula audiciona/seleciona, cabeçalho dispara o look. Não duplicar nem remodelar `SceneData`/`LayerData` sem novo ADR.
 - **Vídeo local:** corrigido vazamento de `MediaMode` global. Arquivo adicionado recebe `FitMode="fit"` na layer e o import não toca nas layers existentes. WPF `NaturalVideoWidth` é pixel width; PAR/DAR não quadrado permanece hipótese até receber o arquivo que distorce. Preservar fronteiras: vídeo/shaders não fazem I/O DMX; `Lighting-DMX` continua com snapshot imutável e thread própria.
-- **Validação:** rodar build Release e suíte inteira; conferir a grade em largura 280px + cenas com nomes longos/colunas numerosas; após isso validar visualmente o vídeo local com o arquivo original do usuário. Fontes e decisões em ADR-013/014 e `REFERENCES.md`.
+- **Validação UI:** conferir primeiro-uso em `PERFORMANCE/CLIP GRID`, textos longos, muitas colunas, navegação LISTA↔GRID e sizing em 768p/125% DPI; validar visualmente o vídeo local com o arquivo original do usuário (PAR/DAR ainda pendente). Fontes e decisões em ADR-013/014/015 e `REFERENCES.md`.
 
 ### 2026-12-15 — `[IA-devin]` modelo Arena completo + layout Live Deck
 

@@ -19,9 +19,9 @@ open source; registrar fonte, licença e decisão em `REFERENCES.md`.
 
 ## Interface de performance (deck de clipes)
 
-A aba **MAPA** do inspector segue o modelo Resolume Arena/Sonomika: o gesto principal e' o **clipe**, nao a lista. No painel esquerdo do workspace **AO VIVO**, use `GRID` para trocar a lista de cenas pela grade de pads; `CENAS` volta para a lista tradicional. O preset **PERFORMANCE** ativa a grade e workspaces salvos lembram essa escolha.
+A aba **MAPA** do inspector segue o modelo Resolume Arena/Sonomika: o gesto principal e' o **clipe**, nao a lista. No painel esquerdo do workspace **AO VIVO**, use `CLIP GRID` para abrir a grade de pads; `LISTA` volta para as cenas. Sem workspace salvo, o app abre no preset **PERFORMANCE** com o Clip Grid visível. A área lateral ganha espaço para pads grandes, e workspaces salvos lembram a escolha.
 
-- **Grade de performance:** linha = layer; coluna = cena/look. Cada célula mostra o clipe/fonte daquela layer na cena. Clique na célula para colocar a cena em PREVIEW/audição e selecionar a layer; clique no cabeçalho da coluna para disparar o look completo no PROGRAM. A grade usa as cenas/layers existentes, sem criar outro tipo de projeto nem alterar o significado das scenes. Colunas excedentes rolam horizontalmente.
+- **Grade de performance:** linha = layer; coluna = cena/look. Pads com borda ciano indicam mídia; magenta, shader; borda iluminada indica a seleção atual. Cada célula mostra o clipe/fonte daquela layer na cena. Clique na célula para colocar a cena em PREVIEW/audição e selecionar a layer; clique no cabeçalho `TAKE` para disparar o look completo no PROGRAM. A grade usa as cenas/layers existentes, sem criar outro tipo de projeto nem alterar o significado das scenes. Colunas excedentes rolam horizontalmente.
 
 - **// CLIPS · DECK** (topo da aba MAPA): grade de pads da cena em edição — uma por layer. **1 clique dispara e seleciona**; **Shift+clique** só seleciona; arrastar arquivos do Explorer cria layers. Botão direito escolhe cor (`accent_color`); imagens mostram thumbnail real; slot `+` abre o picker de mídia.
 - **// LAYERS · LISTA** (abaixo do deck): lista detalhada das layers com botoes `+`/`-` — detalhe secundario, nao o gesto principal.
