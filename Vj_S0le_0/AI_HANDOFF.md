@@ -69,6 +69,13 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - **2026-12-15 (fatia 2, mesmo dia) — `[IA-devin]`:** SISTEMA subdividida → 5ª aba **SAÍDA** (audio reativo + monitor out/driver + saida/projetor); cabeçalho de abas em 2 linhas (coluna tem 252 px). **Aba contextual por workspace:** `_inspectorTabLive`/`_inspectorTabMapping` lembram a última aba por workspace LIVE/MAP, default MAPA; `WorkspaceModeBtn_Click` → `ApplyWorkspaceInspectorTab`. `CfgAudio_Click` → aba SAÍDA. Build limpo, suíte **179/179** (cópia isolada). Também nesta sessão: fix vídeo de pasta (exts do picker decodificadas no `MediaModule` + `MediaMode=Fit` no `VideoPick_Click` — commit `8337a8d`).
 - **Working tree:** WIP de outras IAs intacto e **não commitado** (`LightingConfigWindow.*`, `DmxInput.cs`, `QlcInterop.cs`, `LightingInteropTests.cs`, `QlcExportTool.cs` — interop DMX schema v21). Este commit staged apenas `MainWindow.xaml`, `MainWindow.xaml.cs`, `UiLabelContractTests.cs` e docs.
 
+### 2026-12-15 — `[IA-devin]` I7 fatia 2: MainWindow.Scheduler.cs
+
+- **Entregue:** bloco `// SCHEDULE` inteiro (~276 linhas: handlers, editor, dias, lista, `SyncSchedulerUi`) → `MainWindow.Scheduler.cs`. Mesmo método da fatia 1.
+- **Template dos novos partials (copiar daqui):** usings `System`, `System.Globalization` (se usar), `System.Linq`, `System.Windows`, `System.Windows.Controls` + aliases `Button`/`Brush`/`Brushes` (= `System.Windows.Media.*` — SEM eles `ImplicitUsings` resolve `Button`/`Brush` para WinForms e quebra) + `Vj_S0le_0.Project` se tocar settings.
+- **Validação:** suíte **204/204** em `%TEMP%\vjs0le_i4check`.
+- **Próximas fatias I7:** Lighting (~6311–6845, o maior bloco restante ~530 linhas), OSC, Deck/transport, Mapping.
+
 ### 2026-12-15 — `[IA-devin]` I7 fatia 1: split do code-behind (partial)
 
 - **Pedido do usuário:** "continuar" → primeira fatia do **I7** (separação `MainWindow.xaml.cs` → partials por domínio).
