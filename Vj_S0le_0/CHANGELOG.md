@@ -5,6 +5,7 @@ Historico de mudancas no formato Keep a Changelog.
 ## [Unreleased]
 
 ### Improved
+- **Vídeo local distorcido no backend Media Foundation:** em um clipe 732×854, o SourceReader negociava NV12 sem `MF_MT_DEFAULT_STRIDE` e tanto NV12 quanto RGB32 no mesmo reader mostravam faixas. O app agora delega esse caso ao decoder WPF independente; o frame ficou visualmente íntegro. NV12 GPU segue ativo quando o decoder declara pitch.
 - **LIVE Clip Grid (ADR-013):** alternância `CENAS/GRID` no deck esquerdo; grade legível com cenas em colunas e layers em linhas. Células mostram mídia/shader, clique audiciona a cena e escolhe layer, cabeçalho dispara o look completo. PERFORMANCE inicia no grid; workspaces lembram a preferência. Reusa o matrix scene×layer existente.
 - **LIVE Clip Grid — ajuste após validação visual (ADR-015):** sem workspace salvo, o app abre em PERFORMANCE/CLIP GRID; deck lateral ampliado, pads maiores e contornados por tipo de fonte, cabeçalho da coluna identificado como `TAKE`. A alternância ficou nomeada `LISTA/CLIP GRID`.
 - **Aspecto de vídeo local (ADR-014):** import de arquivo agora define `fit` só na layer criada e não altera o `MediaMode` global. Corrige vazamento de enquadramento entre layers; Adds regressão de contrato. Sem amostra do arquivo original para conferir SAR/PAR anamórfico.

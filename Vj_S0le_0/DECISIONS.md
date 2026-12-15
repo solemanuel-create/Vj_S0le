@@ -1985,3 +1985,17 @@ Sem workspace salvo válido, iniciar no layout `PERFORMANCE` com `CLIP GRID`. Ma
 
 ### Consequências
 A primeira tela evidencia o fluxo artista→clipe→layer→look e reduz a descoberta de controles. O fluxo existente de Preview/Program, cenas e layers permanece a fonte de verdade; a grade segue rolável horizontalmente e workspaces salvos prevalecem sobre o padrão.
+
+## ADR-016: NV12 exige pitch declarado; WPF é fallback visual independente
+
+**Data:** 2026-12-15
+**Status:** Aceito
+
+### Contexto
+O clipe local 732×854 continuava com artefatos diagonais mesmo com os efeitos e shaders desligados. O log mostrou NV12 sem `MF_MT_DEFAULT_STRIDE`; a troca para RGB32 no mesmo SourceReader também continuou distorcida, enquanto o frame do arquivo e a reprodução pelo decoder WPF ficaram íntegros. Portanto o pitch ausente é um sinal para evitar o backend MF neste caso, mas não foi provado como causa única dos artefatos.
+
+### Decisão
+Manter o caminho NV12 acelerado quando o media type negociado declara `MF_MT_DEFAULT_STRIDE`. Se faltar esse pitch, falhar o backend MF para que `MediaModule` tente o decoder WPF independente. O teste visual mostrou que renegociar RGB32 no mesmo SourceReader ainda deixa artefatos neste arquivo. Não misturar essa decisão com estado de FX, layers ou iluminação/DMX.
+
+### Consequências
+A integridade visual prevalece sobre o caminho MF em arquivos sem pitch declarado. O decoder WPF tem custo adicional de cópia CPU→bitmap e pode reduzir FPS; ele será usado apenas para esse caso. O teste no programa ficou limpo, mas marcou aproximadamente 15 FPS; otimizar um backend MF por software ou consumir `IMF2DBuffer::Lock2D` são próximos passos. Referências Microsoft em `REFERENCES.md`.

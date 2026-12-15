@@ -49,6 +49,16 @@ public class UiLabelContractTests
     }
 
     [Fact]
+    public void Nv12WithoutDeclaredPitchFallsBackToWpfDecoder()
+    {
+        var source = ReadSource(Path.Combine("Vj_S0le_0", "Media", "MediaFoundationVideoSource.cs"));
+
+        Assert.Contains("current.GetUINT32(MediaFoundationInterop.MF_MT_DEFAULT_STRIDE, out _) < 0", source);
+        Assert.Contains("MF NV12 has no row pitch; requesting WPF decoder fallback", source);
+        Assert.Contains("NV12 row pitch unavailable; use WPF video fallback", source);
+    }
+
+    [Fact]
     public void MatrixExplainsRowsAndColumns()
     {
         var xaml = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.xaml"));

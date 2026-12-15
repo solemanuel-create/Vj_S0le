@@ -652,3 +652,13 @@ Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
 - // PADS e MEDIA BANK aceitam drop de arquivos (FileDrop -> IsMediaFile -> AddVideoFilesToScene/AddMediaBankEntries). Patreon Sonomika 403 — padrao Arena aplicado. Suite 214/214.
 
 - **⚔️ Interop DMX/QLC+ — resolvido em ADR-012 (2026-12-15):** revisão WIP concluída; a limitação externa restante é validar a abertura de .qxw e multicast sACN acima de 255 no QLC+ real.
+
+### Diagnóstico — vídeo local com faixas diagonais (2026-12-15)
+- Reproduzido no projeto temporário com `generative=false`, `shader=false`, layer `fit`, fonte 732×854. O defeito permanece com efeitos desligados, portanto está no pipeline da mídia.
+- Log Release: `[Media] MF video ready ... 732x854 stride=732 nv12 ...`; NV12 veio sem `MF_MT_DEFAULT_STRIDE`. RGB32 no mesmo SourceReader também ficou com faixas, então pitch não está comprovado como causa única; o backend MF é o domínio isolado do defeito neste clipe.
+- Correção em ADR-016: se o decoder não declara pitch, falhar o backend MF e usar o decoder WPF independente; o teste visual mostrou que RGB32 no mesmo SourceReader ainda reproduz artefatos.
+- Validação Release: WPF elimina as faixas e mostra frame limpo; build 0 warnings, suíte 225/225. O output marcou ~15 FPS — aquém do uso VJ ideal — portanto otimização do fallback continua P1. Investigar `IMF2DBuffer::Lock2D` ou decode MF por software. A janela do app foi deixada aberta no projeto temporário para validação humana.
+
+## 💡 Sugestões
+- Considerar suporte nativo a `IMF2DBuffer::Lock2D` para obter pitch de superfícies NV12 sem fallback WPF, após validação do offset UV nos decoders suportados.
+- Adicionar uma amostra visual de teste com linhas horizontais/verticais para detectar pitch incorreto na saída do render em CI/smoke.

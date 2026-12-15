@@ -4,6 +4,12 @@ Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 
 ## Estado canônico em 2026-12-07
 
+### Correção de vídeo local (2026-12-15)
+- [x] Reproduzir artefato em clipe local 732×854 com FX e shaders desligados; confirmar que o backend WPF independente exibe o frame limpo (ADR-016).
+- [x] Quando o decoder MF não declara `MF_MT_DEFAULT_STRIDE`, delegar a reprodução ao backend WPF independente; manter NV12 quando há pitch declarado.
+- [x] Validar visualmente o mesmo clipe na build Release; frame íntegro no backend WPF.
+- [ ] Otimizar o fallback: build validada mostrou cerca de 15 FPS; investigar pitch real com `IMF2DBuffer::Lock2D` ou decode MF por software.
+
 O código das fases abaixo está implementado e validado por build/testes/smoke locais:
 
 - **Fases 0–13:** implementação local disponível; Fases 3, 4, 6–13 ainda têm gates físicos, artísticos ou de operação ao vivo.

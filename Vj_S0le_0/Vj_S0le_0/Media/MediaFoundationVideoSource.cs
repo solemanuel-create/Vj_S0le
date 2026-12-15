@@ -270,6 +270,17 @@ public sealed class MediaFoundationVideoSource : IMediaSource, INv12Source, IVid
         hr = reader.GetCurrentMediaType(MediaFoundationInterop.MF_SOURCE_READER_FIRST_VIDEO_STREAM, out var current);
         if (hr < 0 || current == null) throw new COMException("GetCurrentMediaType failed", hr);
 
+        // NV12 needs an explicit row pitch to split its planes safely. Some
+        // SourceReader transforms accept NV12 but omit MF_MT_DEFAULT_STRIDE;
+        // assuming pitch == visible width can corrupt padded surfaces.
+        // Fail this backend so MediaModule can use its independent WPF decoder.
+        if (_isNv12 && current.GetUINT32(MediaFoundationInterop.MF_MT_DEFAULT_STRIDE, out _) < 0)
+        {
+            Marshal.ReleaseComObject(current);
+            _logger.Warn($"[Media] MF NV12 has no row pitch; requesting WPF decoder fallback for {Path.GetFileName(Uri)}");
+            throw new InvalidOperationException("NV12 row pitch unavailable; use WPF video fallback");
+        }
+
         try
         {
             uint width = nativeWidth;
