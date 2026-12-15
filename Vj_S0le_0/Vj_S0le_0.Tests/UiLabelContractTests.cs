@@ -50,6 +50,45 @@ public class UiLabelContractTests
     }
 
     [Fact]
+    public void OpacityFaders_HaveScopeColorTicks()
+    {
+        var xaml = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.xaml"));
+
+        // I3: cor = escopo, rótulo = explícito (nunca cor sozinha). O tick é
+        // um Rectangle fino imediatamente antes do rótulo: LAYER=ciano,
+        // SURFACE/clip=magenta, SLICE=âmbar, MASTER/SENS (global/reatividade)=claro.
+        static void AssertNearestTickBrush(string xaml, int labelIndex, string label, string brush)
+        {
+            var window = xaml.Substring(Math.Max(0, labelIndex - 500), Math.Min(500, labelIndex));
+            var tick = window.LastIndexOf("Fill=\"{StaticResource ", StringComparison.Ordinal);
+            Assert.True(tick >= 0, $"nenhum tick de escopo antes de {label}");
+            var start = tick + "Fill=\"{StaticResource ".Length;
+            var end = window.IndexOf('}', start);
+            Assert.Equal(brush, window.Substring(start, end - start));
+        }
+
+        void AssertAllLabels(string label, string brush)
+        {
+            var needle = $"Text=\"{label}\"";
+            var pos = 0;
+            var found = 0;
+            while ((pos = xaml.IndexOf(needle, pos, StringComparison.Ordinal)) >= 0)
+            {
+                AssertNearestTickBrush(xaml, pos, label, brush);
+                found++;
+                pos += needle.Length;
+            }
+            Assert.True(found > 0, $"{label} não encontrado");
+        }
+
+        AssertAllLabels("LAYER OPACITY", "Acc");
+        AssertAllLabels("SURFACE OPACITY", "Mag");
+        AssertAllLabels("SLICE OPACITY", "Amber");
+        AssertAllLabels("MASTER", "Text");
+        AssertAllLabels("SENS", "Text");
+    }
+
+    [Fact]
     public void MatrixColumnHeader_IsTheLookTrigger()
     {
         var xaml = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.xaml"));

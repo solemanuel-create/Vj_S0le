@@ -69,6 +69,14 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - **2026-12-15 (fatia 2, mesmo dia) — `[IA-devin]`:** SISTEMA subdividida → 5ª aba **SAÍDA** (audio reativo + monitor out/driver + saida/projetor); cabeçalho de abas em 2 linhas (coluna tem 252 px). **Aba contextual por workspace:** `_inspectorTabLive`/`_inspectorTabMapping` lembram a última aba por workspace LIVE/MAP, default MAPA; `WorkspaceModeBtn_Click` → `ApplyWorkspaceInspectorTab`. `CfgAudio_Click` → aba SAÍDA. Build limpo, suíte **179/179** (cópia isolada). Também nesta sessão: fix vídeo de pasta (exts do picker decodificadas no `MediaModule` + `MediaMode=Fit` no `VideoPick_Click` — commit `8337a8d`).
 - **Working tree:** WIP de outras IAs intacto e **não commitado** (`LightingConfigWindow.*`, `DmxInput.cs`, `QlcInterop.cs`, `LightingInteropTests.cs`, `QlcExportTool.cs` — interop DMX schema v21). Este commit staged apenas `MainWindow.xaml`, `MainWindow.xaml.cs`, `UiLabelContractTests.cs` e docs.
 
+### 2026-12-15 — `[IA-devin]` I3: cor = escopo nos faders
+
+- **Pedido do usuário:** "proximo" (após I2) → executado o próximo item de menor risco da fila: **I3**.
+- **Entregue (só XAML, zero lógica):** tick `Rectangle` 3×9 antes dos rótulos — LAYER OPACITY=`Acc` (ciano), SURFACE OPACITY=`Mag`, SLICE OPACITY=`Amber`, MASTER (deck + // LIGHT) e SENS (// LIGHT)=`Text`. Piano SENSIBILIDADE ficou de fora de propósito (mostra "0.020", não "100%" — fora da ambiguidade original).
+- **Teste:** `OpacityFaders_HaveScopeColorTicks` — pega o `Fill="{StaticResource …}"` mais próximo antes de cada rótulo e exige o brush do escopo (pega regressão de cor trocada). Bug do próprio teste corrigido na 1ª rodada (`}` vs `"` no parse do brush).
+- **Validação:** suíte **203/203** em Debug (Release ainda travado pelo app aberto).
+- **Próximos cortes:** I4 restante na LightingConfigWindow (após WIP), I5 workspaces salvos (schema novo — decidir versão), I6/I7/I9 backlog.
+
 ### 2026-12-15 — `[IA-devin]` I2: MATRIX coluna = trigger (TAKE)
 
 - **Pedido do usuário:** "siga com o I2".
