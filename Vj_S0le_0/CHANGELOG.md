@@ -716,3 +716,4 @@ Historico de mudancas no formato Keep a Changelog.
 - Estrutura inicial de repositorio e documentacao base.
 - Stack tecnico definida: C#/.NET 9.0, WPF, SharpGL, Windows 11, GPL v3.
 - Documentos: README, ARCHITECTURE, DECISIONS, DEPENDENCIES, ROADMAP, KNOWN_ISSUES, COMPATIBILITY_MATRIX, AI_HANDOFF.
+- `[IA-devin]` I7 fatia 15: cluster "handlers" extraido para `MainWindow.Cinema.cs` (~215 linhas) — transporte cinema (play/stop/speed, TAP, cues add/delete/apply, setlist). `_tapTimes` migrou junto; zero mudanca de logica.
