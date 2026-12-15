@@ -603,3 +603,6 @@ Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
 
 ### I7 fatia 16 — PROGRAM OUT
 - `MainWindow.ProgramOut.cs` (~625 linhas): OnProgramFramesReady, resolucao efetiva, screen index, OpenProgramOut. Usings: Media/Output/Project + aliases Button/Brush/Brushes + System.IO. Resta: Output transform (~234) e o corpo principal (~6510 linhas).
+
+### I7 fatia 17 — Output transform
+- `MainWindow.Output.cs` (~147 linhas): ApplyOutputTransform, SyncOutputTransformUi, handlers Out* sliders. Tail restante: smoke snapshot + display settings + Window_Closed (~88 linhas).

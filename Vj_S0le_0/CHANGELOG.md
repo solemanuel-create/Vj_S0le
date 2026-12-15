@@ -718,3 +718,4 @@ Historico de mudancas no formato Keep a Changelog.
 - Documentos: README, ARCHITECTURE, DECISIONS, DEPENDENCIES, ROADMAP, KNOWN_ISSUES, COMPATIBILITY_MATRIX, AI_HANDOFF.
 - `[IA-devin]` I7 fatia 15: cluster "handlers" extraido para `MainWindow.Cinema.cs` (~215 linhas) — transporte cinema (play/stop/speed, TAP, cues add/delete/apply, setlist). `_tapTimes` migrou junto; zero mudanca de logica.
 - `[IA-devin]` I7 fatia 16: bloco PROGRAM OUT extraido para `MainWindow.ProgramOut.cs` (~625 linhas) — feed dedicado, resolucao/screen, OpenProgramOut. Campos `_programOutWindow`/`_syncingProgramOut`/`_programOutScreenSig` migraram junto; zero mudanca de logica.
+- `[IA-devin]` I7 fatia 17: bloco Output transform extraido para `MainWindow.Output.cs` (~147 linhas) — sliders Out* de escala/posicao/crop/rotacao/espelho. Zero mudanca de logica.
