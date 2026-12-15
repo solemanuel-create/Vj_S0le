@@ -59,6 +59,18 @@ public class UiLabelContractTests
     }
 
     [Fact]
+    public void ArtNetDiscoveryDoesNotBlockTheWpfDispatcher()
+    {
+        var code = ReadSource(Path.Combine("Vj_S0le_0", "Lighting", "LightingConfigWindow.xaml.cs"));
+        var xaml = ReadSource(Path.Combine("Vj_S0le_0", "Lighting", "LightingConfigWindow.xaml"));
+
+        Assert.Contains("private async void DiscoverNodes_Click", code, StringComparison.Ordinal);
+        Assert.Contains("await System.Threading.Tasks.Task.Run(() => ArtNetDiscovery.Discover(null, 1500))", code, StringComparison.Ordinal);
+        Assert.Contains("Preenche o IP no campo Destino", xaml, StringComparison.Ordinal);
+        Assert.DoesNotContain("S.DmxInput.Target = ip", code, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void OpacityFaders_HaveScopeColorTicks()
     {
         var xaml = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.xaml"));
@@ -215,6 +227,9 @@ public class UiLabelContractTests
 
         Assert.Contains("InspectorTab_Click", cs);
         Assert.Contains("ShowInspectorTab", cs);
+        Assert.Contains("IsKeyboardFocused", xaml);
+        Assert.Contains("AutomationProperties.SetItemStatus", cs);
+        Assert.Contains("Aba selecionada", cs);
     }
 
     [Fact]

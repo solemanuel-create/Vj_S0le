@@ -1657,3 +1657,24 @@ de contraste viraram a linha de base dos itens I1–I9.
 - **PATCHDECK (jaschasuess, TouchDesigner live interface)** — interface A/B decks com knobs/botoes/sliders por deck, mapeavel para APC40/APC25/LaunchControl. Validou granularidade "deck = alvo principal".
 - **Crescent Sun (Enviral Design, TouchDesigner stage software)** — "Live mode" = quatro content decks + controles de efeito/fade; editor separado do modo live. Validou separacao setup x performance.
 - **Resolume Arena / Sonomika** (ja registrado) — clip grid como gesto primario; 1 clique = launch+select.
+
+## 2026-12-15 — acessibilidade das abas do inspector
+
+- [Microsoft Learn — WPF: Making a button keyboard focusable](https://learn.microsoft.com/en-us/accessibility-tools-docs/items/wpf/button_iskeyboardfocusable): botões de ação devem integrar a ordem de tabulação e responder a Enter/Espaço. Aplicação local: os botões de aba já são `Button` e mantêm o fluxo de teclado; o template personalizado agora desenha um contorno ciano quando recebem foco.
+- [Microsoft Learn — Styling for Focus in Controls, and FocusVisualStyle](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/advanced/styling-for-focus-in-controls-and-focusvisualstyle): WPF oferece feedback visual de foco como recurso de acessibilidade. Aplicação local: indicador adicionado ao template compartilhado `PanelBtn`.
+- [Microsoft Learn — UI Automation of a Custom Control](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/controls/ui-automation-of-a-custom-control): UI Automation permite que tecnologias assistivas consultem controles e seu estado. Aplicação local: `AutomationProperties.ItemStatus` anuncia “Aba selecionada”/“Aba não selecionada” nas cinco abas do inspector sem mudar seu papel nem a interação.
+- [Resolume — Decks](https://resolume.com/support/en/decks): confirma que organizar clipes relacionados em colunas e disparar a coluna como conjunto é um fluxo estabelecido de performance. Mantido como referente do deck existente; sem mudança de semântica de cena/coluna nesta rodada.
+
+## 2026-12-15 — correções de interop DMX/QLC+ e interface
+
+- [Microsoft Learn — WPF Threading Model](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/advanced/threading-model): operações que bloqueiam a thread da UI impedem processamento e renderização; `DiscoverNodes_Click` agora usa `Task.Run` e atualiza os controles após o `await`.
+- [QLC+ Art-Net plugin](https://docs.qlcplus.org/v5/plugins/art-net): o plugin suporta múltiplos universos e endereços de saída por universo; o universo de rede pode divergir do universo interno. Exportação agora preserva `SourceUniverse`, `Address` e `Target` em cada mapping ativo.
+- [QLC+ I/O documentation](https://docs.qlcplus.org/v5/input-output): um universo pode ter uma ou mais linhas de saída. O exporter produz uma linha para cada output de rede ativo associado ao universo, sem inventar patch de saída quando o projeto não tem output ativo.
+- [QLC+ workspace example 4.10.5b](https://gist.github.com/willivolt/78323b6c134986acd21ebe1d4ea1bc5c): o identificador persistido é `Plugin="ArtNet"`; substitui o nome incorreto `Art-Net` nos workspaces gerados.
+- [QLC+ E1.31/sACN plugin](https://docs.qlcplus.org/v4/plugins/e1-31-sacn): plugin aceita múltiplos universos, multicast ou unicast e `outputUni` remapeia o universo emitido. O UI do QLC+ documenta grupos multicast até 239.255.0.255; por isso manter destinos acima do universo 255 como limitação a validar na abertura real do .qxw.
+## 2026-12-15 — revisão do WIP de interop DMX
+
+- [Microsoft Learn — WPF Threading Model](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/advanced/threading-model): trabalho bloqueante dentro de evento da UI impede a Dispatcher de atender entrada e renderizar; `DiscoverNodes_Click` chama `ArtNetDiscovery.Discover(..., 1500)` sincronicamente, então a busca deve ir para background e devolver a lista via Dispatcher.
+- [QLC+ Manual 4.14 — Art-Net output settings](https://www.qlcplus.org/downloads/4.14.0/QLC%2B_4.14.0_user_manual.pdf#page=76): IP, Art-Net Universe e Transmission Mode são parâmetros por universo de saída; isso sustenta revisar `TargetFor(outputs, u)` e o uso de `u` em `outputUni`, que hoje não consultam `LightingOutput.SourceUniverse`, `Address` e associação de destino.
+- [QLC+ I/O documentation](https://docs.qlcplus.org/v5/input-output): cada universo aceita uma saída ou várias; validar a exportação declarada como Art-Net **e** E1.31 contra o formato esperado e o app real.
+- [Exemplo de workspace QLC+ 4.10.5b](https://gist.github.com/willivolt/78323b6c134986acd21ebe1d4ea1bc5c): os `.qxw` usam `Plugin="ArtNet"`; o WIP em revisão emite `Plugin="Art-Net"`, por isso confirmar o identificador exato no QLC+ 4.10.5b antes de tratar o teste de XML como prova de interoperabilidade.

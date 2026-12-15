@@ -55,6 +55,13 @@ public sealed class DmxInput : IDisposable
     /// <summary>Universo do ultimo pacote valido (0-based).</summary>
     public int LastUniverse { get; private set; } = -1;
 
+    /// <summary>
+    /// Pacotes recebidos mas descartados por estarem fora da faixa de
+    /// universos do app (0..MaxAppUniverses-1). Nao e' erro da mesa: e'
+    /// aviso de que o universo pedido existe na rede mas nao cabe no app.
+    /// </summary>
+    public long DroppedOutOfRange { get; private set; }
+
     /// <summary>Erro do ultimo socket (ex.: porta ocupada). Vazio = ok.</summary>
     public string LastError { get; private set; } = "";
 
@@ -198,7 +205,19 @@ public sealed class DmxInput : IDisposable
         {
             while (!token.IsCancellationRequested)
             {
-                var packet = client.Receive(ref endpoint);
+                byte[] packet;
+                try
+                {
+                    packet = client.Receive(ref endpoint);
+                }
+                catch (ObjectDisposedException) { return; }
+                catch (SocketException ex)
+                {
+                    // Socket died (porta ocupada/fechada): registra e para a
+                    // thread - o app continua vivo (fail-safe).
+                    LastError = $"{protocol} receive: {ex.SocketErrorCode} ({ex.Message})";
+                    return;
+                }
                 if (packet == null || packet.Length == 0) continue;
                 int universe;
                 byte[] data;
@@ -214,7 +233,13 @@ public sealed class DmxInput : IDisposable
                 // Filtro de universo: -1 = aceita todos.
                 var wanted = _settings.Universe;
                 if (wanted >= 0 && universe != wanted) continue;
-                if (universe < 0 || universe >= _universes.Length) continue;
+                if (universe < 0 || universe >= _universes.Length)
+                {
+                    // O app so trabalha com 0..MaxAppUniverses-1. A mesa pode
+                    // estar mandando outro universo: conta em vez de sumir.
+                    DroppedOutOfRange++;
+                    continue;
+                }
 
                 lock (_lock)
                 {
@@ -229,8 +254,8 @@ public sealed class DmxInput : IDisposable
             }
         }
         catch (ObjectDisposedException) { }
-        catch (SocketException) { }
-        catch (Exception) { /* receptor nunca derruba o app */ }
+        catch (SocketException ex) { LastError = $"{protocol} receive: {ex.Message}"; }
+        catch (Exception ex) { LastError = $"{protocol} receive: {ex.Message}"; }
     }
 
     // ---------- parsers puros ----------

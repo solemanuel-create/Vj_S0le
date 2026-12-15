@@ -4,6 +4,10 @@ Historico de mudancas no formato Keep a Changelog.
 
 ## [Unreleased]
 
+### Improved
+- **Interop DMX/QLC+ e janela de iluminacao:** descoberta Art-Net roda em background sem congelar o Dispatcher; usar node preenche o destino sem gravar falsamente o DMX IN; .qxw agora mapeia somente outputs de rede ativos por `SourceUniverse`, destino `Address`, protocolo Art-Net/E1.31 e multicast sACN (239.255.hi.lo), usando `Plugin="ArtNet"`; janela reduzida e rolavel em resolucoes menores. Regressao cobre destinos, universos, protocolos e outputs desativados.
+- **Acessibilidade do inspector:** foco de teclado agora tem contorno ciano visível no estilo compartilhado dos botões; as cinco abas expõem o estado “Aba selecionada”/“Aba não selecionada” pela UI Automation. Nenhum controle foi movido e os fluxos de performance permanecem iguais.
+
 ### Added
 - **Polish final do deck/flutuantes:** hint do // CLIPS · DECK menciona "botao direito = cor"; `RestoreFloatingPanels` faz **clamp dos bounds ao desktop virtual** (`SystemParameters.VirtualScreen*`) — projeto salvo noutro setup de monitores nao abre janela fora da tela. Contrato novo `ClipAccent_AndFloatingPanels_AreWired` (schema v25, paleta, SetLayerAccent, sync/restore/clamp). Suite **215/215**.
 - **Schema v25 — cores de clipe + paineis flutuantes persistidos (ADR-010):**

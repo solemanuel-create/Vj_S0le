@@ -1,7 +1,7 @@
 <Window x:Class="Vj_S0le_0.Lighting.LightingConfigWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Vj_S0le_0 - Iluminacao / DMX" Height="720" Width="860"
+        Title="Vj_S0le_0 - Iluminacao / DMX" Height="740" MinHeight="560" Width="1000" MinWidth="800"
         WindowStartupLocation="CenterOwner"
         Background="#101216" Foreground="#E8ECF2" FontFamily="Segoe UI">
     <Window.Resources>
@@ -37,8 +37,15 @@
             <Setter Property="Padding" Value="8"/>
         </Style>
     </Window.Resources>
-    <Grid Margin="12">
+    <Grid>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="*"/>
+        <RowDefinition Height="Auto"/>
+      </Grid.RowDefinitions>
+      <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+       <Grid Margin="12">
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
@@ -58,7 +65,7 @@
             <GroupBox Header="INTERFACE / SAIDA" Grid.Column="0" Margin="0,0,8,0">
                 <StackPanel>
                     <TextBlock Text="Perfil da interface" Foreground="{StaticResource Muted}" FontSize="11"/>
-                    <ComboBox x:Name="ProfileCombo" SelectionChanged="ProfileCombo_SelectionChanged" Margin="0,2,0,8">
+                    <ComboBox x:Name="ProfileCombo" SelectionChanged="ProfileCombo_SelectionChanged" Margin="0,2,0,8" ToolTip="Perfil da interface de saida DMX/Art-Net/sACN">
                         <ComboBoxItem Content="SL3000 (USB DMX - Open DMX / raw 250k)" Tag="sl3000"/>
                         <ComboBoxItem Content="Lumikit Show Pro2 RDM (USB DMX)" Tag="lumikit_pro2_rdm"/>
                         <ComboBoxItem Content="Interface DMX USB generica (Enttec Pro)" Tag="generic_dmx"/>
@@ -67,7 +74,7 @@
                     </ComboBox>
 
                     <TextBlock Text="Protocolo" Foreground="{StaticResource Muted}" FontSize="11"/>
-                    <ComboBox x:Name="ProtocolCombo" Margin="0,2,0,8" SelectionChanged="ProtocolCombo_SelectionChanged">
+                    <ComboBox x:Name="ProtocolCombo" Margin="0,2,0,8" SelectionChanged="ProtocolCombo_SelectionChanged" ToolTip="Protocolo de saida: USB DMX (Enttec/serial raw) ou rede (Art-Net UDP 6454 / sACN UDP 5568)">
                         <ComboBoxItem Content="enttec_pro (USB DMX / SL3000 compat)" Tag="enttec_pro"/>
                         <ComboBoxItem Content="artnet (UDP 6454)" Tag="artnet"/>
                         <ComboBoxItem Content="sacn (UDP 5568)" Tag="sacn"/>
@@ -76,8 +83,8 @@
 
                     <TextBlock Text="Destino (COMx / IP / vazio=broadcast/multicast)" Foreground="{StaticResource Muted}" FontSize="11"/>
                     <DockPanel Margin="0,2,0,8">
-                        <Button Content="COMs" DockPanel.Dock="Right" Click="RefreshPorts_Click" Margin="6,0,0,0"/>
-                        <ComboBox x:Name="TargetCombo" IsEditable="True" />
+                        <Button Content="COMs" DockPanel.Dock="Right" Click="RefreshPorts_Click" Margin="6,0,0,0" ToolTip="Re-listar as portas seriais COM disponiveis"/>
+                        <ComboBox x:Name="TargetCombo" IsEditable="True"  ToolTip="Destino: COMx (USB), IP do node Art-Net/sACN, ou vazio = broadcast/multicast"/>
                     </DockPanel>
 
                     <Grid Margin="0,0,0,8">
@@ -88,22 +95,22 @@
                         </Grid.ColumnDefinitions>
                         <StackPanel Margin="0,0,6,0">
                             <TextBlock Text="Universo app (0-3)" Foreground="{StaticResource Muted}" FontSize="11"/>
-                            <TextBox x:Name="SourceUniBox" Text="0"/>
+                            <TextBox x:Name="SourceUniBox" Text="0" ToolTip="Universo DMX de origem no app (0-3)"/>
                         </StackPanel>
                         <StackPanel Grid.Column="1" Margin="0,0,6,0">
                             <TextBlock Text="Endereco/Uni destino" Foreground="{StaticResource Muted}" FontSize="11"/>
-                            <TextBox x:Name="AddrBox" Text="0"/>
+                            <TextBox x:Name="AddrBox" Text="0" ToolTip="Universo/endereco DMX de destino no node remoto"/>
                         </StackPanel>
                         <StackPanel Grid.Column="2">
                             <TextBlock Text="FPS" Foreground="{StaticResource Muted}" FontSize="11"/>
-                            <TextBox x:Name="FpsBox" Text="40"/>
+                            <TextBox x:Name="FpsBox" Text="40" ToolTip="Taxa de atualizacao DMX em frames por segundo"/>
                         </StackPanel>
                     </Grid>
 
-                    <CheckBox x:Name="MulticastBox" Content="sACN multicast" Margin="0,0,0,8"/>
+                    <CheckBox x:Name="MulticastBox" Content="sACN multicast" Margin="0,0,0,8" ToolTip="Enviar sACN em multicast em vez de unicast"/>
                     <WrapPanel>
-                        <Button Content="Aplicar / Criar output" Click="ApplyOutput_Click"/>
-                        <Button Content="Testar blackout" Click="Blackout_Click"/>
+                        <Button Content="Aplicar / Criar output" Click="ApplyOutput_Click" ToolTip="Aplica a configuracao e (re)cria a saida DMX"/>
+                        <Button Content="Testar blackout" Click="Blackout_Click" ToolTip="Envia nivel zero em todos os canais por alguns segundos"/>
                     </WrapPanel>
                     <TextBlock x:Name="OutputStatusText" Margin="0,8,0,0" TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="11"/>
                 </StackPanel>
@@ -113,17 +120,17 @@
                 <StackPanel>
                     <WrapPanel Margin="0,0,0,6">
                         <TextBlock Text="Qtd" VerticalAlignment="Center" Foreground="{StaticResource Muted}" Margin="0,0,4,0"/>
-                        <TextBox x:Name="FxCountBox" Width="40" Text="5" Margin="0,0,8,0"/>
+                        <TextBox x:Name="FxCountBox" Width="40" Text="5" Margin="0,0,8,0" ToolTip="Quantidade de fixtures a criar de uma vez"/>
                         <TextBlock Text="Nome base" VerticalAlignment="Center" Foreground="{StaticResource Muted}" Margin="0,0,4,0"/>
-                        <TextBox x:Name="FxNameBox" Width="100" Text="Par LED" Margin="0,0,8,0"/>
+                        <TextBox x:Name="FxNameBox" Width="100" Text="Par LED" Margin="0,0,8,0" ToolTip="Nome base — vira Nome 1, Nome 2, ..."/>
                         <TextBlock Text="Tipo" VerticalAlignment="Center" Foreground="{StaticResource Muted}" Margin="0,0,4,0"/>
-                        <ComboBox x:Name="FxTypeCombo" Width="100" SelectedIndex="0" Margin="0,0,8,0">
+                        <ComboBox x:Name="FxTypeCombo" Width="100" SelectedIndex="0" Margin="0,0,8,0" ToolTip="Categoria do fixture (define o conjunto de canais padrao)">
                             <ComboBoxItem Content="Par RGB" Tag="par_rgb"/>
                             <ComboBoxItem Content="Dimmer" Tag="par_dimmer"/>
                             <ComboBoxItem Content="Generico" Tag="generic_dmx"/>
                         </ComboBox>
                         <TextBlock Text="Modo" VerticalAlignment="Center" Foreground="{StaticResource Muted}" Margin="0,0,4,0"/>
-                        <ComboBox x:Name="FxModeCombo" Width="90" SelectedIndex="0">
+                        <ComboBox x:Name="FxModeCombo" Width="90" SelectedIndex="0" ToolTip="Perfil de canais do aparelho (RGB7/RGB7B = ordem; Custom = mapa editavel abaixo)">
                             <ComboBoxItem Content="RGB" Tag="RGB"/>
                             <ComboBoxItem Content="DRGB" Tag="DRGB"/>
                             <ComboBoxItem Content="Dimmer" Tag="Dimmer"/>
@@ -135,30 +142,114 @@
                     </WrapPanel>
                     <WrapPanel Margin="0,0,0,8">
                         <TextBlock Text="Uni" VerticalAlignment="Center" Foreground="{StaticResource Muted}" Margin="0,0,4,0"/>
-                        <TextBox x:Name="FxUniBox" Width="36" Text="0" Margin="0,0,8,0"/>
+                        <TextBox x:Name="FxUniBox" Width="36" Text="0" Margin="0,0,8,0" ToolTip="Universo DMX do fixture"/>
                         <TextBlock Text="End. inicial" VerticalAlignment="Center" Foreground="{StaticResource Muted}" Margin="0,0,4,0"/>
-                        <TextBox x:Name="FxStartBox" Width="44" Text="1" Margin="0,0,8,0"/>
+                        <TextBox x:Name="FxStartBox" Width="44" Text="1" Margin="0,0,8,0" ToolTip="Endereco DMX inicial do primeiro fixture"/>
                         <TextBlock Text="Canais/fixture" VerticalAlignment="Center" Foreground="{StaticResource Muted}" Margin="0,0,4,0"/>
-                        <TextBox x:Name="FxChBox" Width="36" Text="3" Margin="0,0,8,0"/>
-                        <Button Content="Adicionar fixtures" Click="AddFixtures_Click"/>
-                        <Button Content="Editar selecionado" Click="EditFixture_Click"/>
-                        <Button Content="Remover selecionado" Click="RemoveFixture_Click"/>
-                        <Button Content="Preset 5 ParLeds (5x 7ch)" Click="Preset5ParLeds_Click"/>
-                        <Button Content="Limpar fixtures" Click="ClearFixtures_Click"/>
+                        <TextBox x:Name="FxChBox" Width="36" Text="3" Margin="0,0,8,0" ToolTip="Canais por fixture (ex.: Par LED RGB = 3, 7ch = 7)"/>
+                        <Button Content="Adicionar fixtures" Click="AddFixtures_Click" ToolTip="Cria os fixtures no catalogo com os parametros acima"/>
+                        <Button Content="Editar selecionado" Click="EditFixture_Click" ToolTip="Abre edicao do fixture selecionado na lista"/>
+                        <Button Content="Remover selecionado" Click="RemoveFixture_Click" ToolTip="Remove o fixture selecionado do catalogo"/>
+                        <Button Content="Preset 5 ParLeds (5x 7ch)" Click="Preset5ParLeds_Click" ToolTip="Cria 5 Par LEDs RGB de 7 canais a partir do endereco inicial"/>
+                        <Button Content="Limpar fixtures" Click="ClearFixtures_Click" ToolTip="Remove TODOS os fixtures do catalogo"/>
                     </WrapPanel>
                     <WrapPanel Margin="0,0,0,8">
-                        <Button Content="Gerar patches audio-reactivo (RGB por bandas)" Click="AutoPatchRgb_Click"/>
-                        <Button Content="Gerar patches dimmer (audio level)" Click="AutoPatchDimmer_Click"/>
-                        <Button Content="Teste FIXO (todos ON)" Click="AutoPatchConst_Click"/>
-                        <Button Content="Limpar patches" Click="ClearPatches_Click"/>
+                        <Button Content="Gerar patches audio-reactivo (RGB por bandas)" Click="AutoPatchRgb_Click" ToolTip="Cria patches ligando audio.low/mid/high aos canais R/G/B de cada fixture"/>
+                        <Button Content="Gerar patches dimmer (audio level)" Click="AutoPatchDimmer_Click" ToolTip="Cria patches de dimmer ligados a audio.level nos canais de saida"/>
+                        <Button Content="Teste FIXO (todos ON)" Click="AutoPatchConst_Click" ToolTip="Liga todos os canais de saida (dim/RGB) em 255 — efeitos ficam em 0"/>
+                        <Button Content="Limpar patches" Click="ClearPatches_Click" ToolTip="Remove todos os patches de saida"/>
                     </WrapPanel>
                     <TextBlock Text="Fixtures do projeto (catalogo):" Foreground="{StaticResource Muted}" FontSize="11"/>
-                    <ListBox x:Name="FixturesList" Height="150" Background="#0E1117" Foreground="#E8ECF2" BorderBrush="#2A303A" SelectionChanged="FixturesList_SelectionChanged"/>
+                    <ListBox x:Name="FixturesList" Height="150" Background="#0E1117" Foreground="#E8ECF2" BorderBrush="#2A303A" SelectionChanged="FixturesList_SelectionChanged" ToolTip="Catalogo de fixtures do projeto — selecione para editar ou remover"/>
                 </StackPanel>
             </GroupBox>
         </Grid>
 
-        <Grid Grid.Row="2">
+        <Grid Grid.Row="2" Margin="0,0,0,8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <GroupBox Header="INTEROP - DIALOGO COM QLC+ / GRANDMA" Grid.Column="0" Margin="0,0,8,0">
+                <StackPanel>
+                    <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="11" Margin="0,0,0,6"
+                               Text="Exporta/importa o catalogo e o patch. .qxf = definicao do aparelho (QLC+ Fixture Definition); .qxw = workspace com os ParLEDs ja patchados nos mesmos enderecos; CSV = fixture sheet do grandMA."/>
+                    <WrapPanel Margin="0,0,0,6">
+                        <Button x:Name="ExportQxfBtn" Content="Exportar .qxf" Click="ExportQxf_Click"
+                                ToolTip="Gerar a definicao do aparelho selecionado no formato QLC+ (.qxf). Importe no Fixture Definition Editor do QLC+."/>
+                        <Button x:Name="ExportQxwBtn" Content="Exportar .qxw" Click="ExportQxw_Click"
+                                ToolTip="Gerar workspace QLC+ (.qxw) com fixtures e saidas Art-Net/sACN habilitadas no projeto."/>
+                        <Button x:Name="ImportQxwBtn" Content="Importar .qxw" Click="ImportQxw_Click"
+                                ToolTip="Ler um .qxw do QLC+ e trazer os aparelhos (nome, universo, endereco, canais) para o catalogo do Vj."/>
+                        <Button x:Name="ExportMaCsvBtn" Content="Exportar CSV (grandMA)" Click="ExportMaCsv_Click"
+                                ToolTip="Fixture sheet CSV no formato grandMA (universo/endereco base 1)."/>
+                        <Button x:Name="ImportMaCsvBtn" Content="Importar CSV (grandMA)" Click="ImportMaCsv_Click"
+                                ToolTip="Ler a fixture sheet CSV do grandMA e trazer os enderecos para o catalogo do Vj."/>
+                    </WrapPanel>
+                    <TextBlock x:Name="InteropStatusText" TextWrapping="Wrap" Foreground="{StaticResource Acc}" FontSize="11"
+                               Text="QLC+ instalado nesta maquina: C:\QLC+ (Fixtures em C:\QLC+\Fixtures, usuario em %USERPROFILE%\QLC+\Fixtures)."/>
+                </StackPanel>
+            </GroupBox>
+
+            <GroupBox Grid.Column="1" Header="DMX IN (LINK DE CONTROLE) + NODES ART-NET">
+                <StackPanel>
+                    <CheckBox x:Name="DmxInEnabledBox" Margin="0,0,0,6" ToolTip="Ativa escuta DMX de mesa (Art-Net/sACN) — habilita a fonte dmx.in nos patches"
+                              Content="Receber DMX da mesa (QLC+/grandMA/Lumikit SHOW)"
+                              Checked="DmxInEnabled_Changed" Unchecked="DmxInEnabled_Changed"/>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition/>
+                            <ColumnDefinition/>
+                            <ColumnDefinition/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Margin="0,0,6,0">
+                            <TextBlock Text="Protocolo" Foreground="{StaticResource Muted}" FontSize="11"/>
+                            <ComboBox x:Name="DmxInProtoCombo" ToolTip="Protocolos de entrada ouvidos: artnet, sacn ou ambos">
+                                <ComboBoxItem Content="artnet (UDP 6454)" Tag="artnet"/>
+                                <ComboBoxItem Content="sacn (UDP 5568)" Tag="sacn"/>
+                                <ComboBoxItem Content="artnet + sacn" Tag="both"/>
+                            </ComboBox>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Margin="0,0,6,0">
+                            <TextBlock Text="Porta Art-Net" Foreground="{StaticResource Muted}" FontSize="11"/>
+                            <TextBox x:Name="DmxInArtPortBox" Text="6454" ToolTip="Porta UDP de entrada Art-Net (padrao 6454)"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="Porta sACN" Foreground="{StaticResource Muted}" FontSize="11"/>
+                            <TextBox x:Name="DmxInSacnPortBox" Text="5568" ToolTip="Porta UDP de entrada sACN (padrao 5568)"/>
+                        </StackPanel>
+                    </Grid>
+                    <Grid Margin="0,6,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="150"/>
+                            <ColumnDefinition/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Margin="0,0,6,0">
+                            <TextBlock Text="Universo aceito (-1 = todos)" Foreground="{StaticResource Muted}" FontSize="11"/>
+                            <TextBox x:Name="DmxInUniBox" Text="-1" ToolTip="Universo DMX aceito na entrada; -1 aceita todos"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1">
+                            <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="11"
+                                       Text="A fonte 'dmx.in' entrega o valor 0-255: no patch use in_min=0, in_max=255, out_min=0, out_max=255 (1:1)."/>
+                        </StackPanel>
+                    </Grid>
+                    <WrapPanel Margin="0,6,0,0">
+                        <Button x:Name="ApplyDmxInBtn" Content="Aplicar DMX IN" Click="ApplyDmxIn_Click"
+                                ToolTip="Abre/fecha a escuta (Art-Net 6454 / sACN 5568) e persiste a configuracao no projeto."/>
+                        <Button x:Name="DiscoverNodesBtn" Content="Descobrir nodes Art-Net" Click="DiscoverNodes_Click"
+                                ToolTip="ArtPoll: lista as interfaces Art-Net da rede (Lumikit PRO 2 RDM, DMXKing, nodes de estudio) sem digitar o IP."/>
+                        <Button x:Name="UseNodeBtn" Content="Usar IP selecionado" Click="UseNode_Click"
+                                ToolTip="Preenche o IP no campo Destino; depois clique Aplicar / Criar output para salvar."/>
+                    </WrapPanel>
+                    <TextBlock x:Name="DmxInStatusText" TextWrapping="Wrap" Foreground="{StaticResource Acc}" FontSize="11" Margin="0,4,0,0"
+                               Text="Link DMX IN: desligado (neutro - a fonte 'dmx.in' vale 0)."/>
+                    <ListBox x:Name="NodesList" Height="86" Margin="0,4,0,0" Background="#0E1117" Foreground="#E8ECF2" BorderBrush="#2A303A" ToolTip="Nodes Art-Net descobertos na rede (ArtPoll) — selecione e use &quot;Usar IP selecionado&quot;"/>
+                </StackPanel>
+            </GroupBox>
+        </Grid>
+
+        <Grid Grid.Row="3">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="*"/>
@@ -168,13 +259,13 @@
                     <TextBlock Text="Modo 'Custom': ajuste funcao, fonte e valor de cada canal do aparelho selecionado. Dim/R/G/B/A/W = saida ON no Teste FIXO; Strobe/Macro/Speed/Mode = 0 (regra de ouro)."
                                TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="11" Margin="0,0,0,6"/>
                     <WrapPanel Margin="0,0,0,6">
-                        <Button Content="Carregar perfil" Click="LoadProfileMap_Click"/>
-                        <Button Content="+ Canal" Click="AddChannelRow_Click"/>
-                        <Button Content="- Canal" Click="RemoveChannelRow_Click"/>
-                        <Button Content="Aplicar mapa ao fixture" Click="ApplyChannelMap_Click"/>
-                        <Button Content="Regenerar patches" Click="RegeneratePatches_Click"/>
+                        <Button Content="Carregar perfil" Click="LoadProfileMap_Click" ToolTip="Carrega o mapa de canais pre-definido do perfil do fixture selecionado"/>
+                        <Button Content="+ Canal" Click="AddChannelRow_Click" ToolTip="Adiciona uma linha de canal ao mapa Custom"/>
+                        <Button Content="- Canal" Click="RemoveChannelRow_Click" ToolTip="Remove a ultima linha do mapa Custom"/>
+                        <Button Content="Aplicar mapa ao fixture" Click="ApplyChannelMap_Click" ToolTip="Grava o mapa de canais editado no fixture selecionado"/>
+                        <Button Content="Regenerar patches" Click="RegeneratePatches_Click" ToolTip="Refaz os patches conforme o mapa de canais atual"/>
                     </WrapPanel>
-                    <ListBox x:Name="ChannelMapList" Height="118" ItemsSource="{Binding ChannelRows}"
+                    <ListBox x:Name="ChannelMapList" Height="118" ItemsSource="{Binding ChannelRows}" ToolTip="Mapa de canais do modo Custom: funcao x fonte x valor DMX por canal"
                              Background="#0E1117" Foreground="#E8ECF2" BorderBrush="#2A303A">
                         <ListBox.ItemTemplate>
                             <DataTemplate>
@@ -186,7 +277,7 @@
                                         <ColumnDefinition Width="58"/>
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Text="{Binding Channel, StringFormat=CH{0}}" VerticalAlignment="Center" Foreground="{StaticResource Acc}" FontSize="11"/>
-                                    <ComboBox Grid.Column="1" SelectedValue="{Binding Function, Mode=TwoWay}" SelectedValuePath="Content" Margin="0,0,4,0" FontSize="11">
+                                    <ComboBox Grid.Column="1" SelectedValue="{Binding Function, Mode=TwoWay}" SelectedValuePath="Content" Margin="0,0,4,0" FontSize="11" ToolTip="Funcao do canal — Dim/R/G/B/A/W alimentam saida; Strobe/Macro/Speed/Mode ficam em 0">
                                         <ComboBoxItem Content="Dim"/>
                                         <ComboBoxItem Content="R"/>
                                         <ComboBoxItem Content="G"/>
@@ -199,7 +290,7 @@
                                         <ComboBoxItem Content="Mode"/>
                                         <ComboBoxItem Content="Unused"/>
                                     </ComboBox>
-                                    <ComboBox Grid.Column="2" SelectedValue="{Binding Source, Mode=TwoWay}" SelectedValuePath="Content" Margin="0,0,4,0" FontSize="11">
+                                    <ComboBox Grid.Column="2" SelectedValue="{Binding Source, Mode=TwoWay}" SelectedValuePath="Content" Margin="0,0,4,0" FontSize="11" ToolTip="Fonte do valor: const, manual ou audio.* reativo">
                                         <ComboBoxItem Content="const"/>
                                         <ComboBoxItem Content="manual"/>
                                         <ComboBoxItem Content="audio.low"/>
@@ -215,14 +306,14 @@
                     </ListBox>
                     <WrapPanel Margin="0,8,0,0">
                         <TextBlock Text="Sonda end." VerticalAlignment="Center" Foreground="{StaticResource Muted}" FontSize="11" Margin="0,0,4,0"/>
-                        <TextBox x:Name="ProbeStartBox" Width="42" Text="17" Margin="0,0,6,0"/>
+                        <TextBox x:Name="ProbeStartBox" Width="42" Text="17" Margin="0,0,6,0" ToolTip="Endereco DMX inicial do bloco a testar"/>
                         <TextBlock Text="ch" VerticalAlignment="Center" Foreground="{StaticResource Muted}" FontSize="11" Margin="0,0,4,0"/>
-                        <TextBox x:Name="ProbeChannelsBox" Width="32" Text="7" Margin="0,0,6,0"/>
+                        <TextBox x:Name="ProbeChannelsBox" Width="32" Text="7" Margin="0,0,6,0" ToolTip="Quantidade de canais no bloco da sonda"/>
                         <TextBlock Text="seg" VerticalAlignment="Center" Foreground="{StaticResource Muted}" FontSize="11" Margin="0,0,4,0"/>
-                        <TextBox x:Name="ProbeSecondsBox" Width="32" Text="3" Margin="0,0,6,0"/>
-                        <Button Content="Testar endereco (sonda)" Click="Probe_Click"/>
-                        <Button Content="Proximo (+ch)" Click="ProbeNext_Click"/>
-                        <Button Content="Parar sonda" Click="ProbeStop_Click"/>
+                        <TextBox x:Name="ProbeSecondsBox" Width="32" Text="3" Margin="0,0,6,0" ToolTip="Duracao da sonda em segundos"/>
+                        <Button Content="Testar endereco (sonda)" Click="Probe_Click" ToolTip="Acende so o bloco escolhido por alguns segundos — descubra qual aparelho responde"/>
+                        <Button Content="Proximo (+ch)" Click="ProbeNext_Click" ToolTip="Avanca a sonda para o proximo bloco de canais"/>
+                        <Button Content="Parar sonda" Click="ProbeStop_Click" ToolTip="Interrompe a sonda de endereco"/>
                     </WrapPanel>
                     <TextBlock x:Name="ProbeStatusText" TextWrapping="Wrap" Foreground="{StaticResource Acc}" FontSize="11" Margin="0,4,0,0"
                                Text="Sonda: acende só o bloco escolhido (Dim/RGB=255, efeitos=0). Use para descobrir qual aparelho responde a cada endereço."/>
@@ -236,15 +327,17 @@
                     </Grid.RowDefinitions>
                     <TextBlock Text="Cada patch liga uma fonte (audio.low/mid/high/level, const) a um canal DMX. Respeite o perfil: canais de strobe/macro/mode ficam em 0 — 'Teste FIXO' nunca liga efeitos a 255."
                                TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="11" Margin="0,0,0,6"/>
-                    <ListBox x:Name="PatchesList" Grid.Row="1" Background="#0E1117" Foreground="#E8ECF2" BorderBrush="#2A303A"/>
+                    <ListBox x:Name="PatchesList" Grid.Row="1" Background="#0E1117" Foreground="#E8ECF2" BorderBrush="#2A303A" ToolTip="Patches ativos: fonte -> canal DMX com faixa de entrada/saida"/>
                 </Grid>
             </GroupBox>
         </Grid>
 
-        <DockPanel Grid.Row="3" Margin="0,8,0,0">
-            <Button Content="Fechar" DockPanel.Dock="Right" Click="Close_Click" Margin="6,0,0,0"/>
-            <Button Content="Salvar no projeto" DockPanel.Dock="Right" Click="Save_Click"/>
-            <TextBlock x:Name="StatusText" VerticalAlignment="Center" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
-        </DockPanel>
+       </Grid>
+      </ScrollViewer>
+      <DockPanel Grid.Row="1" Margin="12,0,12,10">
+          <Button Content="Fechar" DockPanel.Dock="Right" Click="Close_Click" Margin="6,0,0,0" ToolTip="Fecha a janela (a configuracao ja fica salva no projeto)"/>
+          <Button Content="Salvar no projeto" DockPanel.Dock="Right" Click="Save_Click" ToolTip="Persiste fixtures, patches e saida DMX no arquivo do projeto"/>
+          <TextBlock x:Name="StatusText" VerticalAlignment="Center" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
+      </DockPanel>
     </Grid>
 </Window>

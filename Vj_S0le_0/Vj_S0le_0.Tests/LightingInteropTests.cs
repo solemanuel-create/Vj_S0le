@@ -25,6 +25,106 @@ public class LightingInteropTests
     // ---------- receptor DMX ----------
 
     [Fact]
+    public void Receiver_ReceivesArtNetOverRealSocket()
+    {
+        // Loopback real: socket + thread + filtro de universo.
+        // Universo 2 (0-based) - o app trabalha com 0..MaxAppUniverses-1.
+        const int port = 16455; // fora da faixa de uso (6454/5568)
+        using var input = new DmxInput();
+        input.Apply(new Project.DmxInputSettings
+        {
+            Enabled = true,
+            Protocol = "artnet",
+            ArtNetPort = port,
+            SacnPort = 15669,
+            Universe = 2
+        });
+
+        Assert.True(input.IsListening);
+        Assert.True(string.IsNullOrWhiteSpace(input.LastError), input.LastError);
+
+        var dmx = new byte[DmxProtocol.UniverseSize];
+        dmx[0] = 200;
+        dmx[16] = 42;
+        var packet = DmxProtocol.BuildArtNetPacket(dmx, portAddress: 2);
+
+        using var udp = new System.Net.Sockets.UdpClient();
+        udp.Send(packet, packet.Length, new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, port));
+
+        var deadline = DateTime.UtcNow.AddSeconds(3);
+        while (DateTime.UtcNow < deadline && input.PacketCount == 0)
+        {
+            System.Threading.Thread.Sleep(20);
+        }
+
+        Assert.True(input.PacketCount > 0, "nenhum pacote recebido: " + input.LastError);
+        Assert.Equal(2, input.LastUniverse);
+        Assert.Equal(200, input.GetChannel(2, 1));
+        Assert.Equal(42, input.GetChannel(2, 17));
+        Assert.Equal(0, input.GetChannel(0, 1)); // nao vaza para outro universo
+    }
+
+    [Fact]
+    public void Receiver_FiltersUniverseNotWanted()
+    {
+        const int port = 16456;
+        using var input = new DmxInput();
+        input.Apply(new Project.DmxInputSettings
+        {
+            Enabled = true,
+            Protocol = "artnet",
+            ArtNetPort = port,
+            SacnPort = 15670,
+            Universe = 2
+        });
+
+        var dmx = new byte[DmxProtocol.UniverseSize];
+        dmx[0] = 255;
+        var packet = DmxProtocol.BuildArtNetPacket(dmx, portAddress: 1); // universo nao pedido
+
+        using var udp = new System.Net.Sockets.UdpClient();
+        udp.Send(packet, packet.Length, new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, port));
+
+        System.Threading.Thread.Sleep(300);
+
+        Assert.Equal(0, input.PacketCount);
+        Assert.False(input.UniverseHasData(1));
+    }
+
+    [Fact]
+    public void Receiver_CountsUniverseOutOfAppRange()
+    {
+        // A mesa manda universo 9, que nao cabe em 0..MaxAppUniverses-1:
+        // o pacote e' descartado mas CONTADO (nao some em silencio).
+        const int port = 16457;
+        using var input = new DmxInput();
+        input.Apply(new Project.DmxInputSettings
+        {
+            Enabled = true,
+            Protocol = "artnet",
+            ArtNetPort = port,
+            SacnPort = 15671,
+            Universe = -1
+        });
+
+        var dmx = new byte[DmxProtocol.UniverseSize];
+        dmx[0] = 255;
+        var packet = DmxProtocol.BuildArtNetPacket(dmx, portAddress: 9);
+
+        using var udp = new System.Net.Sockets.UdpClient();
+        udp.Send(packet, packet.Length, new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, port));
+
+        var deadline = DateTime.UtcNow.AddSeconds(3);
+        while (DateTime.UtcNow < deadline && input.DroppedOutOfRange == 0)
+        {
+            System.Threading.Thread.Sleep(20);
+        }
+
+        Assert.Equal(1, input.DroppedOutOfRange);
+        Assert.Equal(0, input.PacketCount);
+    }
+
+    [Fact]
     public void ArtNetPacket_IsParsed_ByTheReceiver()
     {
         var dmx = Ramp512();
@@ -143,8 +243,140 @@ public class LightingInteropTests
         Assert.Contains("<Address>0</Address>", xml, StringComparison.Ordinal);
         Assert.Contains("<Address>16</Address>", xml, StringComparison.Ordinal);
         Assert.Contains("<Universe>0</Universe>", xml, StringComparison.Ordinal);
-        Assert.Contains("Plugin=\"Art-Net\"", xml, StringComparison.Ordinal);
-        Assert.Contains("Plugin=\"E1.31\"", xml, StringComparison.Ordinal);
+        Assert.Contains("Plugin=\"ArtNet\"", xml, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Workspace_FollowsQlcRealFormat()
+    {
+        // Formato conferido contra o QLC+ 4.10.5b (C:\\QLC+\\000-000.qxw) e
+        // contra o codigo-fonte (engine/src/doc.cpp, universe.cpp):
+        // - <Fixture> e' filho direto de <Engine> (fora do Engine, o QLC+ ignora)
+        // - o patch de saida usa Line= (nao Name=/Value=)
+        // - os parametros do Art-Net vao em <PluginParameters>
+        var fixtures = new System.Collections.Generic.List<Project.LightingFixture>
+        {
+            new() { Name = "Par LED 1", Mode = "RGB7", Channels = 7, Universe = 0, StartChannel = 1 }
+        };
+        var outputs = new System.Collections.Generic.List<Project.LightingOutput>
+        {
+            new() { Protocol = "artnet", Target = "192.168.0.30", SourceUniverse = 0, Address = 0 }
+        };
+
+        var xml = QlcInterop.BuildWorkspace(fixtures, outputs);
+        var doc = System.Xml.Linq.XDocument.Parse(xml);
+        var ns = System.Xml.Linq.XName.Get("Workspace", QlcInterop.WorkspaceNs);
+
+        var engine = doc.Root!.Element(System.Xml.Linq.XName.Get("Engine", QlcInterop.WorkspaceNs));
+        Assert.NotNull(engine);
+
+        // <Fixture> dentro do <Engine>, como o QLC+ escreve.
+        var fixture = engine!.Element(System.Xml.Linq.XName.Get("Fixture", QlcInterop.WorkspaceNs));
+        Assert.NotNull(fixture);
+        Assert.Equal("Par LED 1", fixture!.Element(System.Xml.Linq.XName.Get("Name", QlcInterop.WorkspaceNs))?.Value);
+        Assert.Equal("0", fixture.Element(System.Xml.Linq.XName.Get("Address", QlcInterop.WorkspaceNs))?.Value);
+
+        // <InputOutputMap> tambem dentro do <Engine>.
+        var map = engine.Element(System.Xml.Linq.XName.Get("InputOutputMap", QlcInterop.WorkspaceNs));
+        Assert.NotNull(map);
+        var universe = map!.Element(System.Xml.Linq.XName.Get("Universe", QlcInterop.WorkspaceNs));
+        Assert.NotNull(universe);
+        Assert.Equal("Universe 1", universe!.Attribute("Name")?.Value);
+        Assert.Equal("0", universe.Attribute("ID")?.Value);
+
+        // Patch de saida: Line= e PluginParameters com outputIP.
+        var output = universe.Element(System.Xml.Linq.XName.Get("Output", QlcInterop.WorkspaceNs));
+        Assert.NotNull(output);
+        Assert.Equal("ArtNet", output!.Attribute("Plugin")?.Value);
+        Assert.Equal("0", output.Attribute("Line")?.Value);
+        Assert.Null(output.Attribute("Name"));
+        Assert.Null(output.Attribute("Value"));
+
+        var parameters = output.Element(System.Xml.Linq.XName.Get("PluginParameters", QlcInterop.WorkspaceNs));
+        Assert.NotNull(parameters);
+        Assert.Equal("192.168.0.30", parameters!.Attribute("outputIP")?.Value);
+        Assert.Equal("0", parameters.Attribute("outputUni")?.Value);
+        Assert.Equal("512", parameters.Attribute("UniverseChannels")?.Value);
+    }
+
+    [Fact]
+    public void Workspace_UniverseOutputs_AreParsedBack()
+    {
+        var fixtures = new System.Collections.Generic.List<Project.LightingFixture>
+        {
+            new() { Name = "Par LED 1", Mode = "RGB7", Channels = 7, Universe = 0, StartChannel = 1 }
+        };
+        var outputs = new System.Collections.Generic.List<Project.LightingOutput>
+        {
+            new() { Protocol = "artnet", Target = "192.168.0.30", SourceUniverse = 0, Address = 0 }
+        };
+
+        var xml = QlcInterop.BuildWorkspace(fixtures, outputs);
+        var parsed = QlcInterop.ParseUniverseOutputs(xml);
+
+        Assert.Contains(parsed, p => p.Plugin == "ArtNet" && p.Target == "192.168.0.30");
+        Assert.Contains(parsed, p => p.Universe == 0);
+    }
+
+    [Fact]
+    public void Workspace_MapsEachEnabledOutputToItsSourceAndDestinationUniverse()
+    {
+        var outputs = new System.Collections.Generic.List<Project.LightingOutput>
+        {
+            new() { Protocol = "artnet", Target = "192.168.0.30", SourceUniverse = 1, Address = 7 },
+            new() { Protocol = "sacn", Multicast = true, SourceUniverse = 2, Address = 513 },
+            new() { Protocol = "artnet", Target = "192.168.0.99", SourceUniverse = 0, Address = 2, Enabled = false },
+            new() { Protocol = "serial", Target = "COM3", SourceUniverse = 0, Address = 0 }
+        };
+
+        var xml = QlcInterop.BuildWorkspace(new System.Collections.Generic.List<Project.LightingFixture>(), outputs, 1);
+        var doc = System.Xml.Linq.XDocument.Parse(xml);
+        var ns = System.Xml.Linq.XNamespace.Get(QlcInterop.WorkspaceNs);
+        var universes = doc.Descendants(ns + "Universe").ToDictionary(u => (int)u.Attribute("ID")!);
+
+        var art = universes[1].Element(ns + "Output")!;
+        Assert.Equal("ArtNet", art.Attribute("Plugin")?.Value);
+        Assert.Equal("192.168.0.30", art.Element(ns + "PluginParameters")?.Attribute("outputIP")?.Value);
+        Assert.Equal("7", art.Element(ns + "PluginParameters")?.Attribute("outputUni")?.Value);
+        var sacn = universes[2].Element(ns + "Output")!;
+        Assert.Equal("E1.31", sacn.Attribute("Plugin")?.Value);
+        Assert.Equal("239.255.2.1", sacn.Element(ns + "PluginParameters")?.Attribute("outputIP")?.Value);
+        Assert.Equal("513", sacn.Element(ns + "PluginParameters")?.Attribute("outputUni")?.Value);
+        Assert.Empty(universes[0].Elements(ns + "Output"));
+    }
+
+    [Fact]
+    public void Workspace_DeclaresUtf8_NotUtf16()
+    {
+        // Bug pego ao gerar o arquivo real: o XDocument serializado por
+        // StringWriter declara encoding="utf-16" e o QLC+ le o cabecalho.
+        var fixtures = new System.Collections.Generic.List<Project.LightingFixture>
+        {
+            new() { Name = "Par LED 1", Mode = "RGB7", Channels = 7, Universe = 0, StartChannel = 1 }
+        };
+
+        var xml = QlcInterop.BuildWorkspace(fixtures, new System.Collections.Generic.List<Project.LightingOutput>());
+
+        Assert.StartsWith("<?xml version=\"1.0\" encoding=\"utf-8\"", xml, StringComparison.Ordinal);
+        Assert.DoesNotContain("utf-16", xml, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void FixtureDefinition_DeclaresUtf8_NotUtf16()
+    {
+        var fx = new Project.LightingFixture
+        {
+            Name = "Par LED 1",
+            Mode = "RGB7",
+            Channels = 7,
+            StartChannel = 1,
+            Universe = 0
+        };
+
+        var xml = QlcInterop.BuildFixtureDefinition(fx);
+
+        Assert.StartsWith("<?xml version=\"1.0\" encoding=\"utf-8\"", xml, StringComparison.Ordinal);
+        Assert.DoesNotContain("utf-16", xml, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

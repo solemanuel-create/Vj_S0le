@@ -206,6 +206,21 @@ public static class QlcInterop
     /// <summary>
     /// Gera o .qxw do QLC+ com os universos (Art-Net + E1.31) e os
     /// aparelhos patchados nos mesmos enderecos do Vj.
+    ///
+    /// Formato conferido contra o QLC+ 4.10.5b instalado nesta maquina
+    /// (arquivo real C:\QLC+\000-000.qxw) e contra o codigo-fonte
+    /// (engine/src/doc.cpp, universe.cpp, inputoutputmap.cpp):
+    ///
+    /// - o no <b>&lt;Engine&gt;</b> contem <b>&lt;InputOutputMap&gt;</b>
+    ///   (com os &lt;Universe&gt;) <b>e os &lt;Fixture&gt;</b> como filhos
+    ///   diretos - &lt;Fixture&gt; fora do Engine NAO e' lido pelo QLC+;
+    /// - o patch de saida usa o atributo <b>Line</b> (numero da linha do
+    ///   plugin), nao Name/Value: &lt;Output Plugin="ArtNet" Line="0"&gt;;
+    /// - os parametros de rede vao em &lt;PluginParameters&gt;:
+    ///   <b>outputIP</b>, <b>outputUni</b>, <b>transmitMode</b>,
+    ///   <b>UniverseChannels</b> (nomes exatos do plugin artnet.cpp);
+    /// - <b>Address</b> e <b>Universe</b> do aparelho sao base 0, como o
+    ///   QLC+ grava (endereco 1 na tela = 0 no arquivo).
     /// </summary>
     public static string BuildWorkspace(IReadOnlyList<LightingFixture> fixtures,
                                         IReadOnlyList<LightingOutput> outputs,
@@ -219,25 +234,56 @@ public static class QlcInterop
                 new XElement(XName.Get("Version", WorkspaceNs), "4.10.5b"),
                 new XElement(XName.Get("Author", WorkspaceNs), "Vj_S0le_0")));
 
+        // O Engine contem o mapa de entrada/saida E os aparelhos.
+        var engine = new XElement(XName.Get("Engine", WorkspaceNs));
+
         var map = new XElement(XName.Get("InputOutputMap", WorkspaceNs));
-        for (var u = 0; u < universeCount; u++)
+        var fixtureUniverse = (fixtures ?? Array.Empty<LightingFixture>())
+            .Where(f => f != null && f.Enabled)
+            .Select(f => Math.Max(0, f.Universe))
+            .DefaultIfEmpty(0)
+            .Max();
+        var outputUniverse = (outputs ?? Array.Empty<LightingOutput>())
+            .Where(o => o != null && o.Enabled && (o.Protocol == "artnet" || o.Protocol == "sacn"))
+            .Select(o => Math.Max(0, o.SourceUniverse))
+            .DefaultIfEmpty(0)
+            .Max();
+        var usedUniverses = Math.Max(fixtureUniverse, outputUniverse);
+        var universeTotal = Math.Max(universeCount, usedUniverses + 1);
+
+        for (var u = 0; u < universeTotal; u++)
         {
             var universe = new XElement(XName.Get("Universe", WorkspaceNs),
                 new XAttribute("Name", $"Universe {u + 1}"),
                 new XAttribute("ID", u.ToString(CultureInfo.InvariantCulture)));
-            // Art-Net e E1.31 na mesma linha: o QLC+ pode escolher um ou
-            // outro. Valor 0 = porta 1 do plugin (Padrao do QLC+).
-            universe.Add(new XElement(XName.Get("Output", WorkspaceNs),
-                new XAttribute("Plugin", "Art-Net"),
-                new XAttribute("Name", "1"),
-                new XAttribute("Value", "0")));
-            universe.Add(new XElement(XName.Get("Output", WorkspaceNs),
-                new XAttribute("Plugin", "E1.31"),
-                new XAttribute("Name", "1"),
-                new XAttribute("Value", "0")));
+
+            foreach (var output in (outputs ?? Array.Empty<LightingOutput>())
+                         .Where(o => o != null && o.Enabled && o.SourceUniverse == u))
+            {
+                var protocol = (output.Protocol ?? "").Trim().ToLowerInvariant();
+                var plugin = protocol switch { "artnet" => "ArtNet", "sacn" => "E1.31", _ => null };
+                if (plugin == null) continue;
+
+                var networkAddress = protocol == "artnet"
+                    ? Math.Clamp(output.Address, 0, 32767)
+                    : Math.Clamp(output.Address, 1, 63999);
+                var target = protocol == "sacn" && output.Multicast
+                    ? SacnMulticastAddress(networkAddress)
+                    : (output.Target ?? "").Trim();
+                var networkOut = new XElement(XName.Get("Output", WorkspaceNs),
+                    new XAttribute("Plugin", plugin), new XAttribute("Line", "0"));
+                var networkParams = new XElement(XName.Get("PluginParameters", WorkspaceNs),
+                    new XAttribute("outputIP", target),
+                    new XAttribute("outputUni", networkAddress.ToString(CultureInfo.InvariantCulture)),
+                    new XAttribute("transmitMode", "Standard"),
+                    new XAttribute("UniverseChannels", DmxProtocol.UniverseSize.ToString(CultureInfo.InvariantCulture)));
+                networkOut.Add(networkParams);
+                universe.Add(networkOut);
+            }
+
             map.Add(universe);
         }
-        root.Add(new XElement(XName.Get("Engine", WorkspaceNs), map));
+        engine.Add(map);
 
         var id = 0;
         foreach (var fx in fixtures ?? Array.Empty<LightingFixture>())
@@ -245,7 +291,7 @@ public static class QlcInterop
             if (fx is null || !fx.Enabled) continue;
             var channels = Math.Clamp(fx.Channels, 1, 64);
             var mode = ModeFor(fx.Mode, channels);
-            root.Add(new XElement(XName.Get("Fixture", WorkspaceNs),
+            engine.Add(new XElement(XName.Get("Fixture", WorkspaceNs),
                 new XElement(XName.Get("Manufacturer", WorkspaceNs), Manufacturer),
                 new XElement(XName.Get("Model", WorkspaceNs), ModelFor(fx.Mode, channels)),
                 new XElement(XName.Get("Mode", WorkspaceNs), mode),
@@ -257,10 +303,18 @@ public static class QlcInterop
             id++;
         }
 
+        root.Add(engine);
+
         var doc = new XDocument(new XDeclaration("1.0", "UTF-8", null),
             new XDocumentType("Workspace", null, null, null), root);
         return Serialize(doc);
     }
+
+    /// <summary>
+    /// Endereco multicast E1.31 padrao (239.255.hi.lo) para o universo.
+    /// </summary>
+    private static string SacnMulticastAddress(int universe)
+        => $"239.255.{(universe >> 8) & 0xFF}.{universe & 0xFF}";
 
     /// <summary>
     /// Le os aparelhos de um .qxw do QLC+ (o "dialogo" inverso).
@@ -305,6 +359,36 @@ public static class QlcInterop
         return list;
     }
 
+    /// <summary>
+    /// Le os universos com patch de Art-Net/E1.31 de um .qxw.
+    /// Devolve o destino (IP) configurado por universo - permite Mostrar ao
+    /// operador para onde o QLC+ vai enviar, e importar esse destino para
+    /// o output do Vj.
+    /// </summary>
+    public static List<(int Universe, string Plugin, string Target)> ParseUniverseOutputs(string xml)
+    {
+        var list = new List<(int, string, string)>();
+        if (string.IsNullOrWhiteSpace(xml)) return list;
+        XDocument doc;
+        try { doc = XDocument.Parse(xml); }
+        catch { return list; }
+
+        foreach (var universe in doc.Descendants().Where(e => e.Name.LocalName == "Universe"))
+        {
+            var idAttr = universe.Attribute("ID")?.Value;
+            var u = ParseInt(idAttr, -1);
+            foreach (var output in universe.Elements().Where(e => e.Name.LocalName == "Output"))
+            {
+                var plugin = output.Attribute("Plugin")?.Value ?? "";
+                var ip = output.Descendants()
+                    .FirstOrDefault(e => e.Name.LocalName == "PluginParameters")
+                    ?.Attribute("outputIP")?.Value ?? "";
+                list.Add((u, plugin, ip));
+            }
+        }
+        return list;
+    }
+
     /// <summary>Converte os aparelhos do QLC+ para o catalogo de fixtures do Vj.</summary>
     public static List<LightingFixture> ToLightingFixtures(IEnumerable<QlcFixture> qlcFixtures)
     {
@@ -335,11 +419,20 @@ public static class QlcInterop
 
     private static string Serialize(XDocument doc)
     {
-        var sb = new StringBuilder();
-        using (var writer = new System.IO.StringWriter(sb, CultureInfo.InvariantCulture))
+        // Cuidado: usar StringWriter faria o XDocument declarar
+        // encoding="utf-16" (o padrao do StringWriter) - o QLC+ le o
+        // cabecalho e espera UTF-8. Serializa direto para os bytes.
+        var settings = new System.Xml.XmlWriterSettings
         {
-            doc.Save(writer, SaveOptions.None);
+            Encoding = new UTF8Encoding(false), // sem BOM
+            Indent = true,
+            OmitXmlDeclaration = false
+        };
+        using var ms = new System.IO.MemoryStream();
+        using (var writer = System.Xml.XmlWriter.Create(ms, settings))
+        {
+            doc.Save(writer);
         }
-        return sb.ToString();
+        return new UTF8Encoding(false).GetString(ms.ToArray());
     }
 }

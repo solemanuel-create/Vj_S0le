@@ -66,6 +66,11 @@
                             <Trigger Property="IsPressed" Value="True">
                                 <Setter Property="Background" Value="#2A8FB4D9"/>
                             </Trigger>
+                            <!-- O template substitui o foco padrão do WPF; mantenha contorno visível para navegação por teclado. -->
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="b" Property="BorderBrush" Value="{StaticResource Acc}"/>
+                                <Setter TargetName="b" Property="BorderThickness" Value="1"/>
+                            </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>

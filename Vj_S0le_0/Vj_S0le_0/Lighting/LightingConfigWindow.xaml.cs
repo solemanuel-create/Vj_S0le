@@ -2,10 +2,16 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Globalization;
+using System.IO;
 using System.Linq;
+using System.Text;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Threading;
 using Vj_S0le_0.Project;
+// O projeto importa System.Windows.Forms (implicit) e WPF: os dialogos sao do WPF.
+using SaveFileDialog = Microsoft.Win32.SaveFileDialog;
+using OpenFileDialog = Microsoft.Win32.OpenFileDialog;
 
 namespace Vj_S0le_0.Lighting;
 
@@ -25,6 +31,8 @@ public partial class LightingConfigWindow : Window
     // Mapeia cada linha visivel do catalogo ao fixture correspondente (cabecalho/nota = null).
     private readonly List<LightingFixture?> _fixtureRows = new();
     public ObservableCollection<ChannelMapRow> ChannelRows { get; } = new();
+    // Atualiza o status do link DMX IN (pacotes recebidos) sem polling na thread de UI.
+    private readonly DispatcherTimer _dmxInTimer;
 
     public LightingConfigWindow(ProjectModule project, LightingModule lighting)
     {
@@ -32,6 +40,10 @@ public partial class LightingConfigWindow : Window
         DataContext = this;
         _project = project;
         _lighting = lighting;
+        _dmxInTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        _dmxInTimer.Tick += (s, e) => UpdateDmxInStatus();
+        _dmxInTimer.Start();
+        Closed += (s, e) => _dmxInTimer.Stop();
         LoadFromProject();
         RefreshPorts();
         RefreshLists();
@@ -63,6 +75,17 @@ public partial class LightingConfigWindow : Window
         {
             ApplyProfileDefaults(s.InterfaceProfile ?? "sl3000", setTarget: true);
         }
+
+        // Entrada DMX de outra mesa (link de controle com QLC+/grandMA).
+        // Ordem importa: os campos vem PRIMEIRO, o IsChecked por ultimo - senao
+        // o Checked dispara o apply com as portas ainda no default.
+        var din = s.DmxInput ??= new DmxInputSettings();
+        SelectComboByTag(DmxInProtoCombo, din.Protocol ?? "artnet");
+        DmxInArtPortBox.Text = (din.ArtNetPort > 0 ? din.ArtNetPort : 6454).ToString(CultureInfo.InvariantCulture);
+        DmxInSacnPortBox.Text = (din.SacnPort > 0 ? din.SacnPort : 5568).ToString(CultureInfo.InvariantCulture);
+        DmxInUniBox.Text = din.Universe.ToString(CultureInfo.InvariantCulture);
+        DmxInEnabledBox.IsChecked = din.Enabled;
+
         Status("Pronto. SL3000 = Open DMX serial raw 250k (break). Selecione a COM, 'Aplicar / Criar output' e 'Teste FIXO' para validar endereco/modo.");
     }
 
@@ -596,6 +619,195 @@ private void ClearFixtures_Click(object sender, RoutedEventArgs e)
     }
 
     private void Close_Click(object sender, RoutedEventArgs e) => Close();
+
+    // ---------- INTEROP: dialogo com QLC+ e grandMA ----------
+
+    private void InteropStatus(string msg) { InteropStatusText.Text = msg; }
+
+    private List<LightingFixture> CatalogFixtures()
+        => (S.Fixtures ?? new List<LightingFixture>()).Where(f => f != null).ToList();
+
+    private void ExportQxf_Click(object sender, RoutedEventArgs e)
+    {
+        var fx = SelectedFixture() ?? CatalogFixtures().FirstOrDefault();
+        if (fx == null) { InteropStatus("Catalogo vazio: adicione um equipamento antes de exportar."); return; }
+        var dlg = new SaveFileDialog
+        {
+            Title = "Exportar definicao de fixture (QLC+ .qxf)",
+            Filter = "QLC+ fixture definition (*.qxf)|*.qxf|Todos (*.*)|*.*",
+            FileName = $"VjS0le0-{QlcInterop.ModelFor(fx.Mode, fx.Channels)}.qxf"
+        };
+        if (dlg.ShowDialog(this) != true) return;
+        try
+        {
+            File.WriteAllText(dlg.FileName, QlcInterop.BuildFixtureDefinition(fx), new UTF8Encoding(false));
+            InteropStatus($".qxf gravado: {Path.GetFileName(dlg.FileName)} ({fx.Name}, {fx.Channels}ch, modo {fx.Mode}). Importe no QLC+ (Fixture Definition Editor) antes de usar o .qxw.");
+        }
+        catch (Exception ex) { InteropStatus($"Falha ao gravar .qxf: {ex.Message}"); }
+    }
+
+    private void ExportQxw_Click(object sender, RoutedEventArgs e)
+    {
+        var fixtures = CatalogFixtures();
+        if (fixtures.Count == 0) { InteropStatus("Catalogo vazio: adicione equipamentos antes de exportar."); return; }
+        var dlg = new SaveFileDialog
+        {
+            Title = "Exportar workspace (QLC+ .qxw)",
+            Filter = "QLC+ workspace (*.qxw)|*.qxw|Todos (*.*)|*.*",
+            FileName = "VjS0le0-show.qxw"
+        };
+        if (dlg.ShowDialog(this) != true) return;
+        try
+        {
+            var outputs = (S.Outputs ?? new List<LightingOutput>())
+                .Where(o => o != null && o.Enabled && (o.Protocol == "artnet" || o.Protocol == "sacn"))
+                .ToList();
+            var xml = QlcInterop.BuildWorkspace(fixtures, S.Outputs ?? new List<LightingOutput>());
+            File.WriteAllText(dlg.FileName, xml, new UTF8Encoding(false));
+            var mapped = outputs.Count == 0
+                ? "Nenhuma saida Art-Net/sACN ativa foi mapeada."
+                : $"{outputs.Count} saida(s) de rede mapeada(s).";
+            InteropStatus($".qxw gravado com {fixtures.Count} aparelho(s). {mapped} Se o aparelho nao existir no catalogo, importe o .qxf primeiro.");
+        }
+        catch (Exception ex) { InteropStatus($"Falha ao gravar .qxw: {ex.Message}"); }
+    }
+
+    private void ImportQxw_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFileDialog
+        {
+            Title = "Importar workspace (QLC+ .qxw)",
+            Filter = "QLC+ workspace (*.qxw)|*.qxw|Todos (*.*)|*.*"
+        };
+        if (dlg.ShowDialog(this) != true) return;
+        try
+        {
+            var parsed = QlcInterop.ParseWorkspace(File.ReadAllText(dlg.FileName));
+            if (parsed.Count == 0) { InteropStatus("Nenhum aparelho encontrado no .qxw."); return; }
+            var list = QlcInterop.ToLightingFixtures(parsed);
+            S.Fixtures ??= new List<LightingFixture>();
+            S.Fixtures.AddRange(list);
+            _project.MarkDirty("lighting");
+            RefreshLists();
+            InteropStatus($"{list.Count} aparelho(s) importados do QLC+ (nome, universo, endereco, canais). Confira o footprint: o QLC+ manda o do Mode escolhido.");
+        }
+        catch (Exception ex) { InteropStatus($"Falha ao ler .qxw: {ex.Message}"); }
+    }
+
+    private void ExportMaCsv_Click(object sender, RoutedEventArgs e)
+    {
+        var fixtures = CatalogFixtures();
+        if (fixtures.Count == 0) { InteropStatus("Catalogo vazio: adicione equipamentos antes de exportar."); return; }
+        var dlg = new SaveFileDialog
+        {
+            Title = "Exportar fixture sheet (grandMA CSV)",
+            Filter = "CSV (*.csv)|*.csv|Todos (*.*)|*.*",
+            FileName = "VjS0le0-fixtures.csv"
+        };
+        if (dlg.ShowDialog(this) != true) return;
+        try
+        {
+            File.WriteAllText(dlg.FileName, GrandMaInterop.BuildFixtureCsv(fixtures), new UTF8Encoding(false));
+            InteropStatus($"CSV gravado: {Path.GetFileName(dlg.FileName)} ({fixtures.Count} aparelho(s), universo/endereco base 1). Importe no grandMA pelo mapeamento de colunas.");
+        }
+        catch (Exception ex) { InteropStatus($"Falha ao gravar CSV: {ex.Message}"); }
+    }
+
+    private void ImportMaCsv_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFileDialog
+        {
+            Title = "Importar fixture sheet (grandMA CSV)",
+            Filter = "CSV (*.csv)|*.csv|Todos (*.*)|*.*"
+        };
+        if (dlg.ShowDialog(this) != true) return;
+        try
+        {
+            var list = GrandMaInterop.ParseFixtureCsv(File.ReadAllText(dlg.FileName));
+            if (list.Count == 0) { InteropStatus("Nenhum aparelho encontrado no CSV."); return; }
+            S.Fixtures ??= new List<LightingFixture>();
+            S.Fixtures.AddRange(list);
+            _project.MarkDirty("lighting");
+            RefreshLists();
+            InteropStatus($"{list.Count} aparelho(s) importados do CSV do grandMA. Confira o endereco com a sonda ('Testar endereco').");
+        }
+        catch (Exception ex) { InteropStatus($"Falha ao ler CSV: {ex.Message}"); }
+    }
+
+    // ---------- DMX IN: link de controle com outra mesa ----------
+
+    private void ApplyDmxIn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_project == null || _lighting == null) return;
+        var s = S.DmxInput ??= new DmxInputSettings();
+        s.Enabled = DmxInEnabledBox.IsChecked == true;
+        var proto = GetComboTag(DmxInProtoCombo);
+        if (!string.IsNullOrWhiteSpace(proto)) s.Protocol = proto;
+        s.ArtNetPort = Math.Clamp(ParseInt(DmxInArtPortBox.Text, 6454), 1, 65535);
+        s.SacnPort = Math.Clamp(ParseInt(DmxInSacnPortBox.Text, 5568), 1, 65535);
+        s.Universe = Math.Clamp(ParseInt(DmxInUniBox.Text, -1), -1, DmxProtocol.MaxAppUniverses - 1);
+        _lighting.ApplyDmxInput();
+        _project.MarkDirty("lighting");
+        UpdateDmxInStatus();
+    }
+
+    private void DmxInEnabled_Changed(object sender, RoutedEventArgs e)
+    {
+        // Pode disparar durante InitializeComponent (antes do _project existir).
+        if (!IsInitialized || _project == null || _lighting == null) return;
+        ApplyDmxIn_Click(sender, e);
+    }
+
+    private async void DiscoverNodes_Click(object sender, RoutedEventArgs e)
+    {
+        DiscoverNodesBtn.IsEnabled = false;
+        DmxInStatusText.Text = "ArtPoll em andamento (broadcast na porta 6454)...";
+        try
+        {
+            var nodes = await System.Threading.Tasks.Task.Run(() => ArtNetDiscovery.Discover(null, 1500));
+            NodesList.Items.Clear();
+            foreach (var n in nodes) NodesList.Items.Add(n.Display);
+            DmxInStatusText.Text = nodes.Count == 0
+                ? "Nenhum node Art-Net respondeu. Verifique se a interface esta na mesma subnet."
+                : $"{nodes.Count} node(s) Art-Net encontrado(s). Selecione e clique 'Usar IP selecionado'.";
+        }
+        catch (Exception ex)
+        {
+            DmxInStatusText.Text = $"Falha ao descobrir nodes Art-Net: {ex.Message}";
+        }
+        finally { DiscoverNodesBtn.IsEnabled = true; }
+    }
+
+    private void UseNode_Click(object sender, RoutedEventArgs e)
+    {
+        if (NodesList.SelectedItem is not string line || line.Length == 0)
+        {
+            DmxInStatusText.Text = "Selecione um node na lista.";
+            return;
+        }
+        var ip = line.Split(':')[0];
+        TargetCombo.Text = ip;
+        DmxInStatusText.Text = $"IP {ip} preenchido no campo Destino. Clique 'Aplicar / Criar output' para gravar a saida.";
+    }
+
+    private void UpdateDmxInStatus()
+    {
+        if (DmxInStatusText == null || _lighting == null) return;
+        var d = _lighting.DmxInput;
+        if (!d.IsListening)
+        {
+            DmxInStatusText.Text = "Link DMX IN: desligado (neutro - a fonte 'dmx.in' vale 0).";
+            return;
+        }
+        var s = S.DmxInput;
+        var last = d.LastPacket == DateTimeOffset.MinValue
+            ? "nenhum pacote ainda"
+            : $"{d.LastPacket.ToLocalTime():HH:mm:ss} via {d.LastProtocol} (universo {d.LastUniverse})";
+        var err = string.IsNullOrWhiteSpace(d.LastError) ? "" : $" | erro: {d.LastError}";
+        DmxInStatusText.Text =
+            $"Link DMX IN: ouvindo {s.Protocol} (art {s.ArtNetPort} / sacn {s.SacnPort}), universo {s.Universe}. " +
+            $"Pacotes: {d.PacketCount}. Ultimo: {last}.{err}";
+    }
 
     private void Status(string msg) { StatusText.Text = msg; }
 

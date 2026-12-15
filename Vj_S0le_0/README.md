@@ -147,6 +147,8 @@ Se alguma resposta for ?n?o?, reescreva a solu??o.
 - **M?scaras/mapping (coer?ncia pro):** padr?o de mercado = m?scara por superf?cie/slice com pol?gono de n?s edit?veis (+/-/feather) e, depois, Bezier/inverter. O Vj_S0le_0 j? tem m?scara de slice com n?s (+/?) e feather; pr?ximos passos seguros: adicionar n? por duplo-clique na aresta, inverter, Bezier/al?as e m?scara poligonal tamb?m na superf?cie. (refer?ncias: MadMapper, Resolume, Ghost Arcade, Isadora/IzzyMap, SMODE, comunidades VJ ? ver `REFERENCES.md` 2026-12-11). Regra de ouro: opcional, desligado = neutro, adaptar antes de reescrever.
 - **Shaders/FX como camadas (modelo Resolume):** dire??o desejada = tratar shaders/efeitos como camadas/blocos de FX no stack, organizados e mistur?veis com m?dia do usu?rio (v?deo/imagem) e com ?udio (mp3/mic), com on/off/opacity/blend por layer e picker de efeitos. Hoje existe 1 shader global + generativo (funciona; neutro quando desligado). Evolu??o planejada em `ROADMAP.md` (Fase 16) sem quebrar projetos/contratos. (refer?ncias: Resolume layers/effects, comunidade VJ ? ver `REFERENCES.md` 2026-12-11).
 
+> **Acessibilidade (2026-12-15):** o foco por teclado tem contorno ciano nos botões; as abas do inspector anunciam seu estado selecionado pela UI Automation (ADR-011).
+
 ## 4. Arquitetura de interface (design system + reorganização)
 
 > **Status (2026-12-15): proposta documentada - execucao iniciada por fatias de baixo risco (sem mudar layout/fluxo).**

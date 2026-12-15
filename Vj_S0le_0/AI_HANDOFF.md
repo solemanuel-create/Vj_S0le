@@ -585,6 +585,9 @@ Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
 
 ## 💡 Sugestões
 
+- **Interop DMX/QLC+ (2026-12-15):** revisar no QLC+ 4.10.5b o .qxw exportado para sACN, especialmente multicast de universos >255; opcionalmente enriquecer o import com outputs. A janela DMX pode receber revisão visual em 768p/125%.
+- **UI — acessibilidade do inspector (2026-12-15):** foco de teclado visível no estilo compartilhado e `AutomationProperties.ItemStatus` nas cinco abas (ADR-011; refs WPF/UIA em `REFERENCES.md`). Próximo ganho de baixo risco: revisão visual em 100%/125% de escala e teclado real, verificando legibilidade sem tocar no pipeline de render.
+
 - **Fase 19 — próximos passos OSC:** (1) validar endereços `/vj/*` com TouchDesigner real (OSC In CHOP → DAT) e mapear convenções AbletonOSC se o usuário preferir `/live/*`; (2) emitir signals de piano/mapping/wall na saída; (3) bundles com timetag real quando o consumidor exigir ordenação temporal.
 - **Fase 19 — Spout/Syphon:** só se um parceiro de estúdio exigir frame-shared texture de baixa latência — NDI já cobre o caso comum; bridge Spout Windows é viável via `spout2` C API se necessário.
 - **Geral:** smoke `--smoke-osc` headless (UDP loopback já coberto nos testes; smoke só faria sentido com flag de enable automático do projeto).
@@ -600,7 +603,7 @@ Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
 - **Pendente de informação física (2026-12-14):** o artista confirmou que **3 dos 5 ParLeds acenderam** após a troca para raw DMX, mas os **2 primeiros não**, mesmo após trocar para `RGB7B`; LED da SL3000 pisca (dados ativos). O app agora tem sonda de endereço — falta o humano usar `Testar endereco` em 17/33 e arredores e dizer qual aparelho acende. Não há como determinar daqui se os endereços reais diferem de 17/33, se há air-gap no cabo ou se estão em modo sound/auto. Endereços do projeto temporal continuam 17/33/49/65/81 (`65` assumido); não alterados sem confirmação.
 - **⚔️ Decisão humana pendente — contradição `sl3000` em `LightingModule.SendSerial` (2026-12-15, diagnóstico somente-leitura):** a linha 766 inclui `sl3000` no ramo `proto is "enttec_pro" or "enttec" or "sl3000" ...`, portanto um JSON com `Protocol="sl3000"` gera **frame Enttec Pro `0x7E/6/.../0xE7` a 115200 8N1** — o oposto de `DECISIONS.md` (ADR 2026-12-14) e `REFERENCES.md` (SL3000 = **Enttec Open DMX cru, 250000 8N2 + break/MAB**). Hoje o disparo é evitado por `ProjectStore.cs:531/539-543` (normaliza `sl3000→enttec_pro` e converges para `serial` quando `InterfaceProfile="sl3000"`) e pelo `ProtocolCombo` da UI, que não oferece a tag crua. **Não foi editado nenhum código DMX nesta rodada** (outro agente mexe na UI e um terceiro mexe nos shaders). Escolhas: **(a)** remover `sl3000` do ramo `enttec` e tratá-lo como `serial raw` no próprio `SendSerial`; **(b)** rejeitar a tag com aviso no log, mantendo só `serial` como caminho válido. Registrar a escolha em `DECISIONS.md` antes de editar. Teste de regressão sugerido: `Protocol="sl3000"` nunca produz packet label 6.
 
-- **⚠️ Working tree mista em `LightingConfigWindow.xaml` (2026-12-15, `[IA-devin]`):** completei o I4 (ToolTips nos ~50 controles que faltavam — 59 no total) mas **nao commitei** porque o arquivo ja continha WIP nao commitado de outra IA (interop DMX/QLC: `DmxInput.cs`, `QlcInterop.cs`, `LightingConfigWindow.xaml.cs`, `LightingInteropTests.cs`, `QlcExportTool.cs`). Minhas adicoes sao apenas atributos `ToolTip="..."` — nenhuma linha de logica alterada. Opcoes: (a) o dono do WIP commita tudo junto; (b) commit conjunto autorizado pelo humano; (c) eu separo meus hunks via `git apply --cached` se o humano preferir. CHANGELOG.md ja documenta (uncommitted).
+- **Interop DMX/QLC+ (2026-12-15):** pendências técnicas do WIP resolvidas em ADR-012; plugins/protocolos são exportados somente a partir dos outputs ativos do projeto, ArtPoll não bloqueia a UI, status de node reflete o campo realmente preenchido e a janela é rolável. Build Release limpo e suíte 216/216; abertura real do .qxw no QLC+ permanece gate externo.
 
 ### I7 — split MainWindow.xaml.cs (continuacao, fatia 15)
 - `// handlers` era na verdade o bloco CINE: transporte, TAP, cues, setlist → `MainWindow.Cinema.cs`. Restam: PROGRAM OUT (~619), Output transform (~234) e o corpo principal (~6260: boot, smokes, GL draw, NDI/video/kinect/midi/piano/wall, project open/save).
@@ -639,3 +642,5 @@ Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
 
 ### Drag&drop pads/bank
 - // PADS e MEDIA BANK aceitam drop de arquivos (FileDrop -> IsMediaFile -> AddVideoFilesToScene/AddMediaBankEntries). Patreon Sonomika 403 — padrao Arena aplicado. Suite 214/214.
+
+- **⚔️ Interop DMX/QLC+ — resolvido em ADR-012 (2026-12-15):** revisão WIP concluída e testes 216/216 verdes; a limitação externa restante é validar a abertura de .qxw e multicast sACN acima de 255 no QLC+ real.

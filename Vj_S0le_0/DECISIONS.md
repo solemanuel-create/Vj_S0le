@@ -1912,3 +1912,31 @@ reabrem sempre que o projeto carrega (janelas são parte do layout salvo,
 não efêmeras — muda a decisão do ADR-008, agora persistidas por pedido do
 operador). Posição pode cair fora da tela se o setup de monitores mudar —
 WPF Manual tolera; clamp não implementado (backlog).
+
+## ADR-011: Estado acessível das abas do inspector
+
+**Data:** 2026-12-15
+**Status:** Aceito
+
+### Contexto
+O template compartilhado `PanelBtn` substitui o visual de foco padrão do WPF. As abas do inspector eram distinguíveis pelo estilo selecionado com mouse, mas a navegação por teclado não tinha contorno próprio e o estado selecionado não era exposto como status via UI Automation.
+
+### Decisão
+Manter os controles `Button` e a alternância por visibilidade. Adicionar contorno ciano quando `IsKeyboardFocused` e publicar `AutomationProperties.ItemStatus` como “Aba selecionada”/“Aba não selecionada”.
+
+### Consequências
+Navegação por teclado fica visível e tecnologias assistivas podem consultar qual aba está selecionada. Não há alteração de layout, persistência, atalhos nem contratos de performance; o estilo compartilhado beneficia os demais botões que recebem foco.
+
+## ADR-012: Saídas de rede explícitas no workspace QLC+
+
+**Data:** 2026-12-15
+**Status:** Aceito
+
+### Contexto
+O workspace exportado inventava uma saída Art-Net para todos os universos, ignorava os campos `SourceUniverse` e `Address` dos outputs do projeto, e não exportava sACN apesar de anunciar os dois protocolos. A descoberta Art-Net ainda bloqueava a thread de interface, e a janela DMX não cabia em telas mais baixas.
+
+### Decisão
+Exportar uma linha QLC+ por cada `LightingOutput` ativo de rede (`artnet`/`sacn`) no universo de origem correspondente. Usar o identificador de plugin validado `ArtNet`; preservar endereço de rede, destino unicast, ou grupo multicast sACN derivado do número do universo. Não gerar output de rede quando não há um configurado. Fazer ArtPoll em background e manter atualização dos controles na thread WPF. Selecionar node apenas preenche o campo de destino; o operador confirma com “Aplicar / Criar output”. A janela passa a ter área principal rolável e rodapé fixo.
+
+### Consequências
+O arquivo .qxw reflete o routing ativo no projeto e não promete saídas inexistentes. O mapeamento multicast acima do universo 255 precisa de conferência com o QLC+ instalado, cuja documentação da UI descreve entrada multicast até 239.255.0.255; a estrutura sACN do workspace segue o universo E1.31 configurado.

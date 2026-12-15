@@ -60,7 +60,10 @@ public partial class MainWindow
 
         void Style(Button? b, bool on)
         {
-            if (b != null) b.Style = (Style)FindResource(on ? "SegBtnOn" : "SegBtn");
+            if (b == null) return;
+            b.Style = (Style)FindResource(on ? "SegBtnOn" : "SegBtn");
+            System.Windows.Automation.AutomationProperties.SetItemStatus(
+                b, on ? "Aba selecionada" : "Aba não selecionada");
         }
         Style(TabFontesBtn, tab == "fontes");
         Style(TabMapaBtn, tab == "mapa");

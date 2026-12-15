@@ -77,6 +77,9 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 
 ### P2 — Polish / infra
 
+- [x] **Inspector acessível:** contorno visível de foco por teclado e status de aba selecionada via UI Automation (2026-12-15).
+- [x] **Interop QLC+ e janela DMX (software):** .qxw mapeia outputs de rede ativos por universo/protocolo/endereço; descoberta Art-Net assíncrona; janela rolável com rodapé fixo. Cobertura automatizada; abertura no QLC+ e validação de multicast acima do universo 255 ainda dependem do app instalado.
+
 - [x] **Áudio real:** entrada `Studio 24c` captura validada (698 blocos/15s, onsets/BPM ativos com sinal).
 - [x] **Webcam + piano:** EOS abre via `webcam:default`; notas MIDI enviadas ao `GS Wavetable` (`send=ok`).
 - [x] **Generativo audio-reativo:** modos `precolombian`, `rotoscope` e `signals` adicionados sem dependências novas; `u_beat` e `u_bands[12]` são compartilhados por todos os modos.
