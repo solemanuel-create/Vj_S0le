@@ -5,6 +5,7 @@ Historico de mudancas no formato Keep a Changelog.
 ## [Unreleased]
 
 ### Added
+- **I7 fatia 6 — split do code-behind:** bloco Recording H.264 (~227 linhas — `ToggleRecording`, `StartRecording`, `TickCliRecord`, `UpdateRecordUi`, smoke de gravação, `DecodeCheck`) migrou para **`MainWindow.Recording.cs`**. `_recorder`/`_recordArg` ficaram no principal (draw loop, menu, cleanup). Suíte **204/204** em cópia isolada.
 - **I7 fatia 5 — split do code-behind:** painel TRACKING (Fase 14, ~97 linhas — fonte, MIDI, smoothing, `SyncTrackingUi`/`RefreshTrackingPanel`) migrou para **`MainWindow.Tracking.cs`** junto com `_syncingTrackingUi`. `_tracking` permaneceu no principal (compartilhado por vários domínios). Suíte **204/204** em cópia isolada.
 - **I7 fatia 4 — split do code-behind:** painel `// OSC` (~198 linhas — `HandleOscCommand`, handlers de portas/Hz/editor, `RefreshOscPanel`) migrou para **`MainWindow.Osc.cs`** junto com o campo `_syncingOscUi` (uso exclusivo). O campo `_osc` permaneceu no arquivo principal (instanciado no boot). Suíte **204/204** em cópia isolada.
 - **I7 fatia 3 — split do code-behind:** painel `// LIGHT` inteiro (~543 linhas — outputs DMX, patches, editor, master/smooth/sens, campos privados de seleção) migrou para **`MainWindow.Lighting.cs`**. Campos privados do painel migraram junto (verificado: zero uso externo). Usings necessários além do template: `System.Globalization`, `Vj_S0le_0.Core` (`ModuleHealth`). Suíte **204/204** em cópia isolada.
