@@ -600,3 +600,6 @@ Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
 
 ### I7 — split MainWindow.xaml.cs (continuacao, fatia 15)
 - `// handlers` era na verdade o bloco CINE: transporte, TAP, cues, setlist → `MainWindow.Cinema.cs`. Restam: PROGRAM OUT (~619), Output transform (~234) e o corpo principal (~6260: boot, smokes, GL draw, NDI/video/kinect/midi/piano/wall, project open/save).
+
+### I7 fatia 16 — PROGRAM OUT
+- `MainWindow.ProgramOut.cs` (~625 linhas): OnProgramFramesReady, resolucao efetiva, screen index, OpenProgramOut. Usings: Media/Output/Project + aliases Button/Brush/Brushes + System.IO. Resta: Output transform (~234) e o corpo principal (~6510 linhas).
