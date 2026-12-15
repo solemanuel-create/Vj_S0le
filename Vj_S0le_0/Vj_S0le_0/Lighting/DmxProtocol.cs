@@ -18,6 +18,10 @@ public static class DmxProtocol
     public const int ArtNetMaxAddress = 32767;
     public const int MaxAppUniverses = 4;
 
+    /// <summary>Framing do Enttec DMX USB Pro; Open DMX/SL3000 usa serial cru.</summary>
+    public static bool UsesEnttecProFraming(string? protocol)
+        => (protocol ?? "").Trim().ToLowerInvariant() is "enttec_pro" or "enttec" or "lumikit" or "lumikit_pro2_rdm";
+
     private static readonly byte[] ArtNetId = { (byte)'A', (byte)'r', (byte)'t', (byte)'-', (byte)'N', (byte)'e', (byte)'t', 0 };
     private static readonly byte[] SacnAcnPid = { 0x41, 0x53, 0x43, 0x2d, 0x45, 0x31, 0x2e, 0x33, 0x31, 0x00, 0x00, 0x00 };
     private const uint SacnRootVector = 4;
@@ -108,7 +112,7 @@ public static class DmxProtocol
     }
 
     /// <summary>
-    /// Enttec DMX USB Pro (e compativeis como SL3000/Lumikit Pro2 em modo serial)
+    /// Enttec DMX USB Pro e Lumikit Pro2 em modo serial
     /// frame: 0x7E | label | lenLSB | lenMSB | payload | 0xE7.
     /// Label 6 = "Output Only Send DMX Packet Request": payload = [startCode=0] + 512 DMX bytes.
     /// Referencia: Enttec DMX USB Pro API / OpenLighting USB Protocol Extensions.

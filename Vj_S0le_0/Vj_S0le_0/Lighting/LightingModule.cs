@@ -763,7 +763,7 @@ public sealed class LightingModule : IModule
     private void SendSerial(OutputSnapshot output, OutputState state, byte[] dmx)
     {
         var proto = output.Protocol;
-        var enttec = proto is "enttec_pro" or "enttec" or "sl3000" or "lumikit" or "lumikit_pro2_rdm";
+        var enttec = DmxProtocol.UsesEnttecProFraming(proto);
         var payload = enttec ? DmxProtocol.BuildEnttecDmxPacket(dmx) : DmxProtocol.BuildRawDmxFrame(dmx);
 
         // Referencias (ver REFERENCES.md): SL3000/Sourlight declara compatibilidade

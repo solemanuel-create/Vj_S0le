@@ -1672,6 +1672,12 @@ de contraste viraram a linha de base dos itens I1–I9.
 - [QLC+ I/O documentation](https://docs.qlcplus.org/v5/input-output): um universo pode ter uma ou mais linhas de saída. O exporter produz uma linha para cada output de rede ativo associado ao universo, sem inventar patch de saída quando o projeto não tem output ativo.
 - [QLC+ workspace example 4.10.5b](https://gist.github.com/willivolt/78323b6c134986acd21ebe1d4ea1bc5c): o identificador persistido é `Plugin="ArtNet"`; substitui o nome incorreto `Art-Net` nos workspaces gerados.
 - [QLC+ E1.31/sACN plugin](https://docs.qlcplus.org/v4/plugins/e1-31-sacn): plugin aceita múltiplos universos, multicast ou unicast e `outputUni` remapeia o universo emitido. O UI do QLC+ documenta grupos multicast até 239.255.0.255; por isso manter destinos acima do universo 255 como limitação a validar na abertura real do .qxw.
+
+## 2026-12-15 — framing serial explícito do SL3000
+
+- [ENTTEC — DMX512 and DMX USB Pro](https://support.enttec.com/dmx/usbdmx-dmx-usb-pro-70304/the-story-of-the-dmx-usb-pro): DMX512 usa serial 250 kbit/s e break/MAB antes dos slots; o USB Pro implementa seu próprio protocolo serial enquadrado. Sustenta manter `sl3000`/Open DMX no caminho raw 8N2, distinto do framing Pro.
+- [ENTTEC — Open DMX USB datasheet](https://cdn.enttec.com/pdf/assets/70303/70303_OPEN_DMX_USB_DATASHEET.pdf): Open DMX USB é adaptador USB/serial que requer geração dos frames DMX pelo software anfitrião. Aplicação: `LightingModule.SendSerial` configura 250000 8N2 e emite break/MAB + start code e slots para `sl3000`.
+- **Decisão humana (2026-12-15):** após apontamento da divergência em `LightingModule.SendSerial`, o usuário escolheu tratar `sl3000` direto como serial raw DMX 250k 8N2. O classificador foi corrigido; `enttec_pro` e `lumikit_pro2_rdm` mantêm o frame Enttec Pro.
 ## 2026-12-15 — revisão do WIP de interop DMX
 
 - [Microsoft Learn — WPF Threading Model](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/advanced/threading-model): trabalho bloqueante dentro de evento da UI impede a Dispatcher de atender entrada e renderizar; `DiscoverNodes_Click` chama `ArtNetDiscovery.Discover(..., 1500)` sincronicamente, então a busca deve ir para background e devolver a lista via Dispatcher.

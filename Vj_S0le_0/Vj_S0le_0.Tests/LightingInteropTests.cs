@@ -15,6 +15,27 @@ namespace Vj_S0le_0.Tests;
 /// </summary>
 public class LightingInteropTests
 {
+    [Theory]
+    [InlineData("sl3000", false)]
+    [InlineData("serial", false)]
+    [InlineData("enttec_pro", true)]
+    [InlineData("lumikit_pro2_rdm", true)]
+    public void SerialProtocolSelectsTheCorrectFraming(string protocol, bool expectedProFraming)
+    {
+        Assert.Equal(expectedProFraming, DmxProtocol.UsesEnttecProFraming(protocol));
+    }
+
+    [Fact]
+    public void RawSerialDmxContainsStartCodeAndAllSlotsWithoutEnttecWrapper()
+    {
+        var frame = DmxProtocol.BuildRawDmxFrame(Ramp512());
+
+        Assert.Equal(513, frame.Length);
+        Assert.Equal(0x00, frame[0]);
+        Assert.Equal(0, frame[1]);
+        Assert.Equal(255, frame[^1]);
+    }
+
     private static byte[] Ramp512()
     {
         var dmx = new byte[DmxProtocol.UniverseSize];

@@ -1398,6 +1398,9 @@ enquanto o frame `0x7E/6/.../0xE7` é proprietário do DMX USB **Pro**.
 2. Migração automática na carga: projeto com `interface_profile=sl3000` e
    output `enttec_pro` passa a `serial` (com log de sanitização). Nenhuma
    mudança de schema: apenas o valor do campo.
+3. A tag direta `Protocol="sl3000"` também seleciona o framing serial cru
+   (250000 8N2 + break/MAB), nunca o frame Pro. Aplicado em 2026-12-15 após
+   confirmação do usuário; teste garante o classificador do protocolo.
 3. "Teste FIXO" deixou de ser "todos os canais em 255". Perfis explícitos:
    - `RGB7` = `Dim,R,G,B,Strobe,Macro,Speed` (Dim/RGB=255, efeitos=0);
    - `RGB7B` = `R,G,B,Macro,Speed/Strobe,Mode,Dim` (RGB/Dim=255, efeitos=0,

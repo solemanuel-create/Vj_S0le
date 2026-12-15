@@ -6,6 +6,7 @@ Historico de mudancas no formato Keep a Changelog.
 
 ### Improved
 - **Interop DMX/QLC+ e janela de iluminacao:** descoberta Art-Net roda em background sem congelar o Dispatcher; usar node preenche o destino sem gravar falsamente o DMX IN; .qxw agora mapeia somente outputs de rede ativos por `SourceUniverse`, destino `Address`, protocolo Art-Net/E1.31 e multicast sACN (239.255.hi.lo), usando `Plugin="ArtNet"`; janela reduzida e rolavel em resolucoes menores. Regressao cobre destinos, universos, protocolos e outputs desativados.
+- **SL3000:** tag `sl3000` direta agora seleciona raw DMX 250000 8N2 + break/MAB, em coerência com ADR e com a migração já existente; `enttec_pro` continua usando o frame Enttec Pro. Regressão cobre seleção de framing e payload raw de 513 bytes.
 - **Acessibilidade do inspector:** foco de teclado agora tem contorno ciano visível no estilo compartilhado dos botões; as cinco abas expõem o estado “Aba selecionada”/“Aba não selecionada” pela UI Automation. Nenhum controle foi movido e os fluxos de performance permanecem iguais.
 
 ### Added
