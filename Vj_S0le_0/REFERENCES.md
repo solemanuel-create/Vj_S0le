@@ -1554,3 +1554,14 @@ de contraste viraram a linha de base dos itens I1–I9.
 | [Resolume — Output Setup / Advanced Output](https://resolume.com/support/en/output-setup) (via índice oficial de suporte) | Saídas secundárias são configuradas por display; Advanced Output atua sobre a composition já pronta. | Reforça que `GO LIVE` é apenas o destino fullscreen da COMPOSITION e não uma troca de cena nem um "take" entre preview e programa. |
 
 **Pesquisa adicional:** `websearch` falhou com HTTP 402 nesta sessão; as páginas acima foram lidas diretamente por `webfetch`. Não havia referência melhor para o contrato PREVIEW/COMPOSITION do que a documentação oficial do Resolume, que coincide com o código já existente — nenhuma reescrita de pipeline foi adotada.
+
+---
+
+## 2026-12-15-video-pasta — formatos MF e aspect Fit
+
+| Fonte | O que foi observado | Aplicacao no projeto |
+|---|---|---|
+| [Microsoft Learn — Supported Media Formats in Media Foundation](https://learn.microsoft.com/en-us/windows/win32/medfound/supported-media-formats-in-media-foundation) | Containers nativos: ASF (.asf/.wma/.wmv), AVI, MP3, MPEG-4 (.m4a/.m4v/.mov/.mp4), 3GP, ADTS, WAVE, SAMI. Codecs: H.264, MPEG-4 Part 2, WMV7/8/9, MJPEG, DV. | O picker VIDEO LOCAL oferecia .wmv/.m4v que o MediaModule recusava -> placeholder instantaneo. Lista de VideoExts alinhada ao picker; WPF MediaPlayer segue como fallback para o que o MF rejeitar. |
+| [Microsoft Learn — MKV support in Media Foundation](https://learn.microsoft.com/en-us/windows/win32/medfound/mkv-support) | MF reproduz MKV nativamente (Win10+): primeira track de video + primeira de audio; codecs suportados = H.264, MPEG-2, MPEG-1, MPEG-4, VC-1, etc. | .mkv passou a ser decodificado pelo caminho rapido MF em vez de virar MissingMediaSource. |
+| [Microsoft Learn — Processing media data with the Source Reader](https://learn.microsoft.com/en-us/windows/win32/medfound/processing-media-data-with-the-source-reader) | SourceReader enumera/seta media types por stream; decode acontece quando se pede formato descomprimido. | Confirma que a arquitetura atual (MF SourceReader -> NV12/RGB32) ja e o caminho correto; nenhuma mudanca de pipeline necessaria. |
+

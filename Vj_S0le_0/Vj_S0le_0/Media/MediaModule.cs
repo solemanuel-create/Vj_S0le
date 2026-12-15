@@ -12,7 +12,14 @@ public sealed class MediaModule : IModule
     private readonly Dictionary<string, IMediaSource> _sources = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _gate = new();
     private static readonly HashSet<string> ImageExts = new(StringComparer.OrdinalIgnoreCase) { ".png", ".jpg", ".jpeg", ".bmp" };
-    private static readonly HashSet<string> VideoExts = new(StringComparer.OrdinalIgnoreCase) { ".mp4", ".webm", ".mov", ".avi" };
+    // Keep in sync with the VIDEO LOCAL picker in MainWindow (VideoPick_Click):
+    // a file the UI offers must reach a real decoder, not a placeholder.
+    // Media Foundation decodes these natively on Win10+ (MKV/ASF/MPEG-4/AVI);
+    // whatever MF rejects still gets the WPF MediaPlayer fallback in Resolve.
+    private static readonly HashSet<string> VideoExts = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".mp4", ".webm", ".mov", ".avi", ".mkv", ".m4v", ".wmv", ".ts", ".mpg", ".mpeg"
+    };
 
     public string Name => "Media";
     public ModuleHealth Health { get; private set; } = ModuleHealth.Healthy;

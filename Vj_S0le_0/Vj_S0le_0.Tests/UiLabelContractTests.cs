@@ -98,4 +98,23 @@ public class UiLabelContractTests
         Assert.Contains("InspectorTab_Click", cs);
         Assert.Contains("ShowInspectorTab", cs);
     }
+
+    [Fact]
+    public void VideoPickDecodesEveryExtensionItOffersAndKeepsAspect()
+    {
+        var xaml = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.xaml.cs"));
+        var media = ReadSource(Path.Combine("Vj_S0le_0", "Media", "MediaModule.cs"));
+
+        // O seletor VIDEO LOCAL aceitava .mkv/.wmv/.ts/... mas o MediaModule só
+        // decodificava 4 extensões — o resto virava MissingMediaSource (placeholder).
+        foreach (var ext in new[] { ".mkv", ".m4v", ".wmv", ".ts", ".mpg", ".mpeg" })
+            Assert.Contains($"\"{ext}\"", media);
+
+        // Webcam/Kinect já forçam MediaMode=Fit ao adicionar; vídeo de pasta
+        // ficava no Fill default e esticava quando o aspecto diferia da saída.
+        var pick = xaml.IndexOf("VideoPick_Click", StringComparison.Ordinal);
+        var fit = xaml.IndexOf("MediaFillMode.Fit", pick, StringComparison.Ordinal);
+        Assert.True(pick >= 0 && fit > pick,
+            "VideoPick_Click deve setar MediaMode=Fit como os demais caminhos de mídia");
+    }
 }

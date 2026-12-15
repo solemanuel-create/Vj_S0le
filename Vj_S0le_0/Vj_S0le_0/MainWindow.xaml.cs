@@ -3087,6 +3087,10 @@ public partial class MainWindow : System.Windows.Window
             }
             _scenes.Reapply();
             SelectLayerByDataId(scene.Layers[^1].Id);
+            // Same rule as webcam/kinect adds: file video keeps its aspect
+            // (Fit) instead of stretching to the slot under the default Fill.
+            if (_render != null)
+                _render.MediaMode = Vj_S0le_0.Render.MediaFillMode.Fit;
             _project.MarkDirty("video-add");
             _logger?.Info($"[Video] added {added} file(s) -> scene '{scene.Name}'");
             VideoHint.Text = $"{added} vídeo(s) na cena — áudio ON (botão AUDIO do transport desliga)";

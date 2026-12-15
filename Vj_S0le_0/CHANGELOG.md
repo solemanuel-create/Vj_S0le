@@ -4,6 +4,12 @@ Historico de mudancas no formato Keep a Changelog.
 
 ## [Unreleased]
 
+### Fixed
+- **VIDEO LOCAL — vídeo de pasta não aparecia / glitch (duas incoerências reais):**
+  - **Extensões:** o seletor aceitava `.mkv .m4v .wmv .ts .mpg .mpeg`, mas `MediaModule.VideoExts` só decodificava `.mp4 .webm .mov .avi` — qualquer outro formato virava `MissingMediaSource` (placeholder) na hora. Lista do `MediaModule` agora cobre todas as extensões do picker; MF decodifica MKV/ASF/MPEG-4/AVI nativamente no Win10+ e o que ele rejeitar ainda cai no fallback WPF `MediaPlayer` (referência: Microsoft Learn, "Supported Media Formats in Media Foundation" + "MKV support").
+  - **Aspecto:** `VideoPick_Click` não setava `MediaMode=Fit` — webcam/Kinect já forçavam Fit ao adicionar camada; vídeo de arquivo ficava no `Fill` default e **esticava** quando o aspecto diferia da saída. Agora segue a mesma regra dos demais caminhos de mídia.
+  - **Teste de contrato** `VideoPickDecodesEveryExtensionItOffersAndKeepsAspect` (UiLabelContractTests). Suíte **179/179**.
+
 ### Added
 - **I1 fatia 1 — Inspector em abas contextuais (por visibilidade, sem mover `x:Name`):**
   - `// INSPECTOR` (ChromeRight) ganha barra de abas **FONTES / MAPA / LUZ / SISTEMA** no topo do scroll. Os grupos do painel foram envolvidos em 6 `TabPanel*` (`Fontes`, `Mapa`, `Luz`, `Schedule`, `SistemaA`, `SistemaB`); `ShowInspectorTab` alterna `Visibility` e o estilo `SegBtnOn/SegBtn` — **zero `x:Name` movido, zero binding quebrado** (decisão em DECISIONS.md; alternativas: reescrever scroll em 6 painéis = risco alto).
