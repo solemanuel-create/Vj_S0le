@@ -4,6 +4,28 @@ Historico de mudancas no formato Keep a Changelog.
 
 ## [Unreleased]
 
+### Added
+- **README - secao 4 "Arquitetura de interface" (proposta documentada, sem aplicar layout):**
+  - **Inventario medido** (parser do `MainWindow.xaml` + `MainWindow.xaml.cs`): 748 controles de UI, 383 nomeados, 194 handlers (177 no XAML, 16 por `AddHandler`, **1 codigo morto** = `CfgWall_Click`), 48 sliders, 11 `Expander` no inspector, **144 tooltips de 748 (19 %)**, e `ChromeRight` concentrando **127 controles (33 % da UI)** num unico scroll.
+  - **Mapa A-H** (grid / layers / columns / inspector / transporte / efeitos / media browser / top bar) com o diagnostico de onde cada modulo vive hoje.
+  - **Especificacao visual medida**: contraste WCAG 2.1 calculado por token - texto 16,6:1 (AAA), muted 8,4:1 (AAA), ciano 10,7:1 (AAA), magenta 5,7:1 (AA) e **`AccDim` #1E6F8F em 3,34:1 (reprova AA como texto)**; grid base 4 px; estados `[normal][hover][active][disabled][focus]` com cor/borda/glow; z-index de overlays.
+  - **9 propostas (I1-I9)** no formato `ELEMENTO | MUDANCA | MOTIVO | REFERENCIA | IMPACTO | RISCO`, cada uma com wireframe **ANTES -> DEPOIS**: abas contextuais no inspector (I1), coluna = trigger (I2), escopo LAYER/CLIP/MASTER/SENS (I3), tooltips 100 % (I4), workspaces salvos (I5), paineis flutuantes (I6), separacao de linguagens em partial classes (I7), remocao do codigo morto (I8), media browser (I9).
+  - **3 alternativas visuais comparadas** (abas x 3 colunas fixas x inspector flutuante) com wires, pros/contras e **recomendacao argumentada** (abas, conforme o padrao de mercado "um painel = uma tarefa" de MadMapper/TouchDesigner).
+  - **Referencias reais**: Resolume (Decks, Clips, manual Arena/Avenue), Ableton Live Session View, MadMapper (intro UI), After Effects (workspaces), TouchDesigner (Layout/Pane), MCast Studio (workspaces flutuantes), WCAG 2.1 - todas com o que validam (ver `REFERENCES.md` 2026-12-15).
+  - **Validacao final** com S/N honesto: o unico "N" e o codigo morto (decisao proposta em I8) e a ressalva do `AccDim` abaixo de AA.
+- **Interoperabilidade de iluminacao - link de controle + dialogo com QLC+/grandMA (schema v21):**
+  - **`DmxInput`** (`Lighting/`): receptor de DMX externo por **Art-Net (UDP 6454)** e/ou **sACN/E1.31 (UDP 5568)** em threads dedicadas, sockets com `ReuseAddress` e parsers puros testaveis (`TryParseArtNet`/`TryParseSacn`). Desligado = neutro (todos os canais em 0) - coerente com a soberania do projeto. Nova fonte de patch **`dmx.in`** (com variante `dmx.in.<universio>.<canal>`): uma mesa externa (QLC+, GrandMA, Lumikit SHOW) passa a poder **comandar a luz do Vj**, que continua misturando reatividade por patch.
+  - **`QlcInterop`**: exporta **`.qxf`** (FixtureDefinition: canais/grupos/capacidades/modo, respeitando o mapa custom do operador) e **`.qxw`** (Workspace: universos com Art-Net + E1.31 e os aparelhos patchados nos mesmos enderecos - o QLC+ abre com os ParLEDs ja no lugar); importa o `.qxw` de volta para o catalogo de fixtures (dialogo nos dois sentidos). Endereco em base 0 no arquivo, como o QLC+ grava.
+  - **`GrandMaInterop`**: exporta/importa a **fixture sheet em CSV** (ID, Nome, Tipo, Universo, Endereco, Canais) no formato grandMA (base 1) - o operador ajusta o endereco real na mesa e traz de volta.
+  - **`ArtNetDiscovery`**: **ArtPoll/ArtPollReply** para descobrir as interfaces Art-Net da rede (inclui a Lumikit PRO 2 RDM) sem digitar o IP.
+  - **Schema v21**: `lighting.dmx_input` (`enabled`, `protocol`, `artnet_port`, `sacn_port`, `universe`, `target`); migracao v20->v21 sem backfill (projeto antigo continua sem entrada de mesa).
+  - **Testes**: 12 novos em `LightingInteropTests` (roundtrip Art-Net/sACN, `.qxf`/`.qxw`, CSV grandMA, workspace sujo) - **suite 165/165**.
+  - **PENDENTE (proximo corte):** os modulos estao prontos e testados, mas **ainda nao estao expostos na subjanela DMX** (`LightingConfigWindow`) nem no menu - faltam os botoes de export/import, o painel de "DMX IN" e o de "nodes Art-Net na rede". A fonte `dmx.in` ja funciona por JSON (`lighting.patches[].source`).
+- **Diagnostico de UI**: inventario automatizado da interface (secoes, densidade por painel, handlers orfaos, bindings duplicados, tooltips) - ferramenta de trabalho para a secao 4 do README.
+
+### Fixed
+- **Parser Art-Net do receptor de entrada (`DmxInput.TryParseArtNet`)**: lia Net/SubUni nos bytes errados (byte 13 = *Physical*, nao Net) e produzia o universo 48 em vez de 3 num pacote de universo 3. Corrigido para o layout do spec (byte 14 = Sub-Net<<4 | Universe, byte 15 = Net) - **bug pego pelo teste de roundtrip** contra o `DmxProtocol.BuildArtNetPacket` ja existente.
+
 ### Added (2026-12-14 — gestão de telas/slices + correção de cor na UI do mapping)
 - **TELAS no // MAPPING CONTEXT:** nova linha lista as telas do Advanced Output (nome, resolução e nº de slices no tooltip) com botões `+`/`−` para adicionar/remover telas — antes só existia criação automática ao abrir o overlay ou edição de JSON.
 - **SLICES com `+`/`−`:** criar/remover slices na tela selecionada direto na UI (o overlay dizia "use o modelo JSON" — hint atualizado).

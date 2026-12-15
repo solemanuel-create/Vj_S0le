@@ -10,13 +10,13 @@ namespace Vj_S0le_0.Project;
 
 public sealed class ProjectDocument
 {
-    public const int CurrentSchemaVersion = 20;
+    public const int CurrentSchemaVersion = 21;
 
     [JsonPropertyName("schema_version")]
     public int SchemaVersion { get; set; } = CurrentSchemaVersion;
 
     [JsonPropertyName("app_version")]
-    public string AppVersion { get; set; } = "0.20.0-audio-drivers";
+    public string AppVersion { get; set; } = "0.21.0-lighting-interop";
 
     [JsonPropertyName("created_at")]
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
@@ -1116,6 +1116,45 @@ public sealed class LightingSettings
     /// <summary>Fixtures declarados pelo operador (catalogo local do projeto).</summary>
     [JsonPropertyName("fixtures")]
     public List<LightingFixture> Fixtures { get; set; } = new();
+
+    /// <summary>
+    /// Entrada DMX de outra mesa (QLC+, GrandMA, Lumikit SHOW): Art-Net
+    /// e/ou sACN. Desligado = neutro (a fonte "dmx.in" vale 0).
+    /// </summary>
+    [JsonPropertyName("dmx_input")]
+    public DmxInputSettings DmxInput { get; set; } = new();
+}
+
+/// <summary>
+/// Receptor de DMX externo (link de controle com outra mesa).
+/// </summary>
+public sealed class DmxInputSettings
+{
+    [JsonPropertyName("enabled")]
+    public bool Enabled { get; set; }
+
+    /// <summary>"artnet" | "sacn" | "both".</summary>
+    [JsonPropertyName("protocol")]
+    public string Protocol { get; set; } = "artnet";
+
+    /// <summary>Porta UDP de escuta Art-Net (padrao 6454).</summary>
+    [JsonPropertyName("artnet_port")]
+    public int ArtNetPort { get; set; } = 6454;
+
+    /// <summary>Porta UDP de escuta sACN (padrao 5568).</summary>
+    [JsonPropertyName("sacn_port")]
+    public int SacnPort { get; set; } = 5568;
+
+    /// <summary>Universo aceito (0-based). -1 = todos.</summary>
+    [JsonPropertyName("universe")]
+    public int Universe { get; set; } = -1;
+
+    /// <summary>
+    /// IP de origem esperado (ex.: a maquina da mesa). Vazio = aceita
+    /// qualquer origem (util em rede local confiavel).
+    /// </summary>
+    [JsonPropertyName("target")]
+    public string Target { get; set; } = "";
 }
 
 /// <summary>Fixture de iluminacao declarado pelo operador.</summary>

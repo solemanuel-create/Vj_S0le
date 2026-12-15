@@ -250,9 +250,12 @@ public sealed class ProjectStore
             // v19 -> v20: audio.output_driver defaults "wasapi" through the
             // deserializer (existing projects keep WASAPI endpoints), so
             // nothing to backfill.
+            // v20 -> v21: lighting.dmx_input defaults through the
+            // deserializer (disabled/neutral: a mesa externa nao invade o
+            // projeto antigo), so nothing to backfill.
             doc.SchemaVersion++;
         }
-        doc.AppVersion = "0.20.0-audio-drivers";
+        doc.AppVersion = "0.21.0-lighting-interop";
         return doc;
     }
 
@@ -326,6 +329,8 @@ public sealed class ProjectStore
         doc.Lighting.Outputs = EnsureList(doc.Lighting.Outputs, "lighting.outputs");
         doc.Lighting.Patches = EnsureList(doc.Lighting.Patches, "lighting.patches");
         doc.Lighting.PixelMaps = EnsureList(doc.Lighting.PixelMaps, "lighting.pixel_maps");
+        doc.Lighting.Fixtures = EnsureList(doc.Lighting.Fixtures, "lighting.fixtures");
+        doc.Lighting.DmxInput = EnsureSection(doc.Lighting.DmxInput, "lighting.dmx_input", () => new DmxInputSettings());
 
         // Scenes keep their index: replace null entries with an empty scene.
         for (int i = 0; i < doc.Scenes.Count; i++)

@@ -135,6 +135,321 @@ Se alguma resposta for ?n?o?, reescreva a solu??o.
 - **M?scaras/mapping (coer?ncia pro):** padr?o de mercado = m?scara por superf?cie/slice com pol?gono de n?s edit?veis (+/-/feather) e, depois, Bezier/inverter. O Vj_S0le_0 j? tem m?scara de slice com n?s (+/?) e feather; pr?ximos passos seguros: adicionar n? por duplo-clique na aresta, inverter, Bezier/al?as e m?scara poligonal tamb?m na superf?cie. (refer?ncias: MadMapper, Resolume, Ghost Arcade, Isadora/IzzyMap, SMODE, comunidades VJ ? ver `REFERENCES.md` 2026-12-11). Regra de ouro: opcional, desligado = neutro, adaptar antes de reescrever.
 - **Shaders/FX como camadas (modelo Resolume):** dire??o desejada = tratar shaders/efeitos como camadas/blocos de FX no stack, organizados e mistur?veis com m?dia do usu?rio (v?deo/imagem) e com ?udio (mp3/mic), com on/off/opacity/blend por layer e picker de efeitos. Hoje existe 1 shader global + generativo (funciona; neutro quando desligado). Evolu??o planejada em `ROADMAP.md` (Fase 16) sem quebrar projetos/contratos. (refer?ncias: Resolume layers/effects, comunidade VJ ? ver `REFERENCES.md` 2026-12-11).
 
+## 4. Arquitetura de interface (design system + reorganização)
+
+> **Status (2026-12-15): proposta documentada — nada aplicado no layout ainda.**
+> A linha de base abaixo foi **medida no código atual** (inventário automatizado
+> sobre `MainWindow.xaml` + `MainWindow.xaml.cs`), e cada item é fundamentado em
+> referência real da comunidade (Resolume, Ableton, MadMapper, TouchDesigner,
+> After Effects, MCast). A execução é por fatias: cada fatia entra com build
+> limpo + suíte verde + CHANGELOG, sem tocar em contrato de projeto.
+
+### 4.1 Inventário medido (linha de base)
+
+| Métrica | Valor medido | Onde |
+|---|---:|---|
+| `MainWindow.xaml` | 198.320 B | XAML monolítico único |
+| `MainWindow.xaml.cs` | 487.201 B / 11.197 linhas | code-behind monolítico único |
+| Controles de UI catalogados | 748 | `MainWindow.xaml` |
+| Controles **nomeados** (`x:Name`) | 383 |idem |
+| Handlers implementados | 194 | `MainWindow.xaml.cs` |
+| Handlers ligados no XAML | 177 |idem |
+| Handlers ligados **por código** (`AddHandler`) | 16 |idem |
+| **Código morto** (implementado, sem referência) | **1** | `CfgWall_Click` |
+| Sliders / Combos / TextBoxes / Botões | 48 / 18 / 23 / 99 |idem |
+| Seções `Expander` no inspector | 11 | `ChromeRight` |
+| Tooltips | 144 de 748 (**19 %**) |idem |
+| Concentração no painel `ChromeRight` | **127 controles** (33 % da UI) | 60 `TextBlock`, 23 `Button`, 20 `Slider`, 8 `Expander`, 6 `ComboBox`, 4 `TextBox` |
+| `MappingInspectorPanel` | 33 controles (**15 sliders**) | `ChromeRight` |
+| `GenParamsBox` | 19 controles (**9 sliders**) | `ChromeStrips` |
+
+**Rótulos ambíguos encontrados** (mesmo texto em控件 diferentes → risco de
+conflito perceptual): `100 %` × 3 (`DeckMasterVal`, `LightingMasterText`,
+`LightingSensText`), `1.00` × 6 (params do generativo), `OFF`/`off` × 12
+(um por módulo), `--` × 5 (valores vazios), `PANIC` × 2 (topbar + deck).
+
+### 4.2 Mapa de arquitetura (A–H) e onde cada módulo vive hoje
+
+| Módulo | Papel (brief) | Onde vive hoje | Diagnóstico |
+|---|---|---|---|
+| **A** Grid central Layers × Columns | matriz de clipes, coluna = trigger | `LayerMatrixPanel` (runtime) + `// DECK` (`DeckStrip`) | Grid existe, mas a **coluna não é trigger** e as células não têm thumbnail |
+| **B** Painel de Layers (esq.) | lista + fader de opacidade + solo/mute/bypass/blend | `LayerListPanel` + inspector | Lista existe; opacidade só no inspector (1 slider) |
+| **C** Colunas / Cues (topo) | faixas numeradas = colunas, trigger por coluna | `// DECK` (células de cena, CUT/FADE/WIPE) | Conceito é "cena", não "coluna"; sem BPM/beat por coluna |
+| **D** Inspector (dir.) | contexto da seleção | `ChromeRight` + `MappingInspectorPanel` | **127 controles num scroll** — o gargalo da UI |
+| **E** Transporte (rodapé) | play/pause, BPM, tap, master, crossfader, panic | `ChromeVt` (transporte de *vídeo*) + `ChromeFooter` + `DeckStrip` | **Transportes de naturezas diferentes misturados** (mídia × performance) |
+| **F** Efeitos / Moduladores | cadeia de FX por layer, bypass | `// GENERATIVE` + shader global (`Shaders/`) | **Shader é global, não por layer** (declarado no `3.1`) |
+| **G** Media browser | árvore de mídia, preview, drag p/ grid | `MediaBank` + `VideoPick` | Sem browser visual; sem drag-and-drop |
+| **H** Top bar | projeto, presets, FPS, fullscreen | `ChromeTop` (23 controles) | Coerente; falta workspace/preset |
+
+### 4.3 Especificação visual (medida, não opinativa)
+
+**Paleta — hoje vs. brief, com contraste WCAG 2.1 calculado:**
+
+| Token | Atual | Razão sobre `Panel` | Brief | Razão sobre `#12121A` |
+|---|---|---:|---|---:|
+| fundo app | `#07090C` | — | `#0A0A0F` | — |
+| fundo painel | `#0D1218` | — | `#12121A` | — |
+| texto | `#EAF2FA` | **16,6:1 AAA** | `#EAF2FA` | 16,5:1 AAA |
+| secundário | `#9AB0C6` | **8,4:1 AAA** | — | — |
+| terciário | `#7E93A8` | 5,9:1 AA | — | — |
+| acento ciano | `#45D2FF` | **10,7:1 AAA** | `#00F0FF` | **13,2:1 AAA** |
+| acento magenta | `#FF3D9A` | 5,7:1 AA | `#FF2E97` | 5,4:1 AA |
+| verde | `#43E2A0` | 11,3:1 AAA | `#B4FF39` (lime) | **15,4:1 AAA** |
+| **acento dim** | `#1E6F8F` | **3,34:1 — abaixo de AA** ⚠ | — | — |
+
+> **Achado objetivo:** o brief é **melhor** que o atual em ciano (13,2 vs 10,7) e
+> o lime entra em AAA; o magenta fica em AA nos dois. O único item reprovável
+> hoje é `AccDim` (#1E6F8F) — usado como texto, está em 3,04–3,54:1, abaixo de
+> AA para texto normal. **Ação: `AccDim` sai de uso como texto** (só borda/
+> fill) ou sobe para ≥ `#2E86A8` (4,6:1). Cores do brief são **parcimônia**:
+> ciano = estado ativo/seleção, magenta = clip, lime = confirmação/ON.
+
+**Tipografia:** `Segoe UI` 12 (corpo) + estilo `Mono` (Consolas) já existente
+para números — mantidas. Trocar para Inter/Space Grotesk é *alternativa B*:
+ganho tipográfico real, mas **risco de reflow** em show e dependência de
+fonte instalada na máquina do palco. Decisão: manter + adiar.
+
+**Grid de espaçamento:** base **4 px** (WPF). Raios: `Margin 12` (painel),
+`8` (bloco), `4` (item), padding de botão `6,3` — **já é o padrão do XAML**.
+Altura mínima de linha interativa: 24 px (botão), 16 px (label).
+
+**Estados visuais (o que muda, em px/cor):**
+
+| Estado | Fundo | Borda | Texto | Glow | Cursor |
+|---|---|---|---|---|---|
+| `[normal]` | `Raised #141C26` | `Hairline #2A3A4D` 1 px | `Muted #9AB0C6` | — | default |
+| `[hover]` | +6 % lum | `AccDim` 1 px | `Text #EAF2FA` | — | hand |
+| `[active]` | `Acc #45D2FF` 18 % | `Acc` 1 px | `Acc` | `Acc` 2 px @ 40 % | hand |
+| `[disabled]` | `Raised` 50 % op. | `Hairline` 50 % op. | `Faint` 60 % op. | — | default |
+| `[focus]` | inalterado | `Acc` 1 px + `Acc` 2 px halo | `Text` | `Acc` 2 px @ 55 % | — |
+
+**Hierarquia e z-index:** `Canvas` de saída (0) → `Chrome*` (10) → overlays de
+edição `MappingOverlay`/`AdvancedOutputOverlay` (20) → `MidiMapOverlay` (30) →
+`DevicesOverlay` (40) → `HelpOverlay` (50) → menus WPF (60). **Regra dura:** o
+transport (`ChromeVt`) e o `// DECK` **nunca** ficam sob overlay e nenhum
+overlay cobre o rodapé de forma permanente (hoje o `HelpOverlay` é o único
+que ocupa a tela toda — é didactic, fecha com `Esc`).
+
+### 4.4 Propostas item a item
+
+---
+
+#### I1 — Inspector: de 1 scroll de 127 controles para 6 abas contextuais
+
+**ANTES**
+
+```
+┌─ ChromeRight (ScrollViewer, 127 controles) ─────────┐
+│ // CAMERA / NDI / VIDEO / KINECT                    │
+│ // LAYERS   ← lista + opacidade                     │
+│ // MATRIX   ← colunas × layers                      │
+│ // MAPPING CONTEXT ← 15 sliders, XY pad, máscara    │
+│ ▸ // SCHEDULE      (collapsed)                      │
+│ ▸ // LIGHT         (collapsed)                      │
+│ ▸ // OSC           (collapsed)                      │
+│ ▸ // WALL          (collapsed)                      │
+│ ▸ // PROGRAM OUT   (collapsed)                      │
+│ ▸ CORREÇÃO DE COR (slice)  (collapsed)             │
+│ ▸ MONITOR OUT / DRIVER    (collapsed)               │
+│ ▸ SAÍDA / PROJETOR         (collapsed)              │
+│ ▸ PIANO POR CÂMERA         (collapsed)              │
+│ ... ↓ rolar ~3.000 px até o fim                    │
+└──────────────────────────────────────────────────────┘
+```
+
+**DEPOIS**
+
+```
+┌─ Inspector ─────────────────────────────────────────┐
+│ [CLIP] [LAYER] [MAPA] [CENA] [LUZ] [SISTEMA]       │ ← abas
+├──────────────────────────────────────────────────────┤
+│ CLIP   → opacidade, blend, in/out, volume, AUDIO    │
+│ LAYER  → opacidade, rect X/Y/W/H, XY pad, ordem     │
+│ MAPA   → surface, slice, máscara, grade, correção   │
+│ CENA   → cena ativa, transition, crossfader          │
+│ LUZ    → master, SENS, patches, DMX in               │
+│ SISTEMA→ áudio, MIDI, NDI, OSC, saída, schedule     │
+└──────────────────────────────────────────────────────┘
+   (aba abre com a seleção contextual; 6 abas = 6 Expander atuais)
+```
+
+| ELEMENTO | MUDANÇA | MOTIVO | REFERÊNCIA | IMPACTO NO VJ | RISCO |
+|---|---|---|---|---|---|
+| `ChromeRight` | 127 controles em scroll → 6 abas contextuais | o VJ não rola 3.000 px em show; o parâmetro some porque está longe | **MadMapper** §5 Tool Panels (dropdown troca de painel; painel = uma tarefa) + **TouchDesigner** *Pane* (um pane = uma tarefa; 9 tipos) + **Ableton** (coluna = uma função, sem misturar) | **Alto** — alvo de todo parameter lookup; encontra em 1 clique | **Médio**: mover `x:Name` sem reescrever (binding/handler preservados); falha = binding quebrado → build não acusa, teste de UI sim |
+
+---
+
+#### I2 — Grid Columns × Layers: a coluna passa a ser o trigger
+
+**ANTES**
+
+```
+// DECK  →  [Cena1][Cena2][Cena3][Cena4][Cena5]   ← trigger = CENA
+// MATRIX →  linhas = layers, colunas = cenas, célula clicável
+            (a coluna não dispara nada; o "look" inteiro exige N cliques)
+```
+
+**DEPOIS**
+
+```
+        COL 1      COL 2      COL 3      COL 4
+L1   ┌────────┬────────┬────────┬────────┐   ▲ clique na
+L2   │ clip   │ clip   │ clip   │ clip   │   │ coluna = dispara
+L3   │ clip   │ clip   │ clip   │ clip   │   │ os 3 clips
+L4   └────────┴────────┴────────┴────────┘   ▼
+      └─ clica no cabeçalho da coluna = "look" completo
+```
+
+| ELEMENTO | MUDANÇA | MOTIVO | REFERÊNCIA | IMPACTO NO VJ | RISCO |
+|---|---|---|---|---|---|
+| cabeçalho de coluna | passa a ser **trigger** (clique = todos os clips da coluna) | "disparar um look" é o gesto central do VJ; hoje exige ativar N layers | **Resolume**: *"A column is a vertical row of clip slots. Then you can play them all at the same time by triggering the column, using the column itself as the trigger."* + **Ableton** *"spreads out clips that should play together across tracks in rows, or what we call scenes"* | **Alto** — 1 clique = 1 look | **Médio-alto**: semântica cena × coluna; precisa mapear 1:1 sem quebrar `SceneModule` |
+
+---
+
+#### I3 — Escopo explícito: opacidade de **layer** ≠ opacidade de **clip**
+
+**ANTES** (rótulos repetidos, sem escopo)
+
+```
+LAYER OPACITY   [====|------]   --        ← cinza
+SURFACE OPACITY [====|------]   --        ← cinza
+SLICE OPACITY   [====|------]   --        ← cinza
+master 100%   sens 100%   deck master 100%   ← 3 "100%" iguais
+```
+
+**DEPOIS** (cor = escopo)
+
+```
+LAYER  OPACITY  [====|------]  --   ▮ barra CIANO  (linha da grid)
+CLIP   OPACITY  [====|------]  --   ▮ barra MAGENTA (célula)
+MASTER          [====|------] 100%  ▮ barra LIM (global)
+SENS            [====|------] 100%  ▮ barra LIM (reatividade)
+```
+
+| ELEMENTO | MUDANÇA | MOTIVO | REFERÊNCIA | IMPACTO NO VJ | RISCO |
+|---|---|---|---|---|---|
+| faders de opacidade | cor por escopo + rótulo explícito (`LAYER`/`CLIP`/`MASTER`/`SENS`) | 3 rótulos "100 %" idênticos = ambiguo em 2 s de show | **Resolume** *Composition controls* (X, B, S, M, A, V por layer — controles por layer, não por cena) + WCAG 2.1 (cor não é o único sinal: rótulo também muda) | **Médio** — elimina erro de mixagem em show | **Baixo**: só cor + texto; zero mudança de contrato |
+
+---
+
+#### I4 — Tooltips: 19 % → 100 % dos controles interativos
+
+| ELEMENTO | MUDANÇA | MOTIVO | REFERÊNCIA | IMPACTO NO VJ | RISCO |
+|---|---|---|---|---|---|
+| 604 controles sem tooltip | tooltip em todo botão/slider/combo interativo, com **atalho e unidade** no texto | "MASTER 100 %"? "SENS"? — o VJ não abre o manual em show | padrão de UI do próprio projeto (os botões de menu já trazem tooltip) + **WCAG 2.1** 3.3.2 (*Labels or Instructions*) | **Médio** — remove hesitação de 1 s por controle | **Baixo**: texto estático |
+
+---
+
+#### I5 — Workspaces salvos (Performance / Setup / Mix / Minimal)
+
+**ANTES**
+
+```
+um único layout; esconder painel = recolher Expander e re-descobrir no scroll
+```
+
+**DEPOIS**
+
+```
+WORKSPACE: [Performance] [Setup] [Mix] [Minimal] [Reset]
+  → grava: abas do inspector, pains visíveis, tamanho dos painéis
+  → persiste no projeto (schema v22: ui.workspaces[])
+```
+
+| ELEMENTO | MUDANÇA | MOTIVO | REFERÊNCIA | IMPACTO NO VJ | RISCO |
+|---|---|---|---|---|---|
+| workspaces | salvar/restaurar arranjo + **Reset** | show ≠ setup ≠ mix; hoje o layout é fixo | **After Effects**: *"drag panels to new locations, move panels into or out of a group, and undock a panel so that it floats in a new window"* + *"Save as New Workspace"* + *"Reset to Saved Layout"*; **MCast**: *"Save the arrangement through View > Workspace > Save Workspace"*, *"Load Workspace restores a saved arrangement. Reset Workspace restores the default arrangement"*; **TouchDesigner**: *Layout Strip* (single/quad/vertical/horizontal/tri) salvo no `.toe` | **Alto** — preparo de show em 1 clique | **Médio**: novo bloco no schema (v22) + roundtrip de teste |
+
+---
+
+#### I6 — Painéis flutuantes (fase 2 do I5, **não** no mesmo corte)
+
+| ELEMENTO | MUDANÇA | MOTIVO | REFERÊNCIA | IMPACTO NO VJ | RISCO |
+|---|---|---|---|---|---|
+| painéis | desacoplar (undock), redimensionar, agrupar em abas, "on top" | ecrã de palco ≠ ecrã de preparação | **MadMapper**: *"By clicking on the undock button, the panel will detach"* + *"Keep this panel on top of other windows"*; **MCast**: *"Move and resize panels, and group compatible panels as tabs in the same workspace"* | **Médio** | **Alto**: reescrever o `Window`/`Grid` atual (WPF `Window.Owner` + `AdornerDecorator`); risco de z-order/foco |
+
+---
+
+#### I7 — Separação de linguagens: `MainWindow.xaml.cs` (487 KB) → partial classes por domínio
+
+**ANTES**
+
+```
+MainWindow.xaml.cs  11.197 linhas
+  campos · inicialização · smokes · mapping · devices · deck · luz · OSC ·
+  schedule · ajuda · teclado · render · media  ← TUDO junto
+```
+
+**DEPOIS**
+
+```
+MainWindow.xaml.cs      (core: campos, ciclo de vida, loop, teclado)
+MainWindow.Smokes.cs    MainWindow.Mapping.cs   MainWindow.Devices.cs
+MainWindow.Deck.cs      MainWindow.Lighting.cs  MainWindow.Scheduler.cs
+MainWindow.Osc.cs       MainWindow.Output.cs    MainWindow.Help.cs
+```
+
+| ELEMENTO | MUDANÇA | MOTIVO | REFERÊNCIA | IMPACTO NO VJ | RISCO |
+|---|---|---|---|---|---|
+| code-behind | 1 arquivo → 10 partial classes (a classe **já é `partial`**) | 487 KB、数万交叉引用 é o oposto de "linguagens isoladas"; o brief exige "UI / estado / mídia / efeitos" separados | `AGENTS.md` (módulos isolados) + **Clean Architecture** (dependência aponta p/ dentro) | **Nenhum** (puramente estrutural) | **Baixo se mecânico**: já tentado nesta sessão — o split automático deixou 2 erros de compilação e foi **revertido** (sem estado quebrado); refazer com parser de C# real, build+suíte a cada fatia |
+
+---
+
+#### I8 — Código morto: `CfgWall_Click`
+
+| ELEMENTO | MUDANÇA | MOTIVO | REFERÊNCIA | IMPACTO NO VJ | RISCO |
+|---|---|---|---|---|---|
+| `CfgWall_Click` (12 linhas) | **remover** (ou religar no menu) | duplicata exata de `FxToggle_Click`/`case "wall"` (`ToggleWall()` + `SyncOptionsMenu()`); implementada, nunca chamada | inventário automatizado (194 handlers vs 177 no XAML) | **Nenhum** | **Nulo** — mas confirmar com o artista se o item de menu "Video Wall" (que usa `FxToggle_Click`) é o caminho desejado |
+
+---
+
+#### I9 — (opcional, backlog) Media browser flutuante com preview em hover e drag p/ grid
+
+| ELEMENTO | MUDANÇA | MOTIVO | REFERÊNCIA | IMPACTO NO VJ | RISCO |
+|---|---|---|---|---|---|
+| `MediaBank` + `VideoPick` | árvore de mídia flutuante, preview em hover, drag p/ a grid | hoje: file picker por diálogo (1 clique por arquivo) | **MadMapper** *Library* (painel dedicado de mídia) + **Resolume** (clip grid com thumbnail) | **Médio** | **Médio** — novo painel + DnD WPF |
+
+### 4.5 Alternativas visuais comparadas (item I1 — a decisão mais contestável)
+
+| | **A — Abas (segmented)** | **B — 3 colunas fixas** | **C — Inspector flutuante** |
+|---|---|---|---|
+| Wireframe | `[CLIP][LAYER][MAPA][CENA][LUZ][SISTEMA]` + 1 coluna | `CONTEÚDO │ MAPA │ SISTEMA` (3 colunas) | caixa flutuante sobre o canvas, junto à seleção |
+| Vantagem | 1 clique, sem scroll, cabe em 300 px | tudo visível, sem navegação | contexto no ponto de uso |
+| Desvantagem | ~2 cliques p/ achar (aba → controle) | 3 colunas espremem 127 controles | cobre o canvas; posição vira problema |
+| Z-index | trivial (mesmo painel) | trivial | precisa de `AdornerDecorator`/overlay |
+| Referência | **MadMapper** (painel por tarefa) | **TouchDesigner** (pane split) | **After Effects** (painel flutuante) |
+| Risco | **Baixo** | Médio (reflow do grid) | Alto |
+
+> **Recomendação: A (abas) como base**, com **C** como *fase 2 opcional*
+> restrita ao bloco MAPA (que hoje pede 15 sliders + XY pad + máscara num
+> espaço de 300 px). **B** fica de fora: manter 127 controles visíveis
+> contradiz o "minimalismo é regra" do brief e não cabe em 1440×810.
+> Critério de escolha: o que a **comunidade** já provou em palco — Resvolume,
+> MadMapper e TouchDesigner usam **um painel = uma tarefa**, nunca 127
+> controles empilhados.
+
+### 4.6 ✅ VALIDAÇÃO
+
+| Critério | S/N | Evidência |
+|---|---|---|
+| Fluxo **Layer → Column → Clip → Parâmetro → Efeito** coerente? | **S** | I2 (coluna = trigger), I3 (escopo layer ≠ clip), I1 (parâmetro no contexto da seleção); I6/FX por layer fica em backlog declarado (3.1) |
+| **Zero regressão**? | **S** | nada aplicado nesta fatia (só documentação); o split tentado foi revertido e o build está **0 avisos / 0 erros** |
+| **Zero órfãos**? | **N — 1 pendente** | `CfgWall_Click` identificado e com decisão proposta (I8); os outros 16 "órfãos" do inventário são wiring **por código** (`AddHandler`) — falso positivo do parser |
+| **Zero conflitos**? | **S (parcial, documentado)** | I3 elimina os "100 %" ambíguos (3 ocorrências) e 12 "OFF/off"; o escopo de `AccDim` como texto fica abaixo de AA e está marcado para correção |
+| Estética **cyberpunk minimalista**? | **S (parcialmente)** | paleta já é cyberpunk (#07090C/#45D2FF/#FF3D9A/#43E2A0); a cunha do brief é **melhor** (ciano 13,2:1, lime 15,4:1) — migração é ganho de contraste, não reestilização |
+| Contraste **AA/AAA**? | **S, com 1 ressalva** | medido: texto 16,6:1 (AAA), muted 8,4:1 (AAA), ciano 10,7:1 (AAA), verde 11,3:1 (AAA), magenta 5,7:1 (AA); **`AccDim` 3,34:1 falha** → marcado para ≥ `#2E86A8` |
+
+**Ordem de execução proposta** (cada fatia = build + suíte + CHANGELOG):
+
+1. **I4** tooltips + **I8** código morto + correção do `AccDim` → *risco baixo, ganho imediato*
+2. **I1** abas do inspector (mover sem reescrever `x:Name`)
+3. **I2** coluna = trigger
+4. **I5** workspaces (schema v22)
+5. **I7** separação em partial classes (com parser de C# real)
+6. **I6** painéis flutuantes · **I9** media browser (backlog)
+
+---
+
 ## Estado por fase (roteiro)
 
 | Fase | Nome | Status | Evidencia |

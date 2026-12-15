@@ -1455,3 +1455,57 @@ agora é editável. Não foi possível observar os ParLeds diretamente daqui.
 **Decisao:** quando o mapa de canais de um fixture RGBW nao e' conhecido, aplicar o MESMO valor reativo em toda a janela confirmada do aparelho (49-64): piso const + audio.slow + audio.mid + audio.high com combine=add. O LED inteiro "respira" com a musica (brilho segue nivel + medio/agudo) sem depender da ordem Dim/R/G/B/W. Vantagem: zero risco de escrever em canal de efeito errado e sincroniza com o grupo MID+HI. Limitacao: resposta monocromatica (branco/pastel) ate o mapa real ser descoberto — refinamento futuro via sonda de canal dedicada ou manual do fixture.
 
 **Alternativas rejeitadas:** (a) chutar layout RGBW comum (ex.: Dim,R,G,B,W,...): duas tentativas anteriores falharam — custo de iteracao maior que o beneficio; (b) estender a sonda do app para canais avulsos: feature util, mas nao destrava o fixture atual sem o mapa.
+
+
+## ADR — Arquitetura de interface: inventário medido antes de qualquer layout
+
+**Data:** 2026-12-15
+**Status:** Aceito (proposta documentada; execução por fatias, nada aplicado ainda)
+**Contexto:** o pedido foi reorganizar a UI do Vj_S0le_0 no modelo Resolume/MadMapper
+(grid Layers × Columns, painéis flutuantes, workspaces salvos, estética cyberpunk).
+O inventário automatizado mostrou que a UI **já tem** o esqueleto correto
+(`LayerMatrixPanel` = grid Columns × Layers, `// DECK` = performance strip,
+`ChromeRight` = inspector) mas **concentra 127 dos 383 controles nomeados (33 %)
+num único ScrollViewer** e que o code-behind é monolítico (487 KB / 11.197 linhas).
+Três medidas objetivas: (a) `AccDim` (#1E6F8F) é usado como texto com contraste
+**3,34:1 — abaixo de AA**; (b) existem 3 rótulos "100 %" e 12 "OFF/off" idênticos
+em contextos diferentes (conflito perceptual, não de estado); (c) 1 handler
+implementado e nunca ligado (`CfgWall_Click`).
+
+**Decisões:**
+1. **Inventário antes de layout, e medido** (parser do XAML + code-behind, não
+   leitura impressionista). Todo item da proposta cita o número que o motivou.
+2. **Separação de linguagens por `partial class`** — a classe **já é** `partial`,
+   então o split em 10 arquivos por domínio (`Core`, `Smokes`, `Mapping`,
+   `Devices`, `Deck`, `Lighting`, `Scheduler`, `Osc`, `Output`, `Help`) é mecânico
+   e de risco funcional baixo. Foi tentado nesta sessão com um parser
+   home-made: o resultado **não compilou** (2 erros) e foi **revertido** — o
+   split só entra com parser de C# real e build+suíte a cada fatia. O fato é
+   registrado em vez de escondido.
+3. **Abas contextuais (I1) em vez de colunas fixas** para o inspector: a
+   recomendação vem da comunidade (MadMapper: um painel = uma tarefa;
+   TouchDesigner: um pane = um tipo de tarefa), não de gosto. Colunas fixas
+   manteriam os 127 controles visíveis — contraria o "minimalismo é regra".
+4. **Cor sempre acompanhada de rótulo** (I3). O contraste é medido por
+   token (WCAG 2.1), e `AccDim` sai de uso como texto.
+5. **Escopo explícito por controle**: LAYER / CLIP / MASTER / SENS — cada
+   slider tem um dono único e documentado.
+6. **Coluna = trigger** (I2): segue o Resolume literal (*"using the column
+   itself as the trigger"*) e o Ableton Session View (grade de random access).
+7. **Workspaces persistidos no projeto** (I5): mesmo caminho do TouchDesigner
+   (layouts no `.toe`) — o workspace é estado do show, não preferência de
+   máquina.
+
+**Alternativas rejeitadas:** (a) reescrever a janela inteira no modelo A–H do
+brief — risco de perder os 194 handlers já validados em palco; (b) 3 colunas
+fixas no inspector — cabe mal em 1440×810 e mantém a sobrecarga; (c) trocar a
+tipografia para Inter/Space Grotesk agora — ganho tipográfico real, mas
+reflow em máquina de palco e dependência de fonte instalada; (d) painéis
+flutuantes já na primeira fatia — After Effects e MCast provam que funciona,
+mas é a parte que reescreve `Window`/`Grid` do WPF: vai por último.
+
+**Trade-offs/riscos:** mover controles entre painéis quebra `x:Name` quebrado
+por engano (o compilador **não** acusa binding perdido) → mitigação: mover sem
+reescrever e exigir build + suíte + smoke por fatia. Workspaces exigem bump de
+schema (v22) com roundtrip. Flutuação de painéis mexe em foco/z-order no
+Windows e pode roubar teclado no show — fica fora do corte inicial.

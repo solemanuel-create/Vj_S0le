@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO.Ports;
 using System.Linq;
 using System.Net;
@@ -165,6 +166,34 @@ public sealed class LightingModule : IModule
         _sacnName = DmxProtocol.SacnSourceName("Vj_S0le_0");
     }
 
+    /// <summary>
+    /// Receptor de DMX de outra mesa (QLC+/GrandMA/Lumikit SHOW). Exposto
+    /// para a subjanela (status do link, monitor de universo) e para a
+    /// fonte "dmx.in" dos patches.
+    /// </summary>
+    public DmxInput DmxInput { get; } = new();
+
+    /// <summary>
+    /// Aplica (ou reaplica) o receptor de entrada. Idempotente: so
+    /// reinicia os sockets quando protocolo/portas mudam.
+    /// </summary>
+    public void ApplyDmxInput()
+    {
+        try
+        {
+            DmxInput.Apply(Settings.DmxInput);
+            var s = Settings.DmxInput;
+            if (s.Enabled)
+                _logger.Info($"[Lighting] DMX IN ligado: {s.Protocol} univ={s.Universe} artPort={s.ArtNetPort} sacnPort={s.SacnPort}");
+        }
+        catch (Exception ex)
+        {
+            Health = ModuleHealth.Degraded;
+            LastError = $"dmx-in: {ex.Message}";
+            _logger.Warn($"[Lighting] DMX IN falhou: {ex.Message}");
+        }
+    }
+
     public LightingSettings Settings => _project.Current.Lighting;
     public bool Blackout => _blackout;
     public int FramesSent => _framesSent;
@@ -229,6 +258,8 @@ public sealed class LightingModule : IModule
             Settings.Outputs ??= new List<LightingOutput>();
             Settings.Patches ??= new List<LightingPatch>();
             Settings.PixelMaps ??= new List<LightingPixelMap>();
+            Settings.Fixtures ??= new List<LightingFixture>();
+            Settings.DmxInput ??= new DmxInputSettings();
             if (_render != null)
                 _render.ProgramFramesReady += OnProgramFrame;
             _senderStop = false;
@@ -238,6 +269,8 @@ public sealed class LightingModule : IModule
                 Name = "Lighting-DMX"
             };
             _senderThread.Start();
+            // Receptor de mesa externa: so liga se o projeto pedir.
+            ApplyDmxInput();
             _logger.Info($"[Lighting] ready enabled={Settings.Enabled} outputs={Settings.Outputs.Count} patches={Settings.Patches.Count} pixelMaps={Settings.PixelMaps.Count}");
         }
         catch (Exception ex)
@@ -347,6 +380,8 @@ public sealed class LightingModule : IModule
             _logger.Warn("[Lighting] sender thread did not stop in 1s");
         foreach (var state in _senderStates.Values) state.DisposeResources();
         _senderStates.Clear();
+        // Receptor de mesa externa: fecha sockets (nada de porta presa).
+        try { DmxInput.Dispose(); } catch { }
     }
 
     // ---------- fontes ----------
@@ -364,8 +399,7 @@ public sealed class LightingModule : IModule
     }
 
     private float SampleSource(string? source, LightingPatch patch)
-    {
-        switch ((source ?? "const").Trim().ToLowerInvariant())
+    {        switch ((source ?? "const").Trim().ToLowerInvariant())
         {
             case "const":
             case "manual":
@@ -384,9 +418,35 @@ public sealed class LightingModule : IModule
             case "scene":
                 var count = _scenes?.SceneCount ?? 0;
                 return count > 0 ? (float)(_scenes!.ActiveSceneIndex + 1) / count : 0f;
+            case var src when src.StartsWith("dmx.in", StringComparison.Ordinal):
+                // Link de controle: valor recebido da mesa externa (QLC+/
+                // GrandMA). Formato "dmx.in" (espelha o canal de destino) ou
+                // "dmx.in.<universio>.<canal>" (0-based universo, 1-based
+                // canal). O valor vem em 0..255: o patch usa in_min=0,
+                // in_max=255, out_min=0, out_max=255 para passar 1:1.
+                var (inUni, inCh) = ParseDmxInRef(src, patch);
+                return DmxInput.GetChannel(inUni, inCh);
             default:
                 return 0f;
         }
+    }
+
+    /// <summary>
+    /// Resolve a referencia de canal de entrada "dmx.in[.universio.canal]".
+    /// Sem indices explicitos espelha o canal de destino do patch.
+    /// </summary>
+    internal static (int Universe, int Channel) ParseDmxInRef(string source, LightingPatch patch)
+    {
+        var s = (source ?? "dmx.in").Trim().ToLowerInvariant();
+        var parts = s.Split('.', StringSplitOptions.RemoveEmptyEntries);
+        // parts[0] = "dmx", parts[1] = "in"
+        if (parts.Length >= 4 &&
+            int.TryParse(parts[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out var u) &&
+            int.TryParse(parts[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out var c))
+            return (Math.Clamp(u, 0, DmxProtocol.MaxAppUniverses - 1),
+                    Math.Clamp(c, 1, DmxProtocol.UniverseSize));
+        return (Math.Clamp(patch?.Universe ?? 0, 0, DmxProtocol.MaxAppUniverses - 1),
+                Math.Clamp(patch?.Channel ?? 1, 1, DmxProtocol.UniverseSize));
     }
 
     /// <summary>
