@@ -5,6 +5,7 @@ Historico de mudancas no formato Keep a Changelog.
 ## [Unreleased]
 
 ### Added
+- **Polish final do deck/flutuantes:** hint do // CLIPS · DECK menciona "botao direito = cor"; `RestoreFloatingPanels` faz **clamp dos bounds ao desktop virtual** (`SystemParameters.VirtualScreen*`) — projeto salvo noutro setup de monitores nao abre janela fora da tela. Contrato novo `ClipAccent_AndFloatingPanels_AreWired` (schema v25, paleta, SetLayerAccent, sync/restore/clamp). Suite **215/215**.
 - **Schema v25 — cores de clipe + paineis flutuantes persistidos (ADR-010):**
   - `layer.accent_color` ("#RRGGBB"|null): botao direito num pad do // CLIPS · DECK abre paleta Arena (ciano/magenta/ambar/verde/vermelho/violeta/laranja/branco/padrao) — tingi o thumb e o rotulo L##. `SceneModule.SetLayerAccent` (commit direto, indice raw). Imagens com thumbnail real mantem a imagem.
   - `ui.floating_panels[]` {tab,x,y,w,h}: paineis flutuantes do inspector agora persistem no projeto — flutuar/mover/redimensionar/re-dock sincroniza via MarkDirty; `RestoreFloatingPanels` reabre as janelas nas posicoes salvas ao carregar o projeto. `_restoringFloats` evita dirty durante load; NormalizeCollections filtra tabs invalidas.

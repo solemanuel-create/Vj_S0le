@@ -581,6 +581,8 @@ Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
 
 ---
 
+- **UI — rodada deck/floats FECHADA (2026-12-15, `[IA-devin]`):** // CLIPS · DECK (deck primario, drag&drop, thumbnails de imagem, cores por botao direito, Shift+drag resize), MEDIA BANK, paineis flutuantes persistidos (schema v25 + clamp ao desktop virtual). Backlog restante de UI: thumbnails de VIDEO por layer (exige decoder — custo/beneficio ruim hoje), subdivisao semantica do nucleo ~2.9k linhas do MainWindow.xaml.cs (opcional, risco medio), I4 LightingConfigWindow aguardando commit do WIP alheio.
+
 ## 💡 Sugestões
 
 - **Fase 19 — próximos passos OSC:** (1) validar endereços `/vj/*` com TouchDesigner real (OSC In CHOP → DAT) e mapear convenções AbletonOSC se o usuário preferir `/live/*`; (2) emitir signals de piano/mapping/wall na saída; (3) bundles com timetag real quando o consumidor exigir ordenação temporal.

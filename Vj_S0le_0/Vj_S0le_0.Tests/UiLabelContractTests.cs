@@ -122,6 +122,35 @@ public class UiLabelContractTests
     }
 
     [Fact]
+    public void ClipAccent_AndFloatingPanels_AreWired()
+    {
+        var cs = ReadMainWindowCode();
+        var doc = ReadSource(Path.Combine("Vj_S0le_0", "Project", "ProjectDocument.cs"));
+        var store = ReadSource(Path.Combine("Vj_S0le_0", "Project", "ProjectStore.cs"));
+        var scenes = ReadSource(Path.Combine("Vj_S0le_0", "Scenes", "SceneModule.cs"));
+
+        // Schema v25: accent_color do clipe + ui.floating_panels persistidos.
+        Assert.Contains("accent_color", doc);
+        Assert.Contains("AccentColor", doc);
+        Assert.Contains("floating_panels", doc);
+        Assert.Contains("UiFloatPanelData", doc);
+        Assert.Contains("CurrentSchemaVersion = 25", doc);
+
+        // Cor do clipe: paleta no pad (botão direito) -> SetLayerAccent (raw).
+        Assert.Contains("PadAccentPalette", cs);
+        Assert.Contains("SetLayerAccent", scenes);
+        Assert.Contains("MouseRightButtonDown", cs);
+
+        // Painéis flutuantes persistidos: sync no float/closing/redock e
+        // restore no ApplyProjectToRuntime; load blinda tabs inválidas.
+        Assert.Contains("SyncFloatPanelToProject", cs);
+        Assert.Contains("RestoreFloatingPanels", cs);
+        Assert.Contains("_restoringFloats", cs);
+        Assert.Contains("ui.floating_panels", store);
+        Assert.Contains("PanelsForTabKnown", store);
+    }
+
+    [Fact]
     public void MatrixColumnHeader_IsTheLookTrigger()
     {
         var xaml = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.xaml"));

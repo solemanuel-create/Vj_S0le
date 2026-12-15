@@ -1602,7 +1602,7 @@
                             <Border Padding="12,7" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1">
                                 <DockPanel>
                                     <TextBlock Text="// CLIPS · DECK" Style="{StaticResource Lbl}"/>
-                                    <TextBlock Text="clique dispara+seleciona · shift+clique seleciona · arraste mídia p/ cá" Style="{StaticResource Mono}"
+                                    <TextBlock Text="clique dispara+seleciona · shift+clique seleciona · botão direito = cor · arraste mídia p/ cá" Style="{StaticResource Mono}"
                                                FontSize="9" Foreground="{StaticResource Faint}" HorizontalAlignment="Right"/>
                                 </DockPanel>
                             </Border>

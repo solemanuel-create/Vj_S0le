@@ -189,7 +189,25 @@ public partial class MainWindow
                 if (string.IsNullOrEmpty(f.Tab) || _floatPanels.ContainsKey(f.Tab)) continue;
                 if (PanelsForTab(f.Tab).Count == 0) continue;
                 if (!double.IsNaN(f.X) && f.W > 0)
-                    _floatBounds[f.Tab] = new Rect(f.X, f.Y, f.W, f.H);
+                {
+                    // Clamp ao desktop virtual: projeto salvo noutro setup de
+                    // monitores não pode abrir a janela fora da tela.
+                    var r = new Rect(f.X, f.Y, f.W, f.H);
+                    var desk = new Rect(SystemParameters.VirtualScreenLeft,
+                        SystemParameters.VirtualScreenTop,
+                        SystemParameters.VirtualScreenWidth,
+                        SystemParameters.VirtualScreenHeight);
+                    if (r.Left < desk.Left || r.Top < desk.Top ||
+                        r.Right > desk.Right || r.Bottom > desk.Bottom)
+                    {
+                        var w = Math.Min(r.Width, desk.Width);
+                        var h = Math.Min(r.Height, desk.Height);
+                        var x = Math.Max(desk.Left, Math.Min(r.Left, desk.Right - w));
+                        var y = Math.Max(desk.Top, Math.Min(r.Top, desk.Bottom - h));
+                        r = new Rect(x, y, w, h);
+                    }
+                    _floatBounds[f.Tab] = r;
+                }
                 ToggleFloatPanel(f.Tab);
             }
         }
