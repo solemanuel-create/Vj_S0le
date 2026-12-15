@@ -1,0 +1,197 @@
+using System;
+using System.Windows;
+using System.Windows.Controls;
+using Button = System.Windows.Controls.Button;
+using Brush = System.Windows.Media.Brush;
+using Brushes = System.Windows.Media.Brushes;
+using Vj_S0le_0.Project;
+
+namespace Vj_S0le_0;
+
+/// <summary>
+/// I7 fatia 8 — abas contextuais do inspector (I1), menu Configuracoes,
+/// ApplyProjectToRuntime e chip de fingerprint. Extraido de
+/// MainWindow.xaml.cs sem mudanca de logica (partial class).
+/// _inspectorTabLive/_inspectorTabMapping sao compartilhados com
+/// MainWindow.Workspaces.cs (partial class — acesso privado vale entre
+/// os arquivos da mesma classe).
+/// </summary>
+public partial class MainWindow
+{
+    // ---- Menu Configuracoes: abre/foca o painel certo (drivers/hardware/protocolos) ----
+
+    /// <summary>
+    /// Abas contextuais do inspector (I1): alternam a visibilidade dos grupos
+    /// de paineis sem mover nenhum x:Name — handlers/bindings intactos.
+    /// "sistema" reune schedule + OSC + wall + program out + audio/saida.
+    /// </summary>
+    // Aba lembrada por workspace (LIVE/MAP): trocar de workspace restaura a
+    // aba que o operador usava naquele contexto — default "mapa" nos dois.
+    private string _inspectorTabLive = "mapa";
+    private string _inspectorTabMapping = "mapa";
+
+    private void ShowInspectorTab(string tab)
+    {
+        var visible = new Dictionary<string, bool>
+        {
+            ["fontes"] = tab == "fontes",
+            ["mapa"] = tab == "mapa",
+            ["luz"] = tab == "luz",
+            ["schedule"] = tab == "sistema",
+            ["sistemaa"] = tab == "sistema",
+            ["saida"] = tab == "saida",
+        };
+        if (TabPanelFontes != null) TabPanelFontes.Visibility = visible["fontes"] ? Visibility.Visible : Visibility.Collapsed;
+        if (TabPanelMapa != null) TabPanelMapa.Visibility = visible["mapa"] ? Visibility.Visible : Visibility.Collapsed;
+        if (TabPanelLuz != null) TabPanelLuz.Visibility = visible["luz"] ? Visibility.Visible : Visibility.Collapsed;
+        if (TabPanelSchedule != null) TabPanelSchedule.Visibility = visible["schedule"] ? Visibility.Visible : Visibility.Collapsed;
+        if (TabPanelSistemaA != null) TabPanelSistemaA.Visibility = visible["sistemaa"] ? Visibility.Visible : Visibility.Collapsed;
+        if (TabPanelSaida != null) TabPanelSaida.Visibility = visible["saida"] ? Visibility.Visible : Visibility.Collapsed;
+
+        void Style(Button? b, bool on)
+        {
+            if (b != null) b.Style = (Style)FindResource(on ? "SegBtnOn" : "SegBtn");
+        }
+        Style(TabFontesBtn, tab == "fontes");
+        Style(TabMapaBtn, tab == "mapa");
+        Style(TabLuzBtn, tab == "luz");
+        Style(TabSistemaBtn, tab == "sistema");
+        Style(TabSaidaBtn, tab == "saida");
+
+        // Memoriza a aba por workspace sem reentrar na troca de workspace.
+        if (string.Equals(_workspaceMode, "mapping", StringComparison.OrdinalIgnoreCase))
+            _inspectorTabMapping = tab;
+        else
+            _inspectorTabLive = tab;
+    }
+
+    /// <summary>Troca LIVE/MAP: o inspector volta para a aba usada naquele
+    /// workspace (mapping abre em MAPA por default — é a tarefa do estágio).</summary>
+    private void ApplyWorkspaceInspectorTab()
+    {
+        var mapping = string.Equals(_workspaceMode, "mapping", StringComparison.OrdinalIgnoreCase);
+        ShowInspectorTab(mapping ? _inspectorTabMapping : _inspectorTabLive);
+    }
+
+    private void InspectorTab_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string tab }) ShowInspectorTab(tab);
+    }
+
+    private void OpenInspectorExpander(Expander? exp, string? tab = null)
+    {
+        if (tab != null) ShowInspectorTab(tab);
+        if (exp != null)
+        {
+            exp.IsExpanded = true;
+            exp.BringIntoView();
+        }
+    }
+
+    private void CfgAudio_Click(object sender, RoutedEventArgs e)
+    {
+        ShowInspectorTab("saida");
+        OpenInspectorExpander(null);
+        if (AudioDriverCombo != null) AudioDriverCombo.BringIntoView();
+        StatusText.Text = "Status: configuracao de audio / drivers (painel direito)";
+    }
+
+    private void CfgCamera_Click(object sender, RoutedEventArgs e)
+    {
+        ShowInspectorTab("fontes");
+        OpenInspectorExpander(null);
+        if (CameraRefreshBtn != null) CameraRefreshBtn.BringIntoView();
+        StatusText.Text = "Status: camera / sensores (painel direito)";
+    }
+
+    private void CfgKinect_Click(object sender, RoutedEventArgs e)
+    {
+        ShowInspectorTab("fontes");
+        OpenInspectorExpander(KinectSectionExp);
+        StatusText.Text = "Status: Kinect (painel direito)";
+    }
+
+    private void CfgMidi_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_midiMapOpen) ToggleMidiMap();
+        else { MidiMapOverlay.Visibility = Visibility.Visible; }
+        StatusText.Text = "Status: MIDI learn/map (Ctrl+M)";
+    }
+
+    private void CfgOsc_Click(object sender, RoutedEventArgs e) => OpenInspectorExpander(OscSectionExp, "sistema");
+    private void CfgLight_Click(object sender, RoutedEventArgs e)
+    {
+        if (_project == null || _lighting == null) { OpenInspectorExpander(LightSectionExp, "luz"); return; }
+        try
+        {
+            var win = new Lighting.LightingConfigWindow(_project, _lighting) { Owner = this };
+            win.ShowDialog();
+            RefreshLightingPanel();
+            StatusText.Text = "Status: configuracao de iluminacao atualizada.";
+        }
+        catch (Exception ex)
+        {
+            _logger?.Warn($"[Lighting] config window falhou: {ex.Message}");
+            OpenInspectorExpander(LightSectionExp, "luz");
+        }
+    }
+    private void CfgProgramOut_Click(object sender, RoutedEventArgs e) => OpenInspectorExpander(ProgramOutSectionExp, "sistema");
+
+    private void HelpClose_Click(object sender, RoutedEventArgs e)
+    {
+        if (HelpOverlay != null) HelpOverlay.Visibility = Visibility.Collapsed;
+    }
+
+    private void AboutMenu_Click(object sender, RoutedEventArgs e)
+    {
+        var v = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
+        System.Windows.MessageBox.Show(
+            $"Vj_S0le_0 — console VJ audiovisual\n\n" +
+            $"WPF / .NET {System.Environment.Version.Major}.{System.Environment.Version.Minor} · OpenGL (SharpGL)\n" +
+            $"MIDI · OSC · DMX/Art-Net/sACN · NDI · Kinect\n\n" +
+            $"Versão {v?.Major}.{v?.Minor}.{v?.Build}",
+            "Sobre o Vj_S0le_0", System.Windows.MessageBoxButton.OK,
+            System.Windows.MessageBoxImage.Information);
+    }
+
+    /// <summary>Push the project document into the running modules and UI.</summary>
+    private void ApplyProjectToRuntime()
+    {
+        if (_project == null) return;
+        // Kinect power first: OFF stops the skeleton bridge and frees cached
+        // kinect:* sources BEFORE scenes re-resolve their layers.
+        _kinect?.SetEnabled(_project.Current.Kinect.Enabled);
+        if (!_project.Current.Kinect.Enabled) _media?.ReleaseKinectSources();
+        _scenes?.Reapply();
+        _mapping?.Rebuild();
+        ApplyWallConfig();
+        ApplyProgramOutConfig();
+        ApplyOutputTransform();
+        _generative?.SetEnabled(_project.Current.Generative.Enabled, markDirty: false);
+        SyncOutputTransformUi();
+        SyncAudioUi();
+        SyncTrackingUi();
+        SyncSchedulerUi();
+        SyncLightingUi();
+        RefreshKinectPanel();
+        RefreshConsoleUi();
+        RefreshWorkspaceCombo();
+        RestoreUiWorkspace();
+        UpdateProjectFingerprint();
+    }
+
+    /// <summary>Footer chip: fingerprint (12 hex) + "*" while there are unsaved changes.</summary>
+    private void UpdateProjectFingerprint()
+    {
+        if (ProjectFpText == null) return;
+        if (_project?.Current == null)
+        {
+            ProjectFpText.Text = "fp --";
+            return;
+        }
+        ProjectFpText.Text = $"fp {_project.Current.Fingerprint()}{(_project.IsDirty ? "*" : "")}";
+        ProjectFpText.ToolTip = _project.IsDirty
+            ? "Estado atual (nao salvo). O * some depois de Salvar."
+            : "Impressao digital do estado salvo. Igual antes e depois de Abrir = roundtrip identico.";
+    }
+}
