@@ -92,7 +92,10 @@ public class UiLabelContractTests
     public void UiWorkspaces_AreWired()
     {
         var xaml = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.xaml"));
-        var cs = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.xaml.cs"));
+        // I7: code-behind virou partial — o domínio workspace mora em
+        // MainWindow.Workspaces.cs; o contrato lê os dois arquivos juntos.
+        var cs = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.xaml.cs")) +
+                 ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.Workspaces.cs"));
         var doc = ReadSource(Path.Combine("Vj_S0le_0", "Project", "ProjectDocument.cs"));
 
         // I5 (schema v24): workspaces de layout — presets embutidos + arranjos

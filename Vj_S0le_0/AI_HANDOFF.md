@@ -69,6 +69,15 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - **2026-12-15 (fatia 2, mesmo dia) — `[IA-devin]`:** SISTEMA subdividida → 5ª aba **SAÍDA** (audio reativo + monitor out/driver + saida/projetor); cabeçalho de abas em 2 linhas (coluna tem 252 px). **Aba contextual por workspace:** `_inspectorTabLive`/`_inspectorTabMapping` lembram a última aba por workspace LIVE/MAP, default MAPA; `WorkspaceModeBtn_Click` → `ApplyWorkspaceInspectorTab`. `CfgAudio_Click` → aba SAÍDA. Build limpo, suíte **179/179** (cópia isolada). Também nesta sessão: fix vídeo de pasta (exts do picker decodificadas no `MediaModule` + `MediaMode=Fit` no `VideoPick_Click` — commit `8337a8d`).
 - **Working tree:** WIP de outras IAs intacto e **não commitado** (`LightingConfigWindow.*`, `DmxInput.cs`, `QlcInterop.cs`, `LightingInteropTests.cs`, `QlcExportTool.cs` — interop DMX schema v21). Este commit staged apenas `MainWindow.xaml`, `MainWindow.xaml.cs`, `UiLabelContractTests.cs` e docs.
 
+### 2026-12-15 — `[IA-devin]` I7 fatia 1: split do code-behind (partial)
+
+- **Pedido do usuário:** "continuar" → primeira fatia do **I7** (separação `MainWindow.xaml.cs` → partials por domínio).
+- **Método que funcionou (diferente da tentativa anterior que falhou):** extração por **região contígua conhecida**, não parser caseiro — o cluster workspace inteiro (`WorkspaceModeBtn_Click`/`SetWorkspaceMode`/bloco I5/`RefreshWorkspaceMode`, 237 linhas) foi para **`MainWindow.Workspaces.cs`** com usings próprios + alias `Button` (obrigatório: `ImplicitUsings` traz `System.Windows.Forms` → `Button` ambíguo sem o alias, mesmo motivo do arquivo principal).
+- **Contrato ajustado:** `UiWorkspaces_AreWired` agora lê `MainWindow.xaml.cs` + `MainWindow.Workspaces.cs` concatenados — futuros contratos de domínio devem fazer o mesmo.
+- **Validação:** suíte **204/204** em cópia isolada `%TEMP%\vjs0le_i4check` (app Debug aberto trava apphost local).
+- **Próximas fatias I7 sugeridas (mesmo método):** Lighting (~Sync*/Refresh*Lighting*), Scheduler, OSC, Deck/transport — sempre região contígua + build+suíte por fatia. Cuidado: métodos chamados de XAML (`Click=`) podem ficar em qualquer partial; não mover campos.
+- **Fila restante:** I6 (alto risco), I9 (media browser), I4 LightingConfigWindow (WIP alheio).
+
 ### 2026-12-15 — `[IA-devin]` I4 continuação: tooltips em controles de code-behind
 
 - **Pedido do usuário:** "continuar" → varredura dos controles criados em código (`new Button` etc. no `MainWindow.xaml.cs`) — os 5 botões + 1 slider sem tooltip ganharam texto (dias do scheduler, × de agendamento/saída DMX/patch DMX, cenas do video wall, slider do deck).
