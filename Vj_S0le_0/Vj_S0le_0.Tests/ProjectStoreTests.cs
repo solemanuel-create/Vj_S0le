@@ -97,6 +97,25 @@ public class ProjectStoreTests : IDisposable
     }
 
     [Fact]
+    public void LayerGenMode_InvalidNulled_AliasNormalized_OnLoad()
+    {
+        var store = new ProjectStore(new NullLogger());
+        var path = Path.Combine(_dir, "layer-gen.vjs0le.json");
+        var doc = new ProjectDocument();
+        doc.Scenes.Add(new SceneData { Name = "S" });
+        doc.Scenes[0].Layers.Add(new LayerData { Name = "bad", GenMode = "not-a-mode" });
+        doc.Scenes[0].Layers.Add(new LayerData { Name = "alias", GenMode = "FBM" });
+        doc.Scenes[0].Layers.Add(new LayerData { Name = "ok", GenMode = "particles" });
+
+        store.Save(doc, path);
+        var loaded = store.Load(path);
+
+        Assert.Null(loaded.Scenes[0].Layers[0].GenMode);
+        Assert.Equal("noise", loaded.Scenes[0].Layers[1].GenMode);
+        Assert.Equal("particles", loaded.Scenes[0].Layers[2].GenMode);
+    }
+
+    [Fact]
     public void LoadOrCreate_ReturnsFactoryWhenMissing()
     {
         var store = new ProjectStore(new NullLogger());

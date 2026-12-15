@@ -539,6 +539,34 @@ public sealed class SceneModule : IModule
     }
 
     /// <summary>
+    /// Live layer generative shader override addressed by the resolved
+    /// <see cref="SceneLayer"/> (schema v22). Null/empty clears the override;
+    /// valid mode names are normalized (aliases resolved). Feedback modes are
+    /// stored but skipped at render time — they need the shared ping-pong
+    /// FBO pair and cannot be replicated per layer. The media URI is kept so
+    /// clearing the mode restores the clip. Caller marks dirty.
+    /// </summary>
+    public bool SetLayerGenMode(SceneLayer layer, string? mode)
+    {
+        lock (_gate)
+        {
+            var target = FindActiveLayerData(layer);
+            if (target == null) return false;
+            if (string.IsNullOrWhiteSpace(mode))
+            {
+                if (target.GenMode == null) return false;
+                target.GenMode = null;
+                return true;
+            }
+            if (!Generative.GenerativeModule.IsValidModeName(mode)) return false;
+            var normalized = Generative.GenerativeModule.NormalizeModeName(mode);
+            if (target.GenMode == normalized) return false;
+            target.GenMode = normalized;
+            return true;
+        }
+    }
+
+    /// <summary>
     /// Add an empty layer to a scene (default: active). The layer carries no
     /// MediaUri — it resolves to a transparent <see cref="EmptyMediaSource"/>
     /// so it shows up in the // LAYERS list and stays selectable until real

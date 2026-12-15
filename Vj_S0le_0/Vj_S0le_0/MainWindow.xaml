@@ -1613,6 +1613,13 @@
                                     <Slider x:Name="LayerOpacitySlider" Style="{StaticResource ThinSlider}" Minimum="0" Maximum="1"
                                             ValueChanged="MappingInspectorSlider_ValueChanged" Tag="layer-opacity" ToolTip="Opacidade da camada selecionada (0 = transparente, 1 = opaca)"/>
                                     <DockPanel Margin="0,6,0,2">
+                                        <TextBlock Text="LAYER SHADER" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/>
+                                        <TextBlock Text="generativo por layer" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource AccDim}" HorizontalAlignment="Right"/>
+                                    </DockPanel>
+                                    <ComboBox x:Name="LayerShaderCombo" FontSize="9" Margin="0,0,0,4"
+                                              SelectionChanged="LayerShaderCombo_SelectionChanged"
+                                              ToolTip="Shader generativo desta layer: renderiza o modo dentro do rect dela (a mídia é preservada — 'mídia' volta a exibir a fonte). Modo 'feedback' não é suportado por layer."/>
+                                    <DockPanel Margin="0,6,0,2">
                                         <TextBlock Text="LAYER RECT" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/>
                                         <TextBlock x:Name="LayerRectText" Text="--" Style="{StaticResource Mono}" FontSize="8" HorizontalAlignment="Right"/>
                                     </DockPanel>

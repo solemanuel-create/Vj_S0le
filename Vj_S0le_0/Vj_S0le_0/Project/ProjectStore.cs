@@ -253,9 +253,12 @@ public sealed class ProjectStore
             // v20 -> v21: lighting.dmx_input defaults through the
             // deserializer (disabled/neutral: a mesa externa nao invade o
             // projeto antigo), so nothing to backfill.
+            // v21 -> v22: layer.gen_mode defaults null through the
+            // deserializer (media layers render unchanged), so nothing
+            // to backfill.
             doc.SchemaVersion++;
         }
-        doc.AppVersion = "0.21.0-lighting-interop";
+        doc.AppVersion = "0.22.0-layer-gen";
         return doc;
     }
 
@@ -353,6 +356,24 @@ public sealed class ProjectStore
             else if (string.IsNullOrWhiteSpace(scene.GenMode))
             {
                 scene.GenMode = null;
+            }
+
+            foreach (var layer in scene.Layers)
+            {
+                if (string.IsNullOrWhiteSpace(layer.GenMode))
+                {
+                    layer.GenMode = null;
+                    continue;
+                }
+                if (!Generative.GenerativeModule.IsValidModeName(layer.GenMode))
+                {
+                    fixes.Add($"scene '{scene.Name}' layer '{layer.Name}'.gen_mode '{layer.GenMode}' -> null");
+                    layer.GenMode = null;
+                }
+                else
+                {
+                    layer.GenMode = Generative.GenerativeModule.NormalizeModeName(layer.GenMode);
+                }
             }
         }
 

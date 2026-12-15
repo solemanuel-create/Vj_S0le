@@ -132,4 +132,29 @@ public class SceneModuleTests : IDisposable
         var (scenes, _) = Create();
         Assert.False(scenes.RemoveLayer(new SceneLayer(new EmptyMediaSource(), 1.0, null)));
     }
+
+    [Fact]
+    public void SetLayerGenMode_SetsNormalizes_AndClears()
+    {
+        var (scenes, project) = Create();
+        var scene = project.Current.Scenes[scenes.ActiveSceneIndex];
+        var data = Layer("fx", "");
+        scene.Layers.Add(data);
+        scenes.Reapply();
+        var resolved = scenes.Layers.Single(l => ReferenceEquals(l.Data, data));
+
+        // Alias resolve para o nome canônico; feedback é armazenado mas o
+        // render o rejeita (precisa do ping-pong FBO compartilhado).
+        Assert.True(scenes.SetLayerGenMode(resolved, "FBM"));
+        Assert.Equal("noise", data.GenMode);
+        Assert.True(scenes.SetLayerGenMode(resolved, "particles"));
+        Assert.Equal("particles", data.GenMode);
+        Assert.False(scenes.SetLayerGenMode(resolved, "particles")); // no-op
+        Assert.False(scenes.SetLayerGenMode(resolved, "not-a-mode")); // inválido
+        Assert.Equal("particles", data.GenMode);
+
+        Assert.True(scenes.SetLayerGenMode(resolved, null));
+        Assert.Null(data.GenMode);
+        Assert.False(scenes.SetLayerGenMode(resolved, null)); // já limpo
+    }
 }

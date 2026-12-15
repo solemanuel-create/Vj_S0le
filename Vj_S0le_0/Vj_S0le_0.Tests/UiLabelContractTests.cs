@@ -117,4 +117,24 @@ public class UiLabelContractTests
         Assert.True(pick >= 0 && fit > pick,
             "VideoPick_Click deve setar MediaMode=Fit como os demais caminhos de mídia");
     }
+
+    [Fact]
+    public void LayerGenMode_WiredFromPickerToPerLayerFbo()
+    {
+        var xaml = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.xaml"));
+        var cs = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.xaml.cs"));
+        var render = ReadSource(Path.Combine("Vj_S0le_0", "Render", "RenderModule.cs"));
+        var doc = ReadSource(Path.Combine("Vj_S0le_0", "Project", "ProjectDocument.cs"));
+
+        // Schema v22: LayerData.gen_mode + combo no inspector + setter no
+        // SceneModule + caminho de render por layer (FBO próprio, fallback
+        // para a mídia quando o modo é inválido/feedback).
+        Assert.Contains("\"gen_mode\"", doc);
+        Assert.Contains("LayerShaderCombo", xaml);
+        Assert.Contains("LayerShaderCombo_SelectionChanged", xaml);
+        Assert.Contains("SetLayerGenMode", cs);
+        Assert.Contains("DrawSceneLayer", render);
+        Assert.Contains("DrawGenLayerClip", render);
+        Assert.Contains("ModeRequiresFeedback", render);
+    }
 }

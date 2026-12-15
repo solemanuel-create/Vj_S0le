@@ -9,7 +9,22 @@ public class ProjectDocumentTests
     public void SchemaVersion_IsCurrent()
     {
         Assert.Equal(ProjectDocument.CurrentSchemaVersion, new ProjectDocument().SchemaVersion);
-        Assert.Equal(21, ProjectDocument.CurrentSchemaVersion);
+        Assert.Equal(22, ProjectDocument.CurrentSchemaVersion);
+    }
+
+    [Fact]
+    public void JsonRoundTrip_PreservesLayerGenMode()
+    {
+        var doc = new ProjectDocument();
+        doc.Scenes.Add(new SceneData { Name = "S" });
+        doc.Scenes[0].Layers.Add(new LayerData { Name = "fx", GenMode = "particles" });
+        doc.Scenes[0].Layers.Add(new LayerData { Name = "plain" });
+
+        var back = ProjectDocument.FromJson(doc.ToJson());
+
+        Assert.NotNull(back);
+        Assert.Equal("particles", back!.Scenes[0].Layers[0].GenMode);
+        Assert.Null(back.Scenes[0].Layers[1].GenMode);
     }
 
     [Fact]

@@ -9079,12 +9079,36 @@ void main()
         var layerData = _scenes?.Layers.ElementAtOrDefault(_selectedLayerIndex)?.Data;
         var hasLayer = layerData != null;
 
+        if (LayerShaderCombo.Items.Count == 0)
+        {
+            LayerShaderCombo.Items.Add(new ComboBoxItem { Content = "— mídia —", Tag = "" });
+            foreach (var m in GenerativeModule.Modes)
+                LayerShaderCombo.Items.Add(new ComboBoxItem { Content = $"gen: {m}", Tag = m });
+        }
+
         _uiSync = true;
         try
         {
             LayerOpacitySlider.IsEnabled = hasLayer;
             LayerOpacitySlider.Value = layerData?.Opacity ?? 1.0;
             LayerOpacityText.Text = hasLayer ? $"{layerData!.Opacity:0%}" : "--";
+
+            LayerShaderCombo.IsEnabled = hasLayer;
+            var shaderIndex = 0;
+            if (!string.IsNullOrEmpty(layerData?.GenMode))
+            {
+                var normalized = GenerativeModule.NormalizeModeName(layerData!.GenMode);
+                for (var i = 1; i < LayerShaderCombo.Items.Count; i++)
+                {
+                    if (string.Equals((LayerShaderCombo.Items[i] as ComboBoxItem)?.Tag as string,
+                            normalized, StringComparison.Ordinal))
+                    {
+                        shaderIndex = i;
+                        break;
+                    }
+                }
+            }
+            LayerShaderCombo.SelectedIndex = shaderIndex;
 
             var rectEnabled = hasLayer;
             LayerRectXSlider.IsEnabled = rectEnabled;
@@ -9163,6 +9187,21 @@ void main()
         {
             _uiSync = false;
         }
+    }
+
+    private void LayerShaderCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_uiSync || _scenes == null || _project == null) return;
+        var sl = _scenes.Layers.ElementAtOrDefault(_selectedLayerIndex);
+        if (sl == null) return;
+        var mode = (LayerShaderCombo.SelectedItem as ComboBoxItem)?.Tag as string;
+        if (!_scenes.SetLayerGenMode(sl, string.IsNullOrEmpty(mode) ? null : mode)) return;
+        _project.MarkDirty("layer-gen-mode");
+        _layerSig = "";
+        RefreshLayers();
+        StatusText.Text = string.IsNullOrEmpty(mode)
+            ? "Status: shader da layer removido — volta a exibir a mídia"
+            : $"Status: layer com shader '{GenerativeModule.NormalizeModeName(mode)}'";
     }
 
     private void MappingInspectorSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -9606,7 +9645,8 @@ void main()
         var active = _scenes.ActiveSceneIndex;
         var sig = $"{active}|{_selectedLayerIndex}|" + string.Join(',', _scenes.Layers.Select(l =>
             (l.Data?.Name ?? l.Source.Uri) + ":" + l.Opacity.ToString("F2")
-            + (l.Data?.AudioEnabled == true ? ":A" : "")));
+            + (l.Data?.AudioEnabled == true ? ":A" : "")
+            + (!string.IsNullOrEmpty(l.Data?.GenMode) ? ":G" + l.Data!.GenMode : "")));
         LayerSceneText.Text = active >= 0 && active < scenes.Count ? $"scene {active + 1:D2}" : "scene --";
         RefreshDeckFaders();
         UpdateKinectMicButton();
@@ -9626,7 +9666,9 @@ void main()
             var data = layer.Data;
             var uri = data?.MediaUri ?? layer.Source.Uri;
             var name = data?.Name ?? Path.GetFileName(uri);
-            var tag = UriPrefix(uri);
+            var tag = !string.IsNullOrEmpty(data?.GenMode)
+                ? "GEN"
+                : string.IsNullOrEmpty(uri) ? "EMPTY" : UriPrefix(uri);
             var selected = layerIndex == _selectedLayerIndex;
             var row = new Grid
             {

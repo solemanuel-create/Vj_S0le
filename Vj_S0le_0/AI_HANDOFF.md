@@ -60,6 +60,15 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - **2026-12-15 (fatia 2, mesmo dia) — `[IA-devin]`:** SISTEMA subdividida → 5ª aba **SAÍDA** (audio reativo + monitor out/driver + saida/projetor); cabeçalho de abas em 2 linhas (coluna tem 252 px). **Aba contextual por workspace:** `_inspectorTabLive`/`_inspectorTabMapping` lembram a última aba por workspace LIVE/MAP, default MAPA; `WorkspaceModeBtn_Click` → `ApplyWorkspaceInspectorTab`. `CfgAudio_Click` → aba SAÍDA. Build limpo, suíte **179/179** (cópia isolada). Também nesta sessão: fix vídeo de pasta (exts do picker decodificadas no `MediaModule` + `MediaMode=Fit` no `VideoPick_Click` — commit `8337a8d`).
 - **Working tree:** WIP de outras IAs intacto e **não commitado** (`LightingConfigWindow.*`, `DmxInput.cs`, `QlcInterop.cs`, `LightingInteropTests.cs`, `QlcExportTool.cs` — interop DMX schema v21). Este commit staged apenas `MainWindow.xaml`, `MainWindow.xaml.cs`, `UiLabelContractTests.cs` e docs.
 
+### 2026-12-15 — `[IA-devin]` layers add/remove + LAYER SHADER (schema v22)
+
+- **Pedido do usuário:** "separar os shaders por layers e columnas com possibilidade de adicionar e restar layers" — modelo Arena (preview editável → TAKE p/ composition ficou para a **Fatia C**, ainda não iniciada).
+- **Fatia A (commit `9954707`):** botões +/− em `// LAYERS`, `SceneModule.AddLayer`/`RemoveLayer`, `EmptyMediaSource` (placeholder transparente 2×2 — layer vazia resolve e aparece na lista/matrix/inspector). Suíte 182/182.
+- **Fatia B (este commit, schema v22):** `LayerData.GenMode` + combo **LAYER SHADER** no inspector + `SceneModule.SetLayerGenMode` + render `DrawSceneLayer`/`DrawGenLayerClip` — shader generativo por layer via **FBO privado** (aspecto do rect, 512px max, programa compartilhado no `_wallGenPrograms`, seed estável por layer). Cobre composition/crossfade/wall; feedback rejeitado por layer (precisa do ping-pong global) → fallback p/ mídia. ADR em `DECISIONS.md`; pesquisa Resolume FFGL/TouchDesigner em `REFERENCES.md`.
+- **Validação:** build Debug limpo; suíte **186/186** em cópia isolada (`%TEMP%\vjs0le_tests`). 4 testes novos (setter, roundtrip, sanitização no load, contrato UI↔render).
+- **Pendente — Fatia C (próxima):** modelo Arena — preview editável (draft) separado da composition com TAKE explícito. Hoje PREVIEW é espelho não-commitado da COMPOSITION (contrato testado) — a fatia vai precisar de decisão de arquitetura (draft scene vs overlay de edição) e ADR antes de codar.
+- **Working tree:** WIP de outras IAs continua intacto e não commitado (`LightingConfigWindow.*`, `DmxInput.cs`, `QlcInterop.cs`, `LightingInteropTests.cs`, `QlcExportTool.cs`).
+
 ### ⏸️ Retomar depois — pendências Kinect (ver KNOWN_ISSUES.md)
 
 1. **`kinect:player` — validação física pendente:** fix do bridge commitado

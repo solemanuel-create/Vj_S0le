@@ -1584,3 +1584,70 @@ Menus de Configuracoes (`CfgOsc_Click`, `CfgProgramOut_Click` → sistema; `CfgL
 
 **Adendo (2026-12-15, fatia 2):** SISTEMA foi subdividida — TabPanelSistemaB (audio reativo + monitor out + saida/projetor) virou a aba **SAIDA** propria, porque sao controles de performance diaria, nao de configuracao de show. Aba default passou a ser **contextual por workspace**: _inspectorTabLive/_inspectorTabMapping lembram a ultima aba usada em cada workspace LIVE/MAP (default MAPA nos dois). Custo: zero — continua sendo so visibilidade; o contrato de teste cobre os 6 paineis/5 abas.
 
+
+---
+
+## ADR — Shader generativo por layer via FBO privado (schema v22)
+
+**Data:** 2026-12-15
+**Status:** Aceito (aplicado)
+**Contexto:** o pedido era "separar os shaders por layers e colunas, com
+possibilidade de adicionar/remover layers" — modelo Arena/Resolume onde
+cada layer pode ter seu próprio visual generativo, não só a cena inteira
+(`scene.gen_mode`, que já existia para video wall). Três desenhos foram
+possíveis: (a) `IMediaSource` novo que renderiza GLSL — exigiriaKind novo,
+thread de update e textura por frame, acoplando fonte de mídia a GPU;
+(b) bypass total do pipeline de fontes, com o RenderModule detectando
+`GenMode` na layer e desenhando direto — simples, mas cada layer
+recompilaria programa e não haveria como compor com opacity/rect;
+(c) **FBO privado por layer** — o shader renderiza offscreen e o resultado
+entra na pilha de layers como uma textura comum.
+
+**Decisao:** (c). `LayerData.GenMode` guarda o nome do modo; no render,
+`DrawSceneLayer` (substituindo `DrawLayer` nos 3 caminhos de scene layer:
+composition, crossfade/blend e fallback) delega a `DrawGenLayerClip`
+quando o modo é válido e não-feedback. O clip renderiza num FBO cujo
+aspecto é o do rect da layer (512 px no lado maior, clamp 32–1024) —
+`u_resolution` fica correto por construção e a textura é amostrada 1:1
+sem letterbox. O programa GLSL é **compartilhado** pelo cache
+`_wallGenPrograms` existente (compilado 1× por modo, não por layer); só
+FBO+textura são por layer. `u_seed` recebe offset estável por layer
+(FNV-1a do `LayerData.Id`) para patterns distintos; uniformes reativos
+usam o mesmo `SetGenerativeUniforms` do caminho global, então o clip
+funciona com o generativo global desligado. `layer.Opacity` vira o alpha
+do quad final; `gen.Settings.Alpha` segue como `u_alpha` do shader.
+
+**Feedback rejeitado por layer (v1):** o modo `feedback` precisa do par
+ping-pong FBO compartilhado do passe global — replicá-lo por layer
+multiplicaria FBOs e complexidade sem demanda. `IsValidModeName` aceita
+(armazena), mas `DrawSceneLayer` cai no fallback de mídia; o combo da UI
+avisa no tooltip. Schema e `SetLayerGenMode` **armazenam** o valor para
+não perder o estado se um dia houver FBO por layer.
+
+**Alternativas rejeitadas:** (a) `GenerativeMediaSource : IMediaSource` —
+conceitualmente limpo ("shader é uma fonte"), mas exigiria Kind novo no
+enum, upload de textura por frame pela thread de mídia e duplicaria o
+conceito de "source" que hoje é só mídia/vídeo/vazio; o FBO path reusa
+100% do maquinário de quad/opacity/rect já existente. (b) Render direto
+sem FBO (shader no lugar do quad de mídia) — impossível sem reescrever o
+pipeline de camadas inteiro, já que os modos são fullscreen procedural,
+não texturas de entrada.
+
+**Pesquisa (regra de ouro):** Resolume aplica efeitos em 3 níveis
+(clip/layer/composition), cada um recebendo a textura do nível anterior
+processada por plugin FFGL em FBO próprio — valida "shader por layer =
+textura intermediária por layer". TouchDesigner: `Feedback TOP` faz
+ping-pong de FBO por TOP e `GLSL TOP` tem `uTDPass` para passes
+múltiplos — confirma que feedback é um recurso de FBO dedicado, não um
+uniform; e `Layer Mix TOP` compõe N layers com um shader — nossa ordem
+"desenha layers em sequência" equivale. Fontes em REFERENCES.md
+(2026-12-15-layer-gen).
+
+**Trade-offs/riscos:** cada layer-gen custa 1 passe extra (~512²) por
+frame — mitigado pelo clamp de resolução e pelo cache de programa;
+re-size de rect recria o FBO (raro, rects são estáveis); dois caminhos
+desenhando a mesma layer no mesmo frame (wall + composition) re-renderizam
+o FBO — correto, só desperdiça. `u_video` (modo particles) usa o snapshot
+do último `DrawLayer` — para layer 100% generativa pode amostrar a mídia
+de outra layer; aceitável no v1. Contrato em
+`UiLabelContractTests.LayerGenMode_WiredFromPickerToPerLayerFbo`.

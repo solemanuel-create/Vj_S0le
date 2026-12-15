@@ -464,6 +464,24 @@ void main()
     private bool _genVideoFailed;
     private IMediaSource? _genVideoSrc;
 
+    // Per-layer generative clips (schema v22): a layer with LayerData.GenMode
+    // renders its mode GLSL into a private FBO sized to the layer rect, then
+    // the texture is composited inside the rect like any media frame. The
+    // program itself is shared through the wall per-mode cache; only the
+    // FBO/texture pair is per layer.
+    private sealed class LayerGenTarget
+    {
+        public string Mode = "";
+        public uint Fbo;
+        public uint Tex;
+        public int W;
+        public int H;
+        public bool Failed;
+    }
+    private readonly Dictionary<string, LayerGenTarget> _layerGenTargets = new(StringComparer.Ordinal);
+    private float _layerGenLastTime = -1f;
+    private static readonly GenerativeSettings s_fallbackGenSettings = new();
+
     /// <summary>Center-pixel sample taken after drawing the active generative pass.</summary>
     public string? LastGenerativeProbe { get; private set; }
 
@@ -1850,7 +1868,7 @@ void main()
             foreach (var layer in layers)
             {
                 var layerAlpha = (float)layer.Opacity;
-                if (layerAlpha > 0.001f) DrawLayer(gl, layer.Source, layerAlpha, layer.Data);
+                if (layerAlpha > 0.001f) DrawSceneLayer(gl, layer, layerAlpha);
             }
             return;
         }
@@ -2240,6 +2258,218 @@ void main()
         gl.Vertex(1f, 1f);
         gl.Vertex(-1f, 1f);
         gl.End();
+    }
+
+    /// <summary>
+    /// Draw one resolved scene layer. When <see cref="LayerData.GenMode"/>
+    /// names a valid non-feedback generative mode, the shader renders into a
+    /// per-layer FBO and the result is composited inside the layer rect;
+    /// anything else (media, empty layer, invalid/feedback mode or clip
+    /// failure) falls back to the regular media path unchanged.
+    /// </summary>
+    private void DrawSceneLayer(OpenGL gl, SceneLayer layer, float alpha)
+    {
+        var mode = layer.Data?.GenMode;
+        if (!string.IsNullOrWhiteSpace(mode) &&
+            GenerativeModule.IsValidModeName(mode) &&
+            !GenerativeModule.ModeRequiresFeedback(mode) &&
+            DrawGenLayerClip(gl, layer, GenerativeModule.NormalizeModeName(mode), alpha))
+            return;
+        DrawLayer(gl, layer.Source, alpha, layer.Data);
+    }
+
+    /// <summary>
+    /// Render a generative mode into the layer's private FBO — sized to the
+    /// layer rect aspect and capped so big rects stay cheap — then composite
+    /// the texture as a quad inside the rect. Returns false when the clip
+    /// cannot be produced; the caller falls back to the media source.
+    /// </summary>
+    private bool DrawGenLayerClip(OpenGL gl, SceneLayer layer, string mode, float alpha)
+    {
+        var data = layer.Data;
+        if (data == null || ViewportWidth <= 0 || ViewportHeight <= 0) return false;
+        var entry = EnsureWallGenProgram(gl, mode);
+        if (entry == null) return false;
+
+        var rw = Math.Clamp(data.RectW, 0.0, 1.0);
+        var rh = Math.Clamp(data.RectH, 0.0, 1.0);
+        if (rw <= 0.001 || rh <= 0.001) return false;
+        var aspect = (float)(rw * ViewportWidth) / (float)(rh * ViewportHeight);
+        var fw = aspect >= 1f ? 512 : (int)(512 * aspect);
+        var fh = aspect >= 1f ? (int)(512 / aspect) : 512;
+        fw = Math.Clamp(fw, 32, 1024);
+        fh = Math.Clamp(fh, 32, 1024);
+
+        var key = data.Id;
+        if (!_layerGenTargets.TryGetValue(key, out var target) ||
+            target.Mode != mode || target.W != fw || target.H != fh)
+        {
+            if (target != null) DeleteLayerGenTarget(gl, target);
+            target = EnsureLayerGenTarget(gl, key, mode, fw, fh);
+        }
+        if (target == null || target.Failed) return false;
+
+        var settings = _generative?.Settings ?? s_fallbackGenSettings;
+        var time = (float)_genClock.Elapsed.TotalSeconds;
+        var delta = _layerGenLastTime < 0f ? 0f : Math.Max(0f, time - _layerGenLastTime);
+        _layerGenLastTime = time;
+
+        var low = _audio != null ? (float)Math.Clamp(_audio.LowBand, 0f, 1f) : 0f;
+        var mid = _audio != null ? (float)Math.Clamp(_audio.MidBand, 0f, 1f) : 0f;
+        var high = _audio != null ? (float)Math.Clamp(_audio.HighBand, 0f, 1f) : 0f;
+        var genAlpha = (float)Math.Clamp(settings.Alpha, 0.0, 1.0);
+
+        // Beat pulse mirrors the global generative path so layer clips hit
+        // the kick even when the FX pass is off (shared envelope, decays a
+        // touch faster if both paths run in the same frame — cosmetic only).
+        var onsets = _audio?.OnsetCount ?? 0;
+        if (onsets != _lastOnsetCount) { _beatPulse = 1f; _lastOnsetCount = onsets; }
+        _beatPulse = Math.Max(0f, _beatPulse - delta * 3.5f);
+
+        var videoTex = entry.Uniforms.ContainsKey("u_video") ? EnsureGenVideoFrame(gl) : 0u;
+
+        var restoreFbo = new int[1];
+        var restoreVp = new int[4];
+        var scissorOn = gl.IsEnabled(OpenGL.GL_SCISSOR_TEST);
+        var prevSc = new int[4];
+        gl.GetInteger(OpenGL.GL_FRAMEBUFFER_BINDING_EXT, restoreFbo);
+        gl.GetInteger(OpenGL.GL_VIEWPORT, restoreVp);
+        if (scissorOn)
+        {
+            gl.GetInteger(OpenGL.GL_SCISSOR_BOX, prevSc);
+            gl.Disable(OpenGL.GL_SCISSOR_TEST);
+        }
+        try
+        {
+            gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, target.Fbo);
+            gl.Viewport(0, 0, target.W, target.H);
+            gl.ClearColor(0f, 0f, 0f, 0f);
+            gl.Clear(OpenGL.GL_COLOR_BUFFER_BIT);
+            gl.MatrixMode(OpenGL.GL_PROJECTION);
+            gl.LoadIdentity();
+            gl.MatrixMode(OpenGL.GL_MODELVIEW);
+            gl.LoadIdentity();
+            gl.UseProgram(entry.Program);
+            gl.Disable(OpenGL.GL_TEXTURE_2D);
+            SetGenerativeUniforms(gl, time, delta, genAlpha,
+                target.W, target.H, low, mid, high, settings,
+                hasPrev: false, seedOffset: StableSeedOffset(key),
+                uniforms: entry.Uniforms, videoTex: videoTex);
+            DrawFullscreenQuad(gl);
+            gl.Enable(OpenGL.GL_TEXTURE_2D);
+            gl.UseProgram(0);
+        }
+        finally
+        {
+            gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, (uint)restoreFbo[0]);
+            gl.Viewport(restoreVp[0], restoreVp[1], restoreVp[2], restoreVp[3]);
+            if (scissorOn)
+            {
+                gl.Enable(OpenGL.GL_SCISSOR_TEST);
+                gl.Scissor(prevSc[0], prevSc[1], prevSc[2], prevSc[3]);
+            }
+            gl.MatrixMode(OpenGL.GL_PROJECTION);
+            gl.LoadIdentity();
+            gl.MatrixMode(OpenGL.GL_MODELVIEW);
+            gl.LoadIdentity();
+        }
+
+        // Composite inside the layer rect. The FBO aspect matches the rect
+        // aspect by construction, so GetLayerQuad returns ~the full rect.
+        // Texcoords map v=0 at the bottom vertex — FBO rows are bottom-up,
+        // same convention as DrawFullscreenTexture.
+        GetLayerQuad(target.W, target.H, data, out var x0, out var y0, out var x1, out var y1, out _);
+        gl.UseProgram(0);
+        gl.ActiveTexture(OpenGL.GL_TEXTURE0);
+        gl.Enable(OpenGL.GL_TEXTURE_2D);
+        gl.BindTexture(OpenGL.GL_TEXTURE_2D, target.Tex);
+        gl.Color(1f, 1f, 1f, Math.Clamp(alpha, 0f, 1f));
+        gl.Begin(OpenGL.GL_QUADS);
+        gl.TexCoord(0f, 0f); gl.Vertex(x0, y0);
+        gl.TexCoord(1f, 0f); gl.Vertex(x1, y0);
+        gl.TexCoord(1f, 1f); gl.Vertex(x1, y1);
+        gl.TexCoord(0f, 1f); gl.Vertex(x0, y1);
+        gl.End();
+        gl.BindTexture(OpenGL.GL_TEXTURE_2D, 0);
+        gl.Color(1f, 1f, 1f, 1f);
+        return true;
+    }
+
+    private LayerGenTarget EnsureLayerGenTarget(OpenGL gl, string key, string mode, int w, int h)
+    {
+        var target = new LayerGenTarget { Mode = mode, W = w, H = h };
+        _layerGenTargets[key] = target;
+        var texIds = new uint[1];
+        var fboIds = new uint[1];
+        var prevFbo = new int[1];
+        gl.GetInteger(OpenGL.GL_FRAMEBUFFER_BINDING_EXT, prevFbo);
+        try
+        {
+            gl.GenTextures(1, texIds);
+            gl.BindTexture(OpenGL.GL_TEXTURE_2D, texIds[0]);
+            gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_MIN_FILTER, OpenGL.GL_LINEAR);
+            gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_MAG_FILTER, OpenGL.GL_LINEAR);
+            gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_WRAP_S, OpenGL.GL_CLAMP_TO_EDGE);
+            gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_WRAP_T, OpenGL.GL_CLAMP_TO_EDGE);
+            gl.TexImage2D(OpenGL.GL_TEXTURE_2D, 0, OpenGL.GL_RGBA8,
+                w, h, 0, OpenGL.GL_RGBA, OpenGL.GL_UNSIGNED_BYTE, IntPtr.Zero);
+            gl.BindTexture(OpenGL.GL_TEXTURE_2D, 0);
+
+            gl.GenFramebuffersEXT(1, fboIds);
+            gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, fboIds[0]);
+            gl.FramebufferTexture2DEXT(OpenGL.GL_FRAMEBUFFER_EXT, OpenGL.GL_COLOR_ATTACHMENT0_EXT,
+                OpenGL.GL_TEXTURE_2D, texIds[0], 0);
+            var status = gl.CheckFramebufferStatusEXT(OpenGL.GL_FRAMEBUFFER_EXT);
+            if (status != OpenGL.GL_FRAMEBUFFER_COMPLETE_EXT)
+            {
+                _logger.Warn($"[Render] layer gen FBO incomplete (status=0x{status:X})");
+                target.Failed = true;
+                return target;
+            }
+            target.Fbo = fboIds[0];
+            target.Tex = texIds[0];
+        }
+        catch (Exception ex)
+        {
+            _logger.Warn($"[Render] layer gen target failed: {ex.Message}");
+            target.Failed = true;
+        }
+        finally
+        {
+            gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, (uint)prevFbo[0]);
+            gl.BindTexture(OpenGL.GL_TEXTURE_2D, 0);
+        }
+        return target;
+    }
+
+    private void DeleteLayerGenTarget(OpenGL gl, LayerGenTarget target)
+    {
+        if (target.Fbo != 0)
+        {
+            gl.DeleteFramebuffersEXT(1, new[] { target.Fbo });
+            target.Fbo = 0;
+        }
+        if (target.Tex != 0)
+        {
+            gl.DeleteTextures(1, new[] { target.Tex });
+            target.Tex = 0;
+        }
+        target.Failed = true;
+    }
+
+    /// <summary>Stable per-layer seed offset (FNV-1a over the layer id).</summary>
+    private static int StableSeedOffset(string key)
+    {
+        unchecked
+        {
+            var hash = 2166136261u;
+            foreach (var c in key)
+            {
+                hash ^= c;
+                hash *= 16777619u;
+            }
+            return (int)(hash % 100000);
+        }
     }
 
     private void SetGenerativeUniforms(OpenGL gl, float time, float delta, float alpha,
@@ -3982,9 +4212,9 @@ void main()
         {
             // Fallback: outgoing opaque, incoming over it with transition alpha.
             foreach (var layer in outLayers)
-                DrawLayer(gl, layer.Source, (float)layer.Opacity);
+                DrawSceneLayer(gl, layer, (float)layer.Opacity);
             foreach (var layer in inLayers)
-                DrawLayer(gl, layer.Source, (float)(layer.Opacity * t));
+                DrawSceneLayer(gl, layer, (float)(layer.Opacity * t));
             return;
         }
 
@@ -4043,7 +4273,7 @@ void main()
         foreach (var layer in layers)
         {
             var layerAlpha = (float)layer.Opacity;
-            if (layerAlpha > 0.001f) DrawLayer(gl, layer.Source, layerAlpha);
+            if (layerAlpha > 0.001f) DrawSceneLayer(gl, layer, layerAlpha);
         }
     }
 
@@ -4701,6 +4931,9 @@ void main()
             foreach (var wallGen in _wallGenPrograms.Values)
                 if (wallGen.Program != 0) gl.DeleteProgram(wallGen.Program);
             _wallGenPrograms.Clear();
+            foreach (var layerGen in _layerGenTargets.Values)
+                DeleteLayerGenTarget(gl, layerGen);
+            _layerGenTargets.Clear();
             DeleteCrossfadeFbos(gl);
             if (_pianoFeedTex[0] != 0)
             {

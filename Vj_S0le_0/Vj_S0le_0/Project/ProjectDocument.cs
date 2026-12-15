@@ -10,7 +10,7 @@ namespace Vj_S0le_0.Project;
 
 public sealed class ProjectDocument
 {
-    public const int CurrentSchemaVersion = 21;
+    public const int CurrentSchemaVersion = 22;
 
     [JsonPropertyName("schema_version")]
     public int SchemaVersion { get; set; } = CurrentSchemaVersion;
@@ -400,6 +400,17 @@ public sealed class LayerData
     /// </summary>
     [JsonPropertyName("audio_enabled")]
     public bool AudioEnabled { get; set; }
+
+    /// <summary>
+    /// Generative shader override for this layer (schema v22). Null/empty =
+    /// draw <see cref="MediaUri"/> normally. A valid mode name renders the
+    /// generative GLSL into a per-layer FBO inside the layer rect, on top of
+    /// (replacing) the media frame — the media URI is preserved so clearing
+    /// the mode restores the clip. Feedback modes are rejected at render
+    /// time (they need the shared ping-pong FBO pair).
+    /// </summary>
+    [JsonPropertyName("gen_mode")]
+    public string? GenMode { get; set; }
 
     /// <summary>
     /// Layer rectangle in normalized output space (0..1, origin top-left).
