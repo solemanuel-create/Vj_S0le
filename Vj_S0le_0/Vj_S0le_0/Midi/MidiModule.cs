@@ -733,10 +733,23 @@ public MidiLearnTarget Learn { get; private set; } = MidiLearnTarget.None;
         switch (preset)
         {
             case "apc40":
-                // 8 tracks (ch 0-7) × 5 linhas: clip pad = note 53+linha.
-                // layer i -> track i/5, linha i%5 (mesma ordem do decoder).
-                for (var i = 0; i < layers && i < 40; i++)
-                    Add("note", 53 + i % 5, i / 5, "layer.visible", i);
+                // mkII (protocol v1.2): grade 8×5 = notes 0-39 num canal só,
+                // origem bottom-left. mkI clássico: notes 53-57 por canal de
+                // track. Detecta pelo nome do device — semear os dois criaria
+                // mappings mortos que acenderiam LEDs errados (Fase D).
+                var apc40mk2 = InputDeviceName.Contains("mk2", StringComparison.OrdinalIgnoreCase) ||
+                               InputDeviceName.Contains("mkII", StringComparison.OrdinalIgnoreCase) ||
+                               InputDeviceName.Contains("mk ii", StringComparison.OrdinalIgnoreCase);
+                if (apc40mk2)
+                {
+                    for (var i = 0; i < layers && i < 40; i++)
+                        Add("note", i, 0, "layer.visible", i);
+                }
+                else
+                {
+                    for (var i = 0; i < layers && i < 40; i++)
+                        Add("note", 53 + i % 5, i / 5, "layer.visible", i);
+                }
                 for (var i = 0; i < layers && i < 8; i++)
                     Add("cc", 7, i, "layer.opacity", i);
                 for (var s = 0; s < scenes && s < 5; s++)
@@ -756,12 +769,13 @@ public MidiLearnTarget Learn { get; private set; } = MidiLearnTarget.None;
                 break;
 
             case "apcmini":
-                // 64 pads row-major notes 0-63; cenas 112-116.
+                // 64 pads row-major notes 0-63; scene launch = notes 112-119
+                // (8 botões no protocolo mk2 — antes só 5 eram semeados).
                 for (var i = 0; i < layers && i < 64; i++)
                     Add("note", i, -1, "layer.visible", i);
                 for (var i = 0; i < layers && i < 8; i++)
                     Add("cc", 7, i, "layer.opacity", i);
-                for (var s = 0; s < scenes && s < 5; s++)
+                for (var s = 0; s < scenes && s < 8; s++)
                     Add("note", 112 + s, -1, "scene.switch", s);
                 break;
         }

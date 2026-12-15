@@ -25,9 +25,18 @@ public sealed record SceneLayer(IMediaSource Source, double Opacity, LayerData? 
 /// </summary>
 public sealed class SceneModule : IModule
 {
+    // Imagens (decode WPF) + vídeos (Media Foundation). Formatos que o MF não
+    // decodifica caem em MissingMediaSource/WPF fallback — a extensão só
+    // controla se o arquivo ENTRA no banco/picker, não se toca.
     private static readonly HashSet<string> MediaExts = new(StringComparer.OrdinalIgnoreCase)
     {
-        ".png", ".jpg", ".jpeg", ".bmp", ".mp4", ".webm", ".mov", ".avi"
+        // imagens
+        ".png", ".jpg", ".jpeg", ".bmp", ".gif", ".tif", ".tiff", ".ico", ".wdp",
+        // vídeo — todos os containers que o Media Foundation costuma abrir
+        ".mp4", ".mov", ".m4v", ".mkv", ".webm", ".avi", ".wmv", ".wtv",
+        ".ts", ".m2ts", ".mts", ".mpg", ".mpeg", ".mp2", ".vob", ".flv",
+        ".f4v", ".3gp", ".3g2", ".ogv", ".mxf", ".divx", ".rm", ".rmvb",
+        ".asf", ".m1v", ".mj2"
     };
 
     private readonly ProjectModule _project;

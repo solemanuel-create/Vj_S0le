@@ -42,7 +42,10 @@ public partial class MainWindow
 
     private static readonly HashSet<string> VideoExts = new(StringComparer.OrdinalIgnoreCase)
     {
-        ".mp4", ".mov", ".avi", ".webm", ".mkv", ".m4v", ".wmv", ".ts", ".mpg", ".mpeg"
+        ".mp4", ".mov", ".avi", ".webm", ".mkv", ".m4v", ".wmv", ".wtv",
+        ".ts", ".m2ts", ".mts", ".mpg", ".mpeg", ".mp2", ".vob", ".flv",
+        ".f4v", ".3gp", ".3g2", ".ogv", ".mxf", ".divx", ".rm", ".rmvb",
+        ".asf", ".m1v", ".mj2"
     };
 
     private static bool IsVideoFileUri(string? uri) =>
@@ -58,7 +61,7 @@ public partial class MainWindow
         var dlg = new Microsoft.Win32.OpenFileDialog
         {
             Title = "Abrir vídeo(s) locais",
-            Filter = "Vídeo (*.mp4;*.mov;*.avi;*.webm;*.mkv;*.m4v;*.wmv;*.ts)|*.mp4;*.mov;*.avi;*.webm;*.mkv;*.m4v;*.wmv;*.ts|Todos (*.*)|*.*",
+            Filter = "Vídeo (todos os formatos MF)|*.mp4;*.mov;*.avi;*.webm;*.mkv;*.m4v;*.wmv;*.wtv;*.ts;*.m2ts;*.mts;*.mpg;*.mpeg;*.mp2;*.vob;*.flv;*.f4v;*.3gp;*.3g2;*.ogv;*.mxf;*.divx;*.rm;*.rmvb;*.asf;*.m1v;*.mj2|Todos (*.*)|*.*",
             CheckFileExists = true,
             Multiselect = true
         };
@@ -87,6 +90,7 @@ public partial class MainWindow
             var scene = _project.Current.Scenes[_scenes.ActiveSceneIndex];
             var added = 0;
             LayerData? lastAdded = null;
+            var addedDatas = new List<LayerData>();
             foreach (var path in paths)
             {
                 var full = Path.GetFullPath(path);
@@ -113,10 +117,17 @@ public partial class MainWindow
                     AudioEnabled = true
                 };
                 scene.Layers.Add(lastAdded);
+                addedDatas.Add(lastAdded);
                 added++;
             }
             if (added == 0) return 0;
             _scenes.Reapply();
+            // Orientação: vídeo vertical/quadrado ganha slot próprio centrado
+            // (o cascade CameraSlotRect é pensado para feeds paisagem). As
+            // dimensões já estão disponíveis — source.Open() é síncrono no
+            // Resolve e lê o media type do MF.
+            var adjusted = ApplyOrientationSlots(addedDatas);
+            if (adjusted) _scenes.Reapply();
             if (lastAdded != null) SelectLayerByDataId(lastAdded.Id);
             // Same rule as webcam/kinect adds: file video keeps its aspect
             // (Fit) instead of stretching to the slot under the default Fill.
@@ -136,6 +147,41 @@ public partial class MainWindow
         }
     }
 
+    /// <summary>
+    /// Vídeo vertical (9:16, Stories/Reels) ou quadrado ganha um slot centrado
+    /// com a proporção certa em vez do cascade paisagem do CameraSlotRect.
+    /// Assume palco ~16:9 (rw = rh × aspect × 9/16). Paisagem mantém o slot.
+    /// Retorna true se algum rect mudou (chamador refaz Reapply).
+    /// </summary>
+    private bool ApplyOrientationSlots(List<LayerData> addedDatas)
+    {
+        if (_scenes == null) return false;
+        var resolved = _scenes.LayersForScene(_scenes.ActiveSceneIndex);
+        var changed = false;
+        foreach (var data in addedDatas)
+        {
+            var layer = resolved.FirstOrDefault(l =>
+                ReferenceEquals(l.Data, data) || (data.Id != null && l.Data?.Id == data.Id));
+            var src = layer?.Source;
+            var w = src?.Width ?? 0;
+            var h = src?.Height ?? 0;
+            if (w <= 0 || h <= 0) continue;
+            var aspect = w / (double)h;
+            if (aspect >= 0.85) continue; // paisagem: cascade já serve
+            var rh = aspect < 0.7 ? 1.0 : 0.8;         // vertical ocupa a altura; quadrado ~80%
+            var rw = Math.Clamp(rh * aspect * (9.0 / 16.0), 0.15, 0.95);
+            var nx = (1.0 - rw) / 2.0;
+            var ny = (1.0 - rh) / 2.0;
+            if (Math.Abs(data.RectX - nx) > 0.001 || Math.Abs(data.RectY - ny) > 0.001 ||
+                Math.Abs(data.RectW - rw) > 0.001 || Math.Abs(data.RectH - rh) > 0.001)
+            {
+                data.RectX = nx; data.RectY = ny; data.RectW = rw; data.RectH = rh;
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
     // ================= MEDIA BANK (I9) =================
 
     private void MediaBankAddBtn_Click(object sender, RoutedEventArgs e)
@@ -144,7 +190,7 @@ public partial class MainWindow
         var dlg = new Microsoft.Win32.OpenFileDialog
         {
             Title = "Adicionar mídia(s) ao banco",
-            Filter = "Mídia (*.png;*.jpg;*.jpeg;*.bmp;*.mp4;*.webm;*.mov;*.avi;*.mkv;*.m4v)|*.png;*.jpg;*.jpeg;*.bmp;*.mp4;*.webm;*.mov;*.avi;*.mkv;*.m4v|Todos (*.*)|*.*",
+            Filter = "Mídia (imagem/vídeo)|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff;*.ico;*.wdp;*.mp4;*.mov;*.m4v;*.mkv;*.webm;*.avi;*.wmv;*.wtv;*.ts;*.m2ts;*.mts;*.mpg;*.mpeg;*.mp2;*.vob;*.flv;*.f4v;*.3gp;*.3g2;*.ogv;*.mxf;*.divx;*.rm;*.rmvb;*.asf;*.m1v;*.mj2|Todos (*.*)|*.*",
             CheckFileExists = true,
             Multiselect = true
         };

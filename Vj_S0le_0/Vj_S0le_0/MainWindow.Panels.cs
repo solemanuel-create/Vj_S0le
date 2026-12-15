@@ -765,22 +765,38 @@ public partial class MainWindow
                 name = Path.GetFileName(data.MediaUri ?? "");
             if (string.IsNullOrEmpty(name)) name = "layer";
 
+            var opacity = Math.Clamp(data.Opacity, 0.0, 1.0);
+            var thumbBrush = genMode != null
+                ? new SolidColorBrush(Color.FromArgb(0x55, 0xFF, 0xB3, 0x40))
+                : data.MediaUri != null
+                    ? new SolidColorBrush(Color.FromArgb(0x40, 0x45, 0xC8, 0xF0))
+                    : new SolidColorBrush(Color.FromArgb(0x20, 0x7E, 0x93, 0xA8));
+            var extGlyph = "";
+            if (!string.IsNullOrEmpty(genMode)) extGlyph = genMode.Substring(0, 1).ToUpperInvariant();
+            else if (!string.IsNullOrEmpty(data.MediaUri))
+            {
+                var ext = Path.GetExtension(data.MediaUri).TrimStart('.').ToUpperInvariant();
+                extGlyph = ext.Length > 0 ? ext.Substring(0, Math.Min(4, ext.Length)) : "M";
+            }
+            else extGlyph = "·";
+
             var pad = new Border
             {
-                Width = 104,
-                Height = 56,
+                Width = 108,
+                Height = 68,
                 Margin = new Thickness(0, 0, 5, 5),
-                Padding = new Thickness(6, 3, 6, 3),
+                Padding = new Thickness(6, 3, 6, 2),
                 CornerRadius = new CornerRadius(3),
                 Cursor = System.Windows.Input.Cursors.Hand,
                 Background = selected
                     ? new SolidColorBrush(Color.FromArgb(0x33, 0x45, 0xC8, 0xF0))
                     : new SolidColorBrush(Color.FromArgb(0x10, 0x45, 0xC8, 0xF0)),
-                BorderBrush = selected ? (Brush)FindResource("Acc") : (Brush)FindResource("Hairline"),
-                BorderThickness = new Thickness(selected ? 2 : 1),
+                BorderBrush = selected ? (Brush)FindResource("Acc") : drafted ? (Brush)FindResource("Amber") : (Brush)FindResource("Hairline"),
+                BorderThickness = new Thickness(selected || drafted ? 2 : 1),
                 Opacity = visible ? 1.0 : 0.38,
                 ToolTip = $"L{i + 1:D2} {name} — {(visible ? "ON" : "off")}" +
                           (genMode != null ? $" · shader {genMode}" : "") +
+                          $" · opacidade {opacity:P0}" +
                           (drafted ? " · rascunho" : "") +
                           (midiMapped ? " · MIDI" : "") +
                           "\nclique liga/desliga · shift+clique seleciona"
@@ -788,8 +804,10 @@ public partial class MainWindow
 
             var grid = new Grid();
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(18) });
             grid.RowDefinitions.Add(new RowDefinition());
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(4) });
 
             var head = new DockPanel { LastChildFill = false };
             head.Children.Add(new TextBlock
@@ -834,6 +852,26 @@ public partial class MainWindow
             Grid.SetRow(head, 0);
             grid.Children.Add(head);
 
+            var thumb = new Border
+            {
+                Height = 18,
+                Margin = new Thickness(0, 2, 0, 3),
+                CornerRadius = new CornerRadius(2),
+                Background = thumbBrush,
+                Child = new TextBlock
+                {
+                    Text = extGlyph,
+                    Style = (Style)FindResource("Mono"),
+                    FontSize = 9,
+                    FontWeight = FontWeights.Bold,
+                    Foreground = visible ? (Brush)FindResource("Text") : (Brush)FindResource("Faint"),
+                    HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center
+                }
+            };
+            Grid.SetRow(thumb, 1);
+            grid.Children.Add(thumb);
+
             var mid = new TextBlock
             {
                 Text = name,
@@ -843,7 +881,7 @@ public partial class MainWindow
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 VerticalAlignment = VerticalAlignment.Center
             };
-            Grid.SetRow(mid, 1);
+            Grid.SetRow(mid, 2);
             grid.Children.Add(mid);
 
             var foot = new DockPanel { LastChildFill = false };
@@ -869,8 +907,26 @@ public partial class MainWindow
                 });
                 DockPanel.SetDock(foot.Children[1], Dock.Right);
             }
-            Grid.SetRow(foot, 2);
+            Grid.SetRow(foot, 3);
             grid.Children.Add(foot);
+
+            var opacTrack = new Border
+            {
+                Height = 3,
+                Margin = new Thickness(0, 2, 0, 0),
+                CornerRadius = new CornerRadius(1),
+                Background = new SolidColorBrush(Color.FromArgb(0x20, 0x7E, 0x93, 0xA8)),
+                Child = new Border
+                {
+                    Height = 3,
+                    HorizontalAlignment = System.Windows.HorizontalAlignment.Left,
+                    CornerRadius = new CornerRadius(1),
+                    Background = new SolidColorBrush(Color.FromRgb(0x45, 0xD2, 0xFF)),
+                    Width = Math.Max(2, (108 - 12) * opacity)
+                }
+            };
+            Grid.SetRow(opacTrack, 4);
+            grid.Children.Add(opacTrack);
 
             pad.Child = grid;
             var padIndex = i;

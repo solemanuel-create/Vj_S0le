@@ -1863,3 +1863,23 @@ janelas são efêmeras; persistir posição exigiria schema novo — backlog).
 um painel por aba por vez; sem drag-out por gesto (botão explícito é mais
 previsível em live). Próximas fatias possíveis: destacar seções internas,
 lembrar posição/tamanho da janela, multi-instância.
+
+## ADR-009 — Deck de pads estilo clip-cell + formatos de vídeo + preset APC corrigido
+
+**Contexto:** usuário reportou que // PADS não parecia o mockup (clip-grid) e
+que o picker de vídeo não cobria formatos/orientação. Pesquisa dos protocolos
+AKAI oficiais mostrou divergências no seed APC40/APCmini.
+
+**Decisões:**
+1. **Pad cell** ganha thumb (cor por tipo: âmbar=shader, ciano=mídia, cinza=vazio;
+   glifo = extensão/modo), nome, footer ON/off+✎ e **barra de opacidade real**
+   (data.Opacity) — evoca o clip-cell do mockup sem mudar gestos.
+2. **Formatos**: MediaExts/VideoExts/pickers estendidos p/ todo container MF
+   (m2ts/mts/wtv/flv/3gp/mxf/vob/rm/asf...) + imagens WPF (gif/tiff/ico/wdp).
+   Extensão só controla entrada; decode ruim vira MissingMediaSource.
+3. **Orientação**: após Reapply, ApplyOrientationSlots lê Width/Height do
+   source resolvido (Open é síncrono) — vídeo com aspect<0.85 ganha slot
+   vertical centrado (rw=rh×aspect×9/16 assumindo palco 16:9); quadrado ~80%;
+   paisagem mantém cascade.
+4. **APC preset**: apc40 detecta mkII pelo nome (notes 0-39 ch0) vs mkI
+   (53-57 por canal); apcmini scene launch corrigido p/ 112-119.

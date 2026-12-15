@@ -623,3 +623,6 @@ Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
 
 ### I6 fatia 2 — bounds das janelas flutuantes
 - `_floatBounds` por aba: reabrir o painel flutuante restaura Left/Top/W/H da sessao. Suite 214/214.
+
+### Deck pads + video + APC (entregue)
+- // PADS clip-cell (thumb+opacidade real); formatos MF completos; slot por orientacao; preset APC mkII/apcmini corrigido. ADR-009. Suite 214/214. App Debug precisa rebuild p/ validar.
