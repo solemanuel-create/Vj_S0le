@@ -1622,7 +1622,7 @@
                                                FontSize="9" Foreground="{StaticResource Faint}" HorizontalAlignment="Right"/>
                                 </DockPanel>
                             </Border>
-                            <WrapPanel x:Name="LayerPadsPanel" Margin="6,4"/>
+                            <UniformGrid x:Name="LayerPadsPanel" Columns="4" Margin="6,4"/>
                             <!-- GENERATIVE MODE chips (mockup Live Deck): modos
                                  visuais globais sempre à mão na coluna direita;
                                  por layer use o combo LAYER SHADER abaixo. -->

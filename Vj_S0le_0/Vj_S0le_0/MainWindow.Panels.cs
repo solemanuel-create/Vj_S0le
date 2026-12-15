@@ -803,10 +803,14 @@ public partial class MainWindow
                 Padding = new Thickness(6, 3, 6, 2),
                 CornerRadius = new CornerRadius(3),
                 Cursor = System.Windows.Input.Cursors.Hand,
+                HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
                 Background = selected
                     ? new SolidColorBrush(Color.FromArgb(0x33, 0x45, 0xC8, 0xF0))
-                    : new SolidColorBrush(Color.FromArgb(0x10, 0x45, 0xC8, 0xF0)),
-                BorderBrush = selected ? (Brush)FindResource("Acc") : drafted ? (Brush)FindResource("Amber") : (Brush)FindResource("Hairline"),
+                    : visible
+                        ? new SolidColorBrush(Color.FromArgb(0x1E, 0x45, 0xC8, 0xF0))
+                        : new SolidColorBrush(Color.FromArgb(0x08, 0x45, 0xC8, 0xF0)),
+                BorderBrush = selected ? (Brush)FindResource("Acc") : drafted ? (Brush)FindResource("Amber") : visible ? (Brush)FindResource("Acc") : (Brush)FindResource("Hairline"),
                 BorderThickness = new Thickness(selected || drafted ? 2 : 1),
                 Opacity = visible ? 1.0 : 0.38,
                 ToolTip = $"L{i + 1:D2} {name} — {(visible ? "ON" : "off")}" +
@@ -951,18 +955,56 @@ public partial class MainWindow
                 {
                     SelectLayerByRawIndex(padIndex);
                 }
-                else if (_scenes != null && _project != null &&
-                         _scenes.ToggleLayerVisible(padIndex, out var vis))
+                else
                 {
-                    _project.MarkDirty("layer-visible");
-                    _layerSig = "";
-                    StatusText.Text = $"Status: layer L{padIndex + 1} {(vis ? "ON" : "off")}";
+                    // Resolume-style: o pad disparado tambem vira a layer
+                    // selecionada — 1 clique = tocar + apontar.
+                    SelectLayerByRawIndex(padIndex);
+                    if (_scenes != null && _project != null &&
+                        _scenes.ToggleLayerVisible(padIndex, out var vis))
+                    {
+                        _project.MarkDirty("layer-visible");
+                        _layerSig = "";
+                        StatusText.Text = $"Status: layer L{padIndex + 1} {(vis ? "ON" : "off")}";
+                    }
                 }
                 RefreshLayers();
                 e.Handled = true;
             };
             LayerPadsPanel.Children.Add(pad);
         }
+
+        // Slot "+" estilo Resolume: proximo clipe vazio — abre o picker de
+        // midia que cria a layer na cena (mesmo caminho do botao VIDEO).
+        var addPad = new Border
+        {
+            Width = 108,
+            Height = 68,
+            Margin = new Thickness(0, 0, 5, 5),
+            CornerRadius = new CornerRadius(3),
+            Cursor = System.Windows.Input.Cursors.Hand,
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            BorderThickness = new Thickness(1),
+            ToolTip = "Adicionar mídia como nova layer (vídeo/imagem)",
+            Child = new TextBlock
+            {
+                Text = "＋",
+                Style = (Style)FindResource("Mono"),
+                FontSize = 22,
+                Foreground = (Brush)FindResource("Faint"),
+                HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            }
+        };
+        // borda tracejada nao existe em BorderBrush — usa estilo solido faint
+        addPad.BorderBrush = (Brush)FindResource("Faint");
+        addPad.MouseLeftButtonDown += (_, e) =>
+        {
+            VideoPick_Click(addPad, e);
+            e.Handled = true;
+        };
+        LayerPadsPanel.Children.Add(addPad);
     }
 
     /// <summary>Seleciona a layer pelo índice RAW (mesmo do MIDI/mappings):

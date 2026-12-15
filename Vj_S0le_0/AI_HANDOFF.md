@@ -629,3 +629,6 @@ Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
 
 ### Fix video distorcido + resize XY
 - FitMode="fit" nas layers de orientacao (letterbox); Shift+drag no LAYER XY pad redimensiona (antes so movia). Suite 214/214.
+
+### // PADS Resolume-style
+- UniformGrid 4 col; cores de estado; clique=toggle+select; slot + adiciona midia. Suite 214/214.
