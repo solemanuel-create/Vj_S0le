@@ -511,6 +511,8 @@
                                                 Style="{StaticResource SegBtn}" Visibility="Collapsed"
                                                 ToolTip="Ativa a cena em audição: ela passa a ser o programa (COMPOSITION). Edits de layer em rascunho são confirmados."
                                                 Click="TakeSceneBtn_Click"/>
+                                        <TextBlock x:Name="PreviewFxBadge" Text="" Style="{StaticResource Mono}" FontSize="8"
+                                                   Foreground="{StaticResource Amber}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                                         <TextBlock x:Name="PreviewModeTag" Text="ESPELHO DA COMPOSITION" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </DockPanel>
@@ -521,6 +523,7 @@
                                                    HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                         <Border Width="18" Height="18" HorizontalAlignment="Left" VerticalAlignment="Top" BorderBrush="{StaticResource Acc}" BorderThickness="1,0,0,1"/>
                                         <Border Width="18" Height="18" HorizontalAlignment="Right" VerticalAlignment="Bottom" BorderBrush="{StaticResource Acc}" BorderThickness="0,1,1,0"/>
+                                        <Canvas x:Name="PreviewLayerOverlay" IsHitTestVisible="False"/>
                                     </Grid>
                                 </Border>
                                 <TextBlock x:Name="PreviewMonitorText" Grid.Row="2" Text="scene -- · no source" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis"/>
@@ -534,6 +537,8 @@
                                 <DockPanel>
                                     <TextBlock Text="COMPOSITION / PROGRAMA" Style="{StaticResource Lbl}" Foreground="{StaticResource Acc}"/>
                                     <TextBlock Text="O QUE VAI À SAÍDA" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}" HorizontalAlignment="Right"/>
+                                    <TextBlock x:Name="CompositionFxBadge" Text="" Style="{StaticResource Mono}" FontSize="8"
+                                               Foreground="{StaticResource Amber}" VerticalAlignment="Center" Margin="0,0,8,0" HorizontalAlignment="Right"/>
                                 </DockPanel>
                                 <Border Grid.Row="1" Margin="0,5" Background="#33202E29" BorderBrush="#3D625A4A" BorderThickness="1">
                                     <Grid>
@@ -542,6 +547,7 @@
                                                    HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                         <Border Width="18" Height="18" HorizontalAlignment="Left" VerticalAlignment="Top" BorderBrush="{StaticResource AccDim}" BorderThickness="1,0,0,1"/>
                                         <Border Width="18" Height="18" HorizontalAlignment="Right" VerticalAlignment="Bottom" BorderBrush="{StaticResource AccDim}" BorderThickness="0,1,1,0"/>
+                                        <Canvas x:Name="CompositionLayerOverlay" IsHitTestVisible="False"/>
                                     </Grid>
                                 </Border>
                                 <TextBlock x:Name="CompositionMonitorText" Grid.Row="2" Text="master · output standby" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis"/>

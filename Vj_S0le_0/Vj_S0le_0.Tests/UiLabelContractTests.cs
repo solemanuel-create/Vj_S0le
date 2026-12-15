@@ -137,4 +137,23 @@ public class UiLabelContractTests
         Assert.Contains("DrawGenLayerClip", render);
         Assert.Contains("ModeRequiresFeedback", render);
     }
+
+    [Fact]
+    public void MonitorLayerBounds_AndFxBadge_AreWired()
+    {
+        var xaml = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.xaml"));
+        var cs = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.xaml.cs"));
+
+        // Separação visual por layer (padrão OBS bounding box / Resolume clip
+        // bounds): os dois monitores precisam dos overlays Canvas, dos badges
+        // de FX global e do refresh ligado à seleção/moldura/frames.
+        Assert.Contains("PreviewLayerOverlay", xaml);
+        Assert.Contains("CompositionLayerOverlay", xaml);
+        Assert.Contains("PreviewFxBadge", xaml);
+        Assert.Contains("CompositionFxBadge", xaml);
+        Assert.Contains("RefreshLayerOverlays", cs);
+        Assert.Contains("BuildLayerOverlay", cs);
+        Assert.Contains("UniformToFill", cs);
+        Assert.Contains("HasLayerDraft", cs);
+    }
 }

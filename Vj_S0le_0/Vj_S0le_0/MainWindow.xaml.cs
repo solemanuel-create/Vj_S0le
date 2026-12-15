@@ -314,6 +314,8 @@ public partial class MainWindow : System.Windows.Window
         InitializeComponent();
         ParseArgs(App.StartupArgs);
         PreviewKeyDown += MainWindow_PreviewKeyDown;
+        PreviewLayerOverlay.SizeChanged += (_, _) => RefreshLayerOverlays();
+        CompositionLayerOverlay.SizeChanged += (_, _) => RefreshLayerOverlays();
     }
 
     private void MainWindow_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
@@ -8239,6 +8241,25 @@ void main()
         PreviewMonitorText.Text = diverged
             ? $"{source} · em edição — TAKE leva ao programa{(draftCount > 0 ? $" · {draftCount} layer(s) em rascunho" : "")} · {previewState}"
             : $"{source} · espelho da composition · {previewState}";
+
+        // Global FX badge: generative (G) and shader (S) post-passes cover the
+        // WHOLE frame on top of the layers — if the picture looks "processed"
+        // beyond recognition, this tag says why. Amber = attention.
+        var fxParts = new List<string>(2);
+        if (_generative is { Enabled: true }) fxParts.Add($"GEN:{_generative.Mode}");
+        if (_shader is { Enabled: true }) fxParts.Add($"SHADER:{_shader.ActiveFile ?? "on"}");
+        var fxText = fxParts.Count > 0 ? "FX " + string.Join("+", fxParts) : "";
+        if (PreviewFxBadge != null)
+        {
+            PreviewFxBadge.Text = fxText;
+            PreviewFxBadge.Visibility = fxParts.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+        if (CompositionFxBadge != null)
+        {
+            CompositionFxBadge.Text = fxText;
+            CompositionFxBadge.Visibility = fxParts.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+        RefreshLayerOverlays();
     }
 
     private void MonitorSizeBtn_Click(object sender, RoutedEventArgs e)
@@ -8266,6 +8287,132 @@ void main()
     {
         PreviewMonitorImage.Source = CreateMonitorBitmap(preview, width, height);
         CompositionMonitorImage.Source = CreateMonitorBitmap(composition, width, height);
+        if (width != _monitorFrameW || height != _monitorFrameH)
+        {
+            _monitorFrameW = width;
+            _monitorFrameH = height;
+            RefreshLayerOverlays();
+        }
+    }
+
+    private int _monitorFrameW;
+    private int _monitorFrameH;
+
+    /// <summary>
+    /// OBS-style scene-item bounds (ver REFERENCES: OBS sources guide —
+    /// selected source gets a bounding box in the preview): every visible
+    /// layer of the scene shown on each monitor gets a thin outline so the
+    /// operator can see WHERE each source lives; the selected layer gets the
+    /// bright outline + label. PREVIEW outlines the audition/editing layers
+    /// (draft layers dashed); COMPOSITION outlines the program layers and
+    /// highlights the selected one only when it exists in the active scene.
+    /// Pure WPF overlay — never touches GL/FBOs, so it cannot leak into
+    /// program-out, recording or NDI.
+    /// </summary>
+    private void RefreshLayerOverlays()
+    {
+        if (_scenes == null)
+        {
+            PreviewLayerOverlay?.Children.Clear();
+            CompositionLayerOverlay?.Children.Clear();
+            return;
+        }
+        var editLayers = _scenes.EditingLayers;
+        BuildLayerOverlay(PreviewLayerOverlay, editLayers, _selectedLayerIndex, isPreview: true);
+
+        var selId = editLayers.ElementAtOrDefault(_selectedLayerIndex)?.Data?.Id;
+        var active = _scenes.Layers;
+        var compSel = -1;
+        if (selId != null)
+            for (var i = 0; i < active.Count; i++)
+                if (active[i].Data?.Id == selId) { compSel = i; break; }
+        BuildLayerOverlay(CompositionLayerOverlay, active, compSel, isPreview: false);
+    }
+
+    private void BuildLayerOverlay(Canvas canvas, IReadOnlyList<SceneLayer> layers, int selectedIndex, bool isPreview)
+    {
+        if (canvas == null) return;
+        canvas.Children.Clear();
+        var cw = canvas.ActualWidth;
+        var ch = canvas.ActualHeight;
+        if (cw <= 1 || ch <= 1 || _monitorFrameW <= 0 || _monitorFrameH <= 0 || layers.Count == 0) return;
+
+        // The monitor Image uses Stretch=UniformToFill: the frame is scaled
+        // to COVER the control and centre-cropped. Map normalized layer rects
+        // (top-left origin, rect_y=0 is the top of the frame) through that
+        // same transform, then clip to the visible control area.
+        var fw = (double)_monitorFrameW;
+        var fh = (double)_monitorFrameH;
+        var scale = Math.Max(cw / fw, ch / fh);
+        var dispW = fw * scale;
+        var dispH = fh * scale;
+        var ox = (cw - dispW) / 2.0;
+        var oy = (ch - dispH) / 2.0;
+
+        var dimStroke = new SolidColorBrush(Color.FromArgb(0x59, 0x45, 0xD2, 0xFF));
+        dimStroke.Freeze();
+        var selStroke = new SolidColorBrush(Color.FromArgb(0xE6, 0x45, 0xD2, 0xFF));
+        selStroke.Freeze();
+
+        for (var i = 0; i < layers.Count; i++)
+        {
+            var data = layers[i].Data;
+            if (data == null || !data.Visible) continue;
+            var rx = Math.Clamp(data.RectX, 0.0, 1.0);
+            var ry = Math.Clamp(data.RectY, 0.0, 1.0);
+            var rw = Math.Clamp(data.RectW, 0.0, 1.0);
+            var rh = Math.Clamp(data.RectH, 0.0, 1.0);
+            if (rw <= 0.001 || rh <= 0.001) continue;
+
+            var x = ox + rx * dispW;
+            var y = oy + ry * dispH;
+            var w = rw * dispW;
+            var h = rh * dispH;
+            var x0 = Math.Max(0, x);
+            var y0 = Math.Max(0, y);
+            var x1 = Math.Min(cw, x + w);
+            var y1 = Math.Min(ch, y + h);
+            if (x1 - x0 < 2 || y1 - y0 < 2) continue;
+
+            var selected = i == selectedIndex;
+            var hasDraft = isPreview && _scenes != null && _scenes.HasLayerDraft(data.Id);
+            var rect = new System.Windows.Shapes.Rectangle
+            {
+                Width = x1 - x0,
+                Height = y1 - y0,
+                Stroke = selected ? selStroke : dimStroke,
+                StrokeThickness = selected ? 2 : 1,
+                Opacity = selected ? 1.0 : 0.8,
+                IsHitTestVisible = false
+            };
+            if (hasDraft)
+                rect.StrokeDashArray = new DoubleCollection { 4, 3 };
+            Canvas.SetLeft(rect, x0);
+            Canvas.SetTop(rect, y0);
+            canvas.Children.Add(rect);
+
+            if (!selected) continue;
+            var label = new Border
+            {
+                Background = new SolidColorBrush(Color.FromArgb(0xCC, 0x0E, 0x12, 0x18)),
+                CornerRadius = new CornerRadius(2),
+                Padding = new Thickness(4, 1, 4, 1),
+                IsHitTestVisible = false
+            };
+            label.Child = new TextBlock
+            {
+                Text = $"L{i + 1:D2} {data.Name}",
+                FontSize = 9,
+                FontFamily = new FontFamily("Consolas"),
+                Foreground = selStroke,
+                IsHitTestVisible = false
+            };
+            var lx = Math.Min(Math.Max(x0 + 3, 2), Math.Max(2, cw - 90));
+            var ly = Math.Min(Math.Max(y0 + 3, 2), Math.Max(2, ch - 18));
+            Canvas.SetLeft(label, lx);
+            Canvas.SetTop(label, ly);
+            canvas.Children.Add(label);
+        }
     }
 
     private static BitmapSource CreateMonitorBitmap(byte[] bottomUpBgra, int width, int height)
@@ -8521,11 +8668,13 @@ void main()
                 if (layers[i].Data?.Id == layerId)
                 {
                     _selectedLayerIndex = i;
+                    RefreshLayerOverlays();
                     return;
                 }
             }
         }
         _selectedLayerIndex = 0;
+        RefreshLayerOverlays();
     }
 
     // ---- Scene management: add (+), rename (double-click), delete (context menu) ----
@@ -8862,6 +9011,7 @@ void main()
                 {
                     _selectedLayerIndex = li;
                     RefreshMappingContext();
+                    RefreshLayerOverlays();
                 };
                 var val = new TextBlock
                 {
@@ -9300,7 +9450,10 @@ void main()
                 var w = target == "layer-rect-w" ? e.NewValue : layer.RectW;
                 var h = target == "layer-rect-h" ? e.NewValue : layer.RectH;
                 if (_scenes.SetLayerRect(sl, x, y, w, h))
+                {
                     _project!.MarkDirty("layer-rect");
+                    RefreshLayerOverlays();
+                }
             }
         }
         else if (target == "surface-opacity" && _mapping != null)
@@ -9727,6 +9880,7 @@ void main()
         LayerSceneText.Text = active >= 0 && active < scenes.Count ? $"scene {active + 1:D2}" : "scene --";
         RefreshDeckFaders();
         UpdateKinectMicButton();
+        RefreshLayerOverlays();
         // While an opacity-bar drag is captured, rebuilding rows would kill the
         // mouse capture — skip the rebuild; drag-end calls RefreshLayers.
         if (_layerOpDrag != null) return;

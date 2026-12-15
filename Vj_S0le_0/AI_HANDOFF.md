@@ -90,6 +90,7 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
   - UI: botão **↺ DESCARTAR** no card PREVIEW (só com rascunhos pendentes); TAKE mostra `+N✎`; linhas de layer com draft ganham `✎`; tag do monitor conta drafts.
 - **Validação:** build limpo; suíte **192/192** (3 testes novos + teste de audição reescrito p/ semântica draft). ADR-002 adendo 2 em `DECISIONS.md`; fontes OBS Studio Mode já estavam em `REFERENCES.md`.
 - **Próximo passo combinado:** **validação física** do fluxo audição→draft→TAKE/DESCARTAR no app (PID elevado segue travando o apphost Release — usuário precisa fechar/reabrir).
+- **Validação física (mesma sessão, pós-restart):** usuário reportou "vídeo da pasta não aparece como vídeo; webcam HD User Facing + shaders sobrepõem sem coerência; não dá para separar por layer". Diagnóstico via log+projeto: generative global `acid` (alpha 0,79) ligado cobrindo o frame inteiro — layers normais (webcam fullscreen embaixo, vídeo ½ dir. em cima). Entregue **overlays de layer bounds** nos monitores PREVIEW/COMPOSITION (padrão OBS bounding box: todas as layers com contorno fino, selecionada brilhante+etiqueta, draft tracejado) + **badge FX âmbar** quando GEN/SHADER global está on. WPF puro, não toca GL. Suíte **193/193**. Pendente: usuário confirmar visualmente e dizer se o vídeo em si renderiza (se o contorno aparecer mas a imagem seguir errada, é bug de decode — investigar MediaModule).
 
 ### ⏸️ Retomar depois — pendências Kinect (ver KNOWN_ISSUES.md)
 
