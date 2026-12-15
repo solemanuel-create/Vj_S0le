@@ -296,6 +296,13 @@ public class UiLabelContractTests
         Assert.Contains("\"gen_mode\"", doc);
         Assert.Contains("LayerShaderCombo", xaml);
         Assert.Contains("LayerShaderCombo_SelectionChanged", xaml);
+        Assert.Contains("SHADER DA LAYER SELECIONADA", xaml);
+        Assert.Contains("ESCALA DO SHADER NA LAYER", xaml);
+        Assert.Contains("MISTURA SHADER / MÍDIA", xaml);
+        Assert.Contains("↑ Frente", ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.Panels.cs")));
+        Assert.Contains("↓ Fundo", ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.Panels.cs")));
+        Assert.Contains("LayerGenScaleSlider_ValueChanged", xaml);
+        Assert.Contains("LayerGenOpacitySlider_ValueChanged", xaml);
         Assert.Contains("SetLayerGenMode", cs);
         Assert.Contains("DrawSceneLayer", render);
         Assert.Contains("DrawGenLayerClip", render);

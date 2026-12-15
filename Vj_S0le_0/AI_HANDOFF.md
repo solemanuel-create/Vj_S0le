@@ -662,3 +662,12 @@ Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
 ## 💡 Sugestões
 - Considerar suporte nativo a `IMF2DBuffer::Lock2D` para obter pitch de superfícies NV12 sem fallback WPF, após validação do offset UV nos decoders suportados.
 - Adicionar uma amostra visual de teste com linhas horizontais/verticais para detectar pitch incorreto na saída do render em CI/smoke.
+- Considerar arraste vertical direto na lista para reordenar quando a lista de layers crescer; manter botões FRENTE/FUNDO como alternativa acessível.
+- Adicionar presets de escala por shader após o artista calibrar valores em projeção real.
+
+### Composição por layer — 2026-12-15
+- Novo pedido: escala de shader individual, descobrir seleção de shader, compor sobre vídeo local/HD User Facing e escolher frente/fundo como em Photoshop/Resolume.
+- Entregue em ADR-017: `LayerData.GenScale` (`gen_scale`, 0.1–4, default 1) + `GenOpacity` (`gen_opacity`, 0–1, default 0.7); setters são draft-aware e TAKE commita. O renderer desenha mídia como base e compõe o shader com mistura independente por layer.
+- UX: controles de shader e escala movidos para junto da lista; a lista inicia pela frente e mostra `↑ Frente` / `↓ Fundo`; `Mídia (sem shader)` limpa o override.
+- Isolamento mantido: alteração somente no renderer de vídeo/shader. Nenhum código de lighting/DMX tocado. Fontes e trade-off de custo registrados em `REFERENCES.md`/`DECISIONS.md`.
+- Testes/regressões: draft/commit/clamp de escala e mistura por layer; default/clamp no load; contrato de UI para seleção, escala, mistura e ordem. Release: 227/227 testes e build com 0 avisos. Preview visual validado no app com FX global e controles da aba MAPA; falta o artista validar suas fontes reais local video + HD User Facing.

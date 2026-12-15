@@ -2320,7 +2320,7 @@ void main()
         var low = _audio != null ? (float)Math.Clamp(_audio.LowBand, 0f, 1f) : 0f;
         var mid = _audio != null ? (float)Math.Clamp(_audio.MidBand, 0f, 1f) : 0f;
         var high = _audio != null ? (float)Math.Clamp(_audio.HighBand, 0f, 1f) : 0f;
-        var genAlpha = (float)Math.Clamp(settings.Alpha, 0.0, 1.0);
+        var genOpacity = (float)Math.Clamp(data.GenOpacity, 0.0, 1.0);
 
         // Beat pulse mirrors the global generative path so layer clips hit
         // the kick even when the FX pass is off (shared envelope, decays a
@@ -2334,6 +2334,7 @@ void main()
         var restoreFbo = new int[1];
         var restoreVp = new int[4];
         var scissorOn = gl.IsEnabled(OpenGL.GL_SCISSOR_TEST);
+        var blendOn = gl.IsEnabled(OpenGL.GL_BLEND);
         var prevSc = new int[4];
         gl.GetInteger(OpenGL.GL_FRAMEBUFFER_BINDING_EXT, restoreFbo);
         gl.GetInteger(OpenGL.GL_VIEWPORT, restoreVp);
@@ -2344,6 +2345,9 @@ void main()
         }
         try
         {
+            // Shader output must retain its straight alpha in the private
+            // texture. Blend only once later, over the media layer.
+            if (blendOn) gl.Disable(OpenGL.GL_BLEND);
             gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, target.Fbo);
             gl.Viewport(0, 0, target.W, target.H);
             gl.ClearColor(0f, 0f, 0f, 0f);
@@ -2354,9 +2358,11 @@ void main()
             gl.LoadIdentity();
             gl.UseProgram(entry.Program);
             gl.Disable(OpenGL.GL_TEXTURE_2D);
-            SetGenerativeUniforms(gl, time, delta, genAlpha,
+            // Keep the shader texture's own alpha for holes/particles; apply
+            // this layer's mix once, at composition with the media.
+            SetGenerativeUniforms(gl, time, delta, 1f,
                 target.W, target.H, low, mid, high, settings,
-                hasPrev: false, seedOffset: StableSeedOffset(key),
+                hasPrev: false, seedOffset: StableSeedOffset(key), scaleOverride: data.GenScale,
                 uniforms: entry.Uniforms, videoTex: videoTex);
             DrawFullscreenQuad(gl);
             gl.Enable(OpenGL.GL_TEXTURE_2D);
@@ -2366,6 +2372,7 @@ void main()
         {
             gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, (uint)restoreFbo[0]);
             gl.Viewport(restoreVp[0], restoreVp[1], restoreVp[2], restoreVp[3]);
+            if (blendOn) gl.Enable(OpenGL.GL_BLEND);
             if (scissorOn)
             {
                 gl.Enable(OpenGL.GL_SCISSOR_TEST);
@@ -2382,11 +2389,14 @@ void main()
         // Texcoords map v=0 at the bottom vertex — FBO rows are bottom-up,
         // same convention as DrawFullscreenTexture.
         GetLayerQuad(target.W, target.H, data, out var x0, out var y0, out var x1, out var y1, out _);
+        // Keep the source in the same layer as a live background. The shader's
+        // alpha then blends over local video, camera, NDI, or still media.
+        DrawLayer(gl, layer.Source, alpha, data);
         gl.UseProgram(0);
         gl.ActiveTexture(OpenGL.GL_TEXTURE0);
         gl.Enable(OpenGL.GL_TEXTURE_2D);
         gl.BindTexture(OpenGL.GL_TEXTURE_2D, target.Tex);
-        gl.Color(1f, 1f, 1f, Math.Clamp(alpha, 0f, 1f));
+        gl.Color(1f, 1f, 1f, Math.Clamp(alpha * genOpacity, 0f, 1f));
         gl.Begin(OpenGL.GL_QUADS);
         gl.TexCoord(0f, 0f); gl.Vertex(x0, y0);
         gl.TexCoord(1f, 0f); gl.Vertex(x1, y0);
@@ -2478,7 +2488,8 @@ void main()
     private void SetGenerativeUniforms(OpenGL gl, float time, float delta, float alpha,
         int width, int height, float low, float mid, float high,
         GenerativeSettings settings, bool hasPrev, int seedOffset = 0,
-        IReadOnlyDictionary<string, int>? uniforms = null, uint videoTex = 0)
+        IReadOnlyDictionary<string, int>? uniforms = null, uint videoTex = 0,
+        double? scaleOverride = null)
     {
         var u = uniforms ?? _genUniforms;
         void SetU(string name, float value)
@@ -2519,7 +2530,7 @@ void main()
         for (var i = 0; i < AudioModule.LogBandCount; i++)
             SetU($"u_bands[{i}]", logBands != null && i < logBands.Length ? Math.Clamp(logBands[i] * react, 0f, 1f) : 0f);
         SetU("u_seed", (float)(settings.Seed + seedOffset));
-        SetU("u_scale", (float)Math.Clamp(settings.Scale, 0.1, 16.0));
+        SetU("u_scale", (float)Math.Clamp(scaleOverride ?? settings.Scale, 0.1, 16.0));
         SetU("u_speed", (float)Math.Clamp(settings.Speed, 0.05, 8.0));
         SetU("u_trail", (float)Math.Clamp(settings.Trail, 0.80, 0.985));
         // legacy projects (pre-new-params) deserialize missing doubles as 0

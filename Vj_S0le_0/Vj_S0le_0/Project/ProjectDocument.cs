@@ -477,13 +477,21 @@ public sealed class LayerData
     /// <summary>
     /// Generative shader override for this layer (schema v22). Null/empty =
     /// draw <see cref="MediaUri"/> normally. A valid mode name renders the
-    /// generative GLSL into a per-layer FBO inside the layer rect, on top of
-    /// (replacing) the media frame — the media URI is preserved so clearing
-    /// the mode restores the clip. Feedback modes are rejected at render
-    /// time (they need the shared ping-pong FBO pair).
+    /// generative GLSL into a per-layer FBO inside the layer rect, over the
+    /// media frame — the media URI is preserved so clearing the mode restores
+    /// the clip. Feedback modes require the shared ping-pong FBO pair and are
+    /// global only.
     /// </summary>
     [JsonPropertyName("gen_mode")]
     public string? GenMode { get; set; }
+
+    /// <summary>Per-layer scale for its generative shader (0.1..4); 1 keeps the default framing.</summary>
+    [JsonPropertyName("gen_scale")]
+    public double GenScale { get; set; } = 1.0;
+
+    /// <summary>Opacity/mix of this layer's generated shader over its media (0..1).</summary>
+    [JsonPropertyName("gen_opacity")]
+    public double GenOpacity { get; set; } = 0.7;
 
     /// <summary>
     /// Per-layer aspect mode (schema v23) — Resolume-style clip fit/fill,

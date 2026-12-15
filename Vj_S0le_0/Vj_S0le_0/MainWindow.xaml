@@ -1668,9 +1668,27 @@
                                                    Foreground="{StaticResource Faint}" HorizontalAlignment="Right"/>
                                     </DockPanel>
                                     <WrapPanel x:Name="InspectorGenPanel" Margin="0,4,0,0"/>
-                                    <TextBlock Text="Shader SÓ numa layer: combo LAYER SHADER (// CAMADA E MAPEAMENTO). DESLIGA o FX global: SO VIDEO nas strips."
+                                    <TextBlock Text="FX por layer: selecione uma linha em LAYERS · LISTA e escolha o shader aqui. A lista começa pela layer da FRENTE."
                                                Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"
                                                TextWrapping="Wrap" Margin="0,3,0,0"/>
+                                    <DockPanel Margin="0,6,0,2">
+                                        <TextBlock Text="SHADER DA LAYER SELECIONADA" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Acc}"/>
+                                    </DockPanel>
+                                    <ComboBox x:Name="LayerShaderCombo" FontSize="9" Margin="0,0,0,4"
+                                              SelectionChanged="LayerShaderCombo_SelectionChanged"
+                                              ToolTip="Escolhe o shader só para a layer selecionada. A mídia continua como base; use MISTURA SHADER / MÍDIA para compor. Mídia limpa o shader. Feedback depende do passe global."/>
+                                    <DockPanel Margin="0,2,0,0">
+                                        <TextBlock Text="ESCALA DO SHADER NA LAYER" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/>
+                                        <TextBlock x:Name="LayerGenScaleText" Text="1.00×" Style="{StaticResource Mono}" FontSize="8" HorizontalAlignment="Right"/>
+                                    </DockPanel>
+                                    <Slider x:Name="LayerGenScaleSlider" Style="{StaticResource ThinSlider}" Minimum="0.1" Maximum="4" Value="1"
+                                            ValueChanged="LayerGenScaleSlider_ValueChanged" ToolTip="Ajusta o tamanho do padrão generativo apenas nesta layer; não muda o tamanho do vídeo ou da câmera."/>
+                                    <DockPanel Margin="0,3,0,0">
+                                        <TextBlock Text="MISTURA SHADER / MÍDIA" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/>
+                                        <TextBlock x:Name="LayerGenOpacityText" Text="70%" Style="{StaticResource Mono}" FontSize="8" HorizontalAlignment="Right"/>
+                                    </DockPanel>
+                                    <Slider x:Name="LayerGenOpacitySlider" Style="{StaticResource ThinSlider}" Minimum="0" Maximum="1" Value="0.7"
+                                            ValueChanged="LayerGenOpacitySlider_ValueChanged" ToolTip="Mistura por layer: 0 mostra só a mídia; 100% cobre com o shader. Independente das outras layers e do FX global."/>
                                 </StackPanel>
                             </Border>
                             <StackPanel x:Name="LayerMatrixSection">
@@ -1730,13 +1748,6 @@
                                     </DockPanel>
                                     <Slider x:Name="LayerOpacitySlider" Style="{StaticResource ThinSlider}" Minimum="0" Maximum="1"
                                             ValueChanged="MappingInspectorSlider_ValueChanged" Tag="layer-opacity" ToolTip="Opacidade da camada selecionada (0 = transparente, 1 = opaca)"/>
-                                    <DockPanel Margin="0,6,0,2">
-                                        <TextBlock Text="LAYER SHADER" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/>
-                                        <TextBlock Text="generativo por layer" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource AccDim}" HorizontalAlignment="Right"/>
-                                    </DockPanel>
-                                    <ComboBox x:Name="LayerShaderCombo" FontSize="9" Margin="0,0,0,4"
-                                              SelectionChanged="LayerShaderCombo_SelectionChanged"
-                                              ToolTip="Shader generativo desta layer: renderiza o modo dentro do rect dela (a mídia é preservada — 'mídia' volta a exibir a fonte). Modo 'feedback' não é suportado por layer."/>
                                     <DockPanel Margin="0,4,0,2">
                                         <TextBlock Text="LAYER FIT" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/>
                                         <TextBlock Text="aspecto por layer" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource AccDim}" HorizontalAlignment="Right"/>

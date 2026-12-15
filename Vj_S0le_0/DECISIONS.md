@@ -1999,3 +1999,17 @@ Manter o caminho NV12 acelerado quando o media type negociado declara `MF_MT_DEF
 
 ### Consequências
 A integridade visual prevalece sobre o caminho MF em arquivos sem pitch declarado. O decoder WPF tem custo adicional de cópia CPU→bitmap e pode reduzir FPS; ele será usado apenas para esse caso. O teste no programa ficou limpo, mas marcou aproximadamente 15 FPS; otimizar um backend MF por software ou consumir `IMF2DBuffer::Lock2D` são próximos passos. Referências Microsoft em `REFERENCES.md`.
+
+## ADR-017: shader e escala locais por layer, mídia como base
+
+**Data:** 2026-12-15
+**Status:** Aceito
+
+### Contexto
+A seleção de shader estava enterrada no inspector de mapeamento; escala só existia no módulo generativo global. O render por layer substituía a fonte, impedindo combinar shader com vídeo local ou câmera na mesma layer.
+
+### Decisão
+Expor a seleção, escala e mistura perto da lista de layers. Persistir `gen_scale` (0.1–4, default 1) e `gen_opacity` (0–1, default 0.7) por layer e roteá-los pelo mesmo draft visual de Preview/Take. Com shader válido, desenhar a mídia da layer como base e sobrepor a textura generativa com alpha por layer; `Mídia (sem shader)` restaura apenas a fonte. A lista indica claramente FRENTE/FUNDO. Feedback continua dependente do passe compartilhado global. Nenhuma integração foi adicionada entre vídeo, shader e I/O DMX.
+
+### Consequências
+Vídeo, HD User Facing/câmera, imagem e NDI podem servir de base da própria layer; escala do padrão, enquadramento da mídia e mistura do shader são independentes. Isso aumenta o trabalho de composição por frame em layers com shader e mídia simultâneos; permanece limitado ao retângulo da layer. Validar visualmente a mistura no hardware do artista.

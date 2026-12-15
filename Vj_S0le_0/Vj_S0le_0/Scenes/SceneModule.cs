@@ -254,6 +254,8 @@ public sealed class SceneModule : IModule
             real.RectW = kv.Value.RectW;
             real.RectH = kv.Value.RectH;
             real.GenMode = kv.Value.GenMode;
+            real.GenScale = kv.Value.GenScale;
+            real.GenOpacity = kv.Value.GenOpacity;
             real.FitMode = kv.Value.FitMode;
         }
         _layerDrafts.Clear();
@@ -831,6 +833,32 @@ public sealed class SceneModule : IModule
             var normalized = Generative.GenerativeModule.NormalizeModeName(mode);
             if (target.GenMode == normalized) return false;
             target.GenMode = normalized;
+            return true;
+        }
+    }
+
+    /// <summary>Per-layer generative scale, draft-aware and clamped to the live control range.</summary>
+    public bool SetLayerGenScale(SceneLayer layer, double scale)
+    {
+        lock (_gate)
+        {
+            var target = ResolveVisualEditTarget(layer);
+            if (target == null) return false;
+            target.GenScale = double.IsFinite(scale) ? Math.Clamp(scale, 0.1, 4.0) : 1.0;
+            if (!PreviewDiverges) RefreshAfterEdit(EditingSceneIndex);
+            return true;
+        }
+    }
+
+    /// <summary>Per-layer shader/media mix, draft-aware and clamped to 0..1.</summary>
+    public bool SetLayerGenOpacity(SceneLayer layer, double opacity)
+    {
+        lock (_gate)
+        {
+            var target = ResolveVisualEditTarget(layer);
+            if (target == null) return false;
+            target.GenOpacity = double.IsFinite(opacity) ? Math.Clamp(opacity, 0.0, 1.0) : 0.7;
+            if (!PreviewDiverges) RefreshAfterEdit(EditingSceneIndex);
             return true;
         }
     }

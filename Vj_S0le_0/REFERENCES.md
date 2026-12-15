@@ -1697,3 +1697,8 @@ de contraste viraram a linha de base dos itens I1–I9.
 - [QLC+ Manual 4.14 — Art-Net output settings](https://www.qlcplus.org/downloads/4.14.0/QLC%2B_4.14.0_user_manual.pdf#page=76): IP, Art-Net Universe e Transmission Mode são parâmetros por universo de saída; isso sustenta revisar `TargetFor(outputs, u)` e o uso de `u` em `outputUni`, que hoje não consultam `LightingOutput.SourceUniverse`, `Address` e associação de destino.
 - [QLC+ I/O documentation](https://docs.qlcplus.org/v5/input-output): cada universo aceita uma saída ou várias; validar a exportação declarada como Art-Net **e** E1.31 contra o formato esperado e o app real.
 - [Exemplo de workspace QLC+ 4.10.5b](https://gist.github.com/willivolt/78323b6c134986acd21ebe1d4ea1bc5c): os `.qxw` usam `Plugin="ArtNet"`; o WIP em revisão emite `Plugin="Art-Net"`, por isso confirmar o identificador exato no QLC+ 4.10.5b antes de tratar o teste de XML como prova de interoperabilidade.
+
+## 2026-12-15 — composição, ordem e escala por layer
+- [Resolume — Layers](https://resolume.com/support/layers): descreve composição de baixo para cima, reordenação por arraste, blend alpha e opacidade que revela layers inferiores. Aplicação: lista do Vj ordena FRENTE→FUNDO com comandos visíveis e shader alpha sobre a fonte da layer.
+- [Resolume — Effects](https://resolume.com/support/en/effects): efeitos na layer processam o conteúdo que toca nela. Aplicação: shader selecionado por layer, mantendo mídia local/câmera na própria composição.
+- [TouchDesigner — Transform TOP](https://docs.derivative.ca/Transform_TOP): escala é transformação da imagem separável de translação/rotação. Aplicação: `gen_scale` altera o padrão generativo daquela layer, sem alterar `fit_mode` da mídia.

@@ -562,7 +562,7 @@ public partial class MainWindow
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(58) });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16) });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(14) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(44) });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(14) });
             var tagBlock = new Border
             {
@@ -654,18 +654,18 @@ public partial class MainWindow
             var zPanel = new StackPanel { VerticalAlignment = System.Windows.VerticalAlignment.Center };
             var zUp = new TextBlock
             {
-                Text = "▲",
-                FontSize = 8,
-                Foreground = (Brush)FindResource("Faint"),
+                Text = "↑ Frente",
+                FontSize = 7,
+                Foreground = (Brush)FindResource("AccDim"),
                 HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
                 Cursor = System.Windows.Input.Cursors.Hand,
                 ToolTip = "Trazer pra frente (desenha por cima)"
             };
             var zDown = new TextBlock
             {
-                Text = "▼",
-                FontSize = 8,
-                Foreground = (Brush)FindResource("Faint"),
+                Text = "↓ Fundo",
+                FontSize = 7,
+                Foreground = (Brush)FindResource("Muted"),
                 HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
                 Cursor = System.Windows.Input.Cursors.Hand,
                 ToolTip = "Mandar pra trás"

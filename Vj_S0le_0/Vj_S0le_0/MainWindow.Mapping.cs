@@ -269,9 +269,14 @@ public partial class MainWindow
 
         if (LayerShaderCombo.Items.Count == 0)
         {
-            LayerShaderCombo.Items.Add(new ComboBoxItem { Content = "— mídia —", Tag = "" });
+            LayerShaderCombo.Items.Add(new ComboBoxItem { Content = "Mídia (sem shader)", Tag = "" });
             foreach (var m in GenerativeModule.Modes)
-                LayerShaderCombo.Items.Add(new ComboBoxItem { Content = $"gen: {m}", Tag = m });
+                LayerShaderCombo.Items.Add(new ComboBoxItem
+                {
+                    Content = GenerativeModule.ModeRequiresFeedback(m) ? $"gen: {m} (só global)" : $"gen: {m}",
+                    Tag = m,
+                    IsEnabled = !GenerativeModule.ModeRequiresFeedback(m)
+                });
         }
         if (LayerFitCombo.Items.Count == 0)
         {
@@ -304,6 +309,12 @@ public partial class MainWindow
                 }
             }
             LayerShaderCombo.SelectedIndex = shaderIndex;
+            LayerGenScaleSlider.IsEnabled = hasLayer && !string.IsNullOrWhiteSpace(layerData?.GenMode);
+            LayerGenScaleSlider.Value = Math.Clamp(layerData?.GenScale ?? 1.0, 0.1, 4.0);
+            LayerGenScaleText.Text = $"{LayerGenScaleSlider.Value:0.00}×";
+            LayerGenOpacitySlider.IsEnabled = hasLayer && !string.IsNullOrWhiteSpace(layerData?.GenMode);
+            LayerGenOpacitySlider.Value = Math.Clamp(layerData?.GenOpacity ?? 0.7, 0.0, 1.0);
+            LayerGenOpacityText.Text = $"{LayerGenOpacitySlider.Value:0%}";
 
             LayerFitCombo.IsEnabled = hasLayer;
             var fitTag = LayerData.NormalizeFitMode(layerData?.FitMode) ?? "";
@@ -407,6 +418,26 @@ public partial class MainWindow
         StatusText.Text = string.IsNullOrEmpty(mode)
             ? "Status: shader da layer removido — volta a exibir a mídia"
             : $"Status: layer com shader '{GenerativeModule.NormalizeModeName(mode)}'";
+    }
+
+    private void LayerGenScaleSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_uiSync || _scenes == null || _project == null) return;
+        var layer = _scenes.EditingLayers.ElementAtOrDefault(_selectedLayerIndex);
+        if (layer?.Data == null || string.IsNullOrWhiteSpace(layer.Data.GenMode)) return;
+        if (!_scenes.SetLayerGenScale(layer, e.NewValue)) return;
+        LayerGenScaleText.Text = $"{e.NewValue:0.00}×";
+        _project.MarkDirty("layer-gen-scale");
+    }
+
+    private void LayerGenOpacitySlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_uiSync || _scenes == null || _project == null) return;
+        var layer = _scenes.EditingLayers.ElementAtOrDefault(_selectedLayerIndex);
+        if (layer?.Data == null || string.IsNullOrWhiteSpace(layer.Data.GenMode)) return;
+        if (!_scenes.SetLayerGenOpacity(layer, e.NewValue)) return;
+        LayerGenOpacityText.Text = $"{e.NewValue:0%}";
+        _project.MarkDirty("layer-gen-opacity");
     }
 
     private void LayerFitCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)

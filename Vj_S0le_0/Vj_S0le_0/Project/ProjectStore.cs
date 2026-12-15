@@ -386,6 +386,10 @@ public sealed class ProjectStore
 
             foreach (var layer in scene.Layers)
             {
+                var genScale = Math.Clamp(double.IsFinite(layer.GenScale) ? layer.GenScale : 1.0, 0.1, 4.0);
+                if (genScale != layer.GenScale) fixes.Add($"scene '{scene.Name}' layer '{layer.Name}'.gen_scale normalized");
+                layer.GenScale = genScale;
+                layer.GenOpacity = Math.Clamp(double.IsFinite(layer.GenOpacity) ? layer.GenOpacity : 0.7, 0.0, 1.0);
                 var fit = LayerData.NormalizeFitMode(layer.FitMode);
                 if (fit != layer.FitMode)
                 {

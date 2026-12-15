@@ -137,6 +137,28 @@ public class ProjectStoreTests : IDisposable
     }
 
     [Fact]
+    public void LayerGenScale_DefaultsAndClamps_OnLoad()
+    {
+        var store = new ProjectStore(new NullLogger());
+        var path = Path.Combine(_dir, "layer-gen-scale.vjs0le.json");
+        var doc = new ProjectDocument();
+        doc.Scenes.Add(new SceneData { Name = "S" });
+        doc.Scenes[0].Layers.Add(new LayerData { Name = "default" });
+        doc.Scenes[0].Layers.Add(new LayerData { Name = "clamped", GenScale = 99 });
+        doc.Scenes[0].Layers.Add(new LayerData { Name = "clamped-low", GenScale = 0 });
+        doc.Scenes[0].Layers[1].GenOpacity = 1.4;
+        doc.Scenes[0].Layers[2].GenOpacity = -0.2;
+        store.Save(doc, path);
+        var loaded = store.Load(path);
+        Assert.Equal(1.0, loaded.Scenes[0].Layers[0].GenScale, 3);
+        Assert.Equal(4.0, loaded.Scenes[0].Layers[1].GenScale, 3);
+        Assert.Equal(0.1, loaded.Scenes[0].Layers[2].GenScale, 3);
+        Assert.Equal(0.7, loaded.Scenes[0].Layers[0].GenOpacity, 3);
+        Assert.Equal(1.0, loaded.Scenes[0].Layers[1].GenOpacity, 3);
+        Assert.Equal(0.0, loaded.Scenes[0].Layers[2].GenOpacity, 3);
+    }
+
+    [Fact]
     public void LoadOrCreate_ReturnsFactoryWhenMissing()
     {
         var store = new ProjectStore(new NullLogger());

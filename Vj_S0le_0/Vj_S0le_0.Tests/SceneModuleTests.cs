@@ -195,6 +195,26 @@ public class SceneModuleTests : IDisposable
     }
 
     [Fact]
+    public void SetLayerGenScale_IsClamped_AndDraftedPerLayer()
+    {
+        var (scenes, project, _, data) = CreateAudition();
+        var resolved = scenes.EditingLayers[0];
+        Assert.True(scenes.SetLayerGenScale(resolved, 2.35));
+        Assert.Equal(2.35, scenes.EditingLayers[0].Data!.GenScale, 3);
+        Assert.Equal(1.0, data.GenScale, 3);
+        Assert.Equal(1, scenes.PendingDraftCount);
+        Assert.True(scenes.SetLayerGenScale(resolved, 99));
+        Assert.Equal(4.0, scenes.EditingLayers[0].Data!.GenScale, 3);
+        Assert.True(scenes.SetLayerGenOpacity(resolved, 0.42));
+        Assert.Equal(0.42, scenes.EditingLayers[0].Data!.GenOpacity, 3);
+        Assert.True(scenes.SetLayerGenOpacity(resolved, double.NaN));
+        Assert.Equal(0.7, scenes.EditingLayers[0].Data!.GenOpacity, 3);
+        Assert.True(scenes.SwitchTo(scenes.EditingSceneIndex));
+        Assert.Equal(4.0, data.GenScale, 3);
+        Assert.Equal(0.7, data.GenOpacity, 3);
+    }
+
+    [Fact]
     public void SetLayerFitMode_SetsNormalizes_Clears_AndDrafts()
     {
         var (scenes, project, _, data) = CreateAudition();
