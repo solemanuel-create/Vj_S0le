@@ -1842,3 +1842,24 @@ frágil e o gesto de 1 clique já cobre o caso VJ); sem thumbnails de vídeo no
 MVP (preview de frames exigiria decoder — registrar como melhoria); banco é
 por projeto (URI absoluta, sem cópia de arquivo — arquivos movidos viram
 MissingMediaSource, mesmo comportamento das layers hoje).
+
+## ADR-008 — Painéis flutuantes (I6): reparenting de aba do inspector
+
+**Contexto:** I6 pedia painéis flutuantes; reescrever o inspector como
+docking framework seria alto risco. Workspaces I5 já persistem estado de
+abas/expanders — flutuação é estado de janela, não de projeto.
+
+**Decisão (fatia 1):** botão `⧉` ao lado de LAYOUT destaca a **aba ativa**
+do inspector numa `Window` filha (Owner=MainWindow, tema escuro do app).
+- Reparenting real de UIElement (não clone): handlers x:Name continuam.
+- Aba "sistema" = 2 painéis não contíguos → cada um volta ao seu índice.
+- Placeholder clicável ocupa a posição original; fechar a janela também
+  re-doca. `_floatElements` isenta painéis flutuantes do Visibility do
+  `ShowInspectorTab` (senão a janela abriria em branco ao trocar de aba).
+- Estado de flutuação NÃO persiste em workspace/projeto (decisão consciente:
+janelas são efêmeras; persistir posição exigiria schema novo — backlog).
+
+**Trade-offs:** granularidade = aba inteira (não sub-seções/expanders);
+um painel por aba por vez; sem drag-out por gesto (botão explícito é mais
+previsível em live). Próximas fatias possíveis: destacar seções internas,
+lembrar posição/tamanho da janela, multi-instância.

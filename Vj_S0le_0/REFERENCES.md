@@ -1627,3 +1627,11 @@ de contraste viraram a linha de base dos itens I1–I9.
 |---|---|---|
 | [Resolume Support — Decks/Files browser](https://resolume.com/support/en/decks) | Browser de arquivos à parte do deck: clipes são "arrastados" para slots; favoritos e thumbnails opcionais; preview duplo-clique. | Media bank = paleta persistida; envio à cena é gesto explícito (clique), não drag — WPF drag-drop entre painéis é frágil, clique cumpre o mesmo papel com 1 passo. |
 | [Resolume tutorial — Loading Content](https://resolume.com/training/2/8/42) | Conteúdo entra por drag do SO ou pelo browser embutido; preview antes de carregar. | Mantido o OpenFileDialog do SO como caminho de entrada (\"＋ adicionar ao banco\"); \"⟳\" reindexa media/bank. Thumbnails de vídeo ficam como melhoria futura (decoder pesado). |
+
+### Fontes painéis flutuantes (I6)
+
+| Fonte | O que foi observado | Aplicação |
+|---|---|---|
+| [SO — reparent WPF UIElement p/ outra Window](https://stackoverflow.com/questions/4085844/how-can-i-reparent-a-wpf-uielement) | Remover o elemento do Children do parent desanexa visual+logical; campos x:Name continuam válidos (apontam a instância). | `ToggleFloatPanel`/`RedockFloatPanel` reparentam os StackPanels de aba direto — zero clone, handlers preservados. |
+| [SO — painel arrastável fora da janela (VS-style)](https://stackoverflow.com/questions/2594473/how-do-you-create-a-panel-in-wpf-that-can-be-dragged-outside-the-main-window) | Técnica padrão: novo Window top-level + mover o controle para ele. | Janela flutuante criada sob demanda com Owner=MainWindow; conteúdo vai num ScrollViewer próprio. |
+| [Resolume — Decks/Files](https://resolume.com/support/en/decks) | Conceito de painéis/docks desacopláveis do fluxo principal. | Inspiração de produto: inspector destacável por aba, não por sub-painel (menor superfície de risco). |

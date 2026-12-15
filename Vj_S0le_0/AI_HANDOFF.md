@@ -616,3 +616,7 @@ Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
 ### I9 — media browser (entregue)
 - MEDIA BANK na aba FONTES: clipes do MediaBank do projeto; clique envia à cena; + adicionar / ⟳ scan. ADR-007. Suite 213/213.
 - Melhorias futuras registradas: thumbnails de video no banco, drag&drop real, favoritos/pastas raiz (padrao Resolume Files panel).
+
+### I6 fatia 1 — paineis flutuantes (entregue)
+- ⧉ na linha LAYOUT: aba ativa do inspector vira Window flutuante (reparent, nao clone). Fechar janela ou clicar placeholder re-doca. Nao persiste em workspace (ver ADR-008). Suite 214/214.
+- Backlog I6: destacar sub-secoes, lembrar posicao, drag-out.

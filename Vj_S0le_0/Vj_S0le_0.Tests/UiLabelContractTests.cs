@@ -335,4 +335,19 @@ public class UiLabelContractTests
         Assert.Contains("AddMediaBankEntries", scenes);
         Assert.Contains("AddVideoFilesToScene", cs);
     }
+
+    [Fact]
+    public void FloatingPanel_IsWired()
+    {
+        var xaml = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.xaml"));
+        var cs = ReadMainWindowCode();
+
+        // I6: botão ⧉ destaca a aba ativa do inspector em Window flutuante;
+        // re-dock via fechar a janela ou clicar no placeholder.
+        Assert.Contains("FloatPanelBtn", xaml);
+        Assert.Contains("FloatPanelBtn_Click", xaml);
+        Assert.Contains("ToggleFloatPanel", cs);
+        Assert.Contains("RedockFloatPanel", cs);
+        Assert.Contains("_floatElements", cs);
+    }
 }

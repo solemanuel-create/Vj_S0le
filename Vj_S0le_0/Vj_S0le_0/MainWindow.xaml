@@ -1111,6 +1111,9 @@
                                 <Button x:Name="WorkspaceDeleteBtn" Style="{StaticResource SegBtn}" Padding="5,1" Margin="3,0,0,0"
                                         Click="WorkspaceDeleteBtn_Click"
                                         ToolTip="Remove o workspace salvo selecionado (presets embutidos não podem ser removidos)"><TextBlock Text="×" FontSize="9" FontWeight="Bold"/></Button>
+                                <Button x:Name="FloatPanelBtn" Style="{StaticResource SegBtn}" Padding="5,1" Margin="6,0,0,0"
+                                        Click="FloatPanelBtn_Click"
+                                        ToolTip="I6: destaca a aba ativa do inspector numa janela flutuante — clique de novo ou no placeholder para trazer de volta"><TextBlock Text="⧉" FontSize="9" FontWeight="Bold"/></Button>
                             </StackPanel>
                         </StackPanel>
                     </Border>

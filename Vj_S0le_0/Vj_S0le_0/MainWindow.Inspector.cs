@@ -29,9 +29,11 @@ public partial class MainWindow
     // aba que o operador usava naquele contexto — default "mapa" nos dois.
     private string _inspectorTabLive = "mapa";
     private string _inspectorTabMapping = "mapa";
+    private string _activeInspectorTab = "mapa";
 
     private void ShowInspectorTab(string tab)
     {
+        _activeInspectorTab = tab;
         var visible = new Dictionary<string, bool>
         {
             ["fontes"] = tab == "fontes",
@@ -41,12 +43,20 @@ public partial class MainWindow
             ["sistemaa"] = tab == "sistema",
             ["saida"] = tab == "saida",
         };
-        if (TabPanelFontes != null) TabPanelFontes.Visibility = visible["fontes"] ? Visibility.Visible : Visibility.Collapsed;
-        if (TabPanelMapa != null) TabPanelMapa.Visibility = visible["mapa"] ? Visibility.Visible : Visibility.Collapsed;
-        if (TabPanelLuz != null) TabPanelLuz.Visibility = visible["luz"] ? Visibility.Visible : Visibility.Collapsed;
-        if (TabPanelSchedule != null) TabPanelSchedule.Visibility = visible["schedule"] ? Visibility.Visible : Visibility.Collapsed;
-        if (TabPanelSistemaA != null) TabPanelSistemaA.Visibility = visible["sistemaa"] ? Visibility.Visible : Visibility.Collapsed;
-        if (TabPanelSaida != null) TabPanelSaida.Visibility = visible["saida"] ? Visibility.Visible : Visibility.Collapsed;
+        // I6: painéis flutuantes (reparented p/ Window própria) são imunes ao
+        // Visibility do inspector — senão a janela abriria em branco ao trocar
+        // de aba. _floatElements vive em MainWindow.Float.cs.
+        void SetPanelVis(FrameworkElement? p, bool on)
+        {
+            if (p != null && !_floatElements.Contains(p))
+                p.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        }
+        SetPanelVis(TabPanelFontes, visible["fontes"]);
+        SetPanelVis(TabPanelMapa, visible["mapa"]);
+        SetPanelVis(TabPanelLuz, visible["luz"]);
+        SetPanelVis(TabPanelSchedule, visible["schedule"]);
+        SetPanelVis(TabPanelSistemaA, visible["sistemaa"]);
+        SetPanelVis(TabPanelSaida, visible["saida"]);
 
         void Style(Button? b, bool on)
         {
