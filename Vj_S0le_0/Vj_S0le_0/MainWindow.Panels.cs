@@ -91,10 +91,25 @@ public partial class MainWindow
         if (sl == null || layer == null) return;
         var px = Math.Clamp(pos.X / LayerXYPad.ActualWidth, 0.0, 1.0);
         var py = Math.Clamp(pos.Y / LayerXYPad.ActualHeight, 0.0, 1.0);
-        var w = layer.RectW;
-        var h = layer.RectH;
-        var x = Math.Clamp(px - w * 0.5, 0.0, 1.0 - w);
-        var y = Math.Clamp(py - h * 0.5, 0.0, 1.0 - h);
+        double x, y, w, h;
+        if (System.Windows.Input.Keyboard.Modifiers.HasFlag(System.Windows.Input.ModifierKeys.Shift))
+        {
+            // Shift+drag = resize a partir do centro atual (funciona p/ shader
+            // generativo e mídia — SetLayerRect não distingue o tipo da layer).
+            var cx = layer.RectX + layer.RectW * 0.5;
+            var cy = layer.RectY + layer.RectH * 0.5;
+            w = Math.Clamp(Math.Abs(px - cx) * 2.0, 0.02, 1.0);
+            h = Math.Clamp(Math.Abs(py - cy) * 2.0, 0.02, 1.0);
+            x = Math.Clamp(cx - w * 0.5, 0.0, 1.0 - w);
+            y = Math.Clamp(cy - h * 0.5, 0.0, 1.0 - h);
+        }
+        else
+        {
+            w = layer.RectW;
+            h = layer.RectH;
+            x = Math.Clamp(px - w * 0.5, 0.0, 1.0 - w);
+            y = Math.Clamp(py - h * 0.5, 0.0, 1.0 - h);
+        }
         if (_scenes.SetLayerRect(sl, x, y, w, h))
         {
             _project.MarkDirty("layer-rect");

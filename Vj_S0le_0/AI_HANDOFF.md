@@ -626,3 +626,6 @@ Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
 
 ### Deck pads + video + APC (entregue)
 - // PADS clip-cell (thumb+opacidade real); formatos MF completos; slot por orientacao; preset APC mkII/apcmini corrigido. ADR-009. Suite 214/214. App Debug precisa rebuild p/ validar.
+
+### Fix video distorcido + resize XY
+- FitMode="fit" nas layers de orientacao (letterbox); Shift+drag no LAYER XY pad redimensiona (antes so movia). Suite 214/214.

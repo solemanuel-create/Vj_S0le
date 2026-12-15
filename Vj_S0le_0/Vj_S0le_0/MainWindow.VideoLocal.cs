@@ -176,6 +176,10 @@ public partial class MainWindow
                 Math.Abs(data.RectW - rw) > 0.001 || Math.Abs(data.RectH - rh) > 0.001)
             {
                 data.RectX = nx; data.RectY = ny; data.RectW = rw; data.RectH = rh;
+                // "fit" (letterbox) dentro do rect: o slot calculado assume
+                // palco ~16:9 — sem isso, viewports de outra proporção fariam
+                // o cover cortar/distorcer o vídeo.
+                data.FitMode = "fit";
                 changed = true;
             }
         }
