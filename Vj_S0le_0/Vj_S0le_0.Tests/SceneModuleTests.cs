@@ -91,4 +91,45 @@ public class SceneModuleTests : IDisposable
             scenes.Layers.Select(l => l.Data!.Name).ToArray());
         Assert.Same(scene.Layers[1], scenes.Layers[1].Data);
     }
+
+    [Fact]
+    public void AddLayer_EmptyLayerResolvesTransparent_AndIsSelectable()
+    {
+        var (scenes, project) = Create();
+        var added = scenes.AddLayer();
+        Assert.NotNull(added);
+        Assert.Equal("", added!.MediaUri);
+
+        // A layer sem MediaUri precisa aparecer na lista resolvida (senão o
+        // botão "+" criaria uma layer invisível e impossível de selecionar).
+        var resolved = scenes.Layers.Single(l => ReferenceEquals(l.Data, added));
+        Assert.IsType<EmptyMediaSource>(resolved.Source);
+        Assert.Equal(2, resolved.Source.Width);
+        Assert.Equal(MediaSourceState.Ready, resolved.Source.State);
+    }
+
+    [Fact]
+    public void RemoveLayer_RemovesFromScene_AndRebuildsResolvedList()
+    {
+        var (scenes, project) = Create();
+        var scene = project.Current.Scenes[scenes.ActiveSceneIndex];
+        scene.Layers.Add(Layer("keep", "img:keep.png"));
+        var victim = scenes.AddLayer()!;
+        scenes.Reapply();
+        Assert.Equal(2, scenes.Layers.Count);
+
+        var resolvedVictim = scenes.Layers.Single(l => ReferenceEquals(l.Data, victim));
+        Assert.True(scenes.RemoveLayer(resolvedVictim));
+
+        Assert.Single(scene.Layers);
+        Assert.Single(scenes.Layers);
+        Assert.Equal("keep", scenes.Layers[0].Data!.Name);
+    }
+
+    [Fact]
+    public void RemoveLayer_UnknownLayer_ReturnsFalse()
+    {
+        var (scenes, _) = Create();
+        Assert.False(scenes.RemoveLayer(new SceneLayer(new EmptyMediaSource(), 1.0, null)));
+    }
 }

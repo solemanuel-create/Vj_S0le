@@ -70,8 +70,8 @@ public sealed class SceneModule : IModule
             {
                 foreach (var layer in scenes[index].Layers)
                 {
-                    if (!layer.Visible || string.IsNullOrWhiteSpace(layer.MediaUri)) continue;
-                    var source = _media.Resolve(layer.MediaUri);
+                    if (!layer.Visible) continue;
+                    var source = ResolveLayerSource(layer, _media);
                     list.Add(new SceneLayer(source, Math.Clamp(layer.Opacity, 0.0, 1.0), layer));
                 }
             }
@@ -538,6 +538,94 @@ public sealed class SceneModule : IModule
         }
     }
 
+    /// <summary>
+    /// Add an empty layer to a scene (default: active). The layer carries no
+    /// MediaUri — it resolves to a transparent <see cref="EmptyMediaSource"/>
+    /// so it shows up in the // LAYERS list and stays selectable until real
+    /// content (media or generative shader) is assigned. Returns the new
+    /// LayerData (null when the scene index is invalid). Caller marks dirty
+    /// is NOT needed — this method marks it.
+    /// </summary>
+    public LayerData? AddLayer(int sceneIndex = -1)
+    {
+        lock (_gate)
+        {
+            var scenes = _project.Current.Scenes;
+            var idx = sceneIndex >= 0 ? sceneIndex : ActiveSceneIndex;
+            if (idx < 0 || idx >= scenes.Count) return null;
+            var layer = new LayerData
+            {
+                Name = $"layer {scenes[idx].Layers.Count + 1}",
+                Opacity = 1.0,
+                Visible = true,
+                Loop = "loop",
+                Speed = 1.0
+            };
+            scenes[idx].Layers.Add(layer);
+            InvalidateWallCache();
+            if (idx == ActiveSceneIndex) RebuildLayers(ActiveSceneIndex);
+            _project.MarkDirty("layer-add");
+            _logger.Info($"[Scenes] added empty layer '{layer.Name}' scene={idx} total={scenes[idx].Layers.Count}");
+            return layer;
+        }
+    }
+
+    /// <summary>
+    /// Remove a layer addressed by its resolved <see cref="SceneLayer"/> (or
+    /// raw <see cref="LayerData"/>) from the active scene. Device sources
+    /// (webcam:/ndi:/kinect:) are released when no remaining layer in ANY
+    /// scene still uses the URI — file sources stay cached like on a scene
+    /// switch. Returns false when the layer is not found.
+    /// </summary>
+    public bool RemoveLayer(SceneLayer layer)
+    {
+        lock (_gate) { return RemoveLayerData(FindActiveLayerData(layer)); }
+    }
+
+    /// <summary>Remove by raw data — caller must hold _gate or call RemoveLayer.</summary>
+    private bool RemoveLayerData(LayerData? target)
+    {
+        lock (_gate)
+        {
+            if (target == null) return false;
+            var scenes = _project.Current.Scenes;
+            if (ActiveSceneIndex < 0 || ActiveSceneIndex >= scenes.Count) return false;
+            var layers = scenes[ActiveSceneIndex].Layers;
+            if (!layers.Remove(target)) return false;
+
+            var uri = target.MediaUri;
+            var releaseDevice = !string.IsNullOrWhiteSpace(uri) &&
+                (uri.StartsWith("webcam:", StringComparison.OrdinalIgnoreCase) ||
+                 uri.StartsWith("ndi:", StringComparison.OrdinalIgnoreCase) ||
+                 uri.StartsWith("kinect:", StringComparison.OrdinalIgnoreCase)) &&
+                !scenes.Any(s => s.Layers.Any(l =>
+                    string.Equals(l.MediaUri, uri, StringComparison.OrdinalIgnoreCase)));
+
+            InvalidateWallCache();
+            RebuildLayers(ActiveSceneIndex);
+            _project.MarkDirty("layer-remove");
+            _logger.Info($"[Scenes] removed layer '{target.Name}' scene={ActiveSceneIndex} remaining={layers.Count}");
+            if (releaseDevice) _media.Release(uri!);
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Resolve the media source for a layer: empty MediaUri yields a
+    /// transparent placeholder (the layer exists but draws nothing) instead
+    /// of being filtered out — // LAYERS "+" creates such layers on purpose.
+    /// </summary>
+    private static IMediaSource ResolveLayerSource(LayerData layer, MediaModule media)
+    {
+        if (string.IsNullOrWhiteSpace(layer.MediaUri))
+        {
+            var empty = new EmptyMediaSource($"empty:{layer.Id}");
+            empty.Open();
+            return empty;
+        }
+        return media.Resolve(layer.MediaUri);
+    }
+
     /// <summary>Update video transport (loop mode, in/out points, speed) for a layer of the active scene.</summary>
     public bool SetLayerTransport(int layerIndex, string loop, double inPoint, double outPoint, double speed)
     {
@@ -637,8 +725,8 @@ public sealed class SceneModule : IModule
 
         foreach (var layer in scenes[index].Layers)
         {
-            if (!layer.Visible || string.IsNullOrWhiteSpace(layer.MediaUri)) continue;
-            var source = _media.Resolve(layer.MediaUri);
+            if (!layer.Visible) continue;
+            var source = ResolveLayerSource(layer, _media);
             _layers.Add(new SceneLayer(source, Math.Clamp(layer.Opacity, 0.0, 1.0), layer));
         }
     }

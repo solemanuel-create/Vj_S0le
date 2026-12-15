@@ -1543,8 +1543,18 @@
                             <Border Padding="12,8" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1">
                                 <DockPanel>
                                     <TextBlock Text="// LAYERS / INSPECTOR" Style="{StaticResource Lbl}"/>
-                                    <TextBlock x:Name="LayerSceneText" Text="scene --" Style="{StaticResource Mono}" FontSize="9"
-                                               Foreground="{StaticResource Faint}" HorizontalAlignment="Right"/>
+                                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                                        <Button x:Name="LayerAddBtn" Style="{StaticResource SegBtn}" Padding="6,1" Margin="0,0,3,0"
+                                                Click="LayerAddBtn_Click" ToolTip="Adiciona uma layer vazia na cena ativa (depois atribua mídia ou shader)">
+                                            <TextBlock Text="+" FontSize="9" FontWeight="Bold"/>
+                                        </Button>
+                                        <Button x:Name="LayerDelBtn" Style="{StaticResource SegBtn}" Padding="6,1" Margin="0,0,6,0"
+                                                Click="LayerDelBtn_Click" ToolTip="Remove a layer selecionada da cena ativa">
+                                            <TextBlock Text="−" FontSize="9" FontWeight="Bold"/>
+                                        </Button>
+                                        <TextBlock x:Name="LayerSceneText" Text="scene --" Style="{StaticResource Mono}" FontSize="9"
+                                                   Foreground="{StaticResource Faint}" VerticalAlignment="Center"/>
+                                    </StackPanel>
                                 </DockPanel>
                             </Border>
                             <StackPanel x:Name="LayerListPanel" Margin="6,4"/>

@@ -8476,6 +8476,51 @@ void main()
         StatusText.Text = $"Status: cena {idx + 1} criada";
     }
 
+    // ---- // LAYERS: add/remove de layers na cena ativa ----
+
+    private void LayerAddBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_scenes == null || _project == null) return;
+        var layer = _scenes.AddLayer();
+        if (layer == null)
+        {
+            StatusText.Text = "Status: nenhuma cena ativa para receber layer";
+            return;
+        }
+        SelectLayerByDataId(layer.Id);
+        _sceneSig = "";
+        RefreshLayers();
+        RefreshLayerMatrix();
+        RefreshMappingContext();
+        StatusText.Text = "Status: layer vazia criada — selecione-a e atribua mídia ou shader";
+    }
+
+    private void LayerDelBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_scenes == null || _project == null) return;
+        var resolved = _scenes.Layers;
+        if (_selectedLayerIndex < 0 || _selectedLayerIndex >= resolved.Count)
+        {
+            StatusText.Text = "Status: nenhuma layer selecionada";
+            return;
+        }
+        var layer = resolved[_selectedLayerIndex];
+        var name = layer.Data?.Name ?? layer.Source.Uri;
+        var r = System.Windows.MessageBox.Show(
+            $"Remover a layer \"{name}\" da cena ativa?\nEsta acao nao pode ser desfeita.",
+            "Remover layer", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+        if (r != MessageBoxResult.Yes) return;
+        if (_scenes.RemoveLayer(layer))
+        {
+            _selectedLayerIndex = 0;
+            _sceneSig = "";
+            RefreshLayers();
+            RefreshLayerMatrix();
+            RefreshMappingContext();
+            StatusText.Text = $"Status: layer \"{name}\" removida";
+        }
+    }
+
     private void SceneCell_MouseDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
     {
         if (sender is Button { Tag: int idx }) BeginSceneRename(idx);

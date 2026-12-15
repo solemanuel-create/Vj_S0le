@@ -4,13 +4,12 @@ Historico de mudancas no formato Keep a Changelog.
 
 ## [Unreleased]
 
-### Fixed
-- **VIDEO LOCAL — vídeo de pasta não aparecia / glitch (duas incoerências reais):**
-  - **Extensões:** o seletor aceitava `.mkv .m4v .wmv .ts .mpg .mpeg`, mas `MediaModule.VideoExts` só decodificava `.mp4 .webm .mov .avi` — qualquer outro formato virava `MissingMediaSource` (placeholder) na hora. Lista do `MediaModule` agora cobre todas as extensões do picker; MF decodifica MKV/ASF/MPEG-4/AVI nativamente no Win10+ e o que ele rejeitar ainda cai no fallback WPF `MediaPlayer` (referência: Microsoft Learn, "Supported Media Formats in Media Foundation" + "MKV support").
-  - **Aspecto:** `VideoPick_Click` não setava `MediaMode=Fit` — webcam/Kinect já forçavam Fit ao adicionar camada; vídeo de arquivo ficava no `Fill` default e **esticava** quando o aspecto diferia da saída. Agora segue a mesma regra dos demais caminhos de mídia.
-  - **Teste de contrato** `VideoPickDecodesEveryExtensionItOffersAndKeepsAspect` (UiLabelContractTests). Suíte **179/179**.
-
 ### Added
+- **// LAYERS — add/remove de layers (cenas/colunas já tinham):**
+  - Botões **+**/**−** no cabeçalho `// LAYERS / INSPECTOR`: `+` cria layer vazia na cena ativa, `−` remove a layer selecionada (com confirmação). Colunas (cenas) já tinham `+`/menu de contexto — agora os dois eixos da matriz têm gestão simétrica.
+  - **`EmptyMediaSource`** (`Media/`): placeholder transparente 2×2 para layer sem `MediaUri` — antes layers vazias eram filtradas da lista resolvida e uma layer "+" seria invisível/inutilizável. Agora resolve e aparece em `// LAYERS`, `// MATRIX` e no inspector até receber conteúdo (a atribuição de shader/mídia vem na fatia seguinte).
+  - **`SceneModule.AddLayer`/`RemoveLayer`**: endereçados por `LayerData`/`SceneLayer` (imunes a drift de índice); `RemoveLayer` libera fonte de dispositivo (`webcam:`/`ndi:`/`kinect:`) só quando nenhuma scene usa a URI — fontes de arquivo ficam em cache como na troca de cena. `RebuildLayers`/`LayersForScene` incluem layers vazias via `ResolveLayerSource`.
+  - **Testes:** 3 novos em `SceneModuleTests` (layer vazia resolve `EmptyMediaSource`/Ready, remoção reconstrói a lista, remoção de desconhecida retorna false). Suíte **182/182**.
 - **I1 fatia 1 — Inspector em abas contextuais (por visibilidade, sem mover `x:Name`):**
   - `// INSPECTOR` (ChromeRight) ganha barra de abas **FONTES / MAPA / LUZ / SISTEMA** no topo do scroll. Os grupos do painel foram envolvidos em 6 `TabPanel*` (`Fontes`, `Mapa`, `Luz`, `Schedule`, `SistemaA`, `SistemaB`); `ShowInspectorTab` alterna `Visibility` e o estilo `SegBtnOn/SegBtn` — **zero `x:Name` movido, zero binding quebrado** (decisão em DECISIONS.md; alternativas: reescrever scroll em 6 painéis = risco alto).
   - **FONTES** = CAMERA/SENSORES/NDI/Kinect/TRACKING · **MAPA** = LAYERS + MATRIX + MAPPING CONTEXT (default, é o trabalho principal) · **LUZ** = seção `// LIGHT` (DMX/fixtures/faders) · **SISTEMA** = SCHEDULE + OSC + WALL + PROGRAM OUT + AUDIO REATIVO + SAIDA/PROJETOR.
@@ -39,6 +38,10 @@ Historico de mudancas no formato Keep a Changelog.
 - **Diagnostico de UI**: inventario automatizado da interface (secoes, densidade por painel, handlers orfaos, bindings duplicados, tooltips) - ferramenta de trabalho para a secao 4 do README.
 
 ### Fixed
+- **VIDEO LOCAL — vídeo de pasta não aparecia / glitch (duas incoerências reais):**
+  - **Extensões:** o seletor aceitava `.mkv .m4v .wmv .ts .mpg .mpeg`, mas `MediaModule.VideoExts` só decodificava `.mp4 .webm .mov .avi` — qualquer outro formato virava `MissingMediaSource` (placeholder) na hora. Lista do `MediaModule` agora cobre todas as extensões do picker; MF decodifica MKV/ASF/MPEG-4/AVI nativamente no Win10+ e o que ele rejeitar ainda cai no fallback WPF `MediaPlayer` (referência: Microsoft Learn, "Supported Media Formats in Media Foundation" + "MKV support").
+  - **Aspecto:** `VideoPick_Click` não setava `MediaMode=Fit` — webcam/Kinect já forçavam Fit ao adicionar camada; vídeo de arquivo ficava no `Fill` default e **esticava** quando o aspecto diferia da saída. Agora segue a mesma regra dos demais caminhos de mídia.
+  - **Teste de contrato** `VideoPickDecodesEveryExtensionItOffersAndKeepsAspect` (UiLabelContractTests). Suíte **179/179**.
 - **Parser Art-Net do receptor de entrada (`DmxInput.TryParseArtNet`)**: lia Net/SubUni nos bytes errados (byte 13 = *Physical*, nao Net) e produzia o universo 48 em vez de 3 num pacote de universo 3. Corrigido para o layout do spec (byte 14 = Sub-Net<<4 | Universe, byte 15 = Net) - **bug pego pelo teste de roundtrip** contra o `DmxProtocol.BuildArtNetPacket` ja existente.
 
 ### Added (2026-12-14 — gestão de telas/slices + correção de cor na UI do mapping)
