@@ -7528,8 +7528,48 @@ void main()
     }
 
     // ---- Menu Configuracoes: abre/foca o painel certo (drivers/hardware/protocolos) ----
-    private void OpenInspectorExpander(Expander? exp)
+
+    /// <summary>
+    /// Abas contextuais do inspector (I1): alternam a visibilidade dos grupos
+    /// de paineis sem mover nenhum x:Name — handlers/bindings intactos.
+    /// "sistema" reune schedule + OSC + wall + program out + audio/saida.
+    /// </summary>
+    private void ShowInspectorTab(string tab)
     {
+        var visible = new Dictionary<string, bool>
+        {
+            ["fontes"] = tab == "fontes",
+            ["mapa"] = tab == "mapa",
+            ["luz"] = tab == "luz",
+            ["schedule"] = tab == "sistema",
+            ["sistemaa"] = tab == "sistema",
+            ["sistemab"] = tab == "sistema",
+        };
+        if (TabPanelFontes != null) TabPanelFontes.Visibility = visible["fontes"] ? Visibility.Visible : Visibility.Collapsed;
+        if (TabPanelMapa != null) TabPanelMapa.Visibility = visible["mapa"] ? Visibility.Visible : Visibility.Collapsed;
+        if (TabPanelLuz != null) TabPanelLuz.Visibility = visible["luz"] ? Visibility.Visible : Visibility.Collapsed;
+        if (TabPanelSchedule != null) TabPanelSchedule.Visibility = visible["schedule"] ? Visibility.Visible : Visibility.Collapsed;
+        if (TabPanelSistemaA != null) TabPanelSistemaA.Visibility = visible["sistemaa"] ? Visibility.Visible : Visibility.Collapsed;
+        if (TabPanelSistemaB != null) TabPanelSistemaB.Visibility = visible["sistemab"] ? Visibility.Visible : Visibility.Collapsed;
+
+        void Style(Button? b, bool on)
+        {
+            if (b != null) b.Style = (Style)FindResource(on ? "SegBtnOn" : "SegBtn");
+        }
+        Style(TabFontesBtn, tab == "fontes");
+        Style(TabMapaBtn, tab == "mapa");
+        Style(TabLuzBtn, tab == "luz");
+        Style(TabSistemaBtn, tab == "sistema");
+    }
+
+    private void InspectorTab_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string tab }) ShowInspectorTab(tab);
+    }
+
+    private void OpenInspectorExpander(Expander? exp, string? tab = null)
+    {
+        if (tab != null) ShowInspectorTab(tab);
         if (exp != null)
         {
             exp.IsExpanded = true;
@@ -7546,6 +7586,7 @@ void main()
 
     private void CfgCamera_Click(object sender, RoutedEventArgs e)
     {
+        ShowInspectorTab("fontes");
         OpenInspectorExpander(null);
         if (CameraRefreshBtn != null) CameraRefreshBtn.BringIntoView();
         StatusText.Text = "Status: camera / sensores (painel direito)";
@@ -7553,6 +7594,7 @@ void main()
 
     private void CfgKinect_Click(object sender, RoutedEventArgs e)
     {
+        ShowInspectorTab("fontes");
         OpenInspectorExpander(KinectSectionExp);
         StatusText.Text = "Status: Kinect (painel direito)";
     }
@@ -7564,10 +7606,10 @@ void main()
         StatusText.Text = "Status: MIDI learn/map (Ctrl+M)";
     }
 
-    private void CfgOsc_Click(object sender, RoutedEventArgs e) => OpenInspectorExpander(OscSectionExp);
+    private void CfgOsc_Click(object sender, RoutedEventArgs e) => OpenInspectorExpander(OscSectionExp, "sistema");
     private void CfgLight_Click(object sender, RoutedEventArgs e)
     {
-        if (_project == null || _lighting == null) { OpenInspectorExpander(LightSectionExp); return; }
+        if (_project == null || _lighting == null) { OpenInspectorExpander(LightSectionExp, "luz"); return; }
         try
         {
             var win = new Lighting.LightingConfigWindow(_project, _lighting) { Owner = this };
@@ -7578,10 +7620,10 @@ void main()
         catch (Exception ex)
         {
             _logger?.Warn($"[Lighting] config window falhou: {ex.Message}");
-            OpenInspectorExpander(LightSectionExp);
+            OpenInspectorExpander(LightSectionExp, "luz");
         }
     }
-    private void CfgProgramOut_Click(object sender, RoutedEventArgs e) => OpenInspectorExpander(ProgramOutSectionExp);
+    private void CfgProgramOut_Click(object sender, RoutedEventArgs e) => OpenInspectorExpander(ProgramOutSectionExp, "sistema");
 
     private void HelpClose_Click(object sender, RoutedEventArgs e)
     {

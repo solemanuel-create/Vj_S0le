@@ -1557,3 +1557,26 @@ Build Release: 0 avisos/0 erros. Suíte: 176/176 em cópia isolada do repo,
 porque a instância antiga `Vj_S0le_0.exe` (PID 21948, elevada) travava o
 apphost no `bin/Release` original — `Stop-Process` e `taskkill /F` retornaram
 "acesso negado"; a cópia preservou a raiz do projeto que os testes leem.
+
+---
+
+## ADR — I1 fatia 1: abas do inspector por visibilidade (sem mover x:Name)
+
+**Data:** 2026-12-15
+**Status:** Aceito (aplicado)
+**Contexto:** I1 propunha reduzir o `ChromeRight` (127 controles, 33 % da UI num unico scroll) para 6 abas contextuais. A alternativa literal da proposta (reorganizar o scroll em paineis/abas com os controles dentro) exige mover dezenas de `x:Name` entre containers — e binding WPF quebrado por engano **nao e acusado pelo compilador** (ja registrado como risco na ADR da secao 4).
+
+**Decisao:** implementar as abas como **camada de visibilidade**: os grupos existentes do scroll foram envolvidos em 6 `StackPanel x:Name=TabPanel*` (Fontes, Mapa, Luz, Schedule, SistemaA, SistemaB) e `ShowInspectorTab` alterna `Visibility` + estilo `SegBtnOn/SegBtn`. Nenhum `x:Name` foi movido, renomeado ou reaninhado em relacao a handlers/bindings.
+
+**Mapeamento das 4 abas:**
+- FONTES = camera/sensores/NDI/Kinect/tracking (`TabPanelFontes`)
+- MAPA = layers + matrix + mapping context (`TabPanelMapa`) — **default**, e o trabalho principal do workspace LIVE
+- LUZ = secao // LIGHT (`TabPanelLuz`)
+- SISTEMA = schedule + OSC + wall + program out + audio reativo + saida/projetor (`TabPanelSchedule` + `TabPanelSistemaA` + `TabPanelSistemaB` — sistema e' um grupo heterogeneo; uma aba por dominio real ficaria com 7 abas)
+
+Menus de Configuracoes (`CfgOsc_Click`, `CfgProgramOut_Click` → sistema; `CfgLight_Click` → luz; `CfgCamera_Click`, `CfgKinect_Click` → fontes) chamam `ShowInspectorTab` via parametro opcional de `OpenInspectorExpander` antes de expandir/focar — o menu continua levando o operador ao painel certo mesmo com a aba fechada.
+
+**Alternativas rejeitadas:** (a) reescrever o scroll em 6 `ScrollViewer`/paineis reais — e a visao final da I1, mas e' fatia posterior com parser de XAML/C# real e smoke por fatia (a tentativa de split de `MainWindow.xaml.cs` com parser caseiro ja falhou e foi revertida); (b) 6 abas em vez de 4 — schedule e' ocasional e OSC/wall/program-out/audio/saida sao todos 'sistema'; 4 abas ja reduzem o scroll visivel a ~1/3 e o custo cognitivo e menor; (c) persistir a aba ativa no projeto — estado de UI efemero, nao entra no schema por enquanto.
+
+**Trade-offs/riscos:** a aba SISTEMA ainda e' longa (schedule+OSC+wall+program-out+audio+saida) — aceitavel porque esses paineis sao `Expander` collapsed por default; mitigacao futura = subdividir SISTEMA ou default contextual por workspace (LIVE→MAPA, MAP→MAPA, luz ligada→LUZ). `BringIntoView` de handlers que apontam para paineis colapsados continua funcionando porque a aba e' ativada antes no caminho `Cfg*`. Contrato em `UiLabelContractTests.InspectorTabsCoverEveryScrollSection` impede regressao de cobertura.
+

@@ -76,4 +76,26 @@ public class UiLabelContractTests
         Assert.Contains("Não apaga a iluminação — use BLACKOUT em // LIGHT", xaml);
         Assert.Contains("são ações separadas por design", xaml);
     }
+
+    [Fact]
+    public void InspectorTabsCoverEveryScrollSection()
+    {
+        var xaml = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.xaml"));
+        var cs = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.xaml.cs"));
+
+        // I1 fatia 1: abas por visibilidade — todo grupo do scroll precisa
+        // estar dentro de um TabPanel*, e o handler precisa cobrir as 4 abas.
+        foreach (var panel in new[]
+                 {
+                     "TabPanelFontes", "TabPanelMapa", "TabPanelLuz",
+                     "TabPanelSchedule", "TabPanelSistemaA", "TabPanelSistemaB"
+                 })
+            Assert.Contains(panel, xaml);
+
+        foreach (var tab in new[] { "fontes", "mapa", "luz", "sistema" })
+            Assert.Contains($"\"{tab}\"", cs);
+
+        Assert.Contains("InspectorTab_Click", cs);
+        Assert.Contains("ShowInspectorTab", cs);
+    }
 }

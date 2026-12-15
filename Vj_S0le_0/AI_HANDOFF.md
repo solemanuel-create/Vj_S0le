@@ -51,6 +51,14 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - **Diagnóstico vídeo × iluminação × 4 HDMI (somente-leitura):** isolamento confirmado — `Lighting-DMX` publica `SenderFrame` imutável e nunca lê universos vivos; render thread não faz I/O DMX; `LightingBandAnalyzer` é independente do analisador dos shaders. **Atenção operacional:** `PANIC` corta vídeo/FX/cinema, **não** corta a luz — use `LIGHTING BLACKOUT` na subjanela para escuridão total. `ProgramOut` e `Wall` são caminhos alternativos no mesmo FBO; escolha um por show. Porta `COM3` e UDP 6454/5568 não têm arbitragem. Contradição latente `sl3000` registrada em **⚔️ Conflitos** acima (aguarda decisão; nenhum código alterado).
 - **Próximos cortes:** integrar o diagnóstico dos shaders/parâmetros que sumiram (agente dedicado), fechar I4 (68 tooltips) e I1 (inspector em 6 abas), sempre com build+teste por fatia.
 
+### 2026-12-15 — `[IA-devin]` I1 fatia 1: inspector em abas contextuais
+
+- **Pedido do usuário:** continuar a otimização da interface (README seção 4, item I1).
+- **Entregue:** barra de abas **FONTES / MAPA / LUZ / SISTEMA** no topo do `// INSPECTOR`; grupos do scroll envolvidos em 6 `TabPanel*` (`Fontes`, `Mapa`, `Luz`, `Schedule`, `SistemaA`, `SistemaB`) com `Visibility` alternada por `ShowInspectorTab` — **nenhum `x:Name` movido** (ADR em `DECISIONS.md`). MAPA é a aba default (layers+matrix+mapping context). Menus `CfgOsc`/`CfgProgramOut`→sistema, `CfgLight`→luz, `CfgCamera`/`CfgKinect`→fontes via parâmetro `tab` de `OpenInspectorExpander`.
+- **Validação:** build Debug limpo; suíte **178/178** em cópia isolada (`%TEMP%\vjs0le_tests`) — PID 21948 continua travando o apphost Release original. Contrato novo `InspectorTabsCoverEveryScrollSection` em `UiLabelContractTests`.
+- **Próximas fatias I1:** subdividir SISTEMA (schedule/osc/wall/audio/saida) ou default contextual por workspace; a visão final (6 painéis reais com controles dentro) continua dependente de parser XAML/C# real — a tentativa caseira já falhou uma vez.
+- **Working tree:** WIP de outras IAs intacto e **não commitado** (`LightingConfigWindow.*`, `DmxInput.cs`, `QlcInterop.cs`, `LightingInteropTests.cs`, `QlcExportTool.cs` — interop DMX schema v21). Este commit staged apenas `MainWindow.xaml`, `MainWindow.xaml.cs`, `UiLabelContractTests.cs` e docs.
+
 ### ⏸️ Retomar depois — pendências Kinect (ver KNOWN_ISSUES.md)
 
 1. **`kinect:player` — validação física pendente:** fix do bridge commitado

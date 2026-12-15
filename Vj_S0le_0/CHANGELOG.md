@@ -5,6 +5,11 @@ Historico de mudancas no formato Keep a Changelog.
 ## [Unreleased]
 
 ### Added
+- **I1 fatia 1 — Inspector em abas contextuais (por visibilidade, sem mover `x:Name`):**
+  - `// INSPECTOR` (ChromeRight) ganha barra de abas **FONTES / MAPA / LUZ / SISTEMA** no topo do scroll. Os grupos do painel foram envolvidos em 6 `TabPanel*` (`Fontes`, `Mapa`, `Luz`, `Schedule`, `SistemaA`, `SistemaB`); `ShowInspectorTab` alterna `Visibility` e o estilo `SegBtnOn/SegBtn` — **zero `x:Name` movido, zero binding quebrado** (decisão em DECISIONS.md; alternativas: reescrever scroll em 6 painéis = risco alto).
+  - **FONTES** = CAMERA/SENSORES/NDI/Kinect/TRACKING · **MAPA** = LAYERS + MATRIX + MAPPING CONTEXT (default, é o trabalho principal) · **LUZ** = seção `// LIGHT` (DMX/fixtures/faders) · **SISTEMA** = SCHEDULE + OSC + WALL + PROGRAM OUT + AUDIO REATIVO + SAIDA/PROJETOR.
+  - Menus Configurações agora **ativam a aba certa** antes de abrir o expander (`CfgOsc`/`CfgProgramOut`→sistema, `CfgLight`→luz, `CfgCamera`/`CfgKinect`→fontes); `OpenInspectorExpander` ganhou parâmetro `tab` opcional.
+  - **Teste de contrato** `InspectorTabsCoverEveryScrollSection` (UiLabelContractTests): garante os 6 painéis e as 4 abas no code-behind. Suíte **178/178**.
 - **README - secao 4 "Arquitetura de interface" (proposta documentada, sem aplicar layout):**
   - **Inventario medido** (parser do `MainWindow.xaml` + `MainWindow.xaml.cs`): 748 controles de UI, 383 nomeados, 194 handlers (177 no XAML, 16 por `AddHandler`, **1 codigo morto** = `CfgWall_Click`), 48 sliders, 11 `Expander` no inspector, **144 tooltips de 748 (19 %)**, e `ChromeRight` concentrando **127 controles (33 % da UI)** num unico scroll.
   - **Mapa A-H** (grid / layers / columns / inspector / transporte / efeitos / media browser / top bar) com o diagnostico de onde cada modulo vive hoje.

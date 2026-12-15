@@ -143,7 +143,7 @@ Se alguma resposta for ?n?o?, reescreva a solu??o.
 > - **Diagnostico geral da UI:** 160 handlers no XAML, **0 ausentes** no code-behind, **0 botoes sem acao** (4 suspeitos eram falso positivo do parser), 39 `MenuItem` com handler presente. O problema relatado nao era wiring morto, era vocabulario ambiguo.
 > - **Validacao:** build Release **0 avisos / 0 erros**; suite **176/176 aprovada** em copia isolada do repositorio (`%LOCALAPPDATA%\Temp\opencode\vj-full-check`) porque o apphost no `bin/Release` original esta travado por `Vj_S0le_0.exe` PID 21948 (instancia elevada; `Stop-Process`/`taskkill /F` negados pelo SO mesmo com autorizacao do usuario). Aviso pre-existente `xUnit1013` em `QlcExportTool.cs` (WIP de outra IA) permanece.
 > - **Working tree (atencao para proxima IA):** alem dos arquivos de UI/README/CHANGELOG/ADRs, ha WIP nao-meu de interop DMX (`Vj_S0le_0/Lighting/LightingConfigWindow.*`, `Vj_S0le_0/Lighting/DmxInput.cs`, `Vj_S0le_0/Lighting/QlcInterop.cs`, `Vj_S0le_0.Tests/LightingInteropTests.cs`, `Vj_S0le_0.Tests/QlcExportTool.cs`). `MainWindow.xaml.cs` chegou a ficar corrompido/mojibake em rodada anterior e foi restaurado do HEAD; nao propagar essa corrupcao.
-> - **Proximo corte (ordem recomendada):** fechar I4 restante (68) e I1 (inspector em 6 abas contextuais, por fatia, build+teste a cada fatia). Separado da UI: `ShaderLibrary/audio-rings.fs` e "sumiram parametros dos shaders" (agente dedicado); conflito DMX<->video diagnosticado como **isolado**, com uma contradicao latente `sl3000` em `LightingModule.SendSerial:766` aguardando decisao humana (ver `AI_HANDOFF.md`, secao Conflitos).
+> - **Proximo corte (ordem recomendada):** fechar I4 restante (68) e continuar I1 (abas do inspector — **fatia 1 entregue em 2026-12-15**: abas FONTES/MAPA/LUZ/SISTEMA por visibilidade, sem mover `x:Name`; ver CHANGELOG). Separado da UI: `ShaderLibrary/audio-rings.fs` e "sumiram parametros dos shaders" (agente dedicado); conflito DMX<->video diagnosticado como **isolado**, com uma contradicao latente `sl3000` em `LightingModule.SendSerial:766` aguardando decisao humana (ver `AI_HANDOFF.md`, secao Conflitos).
 > A linha de base abaixo foi **medida no código atual** (inventário automatizado
 > sobre `MainWindow.xaml` + `MainWindow.xaml.cs`), e cada item é fundamentado em
 > referência real da comunidade (Resolume, Ableton, MadMapper, TouchDesigner,
@@ -241,6 +241,8 @@ que ocupa a tela toda — é didactic, fecha com `Esc`).
 ---
 
 #### I1 — Inspector: de 1 scroll de 127 controles para 6 abas contextuais
+
+> **Status (2026-12-15, `[IA-devin]`): fatia 1 entregue** — abas FONTES / MAPA / LUZ / SISTEMA no topo do `ChromeRight`, por **visibilidade** dos grupos existentes (6 `TabPanel*`), sem mover nenhum `x:Name`. Menus de Configurações ativam a aba certa. Próximas fatias possíveis: subdividir SISTEMA (schedule/osc/wall/audio) e default contextual por workspace.
 
 **ANTES**
 

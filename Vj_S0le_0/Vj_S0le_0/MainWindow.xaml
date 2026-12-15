@@ -1047,13 +1047,40 @@
             <Border x:Name="ChromeRight" Grid.Column="2" Background="{StaticResource Panel}" BorderBrush="{StaticResource Hairline}" BorderThickness="1,0,0,0">
                 <Grid>
                     <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
 
-                    <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto">
+                    <!-- Abas contextuais do inspector (I1): visibilidade, sem mover x:Name.
+                         FONTES=camera/NDI/video/kinect/tracking · MAPA=layers/matrix/mapping ·
+                         LUZ=// LIGHT · SISTEMA=schedule/osc/wall/program out/audio/saída -->
+                    <Border Grid.Row="0" Padding="10,6" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="// INSPECTOR" Style="{StaticResource Lbl}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <Button x:Name="TabFontesBtn" Style="{StaticResource SegBtn}" Padding="8,2" Margin="0,0,4,0"
+                                    Click="InspectorTab_Click" Tag="fontes" ToolTip="Fontes: câmera, NDI, vídeo local, Kinect e tracking">
+                                <TextBlock Text="FONTES" FontSize="8" FontWeight="Bold"/>
+                            </Button>
+                            <Button x:Name="TabMapaBtn" Style="{StaticResource SegBtnOn}" Padding="8,2" Margin="0,0,4,0"
+                                    Click="InspectorTab_Click" Tag="mapa" ToolTip="Mapa: layers, matriz cena×layer e contexto de mapeamento">
+                                <TextBlock Text="MAPA" FontSize="8" FontWeight="Bold"/>
+                            </Button>
+                            <Button x:Name="TabLuzBtn" Style="{StaticResource SegBtn}" Padding="8,2" Margin="0,0,4,0"
+                                    Click="InspectorTab_Click" Tag="luz" ToolTip="Luz: painel // LIGHT (DMX, fixtures, patches, sonda)">
+                                <TextBlock Text="LUZ" FontSize="8" FontWeight="Bold"/>
+                            </Button>
+                            <Button x:Name="TabSistemaBtn" Style="{StaticResource SegBtn}" Padding="8,2"
+                                    Click="InspectorTab_Click" Tag="sistema" ToolTip="Sistema: schedule, OSC, wall, program out, áudio e saída/projetor">
+                                <TextBlock Text="SISTEMA" FontSize="8" FontWeight="Bold"/>
+                            </Button>
+                        </StackPanel>
+                    </Border>
+
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
                         <StackPanel>
+                            <StackPanel x:Name="TabPanelFontes">
                             <Border Padding="12,9" BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,1" Background="#121821">
                                 <DockPanel>
                                     <TextBlock Text="CAMERA / SENSORES (fonte)" Style="{StaticResource Lbl}"/>
@@ -1177,6 +1204,8 @@
                                                Foreground="{StaticResource Muted}" Margin="0,4,0,0" TextWrapping="Wrap"/>
                                 </StackPanel>
                             </Border>
+                            </StackPanel>
+                            <StackPanel x:Name="TabPanelSchedule" Visibility="Collapsed">
                             <Expander x:Name="ScheduleSectionExp" IsExpanded="False" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1" Padding="0">
                                 <Expander.Header>
                                     <DockPanel Margin="12,4,12,0">
@@ -1233,6 +1262,8 @@
                                                Foreground="{StaticResource Muted}" Margin="0,4,0,0" TextWrapping="Wrap"/>
                                 </StackPanel>
                             </Expander>
+                            </StackPanel>
+                            <StackPanel x:Name="TabPanelLuz" Visibility="Collapsed">
                             <Expander x:Name="LightSectionExp" IsExpanded="False" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1" Padding="0">
                                 <Expander.Header>
                                     <DockPanel Margin="12,4,12,0">
@@ -1418,6 +1449,8 @@
                                                Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}" Margin="0,2,0,0"/>
                                 </StackPanel>
                             </Expander>
+                            </StackPanel>
+                            <StackPanel x:Name="TabPanelSistemaA" Visibility="Collapsed">
                             <Expander x:Name="OscSectionExp" IsExpanded="False" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1" Padding="0">
                                 <Expander.Header>
                                     <DockPanel Margin="12,4,12,0">
@@ -1499,6 +1532,8 @@
                             </StackPanel>
                                 </StackPanel>
                             </Expander>
+                            </StackPanel>
+                            <StackPanel x:Name="TabPanelMapa">
                             <Border Padding="12,8" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1">
                                 <DockPanel>
                                     <TextBlock Text="// LAYERS / INSPECTOR" Style="{StaticResource Lbl}"/>
@@ -1721,7 +1756,9 @@
                                     </Expander>
                                 </StackPanel>
                             </Border>
+                            </StackPanel>
 
+                            <StackPanel x:Name="TabPanelSistemaB" Visibility="Collapsed">
                             <Border Padding="12,9" BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,1" Background="#121821">
                                 <DockPanel>
                                     <TextBlock Text="AUDIO REATIVO (niveis)" Style="{StaticResource Lbl}"/>
@@ -1896,11 +1933,12 @@
                                 </Button>
                                 </StackPanel>
                             </Expander>
+                            </StackPanel>
                         </StackPanel>
                     </ScrollViewer>
 
                     <!-- module status block (mantem os TextBlocks usados pelo code-behind) -->
-                    <Border Grid.Row="1" Padding="10,8" BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,0">
+                    <Border Grid.Row="2" Padding="10,8" BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,0">
                         <StackPanel>
                             <TextBlock Text="// STATUS DO SISTEMA" Style="{StaticResource Lbl}" Margin="0,0,0,4" Foreground="{StaticResource Acc}"/>
                             <TextBlock x:Name="GlText" Text="OpenGL: --" Style="{StaticResource Mono}" FontSize="9"
@@ -1964,7 +2002,7 @@
                         </StackPanel>
                     </Border>
 
-                    <Border Grid.Row="2" Padding="10,6" BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,0">
+                    <Border Grid.Row="3" Padding="10,6" BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,0">
                         <DockPanel>
                             <Ellipse x:Name="StatusLed" Width="5" Height="5" Fill="{StaticResource Green}" Margin="0,0,6,0"/>
                             <TextBlock x:Name="StatusText" Text="Status: inicializando..." Style="{StaticResource Mono}" FontSize="9"
