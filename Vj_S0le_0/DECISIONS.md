@@ -275,6 +275,27 @@ o PREVIEW deixa de ser espelho e passa a renderizar **a própria cena em audiç�
   direto (e a audição acompanha). Cena auditada marcada com `▸`/`· PV` e tag
   "CENA EM AUDIÇÃO" no monitor.
 
+#### Adendo 2 (mesmo dia) — draft descartável por layer (OBS Studio Mode)
+
+Edições visuais de layer durante a audição **não escrevem mais direto** no
+`LayerData` da cena: viram um **clone privado** (`_layerDrafts`, keyed por
+`LayerData.Id`, bound ao `SceneData.Id` da cena auditada) que `EditingLayers`
+aplica sobre a resolução cacheada — depois do `LayersForScene`, então **video
+wall e programa nunca veem o rascunho**.
+
+- **TAKE confirma** (`CommitLayerDrafts` roda antes do `Commit`/`RebuildLayers`
+  para o programa já nascer com os valores do rascunho); **DESCARTAR**
+  (`DiscardLayerDrafts`) ou sair da cena auditada descarta. Take em cena
+  diferente da auditada também descarta — rascunho nunca commita "no lugar
+  errado".
+- **Escopo do draft = visual por layer:** opacidade, rect, `gen_mode`. Estrutural
+  (add/remove/reorder layer, transporte, mídia, visibilidade) segue commitado
+  direto — decisão do usuário ("por layer individual"), não o Studio Mode de
+  cena inteira do OBS.
+- **Referência:** OBS Studio Mode (`obs_scene_duplicate` PRIVATE) — preview com
+  escopo privado de edição e transição explícita; aqui a granularidade é a
+  layer, não a cena (o take continua sendo a cena).
+
 ---
 ## Como Adicionar um ADR
 

@@ -8203,11 +8203,17 @@ void main()
         var editIndex = _scenes?.EditingSceneIndex ?? -1;
         if (PreviewModeTag != null)
             PreviewModeTag.Text = diverged ? "CENA EM AUDIÇÃO" : "ESPELHO DA COMPOSITION";
+        var draftCount = _scenes?.PendingDraftCount ?? 0;
         if (TakeSceneBtn != null)
         {
             TakeSceneBtn.Visibility = diverged ? Visibility.Visible : Visibility.Collapsed;
-            TakeSceneBtn.Content = $"TAKE → C{editIndex + 1:D2}";
+            TakeSceneBtn.Content = draftCount > 0
+                ? $"TAKE → C{editIndex + 1:D2} (+{draftCount}✎)"
+                : $"TAKE → C{editIndex + 1:D2}";
         }
+        if (DiscardDraftBtn != null)
+            DiscardDraftBtn.Visibility = diverged && draftCount > 0
+                ? Visibility.Visible : Visibility.Collapsed;
         var advanced = _advancedOutput;
         var compositionState = advanced?.UseUvRemap == true
             ? "UV remap"
@@ -8231,7 +8237,7 @@ void main()
                 ? $"{scene.Name} · no source"
                 : $"{scene.Name} · {scene.Layers.Count} layer(s)";
         PreviewMonitorText.Text = diverged
-            ? $"{source} · em edição — TAKE leva ao programa · {previewState}"
+            ? $"{source} · em edição — TAKE leva ao programa{(draftCount > 0 ? $" · {draftCount} layer(s) em rascunho" : "")} · {previewState}"
             : $"{source} · espelho da composition · {previewState}";
     }
 
@@ -8484,6 +8490,20 @@ void main()
         var name = scenes != null && idx >= 0 && idx < scenes.Count ? scenes[idx].Name : $"#{idx + 1}";
         StatusText.Text = $"Status: TAKE — '{name}' agora no programa";
         RefreshConsoleUi();
+    }
+
+    /// <summary>DESCARTAR: drop staged layer drafts; stay in audition.</summary>
+    private void DiscardDraftBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_scenes == null) return;
+        if (_scenes.DiscardLayerDrafts())
+        {
+            _layerSig = "";
+            _matrixSig = "";
+            _deckFaderSig = "";
+            StatusText.Text = "Status: rascunhos de layer descartados — cena voltou ao estado commitado";
+            RefreshConsoleUi();
+        }
     }
 
     // _selectedLayerIndex indexes the RESOLVED audition/edit list
@@ -9700,7 +9720,7 @@ void main()
         if (_scenes == null || _project == null) return;
         var scenes = _project.Current.Scenes;
         var active = _scenes.EditingSceneIndex;
-        var sig = $"{active}|{_scenes.ActiveSceneIndex}|{_selectedLayerIndex}|" + string.Join(',', _scenes.EditingLayers.Select(l =>
+        var sig = $"{active}|{_scenes.ActiveSceneIndex}|{_selectedLayerIndex}|{_scenes.PendingDraftCount}|" + string.Join(',', _scenes.EditingLayers.Select(l =>
             (l.Data?.Name ?? l.Source.Uri) + ":" + l.Opacity.ToString("F2")
             + (l.Data?.AudioEnabled == true ? ":A" : "")
             + (!string.IsNullOrEmpty(l.Data?.GenMode) ? ":G" + l.Data!.GenMode : "")));
@@ -9761,11 +9781,12 @@ void main()
                     HorizontalAlignment = System.Windows.HorizontalAlignment.Center
                 }
             };
+            var drafted = _scenes.HasLayerDraft(data?.Id);
             var nameText = new TextBlock
             {
-                Text = name,
+                Text = (drafted ? "✎ " : "") + name,
                 FontSize = 11,
-                Foreground = (Brush)FindResource("Text"),
+                Foreground = drafted ? (Brush)FindResource("Acc") : (Brush)FindResource("Text"),
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 VerticalAlignment = System.Windows.VerticalAlignment.Center
             };

@@ -427,6 +427,13 @@ public sealed class LayerData
 
     [JsonPropertyName("rect_h")]
     public double RectH { get; set; } = 1.0;
+
+    /// <summary>
+    /// Shallow copy used by <c>SceneModule</c> for per-layer audition drafts —
+    /// the draft clone is mutated privately and only the visual fields are
+    /// committed back on TAKE.
+    /// </summary>
+    public LayerData Clone() => (LayerData)MemberwiseClone();
 }
 
 public sealed class PresetData

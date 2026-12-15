@@ -80,6 +80,17 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - **Notas:** gestos de programa (teclas 1–9, prev/next, OSC `/vj/scene`, `AddSceneBtn`→SwitchTo) continuam TAKE direto e a audição acompanha. WIP das outras IAs segue não commitado.
 - **Próximas fatias possíveis:** validação física do fluxo audição→TAKE; "draft de layer" (cópia isolada da cena, modelo OBS Studio Mode) se o usuário quiser edições descartáveis; I4 (68 tooltips).
 
+### 2026-12-15 — `[IA-devin]` draft descartável por layer (OBS Studio Mode)
+
+- **Decisões do usuário (ask):** draft **por layer individual** (opacidade/rect/gen_mode em overlay descartável — transporte/mídia/visibilidade seguem diretos); **TAKE confirma, DESCARTAR cancela**.
+- **Entregue:**
+  - `LayerData.Clone()` (POCO em `ProjectDocument.cs`) + `SceneModule._layerDrafts` (`Dictionary<LayerData.Id, LayerData>`) bound ao `SceneData.Id` da cena auditada; `EditingLayers` aplica drafts **depois** de `LayersForScene` → wall/programa nunca veem rascunho.
+  - Setters visuais (`SetLayerOpacity`/`SetLayerRect`/`SetLayerGenMode`, overloads SceneLayer e índice) roteiam via `ResolveVisualEditTarget` → draft quando `PreviewDiverges`; `PendingDraftCount`/`HasLayerDraft`/`DiscardLayerDrafts`/`CommitLayerDrafts`.
+  - `SwitchTo`: `CommitLayerDrafts(index)` roda **antes** de `Commit(index)` (bug pego pelo teste — rebuild lia LayerData pré-draft); take em cena ≠ auditada descarta; `SetEditingScene`/`Reapply`/`RemoveScene` descartam drafts órfãos.
+  - UI: botão **↺ DESCARTAR** no card PREVIEW (só com rascunhos pendentes); TAKE mostra `+N✎`; linhas de layer com draft ganham `✎`; tag do monitor conta drafts.
+- **Validação:** build limpo; suíte **192/192** (3 testes novos + teste de audição reescrito p/ semântica draft). ADR-002 adendo 2 em `DECISIONS.md`; fontes OBS Studio Mode já estavam em `REFERENCES.md`.
+- **Próximo passo combinado:** **validação física** do fluxo audição→draft→TAKE/DESCARTAR no app (PID elevado segue travando o apphost Release — usuário precisa fechar/reabrir).
+
 ### ⏸️ Retomar depois — pendências Kinect (ver KNOWN_ISSUES.md)
 
 1. **`kinect:player` — validação física pendente:** fix do bridge commitado

@@ -503,9 +503,13 @@
                                 <DockPanel>
                                     <TextBlock Text="PREVIEW / CONSOLE" Style="{StaticResource Lbl}" Foreground="{StaticResource Acc}"/>
                                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                        <Button x:Name="DiscardDraftBtn" Content="↺ DESCARTAR" Padding="8,1" Margin="0,0,6,0"
+                                                Style="{StaticResource SegBtn}" Visibility="Collapsed"
+                                                ToolTip="Descarta as edições de layer feitas na audição (opacidade/posição/shader) — a cena volta ao estado commitado"
+                                                Click="DiscardDraftBtn_Click"/>
                                         <Button x:Name="TakeSceneBtn" Content="TAKE →" Padding="8,1" Margin="0,0,8,0"
                                                 Style="{StaticResource SegBtn}" Visibility="Collapsed"
-                                                ToolTip="Ativa a cena em audição: ela passa a ser o programa (COMPOSITION)"
+                                                ToolTip="Ativa a cena em audição: ela passa a ser o programa (COMPOSITION). Edits de layer em rascunho são confirmados."
                                                 Click="TakeSceneBtn_Click"/>
                                         <TextBlock x:Name="PreviewModeTag" Text="ESPELHO DA COMPOSITION" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}" VerticalAlignment="Center"/>
                                     </StackPanel>

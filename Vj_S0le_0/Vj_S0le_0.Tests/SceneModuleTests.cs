@@ -178,19 +178,22 @@ public class SceneModuleTests : IDisposable
         Assert.Equal("draft1", scenes.EditingLayers[0].Data!.Name);
         Assert.Equal("live", scenes.Layers[0].Data!.Name);
 
-        // Opacity edit lands on the DRAFT scene; the program scene is untouched.
+        // Opacity edit is staged as a per-layer draft: the preview/edit path
+        // sees it, the committed scene data stays untouched until TAKE.
         var draftLayer = scenes.EditingLayers[0];
         Assert.True(scenes.SetLayerOpacity(draftLayer, 0.25));
-        Assert.Equal(0.25, project.Current.Scenes[idx].Layers[0].Opacity, 3);
-        Assert.Equal(1.0, project.Current.Scenes[0].Layers[0].Opacity, 3);
+        Assert.Equal(0.25, scenes.EditingLayers[0].Opacity, 3);
+        Assert.Equal(1.0, project.Current.Scenes[idx].Layers[0].Opacity, 3);
         Assert.Equal(1.0, scenes.Layers[0].Opacity, 3);
 
-        // TAKE: SwitchTo activates the scene and the preview falls back to
-        // mirroring the program (editing focus follows the take).
+        // TAKE: SwitchTo activates the scene, commits the draft and the
+        // preview falls back to mirroring the program.
         Assert.True(scenes.SwitchTo(idx));
         Assert.False(scenes.PreviewDiverges);
         Assert.Equal(idx, scenes.EditingSceneIndex);
         Assert.Equal(idx, scenes.ActiveSceneIndex);
+        Assert.Equal(0.25, project.Current.Scenes[idx].Layers[0].Opacity, 3);
+        Assert.Equal(0, scenes.PendingDraftCount);
     }
 
     [Fact]
@@ -226,5 +229,79 @@ public class SceneModuleTests : IDisposable
         Assert.True(scenes.RemoveScene(scenes.EditingSceneIndex));
         Assert.False(scenes.PreviewDiverges);
         Assert.Equal(scenes.ActiveSceneIndex, scenes.EditingSceneIndex);
+    }
+
+    // ---- Per-layer drafts (OBS Studio Mode): staged on audition, TAKE commits, DESCARTAR drops ----
+
+    private (SceneModule Scenes, ProjectModule Project, int Idx, LayerData Data) CreateAudition()
+    {
+        var (scenes, project) = Create();
+        var idx = scenes.AddScene("draft");
+        var data = Layer("d1", "img:d1.png");
+        data.Opacity = 0.8;
+        project.Current.Scenes[idx].Layers.Add(data);
+        scenes.Reapply();
+        scenes.SetEditingScene(idx);
+        return (scenes, project, idx, data);
+    }
+
+    [Fact]
+    public void Audition_DraftOpacity_ShowsInPreview_CommitsOnTake()
+    {
+        var (scenes, _, _, data) = CreateAudition();
+
+        var resolved = scenes.EditingLayers[0];
+        Assert.True(scenes.SetLayerOpacity(resolved, 0.3));
+
+        // Preview/edit path sees the draft; committed data untouched.
+        Assert.Equal(0.3, scenes.EditingLayers[0].Opacity, 3);
+        Assert.Equal(0.8, data.Opacity, 3);
+        Assert.Equal(1, scenes.PendingDraftCount);
+        Assert.True(scenes.HasLayerDraft(data.Id));
+
+        // TAKE commits the draft into the real layer.
+        Assert.True(scenes.SwitchTo(scenes.EditingSceneIndex));
+        Assert.Equal(0.3, data.Opacity, 3);
+        Assert.Equal(0, scenes.PendingDraftCount);
+        Assert.Equal(0.3, scenes.Layers[0].Opacity, 3);
+    }
+
+    [Fact]
+    public void Audition_DraftRect_AndGenMode_DiscardDropsThem()
+    {
+        var (scenes, _, _, data) = CreateAudition();
+
+        var resolved = scenes.EditingLayers[0];
+        Assert.True(scenes.SetLayerRect(resolved, 0.1, 0.2, 0.5, 0.4));
+        Assert.True(scenes.SetLayerGenMode(resolved, "noise"));
+        Assert.Equal(1, scenes.PendingDraftCount); // draft é por layer, não por campo
+
+        // Draft values visible through EditingLayers, real data untouched.
+        var drafted = scenes.EditingLayers[0].Data!;
+        Assert.Equal(0.1, drafted.RectX, 3);
+        Assert.Equal("noise", drafted.GenMode);
+        Assert.Equal(0.0, data.RectX, 3);
+        Assert.Null(data.GenMode);
+
+        Assert.True(scenes.DiscardLayerDrafts());
+        Assert.Equal(0, scenes.PendingDraftCount);
+        var restored = scenes.EditingLayers[0].Data!;
+        Assert.Equal(0.0, restored.RectX, 3);
+        Assert.Null(restored.GenMode);
+        // Still auditioning — discard does not take the scene.
+        Assert.True(scenes.PreviewDiverges);
+    }
+
+    [Fact]
+    public void Audition_LeavingEditScene_DropsPendingDrafts()
+    {
+        var (scenes, project, _, data) = CreateAudition();
+        var other = scenes.AddScene("other");
+        Assert.True(scenes.SetLayerOpacity(scenes.EditingLayers[0], 0.2));
+        Assert.Equal(1, scenes.PendingDraftCount);
+
+        scenes.SetEditingScene(other);
+        Assert.Equal(0, scenes.PendingDraftCount);
+        Assert.Equal(0.8, data.Opacity, 3);
     }
 }

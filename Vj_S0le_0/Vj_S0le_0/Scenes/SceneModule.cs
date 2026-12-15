@@ -60,6 +60,16 @@ public sealed class SceneModule : IModule
     // scene (no divergence). Session state, not persisted.
     private int _editingSceneIndex = -1;
 
+    // Per-layer drafts (OBS Studio Mode style): while auditioning, visual
+    // edits (opacity/rect/gen_mode) go to a private LayerData clone keyed by
+    // layer id, bound to the audition scene id. EditingLayers maps the drafts
+    // on top of the committed resolution — wall cells and the program never
+    // see them. TAKE commits the drafts into the real LayerData; DESCARTAR or
+    // leaving the audition scene drops them. Structural ops (add/remove/
+    // reorder layer, transport, visibility, media) stay committed directly.
+    private readonly Dictionary<string, LayerData> _layerDrafts = new();
+    private string? _draftSceneId;
+
     /// <summary>Scene shown in PREVIEW and targeted by inspector edits.</summary>
     public int EditingSceneIndex
     {
@@ -74,8 +84,62 @@ public sealed class SceneModule : IModule
         }
     }
 
-    /// <summary>Resolved layers of the audition/edit scene (== Layers when following active).</summary>
-    public IReadOnlyList<SceneLayer> EditingLayers => LayersForScene(EditingSceneIndex);
+    /// <summary>
+    /// Resolved layers of the audition/edit scene with per-layer drafts
+    /// applied on top (== Layers when following active). Drafts are mapped
+    /// AFTER the shared <see cref="LayersForScene"/> cache so video-wall
+    /// cells never see them — only the preview/inspector path does.
+    /// </summary>
+    public IReadOnlyList<SceneLayer> EditingLayers
+    {
+        get
+        {
+            var index = EditingSceneIndex;
+            var layers = LayersForScene(index);
+            if (_layerDrafts.Count == 0) return layers;
+            var scenes = _project.Current.Scenes;
+            var sceneId = index >= 0 && index < scenes.Count ? scenes[index].Id : null;
+            if (sceneId == null || sceneId != _draftSceneId) return layers;
+            var mapped = new List<SceneLayer>(layers.Count);
+            foreach (var layer in layers)
+            {
+                if (layer.Data != null && _layerDrafts.TryGetValue(layer.Data.Id, out var draft))
+                    mapped.Add(new SceneLayer(layer.Source, Math.Clamp(draft.Opacity, 0.0, 1.0), draft));
+                else
+                    mapped.Add(layer);
+            }
+            return mapped;
+        }
+    }
+
+    /// <summary>Visual edits staged for the audition scene but not yet taken.</summary>
+    public int PendingDraftCount
+    {
+        get { lock (_gate) return _layerDrafts.Count; }
+    }
+
+    /// <summary>True when the layer has staged (uncommitted) draft edits.</summary>
+    public bool HasLayerDraft(string? layerId)
+    {
+        lock (_gate) return layerId != null && _layerDrafts.ContainsKey(layerId);
+    }
+
+    /// <summary>
+    /// Drop all staged layer drafts (DESCARTAR). The audition scene returns
+    /// to its committed state; the operator stays in audition.
+    /// </summary>
+    public bool DiscardLayerDrafts()
+    {
+        lock (_gate)
+        {
+            if (_layerDrafts.Count == 0) return false;
+            var n = _layerDrafts.Count;
+            _layerDrafts.Clear();
+            _draftSceneId = null;
+            _logger.Info($"[Scenes] discarded {n} layer draft(s)");
+            return true;
+        }
+    }
 
     /// <summary>True while PREVIEW renders a scene different from the program.</summary>
     public bool PreviewDiverges => EditingSceneIndex != ActiveSceneIndex;
@@ -97,8 +161,80 @@ public sealed class SceneModule : IModule
                 _editingSceneIndex = index;
                 _logger.Info($"[Scenes] audition -> {index} ({scenes[index].Name}) active={ActiveSceneIndex}");
             }
+            // Drafts are bound to the audition scene: leaving it discards them.
+            var effective = EditingSceneIndex;
+            var sceneId = effective >= 0 && effective < scenes.Count ? scenes[effective].Id : null;
+            if (_draftSceneId != null && _draftSceneId != sceneId)
+            {
+                _layerDrafts.Clear();
+                _draftSceneId = null;
+            }
             InvalidateWallCache();
         }
+    }
+
+    /// <summary>
+    /// Return the draft clone for a committed layer, creating it on first
+    /// edit. The clone carries every field; only the visual ones
+    /// (opacity/rect/gen_mode) are ever mutated through the draft path.
+    /// </summary>
+    private LayerData EnsureDraft(LayerData real)
+    {
+        if (!_layerDrafts.TryGetValue(real.Id, out var draft))
+        {
+            draft = real.Clone();
+            _layerDrafts[real.Id] = draft;
+            var scenes = _project.Current.Scenes;
+            var index = EditingSceneIndex;
+            _draftSceneId = index >= 0 && index < scenes.Count ? scenes[index].Id : null;
+        }
+        return draft;
+    }
+
+    /// <summary>
+    /// Resolve the mutation target for a visual layer edit: the draft clone
+    /// while auditioning a different scene, the committed LayerData otherwise.
+    /// </summary>
+    private LayerData? ResolveVisualEditTarget(SceneLayer layer)
+    {
+        var real = FindLayerData(EditingSceneIndex, layer);
+        if (real == null) return null;
+        return PreviewDiverges ? EnsureDraft(real) : real;
+    }
+
+    /// <summary>
+    /// Commit staged drafts into the real LayerData of the taken scene.
+    /// Called from <see cref="SwitchTo"/>: a TAKE on the auditioned scene
+    /// commits; a take anywhere else (or the scene being gone) drops the
+    /// drafts — they are never silently committed to a different scene.
+    /// </summary>
+    private void CommitLayerDrafts(int sceneIndex)
+    {
+        if (_layerDrafts.Count == 0) return;
+        var n = _layerDrafts.Count;
+        var scenes = _project.Current.Scenes;
+        var scene = sceneIndex >= 0 && sceneIndex < scenes.Count ? scenes[sceneIndex] : null;
+        if (scene == null || scene.Id != _draftSceneId)
+        {
+            _layerDrafts.Clear();
+            _draftSceneId = null;
+            return;
+        }
+        foreach (var kv in _layerDrafts)
+        {
+            var real = scene.Layers.FirstOrDefault(l => l.Id == kv.Key);
+            if (real == null) continue;
+            real.Opacity = kv.Value.Opacity;
+            real.RectX = kv.Value.RectX;
+            real.RectY = kv.Value.RectY;
+            real.RectW = kv.Value.RectW;
+            real.RectH = kv.Value.RectH;
+            real.GenMode = kv.Value.GenMode;
+        }
+        _layerDrafts.Clear();
+        _draftSceneId = null;
+        _project.MarkDirty("layer-draft-commit");
+        _logger.Info($"[Scenes] committed {n} layer draft(s) -> scene {sceneIndex} ({scene.Name})");
     }
 
     /// <summary>
@@ -299,6 +435,10 @@ public sealed class SceneModule : IModule
             _outgoing.AddRange(_layers);
 
             _switchWatch.Restart();
+            // Staged layer drafts must land in LayerData BEFORE Commit
+            // rebuilds _layers, or the program would show the pre-draft
+            // opacity for one rebuild cycle.
+            CommitLayerDrafts(index);
             Commit(index);
             // TAKE semantics: activating a scene moves the audition focus with
             // it, so PREVIEW falls back to mirroring the program.
@@ -387,12 +527,18 @@ public sealed class SceneModule : IModule
             var scenes = _project.Current.Scenes;
             if (index < 0 || index >= scenes.Count || scenes.Count <= 1) return false;
 
+            var removedSceneId = scenes[index].Id;
             scenes.RemoveAt(index);
             if (index < ActiveSceneIndex) ActiveSceneIndex--;
             else if (index == ActiveSceneIndex && ActiveSceneIndex >= scenes.Count)
                 ActiveSceneIndex = scenes.Count - 1;
             if (_editingSceneIndex == index) _editingSceneIndex = -1;
             else if (_editingSceneIndex > index) _editingSceneIndex--;
+            if (_draftSceneId == removedSceneId)
+            {
+                _layerDrafts.Clear();
+                _draftSceneId = null;
+            }
             _project.Current.Settings.ActiveScene = ActiveSceneIndex;
 
             _outgoing.Clear();
@@ -425,6 +571,8 @@ public sealed class SceneModule : IModule
             var index = Math.Clamp(_project.Current.Settings.ActiveScene, 0, scenes.Count - 1);
             _outgoing.Clear();
             _editingSceneIndex = -1;
+            _layerDrafts.Clear();
+            _draftSceneId = null;
             Commit(index, markDirty: false);
             Phase = TransitionPhase.None;
             TransitionProgress = 1.0;
@@ -480,7 +628,7 @@ public sealed class SceneModule : IModule
         return true;
     }
 
-    /// <summary>Live layer opacity (MIDI faders). Indexes the audition/edit scene. Caller decides when to mark the project dirty.</summary>
+    /// <summary>Live layer opacity (MIDI faders). Indexes the audition/edit scene; staged as draft while auditioning. Caller decides when to mark the project dirty.</summary>
     public bool SetLayerOpacity(int layerIndex, double opacity)
     {
         lock (_gate)
@@ -490,7 +638,13 @@ public sealed class SceneModule : IModule
             if (editIndex < 0 || editIndex >= scenes.Count) return false;
             var layers = scenes[editIndex].Layers;
             if (layerIndex < 0 || layerIndex >= layers.Count) return false;
-            layers[layerIndex].Opacity = Math.Clamp(opacity, 0.0, 1.0);
+            var value = Math.Clamp(opacity, 0.0, 1.0);
+            if (PreviewDiverges)
+            {
+                EnsureDraft(layers[layerIndex]).Opacity = value;
+                return true;
+            }
+            layers[layerIndex].Opacity = value;
             RefreshAfterEdit(editIndex);
             return true;
         }
@@ -520,13 +674,20 @@ public sealed class SceneModule : IModule
     {
         lock (_gate)
         {
-            var editIndex = EditingSceneIndex;
-            var target = FindLayerData(editIndex, layer);
+            var diverged = PreviewDiverges;
+            var target = diverged ? DraftTarget(layer) : FindLayerData(EditingSceneIndex, layer);
             if (target == null) return false;
             target.Opacity = Math.Clamp(opacity, 0.0, 1.0);
-            RefreshAfterEdit(editIndex);
+            if (!diverged) RefreshAfterEdit(EditingSceneIndex);
             return true;
         }
+    }
+
+    /// <summary>Draft clone behind a resolved layer while auditioning; null when not found.</summary>
+    private LayerData? DraftTarget(SceneLayer layer)
+    {
+        var real = FindLayerData(EditingSceneIndex, layer);
+        return real == null ? null : EnsureDraft(real);
     }
 
     /// <summary>
@@ -576,14 +737,14 @@ public sealed class SceneModule : IModule
     {
         lock (_gate)
         {
-            var editIndex = EditingSceneIndex;
-            var target = FindLayerData(editIndex, layer);
+            var diverged = PreviewDiverges;
+            var target = diverged ? DraftTarget(layer) : FindLayerData(EditingSceneIndex, layer);
             if (target == null) return false;
             target.RectW = Math.Clamp(w, 0.02, 1.0);
             target.RectH = Math.Clamp(h, 0.02, 1.0);
             target.RectX = Math.Clamp(x, 0.0, 1.0 - target.RectW);
             target.RectY = Math.Clamp(y, 0.0, 1.0 - target.RectH);
-            RefreshAfterEdit(editIndex);
+            if (!diverged) RefreshAfterEdit(EditingSceneIndex);
             return true;
         }
     }
@@ -603,6 +764,15 @@ public sealed class SceneModule : IModule
             var layers = scenes[editIndex].Layers;
             if (layerIndex < 0 || layerIndex >= layers.Count) return false;
             var layer = layers[layerIndex];
+            if (PreviewDiverges)
+            {
+                var draft = EnsureDraft(layer);
+                draft.RectW = Math.Clamp(w, 0.02, 1.0);
+                draft.RectH = Math.Clamp(h, 0.02, 1.0);
+                draft.RectX = Math.Clamp(x, 0.0, 1.0 - draft.RectW);
+                draft.RectY = Math.Clamp(y, 0.0, 1.0 - draft.RectH);
+                return true;
+            }
             layer.RectW = Math.Clamp(w, 0.02, 1.0);
             layer.RectH = Math.Clamp(h, 0.02, 1.0);
             layer.RectX = Math.Clamp(x, 0.0, 1.0 - layer.RectW);
@@ -624,7 +794,7 @@ public sealed class SceneModule : IModule
     {
         lock (_gate)
         {
-            var target = FindLayerData(EditingSceneIndex, layer);
+            var target = PreviewDiverges ? DraftTarget(layer) : FindLayerData(EditingSceneIndex, layer);
             if (target == null) return false;
             if (string.IsNullOrWhiteSpace(mode))
             {
@@ -690,6 +860,7 @@ public sealed class SceneModule : IModule
             if (sceneIndex < 0 || sceneIndex >= scenes.Count) return false;
             var layers = scenes[sceneIndex].Layers;
             if (!layers.Remove(target)) return false;
+            _layerDrafts.Remove(target.Id);
 
             var uri = target.MediaUri;
             var releaseDevice = !string.IsNullOrWhiteSpace(uri) &&

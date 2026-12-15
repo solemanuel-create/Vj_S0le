@@ -5,6 +5,11 @@ Historico de mudancas no formato Keep a Changelog.
 ## [Unreleased]
 
 ### Added
+- **Draft descartável por layer (modelo OBS Studio Mode) na audição:**
+  - Enquanto a cena está em audição (`PreviewDiverges`), edições visuais de layer — **opacidade, rect (posição/tamanho) e LAYER SHADER** — viram um **clone privado `LayerData`** por layer (`SceneModule._layerDrafts`, keyed por `LayerData.Id`, bound ao `SceneData.Id` da cena auditada). `EditingLayers` aplica os drafts **depois** do cache `LayersForScene` → preview/inspector veem o rascunho, mas video wall e programa nunca veem.
+  - **TAKE confirma / DESCARTAR cancela:** `SwitchTo` commita os drafts nos `LayerData` reais antes do rebuild (`CommitLayerDrafts` — só quando a cena tirada É o alvo da audição; take em outra cena descarta, nunca commita no lugar errado). Botão **↺ DESCARTAR** no card PREVIEW aparece quando há rascunhos pendentes; sair da audição (clicar outra cena) também descarta. TAKE mostra `+N✎` e o monitor conta layers em rascunho; linhas de layer com draft ganham marcador `✎`.
+  - **Estrutural continua direto:** add/remove/reorder de layer, transporte (loop/in-out/speed), `MediaUri` e `Visible` escrevem no dado real mesmo em audição — o draft cobre só o visual por layer.
+  - **Testes:** 3 novos (draft→preview→TAKE commita; rect+gen_mode→DESCARTAR restaura; trocar cena auditada descarta) + teste de audição atualizado para a semântica draft. Suíte **192/192**.
 - **Fatia C — modelo Arena: PREVIEW editável (audição) + TAKE para a COMPOSITION:**
   - **Cena em audição (`SceneModule.SetEditingScene`/`EditingSceneIndex`/`EditingLayers`/`PreviewDiverges`):** clique numa cena (lista, deck ou matrix) passa a **pré-visualizar e editar essa cena** sem ativá-la — o PREVIEW renderiza a cena preparada enquanto a COMPOSITION continua no programa. Estado de sessão (não persiste); segue a cena ativa por padrão (`-1`).
   - **TAKE explícito:** botão **TAKE → Cnn** aparece no card PREVIEW só durante a divergência; `SwitchTo` (clique TAKE, teclas 1–9, prev/next, OSC `/vj/scene`) ativa a cena e move o foco de audição junto — preview volta a espelhar a composição. Gestos de programa existentes continuam TAKE direto.
