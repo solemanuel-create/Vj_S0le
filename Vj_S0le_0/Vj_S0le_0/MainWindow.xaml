@@ -1597,7 +1597,7 @@
                                                Foreground="{StaticResource Faint}" HorizontalAlignment="Right"/>
                                 </DockPanel>
                             </Border>
-                            <TextBlock Text="Linha = layer (L01...) · Coluna = cena (01...). Clique no número do topo para ativar a cena; clique na célula para selecionar a layer."
+                            <TextBlock Text="Linha = layer (L01...) · Coluna = cena (01...). Clique no número do topo = TAKE (dispara o look inteiro na saída); clique na célula = audição da cena + seleciona a layer."
                                        Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Muted}"
                                        TextWrapping="Wrap" Margin="10,3,8,0"/>
                             <StackPanel x:Name="LayerMatrixPanel" Margin="8,5,8,6"/>
@@ -2260,7 +2260,7 @@
                         <TextBlock x:Name="HelpSecDeck" Text="6. DECK, CENAS E MATRIX" Style="{StaticResource Lbl}" Margin="0,4,0,2" Foreground="{StaticResource Acc}"/>
                         <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="10" Margin="0,0,0,8">
                             <Run Text="01-09  "/><Run Text="cenas (clique ou teclas 1-9). CUT/FADE/WIPE define a transição e o slider, a duração (ms)."/><LineBreak/>
-                            <Run Text="MATRIX  "/><Run Text="linha = layer (L01...), coluna = cena (01...). ● = a layer existe na cena; · = vazia. Clique no topo ativa a cena; clique na célula seleciona a layer."/><LineBreak/>
+                            <Run Text="MATRIX  "/><Run Text="linha = layer (L01...), coluna = cena (01...). ● = a layer existe na cena; · = vazia. Clique no topo = TAKE (dispara a cena inteira na saída); clique na célula = audição no PREVIEW + seleciona a layer."/><LineBreak/>
                             <Run Text="XFADE A/B  "/><Run Text="mescla duas cenas sem trocar a ativa. PANIC = preto/seguro imediato da imagem (2º clique devolve); a luz continua — use BLACKOUT em // LIGHT."/>
                         </TextBlock>
 

@@ -69,6 +69,14 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - **2026-12-15 (fatia 2, mesmo dia) — `[IA-devin]`:** SISTEMA subdividida → 5ª aba **SAÍDA** (audio reativo + monitor out/driver + saida/projetor); cabeçalho de abas em 2 linhas (coluna tem 252 px). **Aba contextual por workspace:** `_inspectorTabLive`/`_inspectorTabMapping` lembram a última aba por workspace LIVE/MAP, default MAPA; `WorkspaceModeBtn_Click` → `ApplyWorkspaceInspectorTab`. `CfgAudio_Click` → aba SAÍDA. Build limpo, suíte **179/179** (cópia isolada). Também nesta sessão: fix vídeo de pasta (exts do picker decodificadas no `MediaModule` + `MediaMode=Fit` no `VideoPick_Click` — commit `8337a8d`).
 - **Working tree:** WIP de outras IAs intacto e **não commitado** (`LightingConfigWindow.*`, `DmxInput.cs`, `QlcInterop.cs`, `LightingInteropTests.cs`, `QlcExportTool.cs` — interop DMX schema v21). Este commit staged apenas `MainWindow.xaml`, `MainWindow.xaml.cs`, `UiLabelContractTests.cs` e docs.
 
+### 2026-12-15 — `[IA-devin]` I2: MATRIX coluna = trigger (TAKE)
+
+- **Pedido do usuário:** "siga com o I2".
+- **Decisão:** cabeçalho de coluna da `// MATRIX` virou o **trigger do look** — `MatrixColumnHeader_Click` → `_scenes.SwitchTo(idx)` (mesmo caminho do TAKE: commita drafts, crossfade, audição ressincroniza). Células/lista/deck **permanecem em audição** — preparar cena não sumiu, o disparo de 1 clique é que passou a existir na coluna (spec I2 / Resolume column trigger).
+- **Inconsistência corrigida de graça:** a legenda inline e a ajuda já diziam "clique no topo **ativa** a cena", mas o handler auditava — texto agora bate com o comportamento.
+- **Validação:** build Debug limpo; suíte **202/202** em **Debug** (Release bloqueado de novo — app aberto PID 21088 trava o apphost; não matei, é instância do usuário). Contrato novo `MatrixColumnHeader_IsTheLookTrigger`.
+- **Próximos cortes:** I4 restante na LightingConfigWindow (após WIP), I3 (escopo layer≠clip — cores nos faders), I5 workspaces.
+
 ### 2026-12-15 — `[IA-devin]` I4: tooltips 100 % no MainWindow.xaml
 
 - **Pedido do usuário:** "continuar com otimização da interface sem estragar nada".

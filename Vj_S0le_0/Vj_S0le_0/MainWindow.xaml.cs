@@ -9379,6 +9379,26 @@ void main()
         RefreshConsoleUi();
     }
 
+    /// <summary>
+    /// I2 — column trigger: clicking a matrix column header fires the whole
+    /// "look" (all layers of that scene) straight to the program, same TAKE
+    /// path as the number keys. Cell clicks still audition; scene list/deck
+    /// keep audition semantics.
+    /// </summary>
+    private void MatrixColumnHeader_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: int idx } || _scenes == null) return;
+        if (!_scenes.SwitchTo(idx)) return;
+        _sceneSig = "";
+        _layerSig = "";
+        _matrixSig = "";
+        _deckFaderSig = "";
+        var scenes = _project?.Current.Scenes;
+        var name = scenes != null && idx >= 0 && idx < scenes.Count ? scenes[idx].Name : $"#{idx + 1}";
+        StatusText.Text = $"Status: TAKE — '{name}' agora no programa";
+        RefreshConsoleUi();
+    }
+
     private void RefreshMappingContext()
     {
         if (_project == null || _scenes == null) return;
@@ -10085,9 +10105,9 @@ void main()
                 Margin = new Thickness(1, 0, 1, 2),
                 Tag = sceneIndex,
                 Style = (Style)FindResource(sceneIndex == _scenes.EditingSceneIndex ? "SegBtnOn" : "SegBtn"),
-                ToolTip = $"Cena {sceneIndex + 1:D2}: {scenes[sceneIndex].Name} — clique coloca em audição"
+                ToolTip = $"Cena {sceneIndex + 1:D2}: {scenes[sceneIndex].Name} — clique = TAKE (dispara o look na saída); células = audição"
             };
-            sceneButton.Click += SceneBtn_Click;
+            sceneButton.Click += MatrixColumnHeader_Click;
             header.Children.Add(sceneButton);
         }
         LayerMatrixPanel.Children.Add(header);

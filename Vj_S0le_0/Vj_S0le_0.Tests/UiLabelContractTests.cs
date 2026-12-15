@@ -50,6 +50,23 @@ public class UiLabelContractTests
     }
 
     [Fact]
+    public void MatrixColumnHeader_IsTheLookTrigger()
+    {
+        var xaml = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.xaml"));
+        var cs = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.xaml.cs"));
+
+        // I2: a coluna da MATRIX é o trigger do "look" — clique no cabeçalho
+        // dispara a cena inteira via SwitchTo (mesmo caminho do TAKE/teclas),
+        // enquanto células/lista/deck seguem em audição (SetEditingScene).
+        Assert.Contains("MatrixColumnHeader_Click", cs);
+        var handler = cs.IndexOf("MatrixColumnHeader_Click(object sender", StringComparison.Ordinal);
+        var take = cs.IndexOf("_scenes.SwitchTo(idx)", handler, StringComparison.Ordinal);
+        Assert.True(handler >= 0 && take > handler,
+            "MatrixColumnHeader_Click deve chamar _scenes.SwitchTo(idx)");
+        Assert.Contains("dispara o look inteiro na saída", xaml);
+    }
+
+    [Fact]
     public void HelpMenuItemsJumpToTheRequestedSection()
     {
         var xaml = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.xaml"));
