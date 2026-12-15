@@ -3234,11 +3234,11 @@ public partial class MainWindow : System.Windows.Window
         }
         try
         {
-            var scene = _project.Current.Scenes[_scenes.ActiveSceneIndex];
+            var scene = _project.Current.Scenes[_scenes.EditingSceneIndex];
             // Prefer the selected layer when it is a kinect source; else the
             // first kinect layer in the scene (single-owner: normally one).
             LayerData? target = null;
-            var sel = _scenes.Layers.ElementAtOrDefault(_selectedLayerIndex)?.Data;
+            var sel = _scenes.EditingLayers.ElementAtOrDefault(_selectedLayerIndex)?.Data;
             if (sel?.MediaUri?.StartsWith("kinect:", StringComparison.OrdinalIgnoreCase) == true)
                 target = sel;
             else
@@ -8195,9 +8195,19 @@ void main()
         if (mapping) return;
 
         // PREVIEW is a non-committed projection of the same render graph that
-        // feeds the COMPOSITION below it — not an independent scene render.
-        // The label says which contract it honours so the operator never has to
-        // guess whether the two monitors can disagree.
+        // feeds the COMPOSITION below it — or, while auditioning a non-active
+        // scene, the audition scene's own render (Arena on-deck). The label
+        // says which contract it honours so the operator never has to guess
+        // whether the two monitors can disagree.
+        var diverged = _scenes?.PreviewDiverges == true;
+        var editIndex = _scenes?.EditingSceneIndex ?? -1;
+        if (PreviewModeTag != null)
+            PreviewModeTag.Text = diverged ? "CENA EM AUDIÇÃO" : "ESPELHO DA COMPOSITION";
+        if (TakeSceneBtn != null)
+        {
+            TakeSceneBtn.Visibility = diverged ? Visibility.Visible : Visibility.Collapsed;
+            TakeSceneBtn.Content = $"TAKE → C{editIndex + 1:D2}";
+        }
         var advanced = _advancedOutput;
         var compositionState = advanced?.UseUvRemap == true
             ? "UV remap"
@@ -8209,17 +8219,20 @@ void main()
 
         var previewSynced = _render?.IsPreviewSynchronized == true;
         var previewState = !previewSynced
-            ? "cópia desatualizada"
+            ? "desatualizado"
             : _render?.MasterCompositionReady == true
-                ? "cópia sincronizada"
+                ? diverged ? "audição ativa" : "cópia sincronizada"
                 : "FBO standby";
-        var scene = _project?.Current.Scenes.ElementAtOrDefault(_scenes?.ActiveSceneIndex ?? -1);
+        var sceneIndex = diverged ? editIndex : (_scenes?.ActiveSceneIndex ?? -1);
+        var scene = _project?.Current.Scenes.ElementAtOrDefault(sceneIndex);
         var source = scene == null
             ? "scene --"
             : scene.Layers.Count == 0
                 ? $"{scene.Name} · no source"
                 : $"{scene.Name} · {scene.Layers.Count} layer(s)";
-        PreviewMonitorText.Text = $"{source} · espelho da composition · {previewState}";
+        PreviewMonitorText.Text = diverged
+            ? $"{source} · em edição — TAKE leva ao programa · {previewState}"
+            : $"{source} · espelho da composition · {previewState}";
     }
 
     private void MonitorSizeBtn_Click(object sender, RoutedEventArgs e)
@@ -8292,7 +8305,7 @@ void main()
     {
         if (_scenes == null || _project == null) return;
         var scenes = _project.Current.Scenes;
-        var sig = $"{scenes.Count}|{_scenes.ActiveSceneIndex}|{(int)_scenes.Phase}|"
+        var sig = $"{scenes.Count}|{_scenes.ActiveSceneIndex}|{_scenes.EditingSceneIndex}|{(int)_scenes.Phase}|"
             + string.Join(',', scenes.Select(s => s.Name + ":" + s.Layers.Count));
         if (sig == _sceneSig) return;
         _sceneSig = sig;
@@ -8303,26 +8316,28 @@ void main()
             var idx = i;
             var scene = scenes[i];
             var active = idx == _scenes.ActiveSceneIndex;
+            var audition = _scenes.PreviewDiverges && idx == _scenes.EditingSceneIndex;
             var xf = _scenes.Transitioning;
             var bar = new Border
             {
                 Width = 2,
-                Background = active ? (Brush)FindResource("Acc") : Brushes.Transparent,
+                Background = active ? (Brush)FindResource("Acc")
+                    : audition ? (Brush)FindResource("AccDim") : Brushes.Transparent,
                 CornerRadius = new CornerRadius(1),
                 Margin = new Thickness(0, 0, 8, 0),
                 VerticalAlignment = System.Windows.VerticalAlignment.Stretch
             };
             var nameBlock = new TextBlock
             {
-                Text = scene.Name,
+                Text = (audition ? "▸ " : "") + scene.Name,
                 FontSize = 12,
-                FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal,
+                FontWeight = active || audition ? FontWeights.SemiBold : FontWeights.Normal,
                 Foreground = active ? (Brush)FindResource("Acc") : (Brush)FindResource("Text"),
                 TextTrimming = TextTrimming.CharacterEllipsis
             };
             var countBlock = new TextBlock
             {
-                Text = $"{scene.Layers.Count}L" + (xf && active ? " · xf" : ""),
+                Text = $"{scene.Layers.Count}L" + (audition ? " · PV" : "") + (xf && active ? " · xf" : ""),
                 Style = (Style)FindResource("Mono"),
                 FontSize = 9,
                 Foreground = (Brush)FindResource("Faint"),
@@ -8367,6 +8382,9 @@ void main()
             btn.Click += SceneBtn_Click;
             btn.MouseDoubleClick += SceneCell_MouseDoubleClick;
             btn.ContextMenu = BuildSceneContextMenu(idx);
+            btn.ToolTip = audition
+                ? $"{scene.Name} — em audição no PREVIEW (clique mantém; TAKE ativa)"
+                : scene.Name;
             SceneListPanel.Children.Add(btn);
         }
         // Deck cells: compact fire buttons mirroring the scene list — same
@@ -8380,6 +8398,7 @@ void main()
             {
                 var idx = i;
                 var active = idx == _scenes.ActiveSceneIndex;
+                var audition = _scenes.PreviewDiverges && idx == _scenes.EditingSceneIndex;
                 var cell = new Button
                 {
                     Style = (Style)FindResource("PanelBtn"),
@@ -8388,8 +8407,12 @@ void main()
                     Tag = idx,
                     Background = active
                         ? new SolidColorBrush(Color.FromArgb(0x26, 0x45, 0xC8, 0xF0))
-                        : Brushes.Transparent,
-                    ToolTip = scenes[i].Name + "  [" + (idx + 1) + "]"
+                        : audition
+                            ? new SolidColorBrush(Color.FromArgb(0x1E, 0x8A, 0x9A, 0xB5))
+                            : Brushes.Transparent,
+                    ToolTip = audition
+                        ? scenes[i].Name + $"  [{idx + 1}]  ·  em audição — TAKE ativa"
+                        : scenes[i].Name + "  [" + (idx + 1) + "]"
                 };
                 var thumb = new System.Windows.Controls.Image
                 {
@@ -8402,9 +8425,9 @@ void main()
                 _deckThumbs[idx] = thumb;
                 var label = new TextBlock
                 {
-                    Text = $"{idx + 1:D2} {scenes[i].Name}",
+                    Text = $"{idx + 1:D2} {(audition ? "▸ " : "")}{scenes[i].Name}",
                     FontSize = 10,
-                    FontWeight = active ? FontWeights.Bold : FontWeights.Normal,
+                    FontWeight = active || audition ? FontWeights.Bold : FontWeights.Normal,
                     Foreground = active ? (Brush)FindResource("Acc") : (Brush)FindResource("Text"),
                     VerticalAlignment = VerticalAlignment.Center
                 };
@@ -8430,21 +8453,49 @@ void main()
     {
         if (sender is Button { Tag: int idx } && _scenes != null)
         {
-            _scenes.SwitchTo(idx);
+            // Arena model: click selects the scene for PREVIEW + edit (audição).
+            // The program keeps the active scene until an explicit TAKE.
+            _scenes.SetEditingScene(idx);
             _selectedLayerIndex = 0;
             _sceneSig = "";
+            _layerSig = "";
+            _matrixSig = "";
+            _deckFaderSig = "";
+            var scenes = _project?.Current.Scenes;
+            var name = scenes != null && idx >= 0 && idx < scenes.Count ? scenes[idx].Name : $"#{idx + 1}";
+            StatusText.Text = _scenes.PreviewDiverges
+                ? $"Status: '{name}' em audição no PREVIEW — TAKE ativa no programa"
+                : $"Status: '{name}' no programa";
+            RefreshConsoleUi();
         }
     }
 
-    // _selectedLayerIndex indexes the RESOLVED layer list (_scenes.Layers),
-    // which filters invisible/empty-URI layers. Raw SceneData.Layers indices
-    // (matrix, transport DataIndex) must be converted through LayerData.Id.
+    /// <summary>TAKE: activate the auditioned scene on the program output.</summary>
+    private void TakeSceneBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_scenes == null) return;
+        var idx = _scenes.EditingSceneIndex;
+        if (!_scenes.SwitchTo(idx)) return;
+        _sceneSig = "";
+        _layerSig = "";
+        _matrixSig = "";
+        _deckFaderSig = "";
+        var scenes = _project?.Current.Scenes;
+        var name = scenes != null && idx >= 0 && idx < scenes.Count ? scenes[idx].Name : $"#{idx + 1}";
+        StatusText.Text = $"Status: TAKE — '{name}' agora no programa";
+        RefreshConsoleUi();
+    }
+
+    // _selectedLayerIndex indexes the RESOLVED audition/edit list
+    // (_scenes.EditingLayers — the scene shown in PREVIEW), which filters
+    // invisible layers. Raw SceneData.Layers indices (matrix, transport
+    // DataIndex) must be converted through LayerData.Id.
     private void SelectLayerByDataId(string? layerId)
     {
         if (_scenes == null) return;
         if (!string.IsNullOrEmpty(layerId))
         {
-            var layers = _scenes.Layers;
+            var layers = _scenes.EditingLayers;
             for (var i = 0; i < layers.Count; i++)
             {
                 if (layers[i].Data?.Id == layerId)
@@ -8498,7 +8549,7 @@ void main()
     private void LayerDelBtn_Click(object sender, RoutedEventArgs e)
     {
         if (_scenes == null || _project == null) return;
-        var resolved = _scenes.Layers;
+        var resolved = _scenes.EditingLayers;
         if (_selectedLayerIndex < 0 || _selectedLayerIndex >= resolved.Count)
         {
             StatusText.Text = "Status: nenhuma layer selecionada";
@@ -8507,7 +8558,7 @@ void main()
         var layer = resolved[_selectedLayerIndex];
         var name = layer.Data?.Name ?? layer.Source.Uri;
         var r = System.Windows.MessageBox.Show(
-            $"Remover a layer \"{name}\" da cena ativa?\nEsta acao nao pode ser desfeita.",
+            $"Remover a layer \"{name}\" da cena em edição?\nEsta acao nao pode ser desfeita.",
             "Remover layer", MessageBoxButton.YesNo, MessageBoxImage.Warning);
         if (r != MessageBoxResult.Yes) return;
         if (_scenes.RemoveLayer(layer))
@@ -8744,8 +8795,8 @@ void main()
     private void RefreshDeckFaders()
     {
         if (DeckLayerRow == null || DeckLayerPanel == null || _scenes == null) return;
-        var layers = _scenes.Layers;
-        var sig = $"{_scenes.ActiveSceneIndex}|{layers.Count}|" + string.Join(',',
+        var layers = _scenes.EditingLayers;
+        var sig = $"{_scenes.EditingSceneIndex}|{layers.Count}|" + string.Join(',',
             layers.Select(l => l.Data?.Name ?? l.Source.Uri));
         if (sig != _deckFaderSig)
         {
@@ -8828,7 +8879,7 @@ void main()
     {
         if (_uiSync || _scenes == null || _project == null) return;
         if (sender is not Slider { Tag: int idx }) return;
-        var sl = _scenes.Layers.ElementAtOrDefault(idx);
+        var sl = _scenes.EditingLayers.ElementAtOrDefault(idx);
         if (sl == null) return;
         if (_scenes.SetLayerOpacity(sl, e.NewValue))
         {
@@ -8868,7 +8919,9 @@ void main()
     private void MatrixCell_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: MatrixCellSelection selection } || _scenes == null) return;
-        _scenes.SwitchTo(selection.SceneIndex);
+        // Matrix click auditions the scene (preview + edit target); TAKE is
+        // the separate gesture that activates it on the program.
+        _scenes.SetEditingScene(selection.SceneIndex);
         // Matrix LayerIndex is a RAW SceneData.Layers slot; convert to the
         // resolved index via LayerData.Id (filtered layers shift positions).
         var rawLayer = _project?.Current.Scenes.ElementAtOrDefault(selection.SceneIndex)
@@ -8877,6 +8930,8 @@ void main()
         _sceneSig = "";
         _layerSig = "";
         _matrixSig = "";
+        _deckFaderSig = "";
+        StatusText.Text = $"Status: cena {selection.SceneIndex + 1:D2} em audição — TAKE ativa";
         RefreshConsoleUi();
     }
 
@@ -8884,7 +8939,7 @@ void main()
     {
         if (_project == null || _scenes == null) return;
         var scenes = _project.Current.Scenes;
-        var sceneIndex = _scenes.ActiveSceneIndex;
+        var sceneIndex = _scenes.EditingSceneIndex;
         var scene = sceneIndex >= 0 && sceneIndex < scenes.Count ? scenes[sceneIndex] : null;
         if (scene == null)
         {
@@ -8903,7 +8958,7 @@ void main()
             return;
         }
 
-        var resolvedLayers = _scenes.Layers;
+        var resolvedLayers = _scenes.EditingLayers;
         if (resolvedLayers.Count == 0) _selectedLayerIndex = 0;
         else _selectedLayerIndex = Math.Clamp(_selectedLayerIndex, 0, resolvedLayers.Count - 1);
         RestorePersistedMappingRoute(resolvedLayers.ElementAtOrDefault(_selectedLayerIndex)?.Data);
@@ -9004,8 +9059,9 @@ void main()
             });
         }
 
-        var layerName = _scenes.Layers.Count > 0
-            ? (_scenes.Layers[_selectedLayerIndex].Data?.Name ?? "--")
+        var editLayers = _scenes?.EditingLayers;
+        var layerName = editLayers is { Count: > 0 }
+            ? (editLayers[_selectedLayerIndex].Data?.Name ?? "--")
             : "--";
         var surfaceName = _mapping?.Surfaces.ElementAtOrDefault(_mapping.SelectedIndex)?.Name ?? "--";
         var sliceName = _advancedOutput?.SelectedSlice?.Name ?? "--";
@@ -9076,7 +9132,7 @@ void main()
             && _mapping != null && (_scenes?.Layers.Count ?? 0) > 0;
         var surfaceEffective = hasSurface && !remapFeedActive;
 
-        var layerData = _scenes?.Layers.ElementAtOrDefault(_selectedLayerIndex)?.Data;
+        var layerData = _scenes?.EditingLayers.ElementAtOrDefault(_selectedLayerIndex)?.Data;
         var hasLayer = layerData != null;
 
         if (LayerShaderCombo.Items.Count == 0)
@@ -9192,7 +9248,7 @@ void main()
     private void LayerShaderCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_uiSync || _scenes == null || _project == null) return;
-        var sl = _scenes.Layers.ElementAtOrDefault(_selectedLayerIndex);
+        var sl = _scenes.EditingLayers.ElementAtOrDefault(_selectedLayerIndex);
         if (sl == null) return;
         var mode = (LayerShaderCombo.SelectedItem as ComboBoxItem)?.Tag as string;
         if (!_scenes.SetLayerGenMode(sl, string.IsNullOrEmpty(mode) ? null : mode)) return;
@@ -9209,13 +9265,13 @@ void main()
         if (_uiSync || _project == null || sender is not Slider { Tag: string target }) return;
         if (target == "layer-opacity" && _scenes != null && _project != null)
         {
-            var sl = _scenes.Layers.ElementAtOrDefault(_selectedLayerIndex);
+            var sl = _scenes.EditingLayers.ElementAtOrDefault(_selectedLayerIndex);
             if (sl != null && _scenes.SetLayerOpacity(sl, e.NewValue))
                 _project.MarkDirty("layer-opacity");
         }
         else if (target is "layer-rect-x" or "layer-rect-y" or "layer-rect-w" or "layer-rect-h" && _scenes != null)
         {
-            var sl = _scenes.Layers.ElementAtOrDefault(_selectedLayerIndex);
+            var sl = _scenes.EditingLayers.ElementAtOrDefault(_selectedLayerIndex);
             var layer = sl?.Data;
             if (sl != null && layer != null)
             {
@@ -9253,7 +9309,7 @@ void main()
     private bool _xyPadDragging;
 
     private SceneLayer? SelectedSceneLayer() =>
-        _scenes?.Layers.ElementAtOrDefault(_selectedLayerIndex);
+        _scenes?.EditingLayers.ElementAtOrDefault(_selectedLayerIndex);
 
     private LayerData? SelectedLayerData() => SelectedSceneLayer()?.Data;
 
@@ -9415,7 +9471,7 @@ void main()
     private void PersistMappingRoute()
     {
         if (_project == null || _scenes == null) return;
-        var layer = _scenes?.Layers.ElementAtOrDefault(_selectedLayerIndex)?.Data;
+        var layer = _scenes?.EditingLayers.ElementAtOrDefault(_selectedLayerIndex)?.Data;
         if (layer == null) return;
 
         var route = _project.Current.MappingRoutes.FirstOrDefault(item => item.LayerId == layer.Id);
@@ -9509,7 +9565,7 @@ void main()
         if (_scenes == null || _project == null) return;
         var scenes = _project.Current.Scenes;
         var maxLayers = scenes.Count == 0 ? 0 : scenes.Max(scene => scene.Layers.Count);
-        var sig = $"{_scenes.ActiveSceneIndex}|{_selectedLayerIndex}|{scenes.Count}|{maxLayers}|" +
+        var sig = $"{_scenes.ActiveSceneIndex}|{_scenes.EditingSceneIndex}|{_selectedLayerIndex}|{scenes.Count}|{maxLayers}|" +
             string.Join('|', scenes.Select(scene => string.Join(',', scene.Layers.Select(layer =>
                 $"{layer.Name}:{layer.MediaUri}:{layer.Opacity:F2}:{layer.Visible}"))));
         MatrixInfoText.Text = $"{scenes.Count}×{maxLayers}";
@@ -9549,8 +9605,8 @@ void main()
                 Padding = new Thickness(0),
                 Margin = new Thickness(1, 0, 1, 2),
                 Tag = sceneIndex,
-                Style = (Style)FindResource(sceneIndex == _scenes.ActiveSceneIndex ? "SegBtnOn" : "SegBtn"),
-                ToolTip = $"Cena {sceneIndex + 1:D2}: {scenes[sceneIndex].Name} — clique torna ativa"
+                Style = (Style)FindResource(sceneIndex == _scenes.EditingSceneIndex ? "SegBtnOn" : "SegBtn"),
+                ToolTip = $"Cena {sceneIndex + 1:D2}: {scenes[sceneIndex].Name} — clique coloca em audição"
             };
             sceneButton.Click += SceneBtn_Click;
             header.Children.Add(sceneButton);
@@ -9558,14 +9614,14 @@ void main()
         LayerMatrixPanel.Children.Add(header);
 
         // Cells carry RAW SceneData.Layers indices; _selectedLayerIndex is a
-        // RESOLVED index — map raw->resolved for the active scene so the
+        // RESOLVED index — map raw->resolved for the audition scene so the
         // highlight lands on the right cell when layers are filtered.
         int[]? activeRawToResolved = null;
-        var activeIdx = _scenes.ActiveSceneIndex;
+        var activeIdx = _scenes.EditingSceneIndex;
         if (activeIdx >= 0 && activeIdx < scenes.Count)
         {
             var rawLayers = scenes[activeIdx].Layers;
-            var resolved = _scenes.Layers;
+            var resolved = _scenes.EditingLayers;
             activeRawToResolved = new int[rawLayers.Count];
             for (var r = 0; r < rawLayers.Count; r++)
             {
@@ -9605,11 +9661,11 @@ void main()
                     Margin = new Thickness(1),
                     Tag = new MatrixCellSelection { SceneIndex = sceneIndex, LayerIndex = layerIndex },
                     IsEnabled = exists,
-                    Style = (Style)FindResource(sceneIndex == _scenes.ActiveSceneIndex && exists &&
+                    Style = (Style)FindResource(sceneIndex == _scenes.EditingSceneIndex && exists &&
                         activeRawToResolved != null && layerIndex < activeRawToResolved.Length &&
                         activeRawToResolved[layerIndex] == _selectedLayerIndex ? "SegBtnOn" : "SegBtn"),
                     ToolTip = exists
-                        ? $"Cena {sceneIndex + 1:D2} · Layer {layerIndex + 1:D2}: {scenes[sceneIndex].Layers[layerIndex].Name} — clique seleciona"
+                        ? $"Cena {sceneIndex + 1:D2} · Layer {layerIndex + 1:D2}: {scenes[sceneIndex].Layers[layerIndex].Name} — clique coloca em audição"
                         : $"Cena {sceneIndex + 1:D2} · Layer {layerIndex + 1:D2}: slot vazio"
                 };
                 cell.Click += MatrixCell_Click;
@@ -9622,15 +9678,16 @@ void main()
 
     private void RefreshMappingRoute()
     {
-        if (_scenes == null || _project == null || _scenes.ActiveSceneIndex < 0 ||
-            _scenes.ActiveSceneIndex >= _project.Current.Scenes.Count)
+        if (_scenes == null || _project == null || _scenes.EditingSceneIndex < 0 ||
+            _scenes.EditingSceneIndex >= _project.Current.Scenes.Count)
         {
             MappingRouteText.Text = "Layer → Surface → Slice: --";
             return;
         }
 
-        var layerName = _scenes.Layers.Count > 0
-            ? (_scenes.Layers[0].Data?.Name ?? Path.GetFileName(_scenes.Layers[0].Data?.MediaUri ?? ""))
+        var editLayers = _scenes.EditingLayers;
+        var layerName = editLayers.Count > 0
+            ? (editLayers[0].Data?.Name ?? Path.GetFileName(editLayers[0].Data?.MediaUri ?? ""))
             : "sem layer";
         var slice = _advancedOutput?.SelectedSlice;
         var sliceName = slice?.Name ?? "sem slice";
@@ -9642,8 +9699,8 @@ void main()
     {
         if (_scenes == null || _project == null) return;
         var scenes = _project.Current.Scenes;
-        var active = _scenes.ActiveSceneIndex;
-        var sig = $"{active}|{_selectedLayerIndex}|" + string.Join(',', _scenes.Layers.Select(l =>
+        var active = _scenes.EditingSceneIndex;
+        var sig = $"{active}|{_scenes.ActiveSceneIndex}|{_selectedLayerIndex}|" + string.Join(',', _scenes.EditingLayers.Select(l =>
             (l.Data?.Name ?? l.Source.Uri) + ":" + l.Opacity.ToString("F2")
             + (l.Data?.AudioEnabled == true ? ":A" : "")
             + (!string.IsNullOrEmpty(l.Data?.GenMode) ? ":G" + l.Data!.GenMode : "")));
@@ -9656,7 +9713,7 @@ void main()
         if (sig == _layerSig) return;
         _layerSig = sig;
         LayerListPanel.Children.Clear();
-        var resolved = _scenes.Layers;
+        var resolved = _scenes.EditingLayers;
         var i = 0;
         // Display top-of-stack first: the LAST resolved layer draws on top,
         // so iterating backwards shows the front layer at the top of the list.
@@ -9883,15 +9940,15 @@ void main()
             : "GEN";
     }
 
-    // Finds the first video-transport layer of the active scene.
+    // Finds the first video-transport layer of the audition/edit scene.
     private (int DataIndex, LayerData Data, SceneLayer Layer)? FindVideoLayer()
     {
         if (_scenes == null || _project == null) return null;
         var scenes = _project.Current.Scenes;
-        var active = _scenes.ActiveSceneIndex;
-        if (active < 0 || active >= scenes.Count) return null;
-        var dataLayers = scenes[active].Layers;
-        foreach (var sl in _scenes.Layers)
+        var editIndex = _scenes.EditingSceneIndex;
+        if (editIndex < 0 || editIndex >= scenes.Count) return null;
+        var dataLayers = scenes[editIndex].Layers;
+        foreach (var sl in _scenes.EditingLayers)
         {
             if (sl.Source is not IVideoTransport || sl.Data == null) continue;
             var di = dataLayers.IndexOf(sl.Data);

@@ -54,6 +54,53 @@ public sealed class SceneModule : IModule
     public IReadOnlyList<SceneLayer> Layers => _layers;
     public IReadOnlyList<SceneLayer> OutgoingLayers => _outgoing;
 
+    // Arena-style audition ("on deck"): the operator can point PREVIEW + the
+    // inspector at a non-active scene while COMPOSITION keeps the live scene.
+    // TAKE is an explicit SwitchTo — never implicit. -1 = follow the active
+    // scene (no divergence). Session state, not persisted.
+    private int _editingSceneIndex = -1;
+
+    /// <summary>Scene shown in PREVIEW and targeted by inspector edits.</summary>
+    public int EditingSceneIndex
+    {
+        get
+        {
+            lock (_gate)
+            {
+                var count = _project.Current.Scenes.Count;
+                return _editingSceneIndex >= 0 && _editingSceneIndex < count
+                    ? _editingSceneIndex : ActiveSceneIndex;
+            }
+        }
+    }
+
+    /// <summary>Resolved layers of the audition/edit scene (== Layers when following active).</summary>
+    public IReadOnlyList<SceneLayer> EditingLayers => LayersForScene(EditingSceneIndex);
+
+    /// <summary>True while PREVIEW renders a scene different from the program.</summary>
+    public bool PreviewDiverges => EditingSceneIndex != ActiveSceneIndex;
+
+    /// <summary>Select the audition/edit scene; a negative index follows the active scene.</summary>
+    public void SetEditingScene(int index)
+    {
+        lock (_gate)
+        {
+            var scenes = _project.Current.Scenes;
+            if (index < 0 || index >= scenes.Count)
+            {
+                if (_editingSceneIndex == -1) return;
+                _editingSceneIndex = -1;
+            }
+            else
+            {
+                if (_editingSceneIndex == index) return;
+                _editingSceneIndex = index;
+                _logger.Info($"[Scenes] audition -> {index} ({scenes[index].Name}) active={ActiveSceneIndex}");
+            }
+            InvalidateWallCache();
+        }
+    }
+
     /// <summary>
     /// Resolved layers for an arbitrary scene index, used by video-wall cells
     /// that show scenes other than the active one. Cached per index; call
@@ -253,6 +300,9 @@ public sealed class SceneModule : IModule
 
             _switchWatch.Restart();
             Commit(index);
+            // TAKE semantics: activating a scene moves the audition focus with
+            // it, so PREVIEW falls back to mirroring the program.
+            _editingSceneIndex = index;
             _transitionElapsed = 0;
 
             if (_crossfadeSeconds <= 0)
@@ -298,7 +348,11 @@ public sealed class SceneModule : IModule
                     ? $"Scene {scenes.Count + 1}"
                     : name.Trim()
             };
-            if (at >= 0 && at < scenes.Count) scenes.Insert(at, scene);
+            if (at >= 0 && at < scenes.Count)
+            {
+                scenes.Insert(at, scene);
+                if (_editingSceneIndex >= at) _editingSceneIndex++;
+            }
             else scenes.Add(scene);
             var index = scenes.IndexOf(scene);
             InvalidateWallCache();
@@ -337,6 +391,8 @@ public sealed class SceneModule : IModule
             if (index < ActiveSceneIndex) ActiveSceneIndex--;
             else if (index == ActiveSceneIndex && ActiveSceneIndex >= scenes.Count)
                 ActiveSceneIndex = scenes.Count - 1;
+            if (_editingSceneIndex == index) _editingSceneIndex = -1;
+            else if (_editingSceneIndex > index) _editingSceneIndex--;
             _project.Current.Settings.ActiveScene = ActiveSceneIndex;
 
             _outgoing.Clear();
@@ -368,6 +424,7 @@ public sealed class SceneModule : IModule
             }
             var index = Math.Clamp(_project.Current.Settings.ActiveScene, 0, scenes.Count - 1);
             _outgoing.Clear();
+            _editingSceneIndex = -1;
             Commit(index, markDirty: false);
             Phase = TransitionPhase.None;
             TransitionProgress = 1.0;
@@ -423,33 +480,34 @@ public sealed class SceneModule : IModule
         return true;
     }
 
-    /// <summary>Live layer opacity (MIDI faders). Caller decides when to mark the project dirty.</summary>
+    /// <summary>Live layer opacity (MIDI faders). Indexes the audition/edit scene. Caller decides when to mark the project dirty.</summary>
     public bool SetLayerOpacity(int layerIndex, double opacity)
     {
         lock (_gate)
         {
+            var editIndex = EditingSceneIndex;
             var scenes = _project.Current.Scenes;
-            if (ActiveSceneIndex < 0 || ActiveSceneIndex >= scenes.Count) return false;
-            var layers = scenes[ActiveSceneIndex].Layers;
+            if (editIndex < 0 || editIndex >= scenes.Count) return false;
+            var layers = scenes[editIndex].Layers;
             if (layerIndex < 0 || layerIndex >= layers.Count) return false;
             layers[layerIndex].Opacity = Math.Clamp(opacity, 0.0, 1.0);
-            RebuildLayers(ActiveSceneIndex);
+            RefreshAfterEdit(editIndex);
             return true;
         }
     }
 
     /// <summary>
     /// Resolve the raw <see cref="LayerData"/> behind a resolved
-    /// <see cref="SceneLayer"/> in the active scene — immune to index drift
+    /// <see cref="SceneLayer"/> in the given scene — immune to index drift
     /// when layers are filtered out of the resolved list. Call under _gate.
     /// </summary>
-    private LayerData? FindActiveLayerData(SceneLayer layer)
+    private LayerData? FindLayerData(int sceneIndex, SceneLayer layer)
     {
         var data = layer.Data;
         if (data == null) return null;
         var scenes = _project.Current.Scenes;
-        if (ActiveSceneIndex < 0 || ActiveSceneIndex >= scenes.Count) return null;
-        return scenes[ActiveSceneIndex].Layers
+        if (sceneIndex < 0 || sceneIndex >= scenes.Count) return null;
+        return scenes[sceneIndex].Layers
             .FirstOrDefault(l => ReferenceEquals(l, data) || l.Id == data.Id);
     }
 
@@ -462,10 +520,11 @@ public sealed class SceneModule : IModule
     {
         lock (_gate)
         {
-            var target = FindActiveLayerData(layer);
+            var editIndex = EditingSceneIndex;
+            var target = FindLayerData(editIndex, layer);
             if (target == null) return false;
             target.Opacity = Math.Clamp(opacity, 0.0, 1.0);
-            RebuildLayers(ActiveSceneIndex);
+            RefreshAfterEdit(editIndex);
             return true;
         }
     }
@@ -480,19 +539,32 @@ public sealed class SceneModule : IModule
     {
         lock (_gate)
         {
-            var target = FindActiveLayerData(layer);
+            var editIndex = EditingSceneIndex;
+            var target = FindLayerData(editIndex, layer);
             if (target == null || delta == 0) return false;
             var scenes = _project.Current.Scenes;
-            if (ActiveSceneIndex < 0 || ActiveSceneIndex >= scenes.Count) return false;
-            var layers = scenes[ActiveSceneIndex].Layers;
+            if (editIndex < 0 || editIndex >= scenes.Count) return false;
+            var layers = scenes[editIndex].Layers;
             var from = layers.IndexOf(target);
             var to = Math.Clamp(from + delta, 0, layers.Count - 1);
             if (from < 0 || to == from) return false;
             layers.RemoveAt(from);
             layers.Insert(to, target);
-            RebuildLayers(ActiveSceneIndex);
+            RefreshAfterEdit(editIndex);
             return true;
         }
+    }
+
+    /// <summary>
+    /// Refresh resolved layers after mutating the audition scene: the live
+    /// <see cref="Layers"/> list only needs a rebuild when the edited scene IS
+    /// the active one (RebuildLayers also clears the wall/audition cache);
+    /// otherwise only the cache is invalidated and EditingLayers re-resolves.
+    /// </summary>
+    private void RefreshAfterEdit(int sceneIndex)
+    {
+        if (sceneIndex == ActiveSceneIndex) RebuildLayers(ActiveSceneIndex);
+        else InvalidateWallCache();
     }
 
     /// <summary>
@@ -504,13 +576,14 @@ public sealed class SceneModule : IModule
     {
         lock (_gate)
         {
-            var target = FindActiveLayerData(layer);
+            var editIndex = EditingSceneIndex;
+            var target = FindLayerData(editIndex, layer);
             if (target == null) return false;
             target.RectW = Math.Clamp(w, 0.02, 1.0);
             target.RectH = Math.Clamp(h, 0.02, 1.0);
             target.RectX = Math.Clamp(x, 0.0, 1.0 - target.RectW);
             target.RectY = Math.Clamp(y, 0.0, 1.0 - target.RectH);
-            RebuildLayers(ActiveSceneIndex);
+            RefreshAfterEdit(editIndex);
             return true;
         }
     }
@@ -524,16 +597,17 @@ public sealed class SceneModule : IModule
     {
         lock (_gate)
         {
+            var editIndex = EditingSceneIndex;
             var scenes = _project.Current.Scenes;
-            if (ActiveSceneIndex < 0 || ActiveSceneIndex >= scenes.Count) return false;
-            var layers = scenes[ActiveSceneIndex].Layers;
+            if (editIndex < 0 || editIndex >= scenes.Count) return false;
+            var layers = scenes[editIndex].Layers;
             if (layerIndex < 0 || layerIndex >= layers.Count) return false;
             var layer = layers[layerIndex];
             layer.RectW = Math.Clamp(w, 0.02, 1.0);
             layer.RectH = Math.Clamp(h, 0.02, 1.0);
             layer.RectX = Math.Clamp(x, 0.0, 1.0 - layer.RectW);
             layer.RectY = Math.Clamp(y, 0.0, 1.0 - layer.RectH);
-            RebuildLayers(ActiveSceneIndex);
+            RefreshAfterEdit(editIndex);
             return true;
         }
     }
@@ -550,7 +624,7 @@ public sealed class SceneModule : IModule
     {
         lock (_gate)
         {
-            var target = FindActiveLayerData(layer);
+            var target = FindLayerData(EditingSceneIndex, layer);
             if (target == null) return false;
             if (string.IsNullOrWhiteSpace(mode))
             {
@@ -567,7 +641,8 @@ public sealed class SceneModule : IModule
     }
 
     /// <summary>
-    /// Add an empty layer to a scene (default: active). The layer carries no
+    /// Add an empty layer to a scene (default: the audition/edit scene).
+    /// The layer carries no
     /// MediaUri — it resolves to a transparent <see cref="EmptyMediaSource"/>
     /// so it shows up in the // LAYERS list and stays selectable until real
     /// content (media or generative shader) is assigned. Returns the new
@@ -579,7 +654,7 @@ public sealed class SceneModule : IModule
         lock (_gate)
         {
             var scenes = _project.Current.Scenes;
-            var idx = sceneIndex >= 0 ? sceneIndex : ActiveSceneIndex;
+            var idx = sceneIndex >= 0 ? sceneIndex : EditingSceneIndex;
             if (idx < 0 || idx >= scenes.Count) return null;
             var layer = new LayerData
             {
@@ -590,8 +665,7 @@ public sealed class SceneModule : IModule
                 Speed = 1.0
             };
             scenes[idx].Layers.Add(layer);
-            InvalidateWallCache();
-            if (idx == ActiveSceneIndex) RebuildLayers(ActiveSceneIndex);
+            RefreshAfterEdit(idx);
             _project.MarkDirty("layer-add");
             _logger.Info($"[Scenes] added empty layer '{layer.Name}' scene={idx} total={scenes[idx].Layers.Count}");
             return layer;
@@ -599,26 +673,22 @@ public sealed class SceneModule : IModule
     }
 
     /// <summary>
-    /// Remove a layer addressed by its resolved <see cref="SceneLayer"/> (or
-    /// raw <see cref="LayerData"/>) from the active scene. Device sources
+    /// Remove a layer addressed by its resolved <see cref="SceneLayer"/> from
+    /// the audition/edit scene. Device sources
     /// (webcam:/ndi:/kinect:) are released when no remaining layer in ANY
     /// scene still uses the URI — file sources stay cached like on a scene
     /// switch. Returns false when the layer is not found.
     /// </summary>
     public bool RemoveLayer(SceneLayer layer)
     {
-        lock (_gate) { return RemoveLayerData(FindActiveLayerData(layer)); }
-    }
-
-    /// <summary>Remove by raw data — caller must hold _gate or call RemoveLayer.</summary>
-    private bool RemoveLayerData(LayerData? target)
-    {
         lock (_gate)
         {
+            var sceneIndex = EditingSceneIndex;
+            var target = FindLayerData(sceneIndex, layer);
             if (target == null) return false;
             var scenes = _project.Current.Scenes;
-            if (ActiveSceneIndex < 0 || ActiveSceneIndex >= scenes.Count) return false;
-            var layers = scenes[ActiveSceneIndex].Layers;
+            if (sceneIndex < 0 || sceneIndex >= scenes.Count) return false;
+            var layers = scenes[sceneIndex].Layers;
             if (!layers.Remove(target)) return false;
 
             var uri = target.MediaUri;
@@ -629,10 +699,9 @@ public sealed class SceneModule : IModule
                 !scenes.Any(s => s.Layers.Any(l =>
                     string.Equals(l.MediaUri, uri, StringComparison.OrdinalIgnoreCase)));
 
-            InvalidateWallCache();
-            RebuildLayers(ActiveSceneIndex);
+            RefreshAfterEdit(sceneIndex);
             _project.MarkDirty("layer-remove");
-            _logger.Info($"[Scenes] removed layer '{target.Name}' scene={ActiveSceneIndex} remaining={layers.Count}");
+            _logger.Info($"[Scenes] removed layer '{target.Name}' scene={sceneIndex} remaining={layers.Count}");
             if (releaseDevice) _media.Release(uri!);
             return true;
         }
@@ -654,14 +723,15 @@ public sealed class SceneModule : IModule
         return media.Resolve(layer.MediaUri);
     }
 
-    /// <summary>Update video transport (loop mode, in/out points, speed) for a layer of the active scene.</summary>
+    /// <summary>Update video transport (loop mode, in/out points, speed) for a layer of the audition/edit scene.</summary>
     public bool SetLayerTransport(int layerIndex, string loop, double inPoint, double outPoint, double speed)
     {
         lock (_gate)
         {
+            var editIndex = EditingSceneIndex;
             var scenes = _project.Current.Scenes;
-            if (ActiveSceneIndex < 0 || ActiveSceneIndex >= scenes.Count) return false;
-            var layers = scenes[ActiveSceneIndex].Layers;
+            if (editIndex < 0 || editIndex >= scenes.Count) return false;
+            var layers = scenes[editIndex].Layers;
             if (layerIndex < 0 || layerIndex >= layers.Count) return false;
             var data = layers[layerIndex];
             data.Loop = loop;

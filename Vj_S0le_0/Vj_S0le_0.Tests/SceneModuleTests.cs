@@ -157,4 +157,74 @@ public class SceneModuleTests : IDisposable
         Assert.Null(data.GenMode);
         Assert.False(scenes.SetLayerGenMode(resolved, null)); // já limpo
     }
+
+    // ---- Arena audition: PREVIEW/edit target a non-active scene until TAKE ----
+
+    [Fact]
+    public void Audition_EditingLayersResolveOtherScene_AndSettersTargetIt()
+    {
+        var (scenes, project) = Create();
+        var liveScene = project.Current.Scenes[scenes.ActiveSceneIndex];
+        liveScene.Layers.Add(Layer("live", "img:live.png"));
+
+        var idx = scenes.AddScene("draft");
+        project.Current.Scenes[idx].Layers.Add(Layer("draft1", "img:d1.png"));
+        scenes.Reapply();
+        scenes.SetEditingScene(idx);
+
+        Assert.True(scenes.PreviewDiverges);
+        Assert.Equal(idx, scenes.EditingSceneIndex);
+        Assert.Equal(0, scenes.ActiveSceneIndex);
+        Assert.Equal("draft1", scenes.EditingLayers[0].Data!.Name);
+        Assert.Equal("live", scenes.Layers[0].Data!.Name);
+
+        // Opacity edit lands on the DRAFT scene; the program scene is untouched.
+        var draftLayer = scenes.EditingLayers[0];
+        Assert.True(scenes.SetLayerOpacity(draftLayer, 0.25));
+        Assert.Equal(0.25, project.Current.Scenes[idx].Layers[0].Opacity, 3);
+        Assert.Equal(1.0, project.Current.Scenes[0].Layers[0].Opacity, 3);
+        Assert.Equal(1.0, scenes.Layers[0].Opacity, 3);
+
+        // TAKE: SwitchTo activates the scene and the preview falls back to
+        // mirroring the program (editing focus follows the take).
+        Assert.True(scenes.SwitchTo(idx));
+        Assert.False(scenes.PreviewDiverges);
+        Assert.Equal(idx, scenes.EditingSceneIndex);
+        Assert.Equal(idx, scenes.ActiveSceneIndex);
+    }
+
+    [Fact]
+    public void Audition_AddLayerDefaultsToEditingScene()
+    {
+        var (scenes, project) = Create();
+        var idx = scenes.AddScene("draft");
+        scenes.SetEditingScene(idx);
+
+        var added = scenes.AddLayer();
+        Assert.NotNull(added);
+        Assert.Contains(added!, project.Current.Scenes[idx].Layers);
+        Assert.DoesNotContain(added!, project.Current.Scenes[0].Layers);
+        Assert.Single(scenes.EditingLayers);
+        Assert.Empty(scenes.Layers);
+    }
+
+    [Fact]
+    public void Audition_RemoveScene_KeepsEditingIndexValid()
+    {
+        var (scenes, _) = Create();
+        scenes.AddScene("B");
+        var c = scenes.AddScene("C");
+        scenes.SetEditingScene(c);
+        Assert.True(scenes.PreviewDiverges);
+
+        // Removing a scene before the audition target shifts it down.
+        Assert.True(scenes.RemoveScene(0));
+        Assert.Equal(c - 1, scenes.EditingSceneIndex);
+        Assert.True(scenes.PreviewDiverges);
+
+        // Removing the auditioned scene itself drops back to follow-active.
+        Assert.True(scenes.RemoveScene(scenes.EditingSceneIndex));
+        Assert.False(scenes.PreviewDiverges);
+        Assert.Equal(scenes.ActiveSceneIndex, scenes.EditingSceneIndex);
+    }
 }

@@ -1209,7 +1209,9 @@ void main()
                 // tracks ViewportWidth, so under program-out it allocates at
                 // program resolution and copies the composition 1:1 (the
                 // preview/monitor path then publishes program-res frames).
-                MirrorCompositionToMaster(gl);
+                // While auditioning a non-active scene this renders that
+                // scene instead of mirroring (Arena on-deck semantics).
+                MirrorOrRenderPreview(gl);
                 ViewportWidth = _screenW;
                 ViewportHeight = _screenH;
                 gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, previousFbo);
@@ -1243,7 +1245,7 @@ void main()
                     ViewportWidth = _programW;
                     ViewportHeight = _programH;
                 }
-                MirrorCompositionToMaster(gl);
+                MirrorOrRenderPreview(gl);
                 if (programOut)
                 {
                     ViewportWidth = _screenW;
@@ -1306,11 +1308,12 @@ void main()
     {
         if (!MasterCompositionReady || !CompositionOutputReady || ViewportWidth <= 0 || ViewportHeight <= 0)
             return;
-        // PREVIEW feeds the console monitor and must be a projection of the
-        // committed composition, not an independent render. If the mirror did
-        // not run this frame (a path that fills the composition but skips the
-        // mirror), refuse to publish a stale/different preview instead of
-        // showing the operator a frame that is not what goes to the projector.
+        // PREVIEW feeds the console monitor and must be filled every frame —
+        // either as a projection of the committed composition or, while
+        // auditioning, as the audition scene's own render. If neither ran
+        // this frame (a path that fills the composition but skips the preview
+        // pass), refuse to publish a stale frame instead of showing the
+        // operator something that is not current.
         if (LastPreviewMirrorFrame != LastCompositionFrame) return;
         if (_monitorCaptureClock.IsRunning && _monitorCaptureClock.ElapsedMilliseconds < 250)
             return;
@@ -3484,6 +3487,67 @@ void main()
         gl.LoadIdentity();
         LastCompositionFrame++;
         return true;
+    }
+
+    /// <summary>
+    /// Fills the PREVIEW target once per frame. Default: mirror the committed
+    /// composition (see <see cref="MirrorCompositionToMaster"/>). While the
+    /// operator auditions a non-active scene (<see cref="SceneModule.PreviewDiverges"/>),
+    /// PREVIEW instead renders that scene's own layers + generative + shader —
+    /// Arena "on deck" semantics: the monitor shows what is being prepared,
+    /// never what is on program, and never leaks into COMPOSITION/outputs.
+    /// </summary>
+    private void MirrorOrRenderPreview(OpenGL gl)
+    {
+        if (_scenes?.PreviewDiverges == true) RenderAuditionPreview(gl);
+        else MirrorCompositionToMaster(gl);
+    }
+
+    /// <summary>
+    /// Renders the audition scene into the master/preview FBO: resolved
+    /// <see cref="SceneModule.EditingLayers"/> (media + per-layer generative
+    /// clips via <see cref="DrawSceneLayer"/>) plus the global generative and
+    /// shader overlays, matching the scene-program feed used by
+    /// <see cref="EnsureMasterComposition"/>. Feedback generative modes work
+    /// here because they share the global ping-pong pair — only per-layer
+    /// feedback remains unsupported (Fatia B).
+    /// </summary>
+    private void RenderAuditionPreview(OpenGL gl)
+    {
+        var scenes = _scenes;
+        if (scenes == null || !EnsureMasterTarget(gl)) return;
+        var previous = new int[1];
+        gl.GetInteger(OpenGL.GL_FRAMEBUFFER_BINDING_EXT, previous);
+        try
+        {
+            gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, _masterFbo[0]);
+            gl.Viewport(0, 0, _masterW, _masterH);
+            gl.Disable(OpenGL.GL_SCISSOR_TEST);
+            gl.ClearColor(0f, 0f, 0f, 0f);
+            gl.Clear(OpenGL.GL_COLOR_BUFFER_BIT);
+            gl.MatrixMode(OpenGL.GL_PROJECTION);
+            gl.LoadIdentity();
+            gl.MatrixMode(OpenGL.GL_MODELVIEW);
+            gl.LoadIdentity();
+            var editIndex = scenes.EditingSceneIndex;
+            DrawMediaFor(gl, scenes.EditingLayers);
+            if (_generative is { Enabled: true } genAudition)
+            {
+                var seedOffset = genAudition.RequiresFeedback ? 0 : 97;
+                DrawGenerative(gl, genAudition, seedOffset, scenes.GenModeForScene(editIndex));
+            }
+            if (_shader is { Enabled: true } shaderAudition) DrawShader(gl, shaderAudition);
+            LastPreviewMirrorFrame = LastCompositionFrame;
+        }
+        finally
+        {
+            gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, (uint)previous[0]);
+            gl.Viewport(0, 0, ViewportWidth, ViewportHeight);
+            gl.MatrixMode(OpenGL.GL_PROJECTION);
+            gl.LoadIdentity();
+            gl.MatrixMode(OpenGL.GL_MODELVIEW);
+            gl.LoadIdentity();
+        }
     }
 
     /// <summary>

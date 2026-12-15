@@ -497,17 +497,23 @@
                         </Grid.RowDefinitions>
                         <Border x:Name="PreviewMonitorCard" Grid.Row="0" Background="#C90E1218"
                                 BorderBrush="{StaticResource Hairline}" BorderThickness="1" CornerRadius="3" Padding="6"
-                                ToolTip="Cópia da COMPOSITION no console: serve para conferir o que vai sair. Não é uma cena separada e não altera o projetor.">
+                                ToolTip="Mostra a cena em edição/audição (clique numa cena do deck). Enquanto a cena em audição difere da ativa, este monitor renderiza a cena preparada — o programa (COMPOSITION) continua na cena ativa até o TAKE.">
                             <Grid>
                                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                                 <DockPanel>
                                     <TextBlock Text="PREVIEW / CONSOLE" Style="{StaticResource Lbl}" Foreground="{StaticResource Acc}"/>
-                                    <TextBlock Text="ESPELHO DA COMPOSITION" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}" HorizontalAlignment="Right"/>
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                        <Button x:Name="TakeSceneBtn" Content="TAKE →" Padding="8,1" Margin="0,0,8,0"
+                                                Style="{StaticResource SegBtn}" Visibility="Collapsed"
+                                                ToolTip="Ativa a cena em audição: ela passa a ser o programa (COMPOSITION)"
+                                                Click="TakeSceneBtn_Click"/>
+                                        <TextBlock x:Name="PreviewModeTag" Text="ESPELHO DA COMPOSITION" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}" VerticalAlignment="Center"/>
+                                    </StackPanel>
                                 </DockPanel>
                                 <Border Grid.Row="1" Margin="0,5" Background="#331F2B38" BorderBrush="#334455" BorderThickness="1">
                                     <Grid>
                                         <Image x:Name="PreviewMonitorImage" Stretch="UniformToFill" Opacity="0.86" IsHitTestVisible="False"/>
-                                        <TextBlock Text="CÓPIA DA COMPOSITION" Style="{StaticResource Mono}" FontSize="9" Foreground="{StaticResource Muted}"
+                                        <TextBlock Text="CENA EM AUDIÇÃO" Style="{StaticResource Mono}" FontSize="9" Foreground="{StaticResource Muted}"
                                                    HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                         <Border Width="18" Height="18" HorizontalAlignment="Left" VerticalAlignment="Top" BorderBrush="{StaticResource Acc}" BorderThickness="1,0,0,1"/>
                                         <Border Width="18" Height="18" HorizontalAlignment="Right" VerticalAlignment="Bottom" BorderBrush="{StaticResource Acc}" BorderThickness="0,1,1,0"/>

@@ -250,6 +250,31 @@ exigiria antes resolver essa ambiguidade.
 - `CaptureMonitorFrames` pode deixar de publicar por um frame se o mirror falhar —
   comportamento intencional (fail-closed), coberto por `IsPreviewSynchronized`.
 
+### Adendo 2026-12-15 — audição de cena (modelo Arena "on deck")
+
+O contrato acima ganha **uma exceção explícita e simétrica**: enquanto o operador
+seleciona uma cena não-ativa para pré-visualizar/editar (`SceneModule.SetEditingScene`),
+o PREVIEW deixa de ser espelho e passa a renderizar **a própria cena em audição**
+(`RenderAuditionPreview`: `EditingLayers` + generative + shader no `_masterFbo`).
+
+- **O que NÃO muda:** PREVIEW continua não-comitado — nada do que é desenhado nele
+  alimenta COMPOSITION, projetor, gravação ou NDI. O programa segue na cena ativa
+  até um TAKE explícito (`SwitchTo`), que move o foco de audição junto
+  (`_editingSceneIndex = index`) e o preview volta a espelhar.
+- **Por que não um segundo `ProjectDocument` nem overlay de deltas:** a unidade de
+  take do Arena é a *cena inteira* ("on deck"), não um draft de edições — as edições
+  de layer (opacidade/rect/shader) já são por layer e valem imediatamente na cena
+  auditada via `EditingLayers`. Um draft separado duplicaria estado sem ganho.
+- **Edições redirecionadas:** todos os setters `SceneLayer`/índice de
+  `SceneModule` (`SetLayerOpacity`, `SetLayerRect`, `SetLayerGenMode`, `MoveLayer`,
+  `AddLayer`, `RemoveLayer`, `SetLayerTransport`) passam a mirar
+  `EditingSceneIndex`; `RefreshAfterEdit` só reconstrói `_layers` quando a cena
+  editada É a ativa — caso contrário invalida só o cache wall/audição.
+- **UI:** clique na cena (lista/deck/matrix) = audição+edição; botão **TAKE →** no
+  card PREVIEW ativa a cena no programa; teclado 1–9 e prev/next continuam TAKE
+  direto (e a audição acompanha). Cena auditada marcada com `▸`/`· PV` e tag
+  "CENA EM AUDIÇÃO" no monitor.
+
 ---
 ## Como Adicionar um ADR
 

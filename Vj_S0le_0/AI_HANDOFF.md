@@ -69,6 +69,17 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - **Pendente — Fatia C (próxima):** modelo Arena — preview editável (draft) separado da composition com TAKE explícito. Hoje PREVIEW é espelho não-commitado da COMPOSITION (contrato testado) — a fatia vai precisar de decisão de arquitetura (draft scene vs overlay de edição) e ADR antes de codar.
 - **Working tree:** WIP de outras IAs continua intacto e não commitado (`LightingConfigWindow.*`, `DmxInput.cs`, `QlcInterop.cs`, `LightingInteropTests.cs`, `QlcExportTool.cs`).
 
+### 2026-12-15 — `[IA-devin]` Fatia C: modelo Arena — audição de cena + TAKE
+
+- **Decisões do usuário (ask):** "Cena em audição (Arena real)" — PREVIEW mostra cena não-ativa sendo preparada; COMPOSITION segue na ativa. "Seleção separada de ativação" — clique = preview+edição; TAKE = gesto separado.
+- **Entregue:**
+  - `SceneModule`: `_editingSceneIndex` + `EditingSceneIndex`/`EditingLayers`/`PreviewDiverges`/`SetEditingScene`; `FindLayerData(sceneIndex,…)` generalizado; **todos os setters de layer** (`SetLayerOpacity`/`SetLayerRect`/`SetLayerGenMode`/`MoveLayer`/`AddLayer`/`RemoveLayer`/`SetLayerTransport`, overloads SceneLayer e índice) miram `EditingSceneIndex`; `RefreshAfterEdit` só reconstrói `_layers` quando a editada é a ativa; `SwitchTo` move o foco de audição (TAKE ressincroniza); `AddScene`/`RemoveScene`/`Reapply` mantêm o índice válido.
+  - `RenderModule`: `MirrorOrRenderPreview` nos 2 call sites do mirror — com `PreviewDiverges` roda `RenderAuditionPreview` (`EditingLayers` + generative c/ `GenModeForScene` + shader no `_masterFbo`); sem divergência, mirror inalterado. Comentário do gate `CaptureMonitorFrames` atualizado (preview pode ser audição, não só espelho).
+  - `MainWindow`: `SceneBtn_Click`/`MatrixCell_Click` → `SetEditingScene` (era `SwitchTo`); botão **TAKE → Cnn** no card PREVIEW (visível só divergindo); tag "CENA EM AUDIÇÃO"/"ESPELHO DA COMPOSITION" dinâmica; cena auditada `▸`/`· PV` na lista+deck; inspector/faders/transport/matrix/`FindVideoLayer`/mapping route operam sobre `EditingLayers`.
+- **Validação:** build Debug limpo; suíte **189/189** em cópia isolada (`%TEMP%\vjs0le_tests`) — 3 testes novos em `SceneModuleTests` (audição+setters+TAKE, AddLayer default, RemoveScene clamp). ADR-002 adendo em `DECISIONS.md`; referência Arena on-deck em `REFERENCES.md`.
+- **Notas:** gestos de programa (teclas 1–9, prev/next, OSC `/vj/scene`, `AddSceneBtn`→SwitchTo) continuam TAKE direto e a audição acompanha. WIP das outras IAs segue não commitado.
+- **Próximas fatias possíveis:** validação física do fluxo audição→TAKE; "draft de layer" (cópia isolada da cena, modelo OBS Studio Mode) se o usuário quiser edições descartáveis; I4 (68 tooltips).
+
 ### ⏸️ Retomar depois — pendências Kinect (ver KNOWN_ISSUES.md)
 
 1. **`kinect:player` — validação física pendente:** fix do bridge commitado
