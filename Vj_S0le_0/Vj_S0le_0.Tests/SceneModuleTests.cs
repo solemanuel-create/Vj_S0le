@@ -412,4 +412,29 @@ public class SceneModuleTests : IDisposable
 
         Assert.Null(scenes.CycleLayerGenMode(9)); // fora do range
     }
+
+    [Fact]
+    public void AddMediaBankEntries_AddsDedupesAndFilters()
+    {
+        var (scenes, project) = Create();
+        var clip = Path.Combine(_dir, "clip.mp4");
+        var img = Path.Combine(_dir, "still.png");
+        var txt = Path.Combine(_dir, "notes.txt");
+        File.WriteAllBytes(clip, new byte[] { 1 });
+        File.WriteAllBytes(img, new byte[] { 1 });
+        File.WriteAllBytes(txt, new byte[] { 1 });
+
+        var added = scenes.AddMediaBankEntries(new[] { clip, img, txt, clip, Path.Combine(_dir, "ghost.mp4") });
+
+        Assert.Equal(2, added);
+        Assert.Equal(2, project.Current.MediaBank.Count);
+        Assert.Contains(project.Current.MediaBank, e => e.Uri == clip && e.Name == "clip.mp4");
+        Assert.Contains(project.Current.MediaBank, e => e.Uri == img);
+        // ordenado por nome
+        Assert.True(string.Compare(project.Current.MediaBank[0].Name, project.Current.MediaBank[1].Name, StringComparison.OrdinalIgnoreCase) <= 0);
+
+        // reenvio dos mesmos paths não duplica
+        Assert.Equal(0, scenes.AddMediaBankEntries(new[] { clip, img }));
+        Assert.Equal(2, project.Current.MediaBank.Count);
+    }
 }

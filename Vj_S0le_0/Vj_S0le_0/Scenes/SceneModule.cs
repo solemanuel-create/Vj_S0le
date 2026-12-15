@@ -1069,6 +1069,39 @@ public sealed class SceneModule : IModule
         }
     }
 
+    /// <summary>
+    /// I9: adds media files to the project bank (dedup by resolved full path,
+    /// media extensions only). Entries persist as absolute URIs — the bank is
+    /// a palette, sending a clip to a scene goes through the layer path.
+    /// Returns how many entries were actually added.
+    /// </summary>
+    public int AddMediaBankEntries(IEnumerable<string> paths)
+    {
+        var doc = _project.Current;
+        var existing = new HashSet<string>(
+            doc.MediaBank.Select(e => ProjectStore.ResolveMediaPath(e.Uri)),
+            StringComparer.OrdinalIgnoreCase);
+        var added = 0;
+        foreach (var path in paths)
+        {
+            string full;
+            try { full = Path.GetFullPath(path); }
+            catch { continue; }
+            if (!File.Exists(full)) continue;
+            if (!MediaExts.Contains(Path.GetExtension(full))) continue;
+            if (!existing.Add(full)) continue;
+            doc.MediaBank.Add(new MediaBankEntry { Uri = full, Name = Path.GetFileName(full) });
+            added++;
+        }
+        if (added > 0)
+        {
+            doc.MediaBank.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
+            _project.MarkDirty("media-bank-add");
+            _logger.Info($"[Scenes] media bank: +{added} entries (total {doc.MediaBank.Count})");
+        }
+        return added;
+    }
+
     private void Commit(int index, bool markDirty = true)
     {
         var scenes = _project.Current.Scenes;

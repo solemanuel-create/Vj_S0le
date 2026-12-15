@@ -694,6 +694,7 @@ public partial class MainWindow
         }
         RefreshLayerChips(resolved);
         RefreshLayerPads();
+        RefreshMediaBank();
     }
 
     /// <summary>

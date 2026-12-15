@@ -318,4 +318,21 @@ public class UiLabelContractTests
         Assert.Contains("ToggleLayerVisible", cs);
         Assert.Contains("SelectLayerByRawIndex", cs);
     }
+
+    [Fact]
+    public void MediaBank_IsWired()
+    {
+        var xaml = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.xaml"));
+        var cs = ReadMainWindowCode();
+        var scenes = ReadSource(Path.Combine("Vj_S0le_0", "Scenes", "SceneModule.cs"));
+
+        // I9: o browser de mídia renderiza MediaBank do projeto; adicionar ao
+        // banco e enviar à cena são caminhos separados e persistidos.
+        Assert.Contains("MediaBankPanel", xaml);
+        Assert.Contains("MediaBankAddBtn_Click", xaml);
+        Assert.Contains("MediaBankRescanBtn_Click", xaml);
+        Assert.Contains("RefreshMediaBank", cs);
+        Assert.Contains("AddMediaBankEntries", scenes);
+        Assert.Contains("AddVideoFilesToScene", cs);
+    }
 }

@@ -612,3 +612,7 @@ Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
 
 ### I7 fatias 19-24 — tail extraido em massa (MAINREDUCAO)
 - 8 novos partials: Ndi, VideoLocal, Kinect, Smokes (~2060!), Loop, AudioOut, GlDraw, ProjectUi. MainWindow.xaml.cs agora ~2934 linhas = fields/ctor/boot/project-core. Split mecanico I7 essencialmente completo; o que resta e o nucleo interconectado (avaliar se vale subdividir semanticamente ou parar).
+
+### I9 — media browser (entregue)
+- MEDIA BANK na aba FONTES: clipes do MediaBank do projeto; clique envia à cena; + adicionar / ⟳ scan. ADR-007. Suite 213/213.
+- Melhorias futuras registradas: thumbnails de video no banco, drag&drop real, favoritos/pastas raiz (padrao Resolume Files panel).

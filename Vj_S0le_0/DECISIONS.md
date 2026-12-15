@@ -1822,3 +1822,23 @@ invalida o alvo (mesmo comportamento de `layer.opacity` hoje); um banco
 de pads (Fase B/C) poderá re-semear por posição de pad em vez de índice.
 Ações edge-triggered em CC contínuo disparam por mensagem ≥64 — documentado
 no código; o controle pretendido é pad/botão.
+
+## ADR-007 — Media bank browser (I9): paleta persistida, clique envia à cena
+
+**Contexto:** `MediaBank` já existia no schema (media_bank) e `ScanMediaBank`
+indexava `media/bank`, mas não havia UI — o único caminho era o picker de
+vídeo que já cria layer direto.
+
+**Decisão:** seção MEDIA BANK na aba FONTES (abaixo de VIDEO LOCAL):
+- `＋ adicionar ao banco` → OpenFileDialog multiselect → `SceneModule.AddMediaBankEntries`
+  (dedup por path resolvido, só extensões de mídia, URI absoluta persistida).
+- `⟳` → `ScanMediaBank()` reindexa `AppContext.BaseDirectory/media/bank`.
+- Grade de clipes (nome + ext + "→ cena"); clique chama `AddVideoFilesToScene`
+  (mesmo caminho do VideoPick: dedup vs scene, CameraSlotRect, Fit, Reapply).
+- `RefreshMediaBank()` pendurada em `RefreshLayers()` — mesmo ciclo dos pads.
+
+**Trade-offs:** clique em vez de drag&drop (WPF drag entre ScrollViewers é
+frágil e o gesto de 1 clique já cobre o caso VJ); sem thumbnails de vídeo no
+MVP (preview de frames exigiria decoder — registrar como melhoria); banco é
+por projeto (URI absoluta, sem cópia de arquivo — arquivos movidos viram
+MissingMediaSource, mesmo comportamento das layers hoje).
