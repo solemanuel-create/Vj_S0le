@@ -158,6 +158,33 @@ public class SceneModuleTests : IDisposable
         Assert.False(scenes.SetLayerGenMode(resolved, null)); // já limpo
     }
 
+    [Fact]
+    public void SetLayerFitMode_SetsNormalizes_Clears_AndDrafts()
+    {
+        var (scenes, project, _, data) = CreateAudition();
+        var resolved = scenes.EditingLayers[0];
+
+        // fit_mode é visual → vai para o draft enquanto diverge.
+        Assert.True(scenes.SetLayerFitMode(resolved, "COVER"));
+        Assert.Equal("cover", scenes.EditingLayers[0].Data!.FitMode);
+        Assert.Null(data.FitMode);
+        Assert.Equal(1, scenes.PendingDraftCount);
+
+        Assert.False(scenes.SetLayerFitMode(resolved, "bogus"));
+        Assert.True(scenes.SetLayerFitMode(resolved, "stretch"));
+        Assert.Equal("stretch", scenes.EditingLayers[0].Data!.FitMode);
+        Assert.Equal(1, scenes.PendingDraftCount); // mesmo draft por layer
+
+        // TAKE commita o fit_mode junto com os demais campos visuais.
+        Assert.True(scenes.SwitchTo(scenes.EditingSceneIndex));
+        Assert.Equal("stretch", data.FitMode);
+        Assert.Equal(0, scenes.PendingDraftCount);
+
+        // AUTO (null) herda o MediaMode global.
+        Assert.True(scenes.SetLayerFitMode(scenes.EditingLayers[0], null));
+        Assert.Null(data.FitMode);
+    }
+
     // ---- Arena audition: PREVIEW/edit target a non-active scene until TAKE ----
 
     [Fact]

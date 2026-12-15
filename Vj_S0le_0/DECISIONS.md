@@ -296,6 +296,22 @@ wall e programa nunca veem o rascunho**.
   escopo privado de edição e transição explícita; aqui a granularidade é a
   layer, não a cena (o take continua sendo a cena).
 
+#### Adendo 3 (mesmo dia) — fit_mode por layer + composição direta no preview
+
+Dois gaps de coerência com Resolume/MadMapper/OBS reportados em validação:
+
+- **`MediaMode` era global** (um Fill/Fit para todas as layers) — no
+  Resolume fit/fill é propriedade do clip. Schema v23 adiciona
+  `LayerData.FitMode` (`fit`/`cover`/`stretch`, null = herda o global):
+  `GetLayerQuad` decide a geometria do quad e `GetSourceFraming` decide o
+  crop de UV pelo modo **da layer**, não pelo global. Draftável como os
+  demais campos visuais.
+- **Preview virou superfície de composição:** os bounds das layers são
+  arrastáveis (mover + 8 handles) e clicáveis (selecionar) — padrão
+  OBS bounding box / MadMapper quad handles. Escreve via `SetLayerRect`,
+  então herda o modelo draft: na audição edita o rascunho, TAKE confirma.
+  Overlay 100% WPF — nunca toca GL.
+
 ---
 ## Como Adicionar um ADR
 

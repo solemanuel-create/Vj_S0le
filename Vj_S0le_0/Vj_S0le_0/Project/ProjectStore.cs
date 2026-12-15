@@ -256,9 +256,12 @@ public sealed class ProjectStore
             // v21 -> v22: layer.gen_mode defaults null through the
             // deserializer (media layers render unchanged), so nothing
             // to backfill.
+            // v22 -> v23: layer.fit_mode defaults null through the
+            // deserializer (layers keep inheriting the global MediaMode),
+            // so nothing to backfill.
             doc.SchemaVersion++;
         }
-        doc.AppVersion = "0.22.0-layer-gen";
+        doc.AppVersion = "0.23.0-layer-fit";
         return doc;
     }
 
@@ -360,6 +363,14 @@ public sealed class ProjectStore
 
             foreach (var layer in scene.Layers)
             {
+                var fit = LayerData.NormalizeFitMode(layer.FitMode);
+                if (fit != layer.FitMode)
+                {
+                    if (layer.FitMode != null)
+                        fixes.Add($"scene '{scene.Name}' layer '{layer.Name}'.fit_mode '{layer.FitMode}' -> {(fit ?? "null")}");
+                    layer.FitMode = fit;
+                }
+
                 if (string.IsNullOrWhiteSpace(layer.GenMode))
                 {
                     layer.GenMode = null;

@@ -156,4 +156,29 @@ public class UiLabelContractTests
         Assert.Contains("UniformToFill", cs);
         Assert.Contains("HasLayerDraft", cs);
     }
+
+    [Fact]
+    public void LayerFitMode_AndPreviewDrag_AreWired()
+    {
+        var xaml = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.xaml"));
+        var cs = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.xaml.cs"));
+        var scenes = ReadSource(Path.Combine("Vj_S0le_0", "Scenes", "SceneModule.cs"));
+        var render = ReadSource(Path.Combine("Vj_S0le_0", "Render", "RenderModule.cs"));
+        var doc = ReadSource(Path.Combine("Vj_S0le_0", "Project", "ProjectDocument.cs"));
+
+        // fit_mode por layer (schema v23): combo + setter draftável + render.
+        Assert.Contains("\"fit_mode\"", doc);
+        Assert.Contains("LayerFitCombo", xaml);
+        Assert.Contains("LayerFitCombo_SelectionChanged", xaml);
+        Assert.Contains("SetLayerFitMode", scenes);
+        Assert.Contains("EffectiveFitMode", render);
+
+        // Composição direta no preview: bounds arrastáveis da layer
+        // selecionada (mover + 8 handles) escrevem via SetLayerRect —
+        // draft-aware durante a audição.
+        Assert.Contains("LayerBoundsHit_Down", cs);
+        Assert.Contains("PreviewLayerOverlay_MouseMove", xaml);
+        Assert.Contains("PreviewLayerOverlay_MouseUp", xaml);
+        Assert.Contains("_layerBoundsDragging", cs);
+    }
 }

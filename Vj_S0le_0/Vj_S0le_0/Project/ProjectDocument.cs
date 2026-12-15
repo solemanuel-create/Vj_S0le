@@ -10,7 +10,7 @@ namespace Vj_S0le_0.Project;
 
 public sealed class ProjectDocument
 {
-    public const int CurrentSchemaVersion = 22;
+    public const int CurrentSchemaVersion = 23;
 
     [JsonPropertyName("schema_version")]
     public int SchemaVersion { get; set; } = CurrentSchemaVersion;
@@ -411,6 +411,28 @@ public sealed class LayerData
     /// </summary>
     [JsonPropertyName("gen_mode")]
     public string? GenMode { get; set; }
+
+    /// <summary>
+    /// Per-layer aspect mode (schema v23) — Resolume-style clip fit/fill,
+    /// but per layer instead of the global <c>RenderModule.MediaMode</c>:
+    /// <c>"fit"</c> letterboxes inside the rect (aspect preserved, bars
+    /// possible), <c>"cover"</c> fills the rect cropping overflow,
+    /// <c>"stretch"</c> ignores aspect entirely. Null/empty = inherit the
+    /// global MediaMode (legacy behaviour — old projects unchanged).
+    /// </summary>
+    [JsonPropertyName("fit_mode")]
+    public string? FitMode { get; set; }
+
+    /// <summary>Valid <see cref="FitMode"/> values (lowercase).</summary>
+    public static readonly string[] FitModes = { "fit", "cover", "stretch" };
+
+    /// <summary>Normalizes a fit_mode value; returns null for invalid/empty.</summary>
+    public static string? NormalizeFitMode(string? mode)
+    {
+        if (string.IsNullOrWhiteSpace(mode)) return null;
+        var m = mode.Trim().ToLowerInvariant();
+        return Array.IndexOf(FitModes, m) >= 0 ? m : null;
+    }
 
     /// <summary>
     /// Layer rectangle in normalized output space (0..1, origin top-left).

@@ -116,6 +116,27 @@ public class ProjectStoreTests : IDisposable
     }
 
     [Fact]
+    public void LayerFitMode_Normalized_OnLoad()
+    {
+        var store = new ProjectStore(new NullLogger());
+        var path = Path.Combine(_dir, "layer-fit.vjs0le.json");
+        var doc = new ProjectDocument();
+        doc.Scenes.Add(new SceneData { Name = "S" });
+        doc.Scenes[0].Layers.Add(new LayerData { Name = "bad", FitMode = "bogus" });
+        doc.Scenes[0].Layers.Add(new LayerData { Name = "upper", FitMode = "COVER" });
+        doc.Scenes[0].Layers.Add(new LayerData { Name = "ok", FitMode = "stretch" });
+        doc.Scenes[0].Layers.Add(new LayerData { Name = "auto" });
+
+        store.Save(doc, path);
+        var loaded = store.Load(path);
+
+        Assert.Null(loaded.Scenes[0].Layers[0].FitMode);
+        Assert.Equal("cover", loaded.Scenes[0].Layers[1].FitMode);
+        Assert.Equal("stretch", loaded.Scenes[0].Layers[2].FitMode);
+        Assert.Null(loaded.Scenes[0].Layers[3].FitMode);
+    }
+
+    [Fact]
     public void LoadOrCreate_ReturnsFactoryWhenMissing()
     {
         var store = new ProjectStore(new NullLogger());

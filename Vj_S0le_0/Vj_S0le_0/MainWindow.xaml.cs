@@ -8311,6 +8311,7 @@ void main()
     /// </summary>
     private void RefreshLayerOverlays()
     {
+        if (_layerBoundsDragging) return; // drag em curso — o grupo se move sozinho
         if (_scenes == null)
         {
             PreviewLayerOverlay?.Children.Clear();
@@ -8318,7 +8319,7 @@ void main()
             return;
         }
         var editLayers = _scenes.EditingLayers;
-        BuildLayerOverlay(PreviewLayerOverlay, editLayers, _selectedLayerIndex, isPreview: true);
+        BuildLayerOverlay(PreviewLayerOverlay, editLayers, _selectedLayerIndex, isPreview: true, interactive: true);
 
         var selId = editLayers.ElementAtOrDefault(_selectedLayerIndex)?.Data?.Id;
         var active = _scenes.Layers;
@@ -8326,28 +8327,31 @@ void main()
         if (selId != null)
             for (var i = 0; i < active.Count; i++)
                 if (active[i].Data?.Id == selId) { compSel = i; break; }
-        BuildLayerOverlay(CompositionLayerOverlay, active, compSel, isPreview: false);
+        BuildLayerOverlay(CompositionLayerOverlay, active, compSel, isPreview: false, interactive: false);
     }
 
-    private void BuildLayerOverlay(Canvas canvas, IReadOnlyList<SceneLayer> layers, int selectedIndex, bool isPreview)
+    /// <summary>Shared UniformToFill transform: normalized frame coords → control px.</summary>
+    private bool TryGetOverlayTransform(Canvas canvas, out double scale, out double ox, out double oy)
+    {
+        scale = ox = oy = 0;
+        var cw = canvas.ActualWidth;
+        var ch = canvas.ActualHeight;
+        if (cw <= 1 || ch <= 1 || _monitorFrameW <= 0 || _monitorFrameH <= 0) return false;
+        var fw = (double)_monitorFrameW;
+        var fh = (double)_monitorFrameH;
+        scale = Math.Max(cw / fw, ch / fh);
+        ox = (cw - fw * scale) / 2.0;
+        oy = (ch - fh * scale) / 2.0;
+        return true;
+    }
+
+    private void BuildLayerOverlay(Canvas canvas, IReadOnlyList<SceneLayer> layers, int selectedIndex, bool isPreview, bool interactive)
     {
         if (canvas == null) return;
         canvas.Children.Clear();
-        var cw = canvas.ActualWidth;
-        var ch = canvas.ActualHeight;
-        if (cw <= 1 || ch <= 1 || _monitorFrameW <= 0 || _monitorFrameH <= 0 || layers.Count == 0) return;
-
-        // The monitor Image uses Stretch=UniformToFill: the frame is scaled
-        // to COVER the control and centre-cropped. Map normalized layer rects
-        // (top-left origin, rect_y=0 is the top of the frame) through that
-        // same transform, then clip to the visible control area.
-        var fw = (double)_monitorFrameW;
-        var fh = (double)_monitorFrameH;
-        var scale = Math.Max(cw / fw, ch / fh);
-        var dispW = fw * scale;
-        var dispH = fh * scale;
-        var ox = (cw - dispW) / 2.0;
-        var oy = (ch - dispH) / 2.0;
+        if (!TryGetOverlayTransform(canvas, out var scale, out var ox, out var oy) || layers.Count == 0) return;
+        var dispW = _monitorFrameW * scale;
+        var dispH = _monitorFrameH * scale;
 
         var dimStroke = new SolidColorBrush(Color.FromArgb(0x59, 0x45, 0xD2, 0xFF));
         dimStroke.Freeze();
@@ -8370,33 +8374,114 @@ void main()
             var h = rh * dispH;
             var x0 = Math.Max(0, x);
             var y0 = Math.Max(0, y);
-            var x1 = Math.Min(cw, x + w);
-            var y1 = Math.Min(ch, y + h);
+            var x1 = Math.Min(canvas.ActualWidth, x + w);
+            var y1 = Math.Min(canvas.ActualHeight, y + h);
             if (x1 - x0 < 2 || y1 - y0 < 2) continue;
 
             var selected = i == selectedIndex;
             var hasDraft = isPreview && _scenes != null && _scenes.HasLayerDraft(data.Id);
-            var rect = new System.Windows.Shapes.Rectangle
+
+            if (!selected || !interactive)
+            {
+                var rect = new System.Windows.Shapes.Rectangle
+                {
+                    Width = x1 - x0,
+                    Height = y1 - y0,
+                    Stroke = selected ? selStroke : dimStroke,
+                    StrokeThickness = selected ? 2 : 1,
+                    Opacity = selected ? 1.0 : 0.8,
+                    IsHitTestVisible = false
+                };
+                if (hasDraft)
+                    rect.StrokeDashArray = new DoubleCollection { 4, 3 };
+                Canvas.SetLeft(rect, x0);
+                Canvas.SetTop(rect, y0);
+                canvas.Children.Add(rect);
+                if (interactive)
+                {
+                    // OBS-style: clicking another layer's bounds selects it.
+                    var hit = new System.Windows.Shapes.Rectangle
+                    {
+                        Width = x1 - x0,
+                        Height = y1 - y0,
+                        Fill = Brushes.Transparent,
+                        Tag = i,
+                        Cursor = System.Windows.Input.Cursors.Hand
+                    };
+                    hit.MouseLeftButtonDown += LayerBoundsHit_Down;
+                    Canvas.SetLeft(hit, x0);
+                    Canvas.SetTop(hit, y0);
+                    canvas.Children.Add(hit);
+                }
+                continue;
+            }
+
+            // Selected layer on the editing surface: interactive group —
+            // drag inside moves the rect, edge/corner handles resize it.
+            // Grid stretches outline+hit to the group rect; handles align to
+            // the 8 anchor points fully inside the bounds.
+            var group = new Grid
             {
                 Width = x1 - x0,
                 Height = y1 - y0,
-                Stroke = selected ? selStroke : dimStroke,
-                StrokeThickness = selected ? 2 : 1,
-                Opacity = selected ? 1.0 : 0.8,
+                Tag = i
+            };
+            var outline = new System.Windows.Shapes.Rectangle
+            {
+                Stroke = selStroke,
+                StrokeThickness = 2,
                 IsHitTestVisible = false
             };
             if (hasDraft)
-                rect.StrokeDashArray = new DoubleCollection { 4, 3 };
-            Canvas.SetLeft(rect, x0);
-            Canvas.SetTop(rect, y0);
-            canvas.Children.Add(rect);
+                outline.StrokeDashArray = new DoubleCollection { 4, 3 };
+            var hitArea = new System.Windows.Shapes.Rectangle
+            {
+                Fill = Brushes.Transparent,
+                Cursor = System.Windows.Input.Cursors.SizeAll,
+                Tag = "move"
+            };
+            hitArea.MouseLeftButtonDown += LayerBoundsHit_Down;
+            group.Children.Add(outline);
+            group.Children.Add(hitArea);
 
-            if (!selected) continue;
+            var handleCursor = new (string Kind, System.Windows.HorizontalAlignment HA,
+                System.Windows.VerticalAlignment VA, System.Windows.Input.Cursor Cursor)[]
+            {
+                ("nw", System.Windows.HorizontalAlignment.Left,   System.Windows.VerticalAlignment.Top,    System.Windows.Input.Cursors.SizeNWSE),
+                ("n",  System.Windows.HorizontalAlignment.Center, System.Windows.VerticalAlignment.Top,    System.Windows.Input.Cursors.SizeNS),
+                ("ne", System.Windows.HorizontalAlignment.Right,  System.Windows.VerticalAlignment.Top,    System.Windows.Input.Cursors.SizeNESW),
+                ("e",  System.Windows.HorizontalAlignment.Right,  System.Windows.VerticalAlignment.Center, System.Windows.Input.Cursors.SizeWE),
+                ("se", System.Windows.HorizontalAlignment.Right,  System.Windows.VerticalAlignment.Bottom, System.Windows.Input.Cursors.SizeNWSE),
+                ("s",  System.Windows.HorizontalAlignment.Center, System.Windows.VerticalAlignment.Bottom, System.Windows.Input.Cursors.SizeNS),
+                ("sw", System.Windows.HorizontalAlignment.Left,   System.Windows.VerticalAlignment.Bottom, System.Windows.Input.Cursors.SizeNESW),
+                ("w",  System.Windows.HorizontalAlignment.Left,   System.Windows.VerticalAlignment.Center, System.Windows.Input.Cursors.SizeWE),
+            };
+            foreach (var hd in handleCursor)
+            {
+                var handle = new System.Windows.Shapes.Rectangle
+                {
+                    Width = 9,
+                    Height = 9,
+                    Fill = selStroke,
+                    Stroke = new SolidColorBrush(Color.FromArgb(0xFF, 0x0E, 0x12, 0x18)),
+                    StrokeThickness = 1,
+                    HorizontalAlignment = hd.HA,
+                    VerticalAlignment = hd.VA,
+                    Cursor = hd.Cursor,
+                    Tag = hd.Kind
+                };
+                handle.MouseLeftButtonDown += LayerBoundsHit_Down;
+                group.Children.Add(handle);
+            }
+
             var label = new Border
             {
                 Background = new SolidColorBrush(Color.FromArgb(0xCC, 0x0E, 0x12, 0x18)),
                 CornerRadius = new CornerRadius(2),
                 Padding = new Thickness(4, 1, 4, 1),
+                HorizontalAlignment = System.Windows.HorizontalAlignment.Left,
+                VerticalAlignment = System.Windows.VerticalAlignment.Top,
+                Margin = new Thickness(3, 3, 0, 0),
                 IsHitTestVisible = false
             };
             label.Child = new TextBlock
@@ -8407,12 +8492,125 @@ void main()
                 Foreground = selStroke,
                 IsHitTestVisible = false
             };
-            var lx = Math.Min(Math.Max(x0 + 3, 2), Math.Max(2, cw - 90));
-            var ly = Math.Min(Math.Max(y0 + 3, 2), Math.Max(2, ch - 18));
-            Canvas.SetLeft(label, lx);
-            Canvas.SetTop(label, ly);
-            canvas.Children.Add(label);
+            group.Children.Add(label);
+
+            Canvas.SetLeft(group, x0);
+            Canvas.SetTop(group, y0);
+            canvas.Children.Add(group);
         }
+    }
+
+    // ---- Direct manipulation: drag/resize layer bounds on the PREVIEW ----
+
+    private sealed class LayerBoundsDrag
+    {
+        public required Grid Group;
+        public required int LayerIndex;
+        public required string Kind;
+        public double StartX, StartY;      // pointer, control px
+        public double OrigX, OrigY, OrigW, OrigH; // normalized rect at drag start
+    }
+
+    private LayerBoundsDrag? _layerBoundsDrag;
+    private bool _layerBoundsDragging;
+
+    private void LayerBoundsHit_Down(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (_scenes == null || PreviewLayerOverlay == null) return;
+        if (sender is not FrameworkElement el) return;
+        var kind = el.Tag as string ?? "move";
+        if (kind == "move" && el is System.Windows.Shapes.Rectangle { Tag: int idx })
+        {
+            // Non-selected outline hit: click selects that layer (OBS-style).
+            if (idx != _selectedLayerIndex)
+            {
+                _selectedLayerIndex = idx;
+                RefreshMappingContext();
+                RefreshLayers();
+                e.Handled = true;
+            }
+            return;
+        }
+        if (_layerBoundsDragging) return;
+        var layerIndex = el.Tag is int ti ? ti : (el.Parent as FrameworkElement)?.Tag is int pi ? pi : -1;
+        // The selected group carries Tag=i on the Grid; handles/hit carry the kind.
+        if (el.Parent is Grid g && g.Tag is int gi) layerIndex = gi;
+        if (layerIndex < 0 || layerIndex != _selectedLayerIndex) return;
+        var sl = _scenes.EditingLayers.ElementAtOrDefault(layerIndex);
+        var d = sl?.Data;
+        if (d == null) return;
+
+        _layerBoundsDragging = true;
+        var pos = e.GetPosition(PreviewLayerOverlay);
+        _layerBoundsDrag = new LayerBoundsDrag
+        {
+            Group = el.Parent as Grid ?? new Grid(),
+            LayerIndex = layerIndex,
+            Kind = kind,
+            StartX = pos.X,
+            StartY = pos.Y,
+            OrigX = Math.Clamp(d.RectX, 0.0, 1.0),
+            OrigY = Math.Clamp(d.RectY, 0.0, 1.0),
+            OrigW = Math.Clamp(d.RectW, 0.001, 1.0),
+            OrigH = Math.Clamp(d.RectH, 0.001, 1.0)
+        };
+        PreviewLayerOverlay.CaptureMouse();
+        _project?.MarkDirty("layer-rect-drag");
+        e.Handled = true;
+    }
+
+    private void PreviewLayerOverlay_MouseMove(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        var drag = _layerBoundsDrag;
+        if (drag == null || _scenes == null || PreviewLayerOverlay == null) return;
+        if (!TryGetOverlayTransform(PreviewLayerOverlay, out var scale, out var ox, out var oy)) return;
+        var dispW = _monitorFrameW * scale;
+        var dispH = _monitorFrameH * scale;
+        var pos = e.GetPosition(PreviewLayerOverlay);
+        var dx = (pos.X - drag.StartX) / dispW;
+        var dy = (pos.Y - drag.StartY) / dispH;
+
+        double nx = drag.OrigX, ny = drag.OrigY, nw = drag.OrigW, nh = drag.OrigH;
+        switch (drag.Kind)
+        {
+            case "move":
+                nx = Math.Clamp(drag.OrigX + dx, 0.0, 1.0 - drag.OrigW);
+                ny = Math.Clamp(drag.OrigY + dy, 0.0, 1.0 - drag.OrigH);
+                break;
+            default:
+                var left = drag.Kind.Contains('w') ? drag.OrigX + dx : drag.OrigX;
+                var right = drag.Kind.Contains('e') ? drag.OrigX + drag.OrigW + dx : drag.OrigX + drag.OrigW;
+                var top = drag.Kind.Contains('n') ? drag.OrigY + dy : drag.OrigY;
+                var bottom = drag.Kind.Contains('s') ? drag.OrigY + drag.OrigH + dy : drag.OrigY + drag.OrigH;
+                left = Math.Clamp(left, 0.0, right - 0.02);
+                top = Math.Clamp(top, 0.0, bottom - 0.02);
+                right = Math.Clamp(right, left + 0.02, 1.0);
+                bottom = Math.Clamp(bottom, top + 0.02, 1.0);
+                nx = left; ny = top; nw = right - left; nh = bottom - top;
+                break;
+        }
+
+        var sl = _scenes.EditingLayers.ElementAtOrDefault(drag.LayerIndex);
+        if (sl != null) _scenes.SetLayerRect(sl, nx, ny, nw, nh);
+        // Track the video live: move/resize the overlay group manually —
+        // RefreshLayerOverlays stays suppressed until MouseUp.
+        Canvas.SetLeft(drag.Group, ox + nx * dispW);
+        Canvas.SetTop(drag.Group, oy + ny * dispH);
+        drag.Group.Width = Math.Max(2, nw * dispW);
+        drag.Group.Height = Math.Max(2, nh * dispH);
+        e.Handled = true;
+    }
+
+    private void PreviewLayerOverlay_MouseUp(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (_layerBoundsDrag == null) return;
+        _layerBoundsDragging = false;
+        _layerBoundsDrag = null;
+        PreviewLayerOverlay.ReleaseMouseCapture();
+        _project?.MarkDirty("layer-rect");
+        RefreshLayerOverlays();
+        RefreshLayers();
+        e.Handled = true;
     }
 
     private static BitmapSource CreateMonitorBitmap(byte[] bottomUpBgra, int width, int height)
@@ -9311,6 +9509,13 @@ void main()
             foreach (var m in GenerativeModule.Modes)
                 LayerShaderCombo.Items.Add(new ComboBoxItem { Content = $"gen: {m}", Tag = m });
         }
+        if (LayerFitCombo.Items.Count == 0)
+        {
+            LayerFitCombo.Items.Add(new ComboBoxItem { Content = "auto (global)", Tag = "" });
+            LayerFitCombo.Items.Add(new ComboBoxItem { Content = "fit — letterbox", Tag = "fit" });
+            LayerFitCombo.Items.Add(new ComboBoxItem { Content = "cover — preenche", Tag = "cover" });
+            LayerFitCombo.Items.Add(new ComboBoxItem { Content = "stretch — estica", Tag = "stretch" });
+        }
 
         _uiSync = true;
         try
@@ -9335,6 +9540,16 @@ void main()
                 }
             }
             LayerShaderCombo.SelectedIndex = shaderIndex;
+
+            LayerFitCombo.IsEnabled = hasLayer;
+            var fitTag = LayerData.NormalizeFitMode(layerData?.FitMode) ?? "";
+            for (var i = 0; i < LayerFitCombo.Items.Count; i++)
+                if (string.Equals((LayerFitCombo.Items[i] as ComboBoxItem)?.Tag as string,
+                        fitTag, StringComparison.Ordinal))
+                {
+                    LayerFitCombo.SelectedIndex = i;
+                    break;
+                }
 
             var rectEnabled = hasLayer;
             LayerRectXSlider.IsEnabled = rectEnabled;
@@ -9428,6 +9643,21 @@ void main()
         StatusText.Text = string.IsNullOrEmpty(mode)
             ? "Status: shader da layer removido — volta a exibir a mídia"
             : $"Status: layer com shader '{GenerativeModule.NormalizeModeName(mode)}'";
+    }
+
+    private void LayerFitCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_uiSync || _scenes == null || _project == null) return;
+        var sl = _scenes.EditingLayers.ElementAtOrDefault(_selectedLayerIndex);
+        if (sl == null) return;
+        var mode = (LayerFitCombo.SelectedItem as ComboBoxItem)?.Tag as string;
+        if (!_scenes.SetLayerFitMode(sl, string.IsNullOrEmpty(mode) ? null : mode)) return;
+        _project.MarkDirty("layer-fit-mode");
+        _layerSig = "";
+        RefreshLayers();
+        StatusText.Text = string.IsNullOrEmpty(mode)
+            ? "Status: layer fit = auto (herda o modo global)"
+            : $"Status: layer fit = {mode}";
     }
 
     private void MappingInspectorSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)

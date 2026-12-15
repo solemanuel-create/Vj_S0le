@@ -230,6 +230,7 @@ public sealed class SceneModule : IModule
             real.RectW = kv.Value.RectW;
             real.RectH = kv.Value.RectH;
             real.GenMode = kv.Value.GenMode;
+            real.FitMode = kv.Value.FitMode;
         }
         _layerDrafts.Clear();
         _draftSceneId = null;
@@ -806,6 +807,26 @@ public sealed class SceneModule : IModule
             var normalized = Generative.GenerativeModule.NormalizeModeName(mode);
             if (target.GenMode == normalized) return false;
             target.GenMode = normalized;
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Per-layer aspect mode (schema v23): "fit" letterboxes inside the rect,
+    /// "cover" fills cropping overflow, "stretch" ignores aspect; null/empty
+    /// inherits the global <c>RenderModule.MediaMode</c>. Visual edit — goes
+    /// to the audition draft while <see cref="PreviewDiverges"/>.
+    /// </summary>
+    public bool SetLayerFitMode(SceneLayer layer, string? mode)
+    {
+        lock (_gate)
+        {
+            var normalized = LayerData.NormalizeFitMode(mode);
+            if (!string.IsNullOrWhiteSpace(mode) && normalized == null) return false;
+            var target = PreviewDiverges ? DraftTarget(layer) : FindLayerData(EditingSceneIndex, layer);
+            if (target == null) return false;
+            if (target.FitMode == normalized) return false;
+            target.FitMode = normalized;
             return true;
         }
     }

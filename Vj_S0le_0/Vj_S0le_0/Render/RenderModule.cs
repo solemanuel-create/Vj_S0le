@@ -3061,7 +3061,7 @@ void main()
         // sem isso os pads cobriam a tela inteira quando a camera estava num
         // sub-retangulo (grade "desencaixada" do Live Output).
         GetLayerQuad(sw, sh, layer.Data, out var qx0, out var qy0, out var qx1, out var qy1, out var viewAspect);
-        GetSourceFraming(sw, sh, viewAspect, out var fu0, out var fv0, out var fu1, out var fv1);
+        GetSourceFraming(sw, sh, viewAspect, layer.Data, out var fu0, out var fv0, out var fu1, out var fv1);
         var flip = piano.FlipHorizontal;
         float MapX(float fx)
         {
@@ -4464,7 +4464,7 @@ void main()
         var srcW = src.Width > 0 ? src.Width : tex.W;
         var srcH = src.Height > 0 ? src.Height : tex.H;
         GetLayerQuad(srcW, srcH, data, out var x0, out var y0, out var x1, out var y1, out var viewAspect);
-        GetSourceFraming(srcW, srcH, viewAspect, out var u0, out var v0, out var u1, out var v1);
+        GetSourceFraming(srcW, srcH, viewAspect, data, out var u0, out var v0, out var u1, out var v1);
 
         if (tex.Nv12) DrawNv12(gl, tex, x0, y0, x1, y1, alpha, u0, v0, u1, v1);
         else DrawBgra(gl, tex, x0, y0, x1, y1, alpha, u0, v0, u1, v1);
@@ -4889,6 +4889,18 @@ void main()
     /// same aspect-fit is computed inside that normalized sub-rectangle
     /// (pixel space, because NDC axes are not isotropic).
     /// </summary>
+    /// <summary>
+    /// Effective per-layer aspect mode: explicit <see cref="LayerData.FitMode"/>
+    /// ("fit"/"cover"/"stretch") wins; null inherits the legacy global
+    /// <see cref="MediaMode"/> (Fill→fit letterbox, Fit→cover crop).
+    /// </summary>
+    private string EffectiveFitMode(LayerData? data)
+    {
+        var f = LayerData.NormalizeFitMode(data?.FitMode);
+        if (f != null) return f;
+        return MediaMode == MediaFillMode.Fit ? "cover" : "fit";
+    }
+
     private void GetLayerQuad(int srcW, int srcH, LayerData? data,
         out float x0, out float y0, out float x1, out float y1, out float viewAspect)
     {
@@ -4899,7 +4911,10 @@ void main()
         var rw = Math.Clamp(data?.RectW ?? 1.0, 0.0, 1.0);
         var rh = Math.Clamp(data?.RectH ?? 1.0, 0.0, 1.0);
         var fullFrame = rx <= 0.0 && ry <= 0.0 && rw >= 1.0 && rh >= 1.0;
-        if (fullFrame || ViewportWidth <= 0 || ViewportHeight <= 0 || srcW <= 0 || srcH <= 0)
+        var mode = EffectiveFitMode(data);
+        var fillRect = mode != "fit"; // cover & stretch take the whole rect
+        if ((fullFrame || ViewportWidth <= 0 || ViewportHeight <= 0 || srcW <= 0 || srcH <= 0)
+            && !(fillRect && ViewportWidth > 0 && ViewportHeight > 0))
         {
             GetQuad(srcW, srcH, out x0, out y0, out x1, out y1);
             return;
@@ -4907,15 +4922,19 @@ void main()
 
         var viewW = (double)ViewportWidth;
         var viewH = (double)ViewportHeight;
-        var px = rx * viewW;
-        var py = ry * viewH;
-        var pw = Math.Max(1.0, rw * viewW);
-        var ph = Math.Max(1.0, rh * viewH);
+        var px = fullFrame ? 0.0 : rx * viewW;
+        var py = fullFrame ? 0.0 : ry * viewH;
+        var pw = fullFrame ? viewW : Math.Max(1.0, rw * viewW);
+        var ph = fullFrame ? viewH : Math.Max(1.0, rh * viewH);
         viewAspect = (float)(pw / ph);
-        var srcAspect = (float)srcW / srcH;
         double qw, qh;
-        if (srcAspect > viewAspect) { qw = pw; qh = pw / srcAspect; }
-        else { qh = ph; qw = ph * srcAspect; }
+        if (fillRect) { qw = pw; qh = ph; }
+        else
+        {
+            var srcAspect = (float)srcW / srcH;
+            if (srcAspect > viewAspect) { qw = pw; qh = pw / srcAspect; }
+            else { qh = ph; qw = ph * srcAspect; }
+        }
         var cx = px + pw / 2.0;
         var cy = py + ph / 2.0;
         x0 = (float)((cx - qw / 2.0) / viewW * 2.0 - 1.0);
@@ -4925,12 +4944,20 @@ void main()
     }
 
     private void GetSourceFraming(int srcW, int srcH, out float u0, out float v0, out float u1, out float v1)
-        => GetSourceFraming(srcW, srcH, 0f, out u0, out v0, out u1, out v1);
+        => GetSourceFraming(srcW, srcH, 0f, null, out u0, out v0, out u1, out v1);
 
-    private void GetSourceFraming(int srcW, int srcH, float viewAspect, out float u0, out float v0, out float u1, out float v1)
+    /// <summary>
+    /// UV sampling rect for the layer's effective fit mode: only "cover"
+    /// crops the texture to the destination aspect; "fit" (letterboxed quad)
+    /// and "stretch" (distorted quad) both sample the full texture.
+    /// </summary>
+    private void GetSourceFraming(int srcW, int srcH, float viewAspect, LayerData? data,
+        out float u0, out float v0, out float u1, out float v1)
     {
         u0 = 0f; v0 = 0f; u1 = 1f; v1 = 1f;
-        if (MediaMode == MediaFillMode.Fill) return;
+        var fit = LayerData.NormalizeFitMode(data?.FitMode);
+        var cover = fit != null ? fit == "cover" : MediaMode == MediaFillMode.Fit;
+        if (!cover) return;
         if (srcW <= 0 || srcH <= 0) return;
         if (viewAspect <= 0f)
             viewAspect = ViewportWidth > 0 && ViewportHeight > 0

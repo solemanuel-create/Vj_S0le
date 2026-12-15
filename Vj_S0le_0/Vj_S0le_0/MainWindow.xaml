@@ -489,7 +489,7 @@
                         <StackPanel x:Name="SceneListPanel" Margin="6"/>
                     </ScrollViewer>
                     <Grid x:Name="DualMonitorPanel" Grid.Row="2" Height="312" Margin="6,6,6,0"
-                          HorizontalAlignment="Stretch" IsHitTestVisible="False">
+                          HorizontalAlignment="Stretch">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="*"/>
                             <RowDefinition Height="6"/>
@@ -523,7 +523,9 @@
                                                    HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                         <Border Width="18" Height="18" HorizontalAlignment="Left" VerticalAlignment="Top" BorderBrush="{StaticResource Acc}" BorderThickness="1,0,0,1"/>
                                         <Border Width="18" Height="18" HorizontalAlignment="Right" VerticalAlignment="Bottom" BorderBrush="{StaticResource Acc}" BorderThickness="0,1,1,0"/>
-                                        <Canvas x:Name="PreviewLayerOverlay" IsHitTestVisible="False"/>
+                                        <Canvas x:Name="PreviewLayerOverlay" Background="Transparent"
+                                                MouseMove="PreviewLayerOverlay_MouseMove"
+                                                MouseLeftButtonUp="PreviewLayerOverlay_MouseUp"/>
                                     </Grid>
                                 </Border>
                                 <TextBlock x:Name="PreviewMonitorText" Grid.Row="2" Text="scene -- · no source" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis"/>
@@ -1635,6 +1637,13 @@
                                     <ComboBox x:Name="LayerShaderCombo" FontSize="9" Margin="0,0,0,4"
                                               SelectionChanged="LayerShaderCombo_SelectionChanged"
                                               ToolTip="Shader generativo desta layer: renderiza o modo dentro do rect dela (a mídia é preservada — 'mídia' volta a exibir a fonte). Modo 'feedback' não é suportado por layer."/>
+                                    <DockPanel Margin="0,4,0,2">
+                                        <TextBlock Text="LAYER FIT" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/>
+                                        <TextBlock Text="aspecto por layer" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource AccDim}" HorizontalAlignment="Right"/>
+                                    </DockPanel>
+                                    <ComboBox x:Name="LayerFitCombo" FontSize="9" Margin="0,0,0,4"
+                                              SelectionChanged="LayerFitCombo_SelectionChanged"
+                                              ToolTip="Como a fonte preenche o rect desta layer: FIT = letterbox (aspecto preservado, barras), COVER = preenche cortando overflow, STRETCH = estica ignorando aspecto. AUTO herda o modo global (Opções → Mídia)."/>
                                     <DockPanel Margin="0,6,0,2">
                                         <TextBlock Text="LAYER RECT" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/>
                                         <TextBlock x:Name="LayerRectText" Text="--" Style="{StaticResource Mono}" FontSize="8" HorizontalAlignment="Right"/>
