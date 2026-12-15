@@ -10,7 +10,7 @@ namespace Vj_S0le_0.Project;
 
 public sealed class ProjectDocument
 {
-    public const int CurrentSchemaVersion = 24;
+    public const int CurrentSchemaVersion = 25;
 
     [JsonPropertyName("schema_version")]
     public int SchemaVersion { get; set; } = CurrentSchemaVersion;
@@ -353,6 +353,33 @@ public sealed class UiSettings
     /// <summary>Workspaces salvos pelo operador.</summary>
     [JsonPropertyName("workspaces")]
     public List<UiWorkspaceData> Workspaces { get; set; } = new();
+
+    /// <summary>
+    /// Painéis do inspector destacados em janelas flutuantes (schema v25 —
+    /// I6 fatia 3). Uma entrada por aba flutuante; vazia = tudo docked.
+    /// </summary>
+    [JsonPropertyName("floating_panels")]
+    public List<UiFloatPanelData> FloatingPanels { get; set; } = new();
+}
+
+/// <summary>Janela flutuante persistida: aba do inspector + bounds.</summary>
+public sealed class UiFloatPanelData
+{
+    /// <summary>Chave da aba: fontes | mapa | luz | sistema | saida.</summary>
+    [JsonPropertyName("tab")]
+    public string Tab { get; set; } = "";
+
+    [JsonPropertyName("x")]
+    public double X { get; set; }
+
+    [JsonPropertyName("y")]
+    public double Y { get; set; }
+
+    [JsonPropertyName("w")]
+    public double W { get; set; }
+
+    [JsonPropertyName("h")]
+    public double H { get; set; }
 }
 
 public sealed class UiWorkspaceData
@@ -475,6 +502,14 @@ public sealed class LayerData
         var m = mode.Trim().ToLowerInvariant();
         return Array.IndexOf(FitModes, m) >= 0 ? m : null;
     }
+
+    /// <summary>
+    /// Cor de destaque do clipe no deck (schema v25) — "#RRGGBB" estilo Arena.
+    /// Null/vazio = cores de estado padrão (ciano/âmbar por tipo). Só UI:
+    /// não afeta render, não é uniform de shader.
+    /// </summary>
+    [JsonPropertyName("accent_color")]
+    public string? AccentColor { get; set; }
 
     /// <summary>
     /// Layer rectangle in normalized output space (0..1, origin top-left).

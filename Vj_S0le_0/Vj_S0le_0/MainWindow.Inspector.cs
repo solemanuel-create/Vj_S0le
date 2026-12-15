@@ -187,6 +187,7 @@ public partial class MainWindow
         RefreshConsoleUi();
         RefreshWorkspaceCombo();
         RestoreUiWorkspace();
+        RestoreFloatingPanels();
         UpdateProjectFingerprint();
     }
 

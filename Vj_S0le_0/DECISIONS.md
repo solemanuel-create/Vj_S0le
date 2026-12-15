@@ -1883,3 +1883,32 @@ AKAI oficiais mostrou divergências no seed APC40/APCmini.
    paisagem mantém cascade.
 4. **APC preset**: apc40 detecta mkII pelo nome (notes 0-39 ch0) vs mkI
    (53-57 por canal); apcmini scene launch corrigido p/ 112-119.
+
+## ADR-010 — Schema v25: accent_color do clipe + painéis flutuantes persistidos
+
+**Contexto:** duas features do backlog de interface pediam schema: cores
+customizadas por slot do deck (estilo Arena) e persistência das janelas
+flutuantes do inspector (I6 fatia 3 — ADR-008 deixou explicitamente fora).
+
+**Decisões:**
+1. **`layer.accent_color` ("#RRGGBB"|null)** — cor de UI do clipe, NÃO afeta
+   render/shader. Botão direito no pad abre paleta de 8 cores + "padrão".
+   Aplicada no thumb do pad (alpha 0x66) e no rótulo L##. Imagens com
+   thumbnail real mantêm a imagem (a cor é ignorada nesse caso — o thumb
+   real vale mais). `SceneModule.SetLayerAccent` commita direto como
+   `ToggleLayerVisible` (operação estrutural/cosmética — não entra no
+   pipeline de draft de audition, que só cobre campos visuais de render).
+2. **`ui.floating_panels[]` {tab,x,y,w,h}** — uma entrada por aba flutuante.
+   `SyncFloatPanelToProject` espelha em MarkDirty ao flutuar, fechar
+   (bounds via Closing) e re-dock; `RestoreFloatingPanels` roda em
+   `ApplyProjectToRuntime` após `RestoreUiWorkspace` e reabre as janelas
+   nas posições salvas (`_restoringFloats` evita MarkDirty durante load).
+   `NormalizeCollections` filtra tabs inválidas (espelha PanelsForTab).
+3. **Migração v24→v25 sem backfill** — ambos os campos default via
+   desserializador (null/empty = estado atual).
+
+**Trade-offs:** accent não video thumbs (só badge); floating panels
+reabrem sempre que o projeto carrega (janelas são parte do layout salvo,
+não efêmeras — muda a decisão do ADR-008, agora persistidas por pedido do
+operador). Posição pode cair fora da tela se o setup de monitores mudar —
+WPF Manual tolera; clamp não implementado (backlog).

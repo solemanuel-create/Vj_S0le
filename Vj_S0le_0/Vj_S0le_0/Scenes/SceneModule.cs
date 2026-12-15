@@ -862,6 +862,28 @@ public sealed class SceneModule : IModule
     }
 
     /// <summary>
+    /// Sets the deck accent color of the layer at RAW index in the editing
+    /// scene ("#RRGGBB" or null = default state colors). Cosmetic UI only —
+    /// committed directly like <see cref="ToggleLayerVisible"/>: it never
+    /// touches the render path, so no audition draft is needed. Caller marks
+    /// dirty. Returns false for an invalid index.
+    /// </summary>
+    public bool SetLayerAccent(int layerIndex, string? hex)
+    {
+        lock (_gate)
+        {
+            var editIndex = EditingSceneIndex;
+            var scenes = _project.Current.Scenes;
+            if (editIndex < 0 || editIndex >= scenes.Count) return false;
+            var layers = scenes[editIndex].Layers;
+            if (layerIndex < 0 || layerIndex >= layers.Count) return false;
+            layers[layerIndex].AccentColor = string.IsNullOrWhiteSpace(hex) ? null : hex.Trim();
+            RefreshAfterEdit(editIndex);
+            return true;
+        }
+    }
+
+    /// <summary>
     /// Advances the generative shader of the layer at RAW index in the
     /// editing scene to the next entry of
     /// <see cref="Generative.GenerativeModule.Modes"/> (wraps; a media layer

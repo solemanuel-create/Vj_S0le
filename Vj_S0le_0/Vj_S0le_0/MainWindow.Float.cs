@@ -7,6 +7,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using Button = System.Windows.Controls.Button;
 using Panel = System.Windows.Controls.Panel;
+using Vj_S0le_0.Project;
 using Color = System.Windows.Media.Color;
 using FontFamily = System.Windows.Media.FontFamily;
 using Cursors = System.Windows.Input.Cursors;
@@ -34,9 +35,10 @@ public partial class MainWindow
 
     private readonly Dictionary<string, FloatPanelState> _floatPanels = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<FrameworkElement> _floatElements = new();
-    // I6 fatia 2: bounds da janela flutuante lembrados na sessão (por aba).
-    // Persistir no projeto exigiria schema novo — decisão no ADR-008.
+    // I6 fatia 2/3: bounds lembrados na sessão E persistidos no projeto
+    // (ui.floating_panels, schema v25) — reabrir o projeto reabre as janelas.
     private readonly Dictionary<string, Rect> _floatBounds = new(StringComparer.OrdinalIgnoreCase);
+    private bool _restoringFloats;
 
     /// <summary>Abas do inspector → painéis que compõem o conteúdo visível.
     /// "sistema" são DOIS StackPanels não contíguos (Schedule entre Luz e
@@ -126,7 +128,11 @@ public partial class MainWindow
             var r = win.WindowState == WindowState.Normal
                 ? new Rect(win.Left, win.Top, win.Width, win.Height)
                 : win.RestoreBounds;
-            if (!double.IsNaN(r.Left) && r.Width > 0) _floatBounds[tab] = r;
+            if (!double.IsNaN(r.Left) && r.Width > 0)
+            {
+                _floatBounds[tab] = r;
+                SyncFloatPanelToProject(tab);
+            }
         };
         win.Closed += (_, _) => RedockFloatPanel(tab);
         _floatPanels[tab] = new FloatPanelState
@@ -137,7 +143,57 @@ public partial class MainWindow
             Window = win
         };
         win.Show();
+        SyncFloatPanelToProject(tab);
         StatusText.Text = $"Status: painel {TabTitle(tab)} flutuando — feche a janela ou clique no placeholder p/ trazer";
+    }
+
+    /// <summary>Espelha o estado flutuante em ui.floating_panels (schema v25).
+    /// Chamado ao flutuar, ao mover/redimensionar (Closing) e ao re-dock.</summary>
+    private void SyncFloatPanelToProject(string tab)
+    {
+        if (_restoringFloats || _project?.Current?.Ui == null) return;
+        var list = _project.Current.Ui.FloatingPanels;
+        var entry = list.FirstOrDefault(f =>
+            string.Equals(f.Tab, tab, StringComparison.OrdinalIgnoreCase));
+        if (_floatPanels.TryGetValue(tab, out var st))
+        {
+            var win = st.Window;
+            var r = win.WindowState == WindowState.Normal
+                ? new Rect(win.Left, win.Top, win.Width, win.Height)
+                : win.RestoreBounds;
+            if (entry == null)
+            {
+                entry = new UiFloatPanelData { Tab = tab };
+                list.Add(entry);
+            }
+            if (!double.IsNaN(r.Left)) { entry.X = r.Left; entry.Y = r.Top; }
+            entry.W = win.Width;
+            entry.H = win.Height;
+        }
+        else if (entry != null)
+        {
+            list.Remove(entry);
+        }
+        _project.MarkDirty("float-panel");
+    }
+
+    /// <summary>Reabre as janelas flutuantes salvas no projeto (após o load).</summary>
+    private void RestoreFloatingPanels()
+    {
+        if (_project?.Current?.Ui == null) return;
+        _restoringFloats = true;
+        try
+        {
+            foreach (var f in _project.Current.Ui.FloatingPanels.ToList())
+            {
+                if (string.IsNullOrEmpty(f.Tab) || _floatPanels.ContainsKey(f.Tab)) continue;
+                if (PanelsForTab(f.Tab).Count == 0) continue;
+                if (!double.IsNaN(f.X) && f.W > 0)
+                    _floatBounds[f.Tab] = new Rect(f.X, f.Y, f.W, f.H);
+                ToggleFloatPanel(f.Tab);
+            }
+        }
+        finally { _restoringFloats = false; }
     }
 
     private Border MakeFloatPlaceholder(string tab)
@@ -186,6 +242,7 @@ public partial class MainWindow
         // A janela já está Closed quando vem do handler; Show() manual não
         // acontece — mas se Redock for via placeholder, fecha a janela.
         if (st.Window.IsLoaded) st.Window.Close();
+        SyncFloatPanelToProject(tab);
         ShowInspectorTab(_activeInspectorTab);
         StatusText.Text = $"Status: painel {TabTitle(tab)} devolvido ao inspector";
     }

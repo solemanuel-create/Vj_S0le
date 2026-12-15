@@ -262,9 +262,13 @@ public sealed class ProjectStore
             // v23 -> v24: ui.workspaces defaults through the deserializer
             // (empty list, no active workspace — old projects open with the
             // factory layout), so nothing to backfill.
+            // v24 -> v25: layer.accent_color defaults null and
+            // ui.floating_panels defaults empty through the deserializer
+            // (standard state colors, all panels docked), so nothing to
+            // backfill.
             doc.SchemaVersion++;
         }
-        doc.AppVersion = "0.24.0-ui-workspaces";
+        doc.AppVersion = "0.25.0-floating-panels";
         return doc;
     }
 
@@ -286,6 +290,10 @@ public sealed class ProjectStore
     /// wall cells address scenes by index. Everything else is referenced by
     /// id/name/uri, so null elements are dropped instead.
     /// </summary>
+    /// <summary>Abas do inspector que podem flutuar (espelha PanelsForTab do MainWindow).</summary>
+    private static bool PanelsForTabKnown(string? tab)
+        => tab is "fontes" or "mapa" or "luz" or "sistema" or "saida";
+
     private static void NormalizeCollections(ProjectDocument doc, List<string> fixes)
     {
         List<T> EnsureList<T>(List<T>? list, string name)
@@ -348,6 +356,9 @@ public sealed class ProjectStore
                 ws!.Expanders ??= new Dictionary<string, bool>();
                 return ws;
             })
+            .ToList();
+        doc.Ui.FloatingPanels = EnsureList(doc.Ui.FloatingPanels, "ui.floating_panels")
+            .Where(f => f is not null && PanelsForTabKnown(f!.Tab))
             .ToList();
 
         // Scenes keep their index: replace null entries with an empty scene.

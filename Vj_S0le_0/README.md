@@ -21,7 +21,7 @@ open source; registrar fonte, licença e decisão em `REFERENCES.md`.
 
 A aba **MAPA** do inspector segue o modelo Resolume Arena/Sonomika: o gesto principal e' o **clipe**, nao a lista.
 
-- **// CLIPS · DECK** (topo da aba): grade fixa de slots — uma por layer da cena em edicao. Cores de estado: tocando = borda ciano, off = apagada, rascunho = borda ambar, selecionada = acento. **1 clique dispara E seleciona**; **Shift+clique** so seleciona; **arrastar arquivos do Explorer** sobre a grade cria layers (video/imagem, qualquer container do Media Foundation — vertical/quadrado entram com slot em "fit" letterbox, sem distorcer). Slot `+` abre o picker de midia.
+- **// CLIPS · DECK** (topo da aba): grade fixa de slots — uma por layer da cena em edicao. Cores de estado: tocando = borda ciano, off = apagada, rascunho = borda ambar, selecionada = acento. **1 clique dispara E seleciona**; **Shift+clique** so seleciona; **arrastar arquivos do Explorer** sobre a grade cria layers (video/imagem, qualquer container do Media Foundation — vertical/quadrado entram com slot em "fit" letterbox, sem distorcer). **Botao direito** no pad escolhe a cor do clipe (paleta Arena, `accent_color` persistido). Layers de imagem mostram **thumbnail real**; slot `+` abre o picker de midia.
 - **// LAYERS · LISTA** (abaixo do deck): lista detalhada das layers com botoes `+`/`-` — detalhe secundario, nao o gesto principal.
 - **Layers redimensionam**: XY pad move; **Shift+drag** redimensiona a partir do centro (vale para shader, video e imagem).
 - **MEDIA BANK** (aba FONTES, dentro de VIDEO LOCAL): banco de clipes persistido no projeto (`media_bank`). `+ adicionar ao banco` ou **drag&drop** sobre a grade; clique num clipe envia a cena pelo mesmo caminho do picker (dedup por path).

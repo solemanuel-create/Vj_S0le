@@ -757,6 +757,21 @@ public partial class MainWindow
         return bmp;
     }
 
+    /// <summary>Paleta de cores de clipe estilo Arena (botão direito no pad).</summary>
+    private static readonly (string? Hex, string Label)[] PadAccentPalette =
+    {
+        ("#45D2FF", "ciano"), ("#FF5FD0", "magenta"), ("#FFB340", "âmbar"),
+        ("#7DFF9A", "verde"), ("#FF6B6B", "vermelho"), ("#B78CFF", "violeta"),
+        ("#FF8C42", "laranja"), ("#E8ECF2", "branco"), (null, "padrão")
+    };
+
+    private static Color? ParsePadAccent(string? hex)
+    {
+        if (string.IsNullOrWhiteSpace(hex)) return null;
+        try { return (Color)System.Windows.Media.ColorConverter.ConvertFromString(hex.Trim()); }
+        catch { return null; }
+    }
+
     private void RefreshLayerPads()
     {
         if (LayerPadsPanel == null || _scenes == null || _project == null) return;
@@ -819,6 +834,10 @@ public partial class MainWindow
 
             var opacity = Math.Clamp(data.Opacity, 0.0, 1.0);
             var padImg = TryPadThumb(data.MediaUri);
+            var accent = ParsePadAccent(data.AccentColor);
+            var accentBrush = accent != null
+                ? new SolidColorBrush(Color.FromArgb(0x66, accent.Value.R, accent.Value.G, accent.Value.B))
+                : null;
             var thumbBrush = genMode != null
                 ? new SolidColorBrush(Color.FromArgb(0x55, 0xFF, 0xB3, 0x40))
                 : data.MediaUri != null
@@ -856,7 +875,8 @@ public partial class MainWindow
                           $" · opacidade {opacity:P0}" +
                           (drafted ? " · rascunho" : "") +
                           (midiMapped ? " · MIDI" : "") +
-                          "\nclique liga/desliga · shift+clique seleciona"
+                          "\nclique dispara+seleciona · shift+clique seleciona" +
+                          "\nbotão direito = cor do clipe"
             };
 
             var grid = new Grid();
@@ -872,7 +892,7 @@ public partial class MainWindow
                 Text = $"L{i + 1:D2}",
                 Style = (Style)FindResource("Mono"),
                 FontSize = 8,
-                Foreground = visible ? (Brush)FindResource("Acc") : (Brush)FindResource("Faint"),
+                Foreground = accentBrush ?? (visible ? (Brush)FindResource("Acc") : (Brush)FindResource("Faint")),
                 VerticalAlignment = VerticalAlignment.Center
             });
             if (genMode != null)
@@ -916,7 +936,7 @@ public partial class MainWindow
                 CornerRadius = new CornerRadius(2),
                 Background = padImg != null
                     ? new ImageBrush(padImg) { Stretch = Stretch.UniformToFill }
-                    : thumbBrush,
+                    : accentBrush ?? thumbBrush,
                 Child = padImg != null ? null : new TextBlock
                 {
                     Text = extGlyph,
@@ -1009,6 +1029,31 @@ public partial class MainWindow
                     }
                 }
                 RefreshLayers();
+                e.Handled = true;
+            };
+            // Botão direito = cor do clipe (estilo Arena): tingi o thumb e o
+            // rótulo L##. "padrão" limpa o accent_color do LayerData.
+            pad.MouseRightButtonDown += (_, e) =>
+            {
+                var menu = new ContextMenu();
+                foreach (var (hex, label) in PadAccentPalette)
+                {
+                    var mi = new MenuItem { Header = $"cor: {label}" };
+                    var picked = hex;
+                    mi.Click += (_, _) =>
+                    {
+                        if (_scenes != null && _scenes.SetLayerAccent(padIndex, picked))
+                        {
+                            _project?.MarkDirty("layer-accent");
+                            _layerSig = "";
+                            RefreshLayerPads();
+                            RefreshLayers();
+                        }
+                    };
+                    menu.Items.Add(mi);
+                }
+                menu.PlacementTarget = pad;
+                menu.IsOpen = true;
                 e.Handled = true;
             };
             LayerPadsPanel.Children.Add(pad);
