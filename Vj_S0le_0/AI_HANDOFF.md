@@ -69,6 +69,12 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - **2026-12-15 (fatia 2, mesmo dia) — `[IA-devin]`:** SISTEMA subdividida → 5ª aba **SAÍDA** (audio reativo + monitor out/driver + saida/projetor); cabeçalho de abas em 2 linhas (coluna tem 252 px). **Aba contextual por workspace:** `_inspectorTabLive`/`_inspectorTabMapping` lembram a última aba por workspace LIVE/MAP, default MAPA; `WorkspaceModeBtn_Click` → `ApplyWorkspaceInspectorTab`. `CfgAudio_Click` → aba SAÍDA. Build limpo, suíte **179/179** (cópia isolada). Também nesta sessão: fix vídeo de pasta (exts do picker decodificadas no `MediaModule` + `MediaMode=Fit` no `VideoPick_Click` — commit `8337a8d`).
 - **Working tree:** WIP de outras IAs intacto e **não commitado** (`LightingConfigWindow.*`, `DmxInput.cs`, `QlcInterop.cs`, `LightingInteropTests.cs`, `QlcExportTool.cs` — interop DMX schema v21). Este commit staged apenas `MainWindow.xaml`, `MainWindow.xaml.cs`, `UiLabelContractTests.cs` e docs.
 
+### 2026-12-15 — `[IA-devin]` MIDI pads Fase B: grade // PADS no inspector
+
+- **Entregue:** `LayerPadsPanel` (WrapPanel) na aba MAPA abaixo de // LAYERS; `RefreshLayerPads()` chamada no fim de `RefreshLayers()` e em `OnMidiMappingsChanged` (badge M). Pads por índice RAW; clique=toggle visibilidade, Shift+clique=selecionar via `SelectLayerByRawIndex` (dedup do OnMidiSelectLayer). Contrato novo em UiLabelContractTests (**207/207**).
+- **Decisões de UX:** pad oculta continua visível/apagada (pode religar); seleção de layer oculta é impossível por natureza (não resolve em EditingLayers) — shift+clique em pad oculta é no-op.
+- **Fila:** Fase C (auto-preset por device APC), Fase D (LED SysEx), I7 restante.
+
 ### 2026-12-15 — `[IA-devin]` MIDI pads Fase A (ADR-006)
 
 - **Entregue:** ações `layer.visible`/`layer.select`/`layer.genmode.cycle` no `Apply()` do MidiModule + `SceneModule.ToggleLayerVisible`/`CycleLayerGenMode` (índice RAW — `EditingLayers` filtra ocultas) + `SelectLayerRequested`→`OnMidiSelectLayer` (raw→resolvido por Id) + 3 linhas por layer no MIDI MAP. Testes: +2 em SceneModuleTests (**206/206**).

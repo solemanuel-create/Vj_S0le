@@ -303,4 +303,19 @@ public class UiLabelContractTests
         Assert.Contains("InspectorGenPanel", cs);
         Assert.Contains("DeleteSelectedLayer", cs);
     }
+
+    [Fact]
+    public void LayerPads_UseRawIndex_AndToggleVisibility()
+    {
+        var xaml = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.xaml"));
+        var cs = ReadMainWindowCode();
+
+        // Fase B (pads MIDI): a grade // PADS endereça layers pelo índice
+        // RAW — o mesmo target dos mappings MIDI layer.* — para que layers
+        // ocultas continuem visíveis/apagadas e religáveis pelo pad.
+        Assert.Contains("LayerPadsPanel", xaml);
+        Assert.Contains("RefreshLayerPads", cs);
+        Assert.Contains("ToggleLayerVisible", cs);
+        Assert.Contains("SelectLayerByRawIndex", cs);
+    }
 }

@@ -48,26 +48,7 @@ public partial class MainWindow
     /// EditingLayers). Converte para o índice resolvido — layers ocultas não
     /// têm chip/fader no inspector, então o pedido é ignorado para elas.
     /// </summary>
-    private void OnMidiSelectLayer(int rawIndex)
-    {
-        if (_scenes == null || _project == null) return;
-        var editIndex = _scenes.EditingSceneIndex;
-        var scenes = _project.Current.Scenes;
-        if (editIndex < 0 || editIndex >= scenes.Count) return;
-        var raw = scenes[editIndex].Layers;
-        if (rawIndex < 0 || rawIndex >= raw.Count) return;
-        var id = raw[rawIndex].Id;
-        var resolved = _scenes.EditingLayers;
-        for (var i = 0; i < resolved.Count; i++)
-        {
-            if (resolved[i].Data?.Id != id) continue;
-            _selectedLayerIndex = i;
-            RefreshLayers();
-            RefreshMappingContext();
-            RefreshLayerOverlays();
-            return;
-        }
-    }
+    private void OnMidiSelectLayer(int rawIndex) => SelectLayerByRawIndex(rawIndex);
 
     private void PositionLayerXYDot()
     {
@@ -712,6 +693,229 @@ public partial class MainWindow
             });
         }
         RefreshLayerChips(resolved);
+        RefreshLayerPads();
+    }
+
+    /// <summary>
+    /// PADS (Fase B): grade de pads das layers da cena em edição, endereçadas
+    /// pelo índice RAW (o mesmo dos mappings MIDI layer.*) — diferente dos
+    /// chips/lista que só mostram layers visíveis, aqui as ocultas aparecem
+    /// apagadas e o clique as religa. Clique = toggle de visibilidade (gesto
+    /// de pad/clip launch); Shift+clique = seleciona para editar. Badge "M"
+    /// quando a layer tem mapping MIDI.
+    /// </summary>
+    private void RefreshLayerPads()
+    {
+        if (LayerPadsPanel == null || _scenes == null || _project == null) return;
+        LayerPadsPanel.Children.Clear();
+
+        var editIndex = _scenes.EditingSceneIndex;
+        var scenes = _project.Current.Scenes;
+        if (editIndex < 0 || editIndex >= scenes.Count)
+        {
+            LayerPadsPanel.Children.Add(new TextBlock
+            {
+                Text = "sem cena",
+                Style = (Style)FindResource("Mono"),
+                FontSize = 9,
+                Foreground = (Brush)FindResource("Faint"),
+                Margin = new Thickness(0, 4, 0, 4)
+            });
+            return;
+        }
+
+        var raw = scenes[editIndex].Layers;
+        if (raw.Count == 0)
+        {
+            LayerPadsPanel.Children.Add(new TextBlock
+            {
+                Text = "sem layers — + adiciona",
+                Style = (Style)FindResource("Mono"),
+                FontSize = 9,
+                Foreground = (Brush)FindResource("Faint"),
+                Margin = new Thickness(0, 4, 0, 4)
+            });
+            return;
+        }
+
+        // Posição resolvida de cada layer (para o estado "selecionada"):
+        // resolved[i].Data.Id == raw[j].Id. Layers ocultas não resolvem.
+        var resolved = _scenes.EditingLayers;
+        var resolvedPos = new Dictionary<string, int>();
+        for (var i = 0; i < resolved.Count; i++)
+            if (resolved[i].Data?.Id is { } id && !resolvedPos.ContainsKey(id))
+                resolvedPos[id] = i;
+
+        for (var i = 0; i < raw.Count; i++)
+        {
+            var data = raw[i];
+            var visible = data.Visible;
+            var selected = data.Id != null && resolvedPos.TryGetValue(data.Id, out var rp) && rp == _selectedLayerIndex;
+            var drafted = _scenes.HasLayerDraft(data.Id);
+            var genMode = data.GenMode;
+            var midiMapped = _midi != null &&
+                (_midi.MappingsFor("layer.visible", i).Count > 0 ||
+                 _midi.MappingsFor("layer.select", i).Count > 0 ||
+                 _midi.MappingsFor("layer.genmode.cycle", i).Count > 0 ||
+                 _midi.MappingsFor("layer.opacity", i).Count > 0);
+
+            var name = data.Name;
+            if (string.IsNullOrEmpty(name))
+                name = Path.GetFileName(data.MediaUri ?? "");
+            if (string.IsNullOrEmpty(name)) name = "layer";
+
+            var pad = new Border
+            {
+                Width = 104,
+                Height = 56,
+                Margin = new Thickness(0, 0, 5, 5),
+                Padding = new Thickness(6, 3, 6, 3),
+                CornerRadius = new CornerRadius(3),
+                Cursor = System.Windows.Input.Cursors.Hand,
+                Background = selected
+                    ? new SolidColorBrush(Color.FromArgb(0x33, 0x45, 0xC8, 0xF0))
+                    : new SolidColorBrush(Color.FromArgb(0x10, 0x45, 0xC8, 0xF0)),
+                BorderBrush = selected ? (Brush)FindResource("Acc") : (Brush)FindResource("Hairline"),
+                BorderThickness = new Thickness(selected ? 2 : 1),
+                Opacity = visible ? 1.0 : 0.38,
+                ToolTip = $"L{i + 1:D2} {name} — {(visible ? "ON" : "off")}" +
+                          (genMode != null ? $" · shader {genMode}" : "") +
+                          (drafted ? " · rascunho" : "") +
+                          (midiMapped ? " · MIDI" : "") +
+                          "\nclique liga/desliga · shift+clique seleciona"
+            };
+
+            var grid = new Grid();
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            grid.RowDefinitions.Add(new RowDefinition());
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+            var head = new DockPanel { LastChildFill = false };
+            head.Children.Add(new TextBlock
+            {
+                Text = $"L{i + 1:D2}",
+                Style = (Style)FindResource("Mono"),
+                FontSize = 8,
+                Foreground = visible ? (Brush)FindResource("Acc") : (Brush)FindResource("Faint"),
+                VerticalAlignment = VerticalAlignment.Center
+            });
+            if (genMode != null)
+            {
+                head.Children.Add(new TextBlock
+                {
+                    Text = "SH",
+                    Style = (Style)FindResource("Mono"),
+                    FontSize = 7,
+                    FontWeight = FontWeights.Bold,
+                    Foreground = (Brush)FindResource("Amber"),
+                    HorizontalAlignment = System.Windows.HorizontalAlignment.Right,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    ToolTip = $"Shader generativo: {genMode}"
+                });
+                DockPanel.SetDock(head.Children[1], Dock.Right);
+            }
+            if (midiMapped)
+            {
+                head.Children.Add(new TextBlock
+                {
+                    Text = "M",
+                    Style = (Style)FindResource("Mono"),
+                    FontSize = 8,
+                    FontWeight = FontWeights.Bold,
+                    Foreground = (Brush)FindResource("Mag"),
+                    HorizontalAlignment = System.Windows.HorizontalAlignment.Right,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(3, 0, 0, 0),
+                    ToolTip = "Layer com mapping MIDI (veja MIDI MAP)"
+                });
+                DockPanel.SetDock(head.Children[^1], Dock.Right);
+            }
+            Grid.SetRow(head, 0);
+            grid.Children.Add(head);
+
+            var mid = new TextBlock
+            {
+                Text = name,
+                Style = (Style)FindResource("Mono"),
+                FontSize = 9,
+                Foreground = visible ? (Brush)FindResource("Text") : (Brush)FindResource("Faint"),
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            Grid.SetRow(mid, 1);
+            grid.Children.Add(mid);
+
+            var foot = new DockPanel { LastChildFill = false };
+            foot.Children.Add(new TextBlock
+            {
+                Text = visible ? "ON" : "off",
+                Style = (Style)FindResource("Mono"),
+                FontSize = 8,
+                Foreground = visible ? (Brush)FindResource("Acc") : (Brush)FindResource("Faint"),
+                VerticalAlignment = VerticalAlignment.Center
+            });
+            if (drafted)
+            {
+                foot.Children.Add(new TextBlock
+                {
+                    Text = "✎",
+                    Style = (Style)FindResource("Mono"),
+                    FontSize = 9,
+                    Foreground = (Brush)FindResource("Acc"),
+                    HorizontalAlignment = System.Windows.HorizontalAlignment.Right,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    ToolTip = "Edições em rascunho (audition) — TAKE confirma"
+                });
+                DockPanel.SetDock(foot.Children[1], Dock.Right);
+            }
+            Grid.SetRow(foot, 2);
+            grid.Children.Add(foot);
+
+            pad.Child = grid;
+            var padIndex = i;
+            pad.MouseLeftButtonDown += (_, e) =>
+            {
+                if (System.Windows.Input.Keyboard.Modifiers.HasFlag(System.Windows.Input.ModifierKeys.Shift))
+                {
+                    SelectLayerByRawIndex(padIndex);
+                }
+                else if (_scenes != null && _project != null &&
+                         _scenes.ToggleLayerVisible(padIndex, out var vis))
+                {
+                    _project.MarkDirty("layer-visible");
+                    _layerSig = "";
+                    StatusText.Text = $"Status: layer L{padIndex + 1} {(vis ? "ON" : "off")}";
+                }
+                RefreshLayers();
+                e.Handled = true;
+            };
+            LayerPadsPanel.Children.Add(pad);
+        }
+    }
+
+    /// <summary>Seleciona a layer pelo índice RAW (mesmo do MIDI/mappings):
+    /// converte para o índice resolvido de EditingLayers por LayerData.Id.
+    /// Layers ocultas não resolvem — retorno false.</summary>
+    private bool SelectLayerByRawIndex(int rawIndex)
+    {
+        if (_scenes == null || _project == null) return false;
+        var editIndex = _scenes.EditingSceneIndex;
+        var scenes = _project.Current.Scenes;
+        if (editIndex < 0 || editIndex >= scenes.Count) return false;
+        var raw = scenes[editIndex].Layers;
+        if (rawIndex < 0 || rawIndex >= raw.Count) return false;
+        var id = raw[rawIndex].Id;
+        var resolved = _scenes.EditingLayers;
+        for (var i = 0; i < resolved.Count; i++)
+        {
+            if (resolved[i].Data?.Id != id) continue;
+            _selectedLayerIndex = i;
+            RefreshLayers();
+            RefreshMappingContext();
+            RefreshLayerOverlays();
+            return true;
+        }
+        return false;
     }
 
     /// <summary>

@@ -1591,6 +1591,18 @@
                                 </DockPanel>
                             </Border>
                             <StackPanel x:Name="LayerListPanel" Margin="6,4"/>
+                            <!-- PADS (Fase B): grade de pads das layers da cena
+                                 em edição — clique liga/desliga (gesto de pad do
+                                 APC), Shift+clique seleciona; índice = raw da
+                                 layer (mesmo target dos mappings MIDI). -->
+                            <Border Padding="12,7" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1">
+                                <DockPanel>
+                                    <TextBlock Text="// PADS" Style="{StaticResource Lbl}"/>
+                                    <TextBlock Text="clique liga/desliga · shift+clique seleciona" Style="{StaticResource Mono}"
+                                               FontSize="9" Foreground="{StaticResource Faint}" HorizontalAlignment="Right"/>
+                                </DockPanel>
+                            </Border>
+                            <WrapPanel x:Name="LayerPadsPanel" Margin="6,4"/>
                             <!-- GENERATIVE MODE chips (mockup Live Deck): modos
                                  visuais globais sempre à mão na coluna direita;
                                  por layer use o combo LAYER SHADER abaixo. -->

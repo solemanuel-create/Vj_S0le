@@ -897,6 +897,7 @@ public partial class MainWindow : System.Windows.Window
     {
         StatusText.Text = "Status: " + message;
         if (_midiMapOpen) BuildMidiMapRows();
+        RefreshLayerPads(); // badge "M" das pads acompanha learn/unmap
     }
 
     private void BuildMappingOverlay()
