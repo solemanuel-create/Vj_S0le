@@ -1594,9 +1594,23 @@
                             </Expander>
                             </StackPanel>
                             <StackPanel x:Name="TabPanelMapa">
+                            <!-- CLIPS · DECK (Resolume-style): grade de slots das
+                                 layers da cena em edição — 1 clique dispara E
+                                 seleciona, Shift+clique só seleciona, drop de
+                                 arquivos cria layers; índice = raw da layer
+                                 (mesmo target dos mappings MIDI). -->
+                            <Border Padding="12,7" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1">
+                                <DockPanel>
+                                    <TextBlock Text="// CLIPS · DECK" Style="{StaticResource Lbl}"/>
+                                    <TextBlock Text="clique dispara+seleciona · shift+clique seleciona · arraste mídia p/ cá" Style="{StaticResource Mono}"
+                                               FontSize="9" Foreground="{StaticResource Faint}" HorizontalAlignment="Right"/>
+                                </DockPanel>
+                            </Border>
+                            <UniformGrid x:Name="LayerPadsPanel" Columns="4" Margin="6,4"
+                                         AllowDrop="True" DragOver="PadsDragOver" Drop="PadsDrop"/>
                             <Border Padding="12,8" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1">
                                 <DockPanel>
-                                    <TextBlock Text="// LAYERS / INSPECTOR" Style="{StaticResource Lbl}"/>
+                                    <TextBlock Text="// LAYERS · LISTA" Style="{StaticResource Lbl}"/>
                                     <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
                                         <Button x:Name="LayerAddBtn" Style="{StaticResource SegBtn}" Padding="6,1" Margin="0,0,3,0"
                                                 Click="LayerAddBtn_Click" ToolTip="Adiciona uma layer vazia na cena ativa (depois atribua mídia ou shader)">
@@ -1612,19 +1626,7 @@
                                 </DockPanel>
                             </Border>
                             <StackPanel x:Name="LayerListPanel" Margin="6,4"/>
-                            <!-- PADS (Fase B): grade de pads das layers da cena
-                                 em edição — clique liga/desliga (gesto de pad do
-                                 APC), Shift+clique seleciona; índice = raw da
-                                 layer (mesmo target dos mappings MIDI). -->
-                            <Border Padding="12,7" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1">
-                                <DockPanel>
-                                    <TextBlock Text="// PADS" Style="{StaticResource Lbl}"/>
-                                    <TextBlock Text="clique liga/desliga · shift+clique seleciona" Style="{StaticResource Mono}"
-                                               FontSize="9" Foreground="{StaticResource Faint}" HorizontalAlignment="Right"/>
-                                </DockPanel>
-                            </Border>
-                            <UniformGrid x:Name="LayerPadsPanel" Columns="4" Margin="6,4"
-                                         AllowDrop="True" DragOver="PadsDragOver" Drop="PadsDrop"/>
+
                             <!-- GENERATIVE MODE chips (mockup Live Deck): modos
                                  visuais globais sempre à mão na coluna direita;
                                  por layer use o combo LAYER SHADER abaixo. -->

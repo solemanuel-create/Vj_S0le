@@ -1650,3 +1650,10 @@ de contraste viraram a linha de base dos itens I1–I9.
 | Fonte | O que foi observado | Aplicação |
 |---|---|---|
 | [Sonomika for VJ (Patreon — 403, conteúdo não acessível)](https://www.patreon.com/sonomika/posts/sonomika-for-vj-164860487) | Referência indicada pelo usuário: workflow VJ com arraste de mídia direto pro deck. Conteúdo bloqueado — aplicado o padrão conhecido de drag&drop de clipes (Resolume/Arena/Sonomika convergem). | `AllowDrop` na grade // PADS (vira layers) e no MEDIA BANK (vira entradas do banco); filtro por `SceneModule.IsMediaFile`. |
+
+## 2026-XX — Reorganizacao do deck de clipes (// CLIPS · DECK)
+
+- **TouchDesigner VJ systems (Matthias Meissen, "VJ System in TouchDesigner")** — separacao Model/View/Controller: a UI de performance e' um deck de clipes/banco, nao uma lista. Validou mover o deck para o topo da aba MAPA.
+- **PATCHDECK (jaschasuess, TouchDesigner live interface)** — interface A/B decks com knobs/botoes/sliders por deck, mapeavel para APC40/APC25/LaunchControl. Validou granularidade "deck = alvo principal".
+- **Crescent Sun (Enviral Design, TouchDesigner stage software)** — "Live mode" = quatro content decks + controles de efeito/fade; editor separado do modo live. Validou separacao setup x performance.
+- **Resolume Arena / Sonomika** (ja registrado) — clip grid como gesto primario; 1 clique = launch+select.

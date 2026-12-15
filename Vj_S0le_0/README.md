@@ -17,6 +17,18 @@ open source; registrar fonte, licença e decisão em `REFERENCES.md`.
 - **Efeitos**: Shader e Generativo (modulos opcionais; desligado = neutro/pass-through).
 - **Ajuda**: "Como funciona" (guia rapido com todas as secoes, incluindo DMX), "Iluminacao DMX (guia)" (mesmo overlay — secao 7 dedicada a luz), "Atalhos de teclado" (abre o guia, secao no fim) e "Sobre" (caixa com versao/info).
 
+## Interface de performance (deck de clipes)
+
+A aba **MAPA** do inspector segue o modelo Resolume Arena/Sonomika: o gesto principal e' o **clipe**, nao a lista.
+
+- **// CLIPS · DECK** (topo da aba): grade fixa de slots — uma por layer da cena em edicao. Cores de estado: tocando = borda ciano, off = apagada, rascunho = borda ambar, selecionada = acento. **1 clique dispara E seleciona**; **Shift+clique** so seleciona; **arrastar arquivos do Explorer** sobre a grade cria layers (video/imagem, qualquer container do Media Foundation — vertical/quadrado entram com slot em "fit" letterbox, sem distorcer). Slot `+` abre o picker de midia.
+- **// LAYERS · LISTA** (abaixo do deck): lista detalhada das layers com botoes `+`/`-` — detalhe secundario, nao o gesto principal.
+- **Layers redimensionam**: XY pad move; **Shift+drag** redimensiona a partir do centro (vale para shader, video e imagem).
+- **MEDIA BANK** (aba FONTES, dentro de VIDEO LOCAL): banco de clipes persistido no projeto (`media_bank`). `+ adicionar ao banco` ou **drag&drop** sobre a grade; clique num clipe envia a cena pelo mesmo caminho do picker (dedup por path).
+- **Painel flutuante**: botao `⧉` na linha LAYOUT destaca a aba ativa do inspector em janela propria (reparenting WPF — controles e handlers intactos). Fechar a janela ou clicar no placeholder re-ancora; posicao/tamanho lembrados na sessao.
+- **MIDI/APC**: preset automatico por projeto (`midi.apc_preset`) — APC40 mkII grade=notes 0-39 (mkI: 53-57/canal), APC mini mk2 cenas=112-119, APC Key 25 grid 0-39/laterais 64-71/cenas 82-86. Learn manual continua livre por cima (Ctrl+M). Novas acoes: `layer.visible`, `layer.select`, `layer.genmode.cycle`, `scene.switch`, `layer.opacity`.
+- **LAYOUT** (linha no inspector): presets PERFORMANCE/SETUP/MIX/MINIMAL + workspaces salvos no projeto (schema v24, secao `ui`).
+
 ## Iluminacao DMX — separada do video (guia didatico)
 
 A iluminacao e um **modulo independente** do video: os LEDs nao sao pixels
