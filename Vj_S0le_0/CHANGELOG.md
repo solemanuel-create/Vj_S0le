@@ -5,6 +5,7 @@ Historico de mudancas no formato Keep a Changelog.
 ## [Unreleased]
 
 ### Added
+- **I7 fatia 5 — split do code-behind:** painel TRACKING (Fase 14, ~97 linhas — fonte, MIDI, smoothing, `SyncTrackingUi`/`RefreshTrackingPanel`) migrou para **`MainWindow.Tracking.cs`** junto com `_syncingTrackingUi`. `_tracking` permaneceu no principal (compartilhado por vários domínios). Suíte **204/204** em cópia isolada.
 - **I7 fatia 4 — split do code-behind:** painel `// OSC` (~198 linhas — `HandleOscCommand`, handlers de portas/Hz/editor, `RefreshOscPanel`) migrou para **`MainWindow.Osc.cs`** junto com o campo `_syncingOscUi` (uso exclusivo). O campo `_osc` permaneceu no arquivo principal (instanciado no boot). Suíte **204/204** em cópia isolada.
 - **I7 fatia 3 — split do code-behind:** painel `// LIGHT` inteiro (~543 linhas — outputs DMX, patches, editor, master/smooth/sens, campos privados de seleção) migrou para **`MainWindow.Lighting.cs`**. Campos privados do painel migraram junto (verificado: zero uso externo). Usings necessários além do template: `System.Globalization`, `Vj_S0le_0.Core` (`ModuleHealth`). Suíte **204/204** em cópia isolada.
 - **I7 fatia 2 — split do code-behind:** painel `// SCHEDULE` inteiro (editor, dias da semana, lista, sync — ~276 linhas) migrou para **`MainWindow.Scheduler.cs`**, mesmo método da fatia 1. Aprendizado: novos partials precisam dos **aliases do arquivo principal** (`Button`/`Brush`/`Brushes` — `ImplicitUsings` traz WinForms) e dos usings de tipos usados (`CultureInfo` etc.). Suíte **204/204** em cópia isolada.

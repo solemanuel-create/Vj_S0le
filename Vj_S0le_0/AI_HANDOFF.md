@@ -69,6 +69,12 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - **2026-12-15 (fatia 2, mesmo dia) — `[IA-devin]`:** SISTEMA subdividida → 5ª aba **SAÍDA** (audio reativo + monitor out/driver + saida/projetor); cabeçalho de abas em 2 linhas (coluna tem 252 px). **Aba contextual por workspace:** `_inspectorTabLive`/`_inspectorTabMapping` lembram a última aba por workspace LIVE/MAP, default MAPA; `WorkspaceModeBtn_Click` → `ApplyWorkspaceInspectorTab`. `CfgAudio_Click` → aba SAÍDA. Build limpo, suíte **179/179** (cópia isolada). Também nesta sessão: fix vídeo de pasta (exts do picker decodificadas no `MediaModule` + `MediaMode=Fit` no `VideoPick_Click` — commit `8337a8d`).
 - **Working tree:** WIP de outras IAs intacto e **não commitado** (`LightingConfigWindow.*`, `DmxInput.cs`, `QlcInterop.cs`, `LightingInteropTests.cs`, `QlcExportTool.cs` — interop DMX schema v21). Este commit staged apenas `MainWindow.xaml`, `MainWindow.xaml.cs`, `UiLabelContractTests.cs` e docs.
 
+### 2026-12-15 — `[IA-devin]` I7 fatia 5: MainWindow.Tracking.cs
+
+- **Entregue:** bloco TRACKING (~97 linhas) → `MainWindow.Tracking.cs` + `_syncingTrackingUi`. `_tracking` ficou no principal.
+- **Validação:** suíte **204/204** em `%TEMP%\vjs0le_i4check`.
+- **Próximas fatias I7:** Recording H.264 (~6710→, agora ~6610), Console UI/deck/layers (cluster grande), menu/devices/opções, áudio output.
+
 ### 2026-12-15 — `[IA-devin]` I7 fatia 4: MainWindow.Osc.cs
 
 - **Entregue:** bloco `// OSC (Fase 19)` (~198 linhas) → `MainWindow.Osc.cs`, incluindo `_syncingOscUi` (uso exclusivo no painel). `_osc` ficou no principal — criado no boot e referenciado por outros domínios.
