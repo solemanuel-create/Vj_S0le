@@ -34,6 +34,9 @@ public partial class MainWindow
 
     private readonly Dictionary<string, FloatPanelState> _floatPanels = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<FrameworkElement> _floatElements = new();
+    // I6 fatia 2: bounds da janela flutuante lembrados na sessão (por aba).
+    // Persistir no projeto exigiria schema novo — decisão no ADR-008.
+    private readonly Dictionary<string, Rect> _floatBounds = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Abas do inspector → painéis que compõem o conteúdo visível.
     /// "sistema" são DOIS StackPanels não contíguos (Schedule entre Luz e
@@ -96,15 +99,18 @@ public partial class MainWindow
             host.Children.Add(el);
         }
 
+        var hasBounds = _floatBounds.TryGetValue(tab, out var bounds);
         var win = new Window
         {
             Title = $"Vj_S0le — {TabTitle(tab)}",
             Owner = this,
-            Width = 460,
-            Height = 640,
+            Width = hasBounds ? bounds.Width : 460,
+            Height = hasBounds ? bounds.Height : 640,
             MinWidth = 280,
             MinHeight = 200,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            WindowStartupLocation = hasBounds ? WindowStartupLocation.Manual : WindowStartupLocation.CenterOwner,
+            Left = hasBounds ? bounds.Left : double.NaN,
+            Top = hasBounds ? bounds.Top : double.NaN,
             Background = new SolidColorBrush(Color.FromRgb(0x0D, 0x12, 0x18)),
             Foreground = new SolidColorBrush(Color.FromRgb(0xEA, 0xF2, 0xFA)),
             FontFamily = new FontFamily("Consolas"),
@@ -114,6 +120,13 @@ public partial class MainWindow
                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
             }
+        };
+        win.Closing += (_, _) =>
+        {
+            var r = win.WindowState == WindowState.Normal
+                ? new Rect(win.Left, win.Top, win.Width, win.Height)
+                : win.RestoreBounds;
+            if (!double.IsNaN(r.Left) && r.Width > 0) _floatBounds[tab] = r;
         };
         win.Closed += (_, _) => RedockFloatPanel(tab);
         _floatPanels[tab] = new FloatPanelState

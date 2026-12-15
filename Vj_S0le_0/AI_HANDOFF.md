@@ -620,3 +620,6 @@ Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
 ### I6 fatia 1 — paineis flutuantes (entregue)
 - ⧉ na linha LAYOUT: aba ativa do inspector vira Window flutuante (reparent, nao clone). Fechar janela ou clicar placeholder re-doca. Nao persiste em workspace (ver ADR-008). Suite 214/214.
 - Backlog I6: destacar sub-secoes, lembrar posicao, drag-out.
+
+### I6 fatia 2 — bounds das janelas flutuantes
+- `_floatBounds` por aba: reabrir o painel flutuante restaura Left/Top/W/H da sessao. Suite 214/214.
