@@ -606,3 +606,6 @@ Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
 
 ### I7 fatia 17 — Output transform
 - `MainWindow.Output.cs` (~147 linhas): ApplyOutputTransform, SyncOutputTransformUi, handlers Out* sliders. Tail restante: smoke snapshot + display settings + Window_Closed (~88 linhas).
+
+### I7 fatias 15-18 — cluster final extraido
+- `MainWindow.Cinema.cs` (transporte/cues/setlist), `MainWindow.ProgramOut.cs` (~625), `MainWindow.Output.cs` (transform), `MainWindow.Lifecycle.cs` (smoke snapshot/display/close). MainWindow.xaml.cs agora ~6266 linhas: restam boot/campos, smokes, GL draw, project open/save e handlers de dominio (NDI/video/kinect/midi/piano/wall) intercalados — proxima fase exige mapa de metodos, nao so regioes contiguas.
