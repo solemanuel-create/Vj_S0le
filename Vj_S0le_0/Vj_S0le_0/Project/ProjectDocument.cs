@@ -399,6 +399,10 @@ public sealed class UiWorkspaceData
     [JsonPropertyName("tab_mapping")]
     public string TabMapping { get; set; } = "mapa";
 
+    /// <summary>Performance workspace shows the scene/layer clip grid in the live deck.</summary>
+    [JsonPropertyName("clip_grid")]
+    public bool ClipGrid { get; set; }
+
     /// <summary>Estado IsExpanded por Expander nomeado (chave = x:Name sem "Exp").</summary>
     [JsonPropertyName("expanders")]
     public Dictionary<string, bool> Expanders { get; set; } = new();

@@ -114,6 +114,10 @@ public partial class MainWindow
                     RectY = ry,
                     RectW = rw,
                     RectH = rh,
+                    // Aspect mode is local to imported media. The global
+                    // mode also drives existing layers, so changing it here
+                    // made adding a file crop/stretch unrelated layers.
+                    FitMode = "fit",
                     AudioEnabled = true
                 };
                 scene.Layers.Add(lastAdded);
@@ -129,10 +133,8 @@ public partial class MainWindow
             var adjusted = ApplyOrientationSlots(addedDatas);
             if (adjusted) _scenes.Reapply();
             if (lastAdded != null) SelectLayerByDataId(lastAdded.Id);
-            // Same rule as webcam/kinect adds: file video keeps its aspect
-            // (Fit) instead of stretching to the slot under the default Fill.
-            if (_render != null)
-                _render.MediaMode = Vj_S0le_0.Render.MediaFillMode.Fit;
+            // Each imported source keeps its own framing; do not mutate the
+            // global video mode used by already configured layers.
             _project.MarkDirty("video-add");
             _logger?.Info($"[Video] added {added} file(s) -> scene '{scene.Name}'");
             RefreshMappingContext();

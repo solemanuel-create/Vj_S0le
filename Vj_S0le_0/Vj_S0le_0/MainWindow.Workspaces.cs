@@ -17,6 +17,52 @@ namespace Vj_S0le_0;
 /// </summary>
 public partial class MainWindow
 {
+    private System.Windows.Controls.Panel? _layerMatrixOriginalParent;
+    private int _layerMatrixOriginalIndex = -1;
+    private bool _liveClipGridView;
+
+    private void LiveDeckView_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string view })
+            SetLiveDeckView(string.Equals(view, "grid", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private void SetLiveDeckView(bool showGrid)
+    {
+        if (_liveClipGridView == showGrid || LayerMatrixSection == null) return;
+        if (showGrid)
+        {
+            if (LayerMatrixSection.Parent is System.Windows.Controls.Panel currentParent)
+            {
+                _layerMatrixOriginalParent = currentParent;
+                _layerMatrixOriginalIndex = currentParent.Children.IndexOf(LayerMatrixSection);
+                currentParent.Children.Remove(LayerMatrixSection);
+            }
+            LiveClipGridHost.Children.Add(LayerMatrixSection);
+            SceneListScroller.Visibility = Visibility.Collapsed;
+            LiveClipGridScroller.Visibility = Visibility.Visible;
+            SceneListViewBtn.Style = (Style)FindResource("SegBtn");
+            ClipGridViewBtn.Style = (Style)FindResource("SegBtnOn");
+            StatusText.Text = "Status: Clip Grid — linhas = layers, colunas = cenas";
+        }
+        else
+        {
+            if (LayerMatrixSection.Parent is System.Windows.Controls.Panel currentParent)
+                currentParent.Children.Remove(LayerMatrixSection);
+            if (_layerMatrixOriginalParent != null)
+            {
+                var index = Math.Clamp(_layerMatrixOriginalIndex, 0, _layerMatrixOriginalParent.Children.Count);
+                _layerMatrixOriginalParent.Children.Insert(index, LayerMatrixSection);
+            }
+            SceneListScroller.Visibility = Visibility.Visible;
+            LiveClipGridScroller.Visibility = Visibility.Collapsed;
+            SceneListViewBtn.Style = (Style)FindResource("SegBtnOn");
+            ClipGridViewBtn.Style = (Style)FindResource("SegBtn");
+            StatusText.Text = "Status: lista de cenas/colunas";
+        }
+        _liveClipGridView = showGrid;
+    }
+
     private void WorkspaceModeBtn_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: string mode }) return;
@@ -90,6 +136,7 @@ public partial class MainWindow
                 break;
             default:
                 ws.Name = "PERFORMANCE"; ws.Mode = "live"; ws.TabLive = "mapa"; ws.TabMapping = "mapa";
+                ws.ClipGrid = true;
                 break;
         }
         return ws;
@@ -117,6 +164,7 @@ public partial class MainWindow
             Mode = _workspaceMode,
             TabLive = _inspectorTabLive,
             TabMapping = _inspectorTabMapping,
+            ClipGrid = _liveClipGridView,
         };
         foreach (var (key, exp) in WorkspaceExpanders())
             if (exp != null) ws.Expanders[key] = exp.IsExpanded;
@@ -132,6 +180,7 @@ public partial class MainWindow
             _inspectorTabLive = ValidWorkspaceTab(ws.TabLive);
             _inspectorTabMapping = ValidWorkspaceTab(ws.TabMapping);
             ApplyWorkspaceInspectorTab();
+            SetLiveDeckView(ws.ClipGrid);
             foreach (var (key, exp) in WorkspaceExpanders())
                 if (exp != null) exp.IsExpanded = ws.Expanders.TryGetValue(key, out var open) && open;
             if (persistActive && _project != null)

@@ -13,13 +13,19 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 | **Branch/Commits locais** | `main`; commits `[IA-devin]` desta sessão em push (último `9f1cd13`) |
 | **Status** | Build limpo, suíte **117/117** (96 anteriores + 7 sym/scale/speed originais + 6 deep + 6 boost/novo mapping + 2 contract). **2026-12-14 (`[IA-minimax]`)** — Reatividade profunda com novo mapeamento v2: Low→sym e High→scale passam por boost perceptual `pow(x,0.6)*1.5` (clamped 1) para que Low/High reajam "marcado"; Mid→speed fica linear. Helper `AudioReactiveUniforms.Compute` agora retorna `BoostLow(low)`×react, `BoostHigh(high)`×react, `mid*react`. Pipeline estendido (`u_audio_burst/amp/hue/bands[12]`) em `ComputeAll(...)`. Shaders rewired com domain warping multi-oitava (plasma 2 níveis, fractal-warp 3 níveis); 3 novos shaders andinos `chakana.fs`, `nasca-zigzag.fs`, `fractal-warp.fs`. Contract invariante: 6 uniforms reativos obrigatórios em todos os shaders. **Pendentes p/ próximo dia:** EOS Webcam Utility, Kinect (`kinect_depth`/`skeleton` — sensor precisa estar livre), vídeo local com áudio real, ASIO nativo da interface, LoopBe1 precisa do app rodando p/ rotear. |
 
+### WIP atual — 2026-12-15 (Codex)
+
+- **Interface LIVE DECK:** `CENAS/GRID` no deck esquerdo. `GRID` reaproveita `LayerMatrixSection` existente: linhas=layers, colunas=scenes/looks; cada pad mostra o nome da mídia/shader; clique na célula audiciona/seleciona, cabeçalho dispara TAKE da coluna. `PERFORMANCE` abre o grid; workspaces guardam `ui.workspaces[].clip_grid` como campo opcional no schema v25. Não duplicar nem remodelar `SceneData`/`LayerData` sem novo ADR.
+- **Vídeo local:** corrigido vazamento de `MediaMode` global. Arquivo adicionado recebe `FitMode="fit"` na layer e o import não toca nas layers existentes. WPF `NaturalVideoWidth` é pixel width; PAR/DAR não quadrado permanece hipótese até receber o arquivo que distorce. Preservar fronteiras: vídeo/shaders não fazem I/O DMX; `Lighting-DMX` continua com snapshot imutável e thread própria.
+- **Validação:** rodar build Release e suíte inteira; conferir a grade em largura 280px + cenas com nomes longos/colunas numerosas; após isso validar visualmente o vídeo local com o arquivo original do usuário. Fontes e decisões em ADR-013/014 e `REFERENCES.md`.
+
 ### 2026-12-15 — `[IA-devin]` modelo Arena completo + layout Live Deck
 
 - **Ciclo Arena (3 fatias):** cena em audição (`SetEditingScene`/`EditingLayers`/`PreviewDiverges` — clique = preview/edição, TAKE = ativação), LAYER SHADER por layer (schema v22, FBO privado por layer), `fit_mode` por layer (schema v23) e draft descartável por layer (clone privado, TAKE confirma / DESCARTAR cancela — modelo OBS Studio Mode).
 - **Composição direta no preview:** contornos de layer interativos (select/drag/resize 8 handles) → `SetLayerRect` draft-aware; EJECT descarrega clipe preservando a layer.
 - **Layout Live Deck** (`mockups/vj-live-deck/index.html`): esquerda = deck de cenas; centro = PREVIEW (imagem) sobre PROGRAM (canvas GL); card COMPOSITION-imagem removido (o GL já é o programa real — overlay WPF não pode cobrir `HwndHost`); badges FX/status no header GL; monitores sempre maximizados (controles S/M/L/XL removidos).
 - **Feedback do usuário (mesma noite):** handles "fora do vídeo" → overlay agora desenha o **quad visível** (`GetOverlayQuadPx`, letterbox do `fit`); resize sob fit é uniforme (Shift=livre). Monitores **lado a lado** (preview|program); **LAYER CHIPS** sobre o preview (select/×/+); card `// GENERATIVE MODE` no inspector; `// LAYERS` com × por linha + bug corrigido (`audioPanel` nunca era adicionado ao Grid — toggle "A" invisível). Suíte **201/201**, commit `7757cf5`.
-- **Em aberto:** vídeo "distorcido" sem print — suspeitas: PAR/SAR não lido no `MediaFoundationVideoSource`, color matrix BT.709 vs BT.601, ou FX global (`G`) sobrepondo. Pedir print do preview com contornos.
+- **Vídeo distorcido — achado atualizado em 2026-12-15:** `AddVideoFilesToScene` alterava o `MediaMode` global ao importar; no renderer `MediaMode=Fit` vira `cover` para layers sem `FitMode`, espalhando o crop para layers pré-existentes. Corrigido em ADR-014: cada arquivo recebe `FitMode=fit`. Ainda falta o arquivo/print original para validar a aparência; se o erro persistir, conferir PAR/SAR não quadrado conforme `REFERENCES.md`, rotação e cor (BT.709/BT.601) separadamente.
 - Suíte **199/199**. Commits `[IA-devin]` até `5eda824`+ (EJECT `a6d12aa`, layout nesta sessão).
 
 ### 2026-12-14 — `[IA-devin]` vídeo × iluminação
@@ -585,6 +591,8 @@ Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
 
 ## 💡 Sugestões
 
+- **Vídeo local — PAR/DAR:** se um clip do usuário ainda ficar deformado depois do fix por layer, reproduzir com esse arquivo e comparar resolução de pixels com DAR/PAR do stream; WPF `NaturalVideoWidth` fornece pixel width e a doc MF exige PAR ao apresentar pixel não quadrado. Não adicionar um segundo decoder sem medições do arquivo.
+- **Clip Grid / pads:** revisar em 768p e 125% DPI, teclado e shows com mais de 8 cenas; avaliar preview de frame de vídeo nos pads só depois de medir custo de decode/thumbnail para não competir com o render em tempo real.
 - **Interop DMX/QLC+ (2026-12-15):** revisar no QLC+ 4.10.5b o .qxw exportado para sACN, especialmente multicast de universos >255; opcionalmente enriquecer o import com outputs. A janela DMX pode receber revisão visual em 768p/125%.
 - **UI — acessibilidade do inspector (2026-12-15):** foco de teclado visível no estilo compartilhado e `AutomationProperties.ItemStatus` nas cinco abas (ADR-011; refs WPF/UIA em `REFERENCES.md`). Próximo ganho de baixo risco: revisão visual em 100%/125% de escala e teclado real, verificando legibilidade sem tocar no pipeline de render.
 

@@ -320,7 +320,7 @@ public partial class MainWindow
         var maxLayers = scenes.Count == 0 ? 0 : scenes.Max(scene => scene.Layers.Count);
         var sig = $"{_scenes.ActiveSceneIndex}|{_scenes.EditingSceneIndex}|{_selectedLayerIndex}|{scenes.Count}|{maxLayers}|" +
             string.Join('|', scenes.Select(scene => string.Join(',', scene.Layers.Select(layer =>
-                $"{layer.Name}:{layer.MediaUri}:{layer.Opacity:F2}:{layer.Visible}"))));
+                $"{layer.Name}:{layer.MediaUri}:{layer.GenMode}:{layer.Opacity:F2}:{layer.Visible}"))));
         MatrixInfoText.Text = $"{scenes.Count}×{maxLayers}";
         if (sig == _matrixSig) return;
         _matrixSig = sig;
@@ -350,16 +350,36 @@ public partial class MainWindow
         });
         for (var sceneIndex = 0; sceneIndex < scenes.Count; sceneIndex++)
         {
+            var sceneName = string.IsNullOrWhiteSpace(scenes[sceneIndex].Name)
+                ? $"Cena {sceneIndex + 1:D2}"
+                : scenes[sceneIndex].Name;
+            var sceneLabel = new StackPanel { Orientation = Orientation.Vertical, IsHitTestVisible = false };
+            sceneLabel.Children.Add(new TextBlock
+            {
+                Text = (sceneIndex + 1).ToString("D2"),
+                Style = (Style)FindResource("Mono"),
+                FontSize = 8,
+                HorizontalAlignment = System.Windows.HorizontalAlignment.Center
+            });
+            sceneLabel.Children.Add(new TextBlock
+            {
+                Text = sceneName,
+                Style = (Style)FindResource("Mono"),
+                FontSize = 7,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                MaxWidth = 82,
+                HorizontalAlignment = System.Windows.HorizontalAlignment.Center
+            });
             var sceneButton = new Button
             {
-                Content = (sceneIndex + 1).ToString("D2"),
-                Width = 38,
-                Height = 20,
-                Padding = new Thickness(0),
+                Content = sceneLabel,
+                Width = 90,
+                Height = 36,
+                Padding = new Thickness(2),
                 Margin = new Thickness(1, 0, 1, 2),
                 Tag = sceneIndex,
-                Style = (Style)FindResource(sceneIndex == _scenes.EditingSceneIndex ? "SegBtnOn" : "SegBtn"),
-                ToolTip = $"Cena {sceneIndex + 1:D2}: {scenes[sceneIndex].Name} — clique = TAKE (dispara o look na saída); células = audição"
+                Style = (Style)FindResource(sceneIndex == _scenes.ActiveSceneIndex ? "SegBtnOn" : "SegBtn"),
+                ToolTip = $"Coluna {sceneIndex + 1:D2} · {sceneName} — clique dispara o look inteiro no programa; pads abaixo são as layers"
             };
             sceneButton.Click += MatrixColumnHeader_Click;
             header.Children.Add(sceneButton);
@@ -404,22 +424,51 @@ public partial class MainWindow
             });
             for (var sceneIndex = 0; sceneIndex < scenes.Count; sceneIndex++)
             {
+                var sceneName = string.IsNullOrWhiteSpace(scenes[sceneIndex].Name)
+                    ? $"Cena {sceneIndex + 1:D2}"
+                    : scenes[sceneIndex].Name;
                 var exists = layerIndex < scenes[sceneIndex].Layers.Count;
+                var layerData = exists ? scenes[sceneIndex].Layers[layerIndex] : null;
+                var mediaName = Path.GetFileNameWithoutExtension(layerData?.MediaUri ?? "");
+                var clipName = layerData == null
+                    ? ""
+                    : !string.IsNullOrWhiteSpace(layerData.GenMode) ? layerData.GenMode
+                    : !string.IsNullOrWhiteSpace(mediaName) ? mediaName
+                    : string.IsNullOrWhiteSpace(layerData.Name) ? $"Layer {layerIndex + 1:D2}" : layerData.Name;
+                var cellContent = new StackPanel { Orientation = Orientation.Vertical, IsHitTestVisible = false };
+                cellContent.Children.Add(new TextBlock
+                {
+                    Text = exists ? clipName : "—",
+                    Style = (Style)FindResource("Mono"),
+                    FontSize = 7,
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                    MaxWidth = 82,
+                    HorizontalAlignment = System.Windows.HorizontalAlignment.Center
+                });
+                cellContent.Children.Add(new TextBlock
+                {
+                    Text = exists ? $"L{layerIndex + 1:D2} · {(layerData!.Visible ? "ON" : "OFF")}" : $"L{layerIndex + 1:D2} · vazio",
+                    Style = (Style)FindResource("Mono"),
+                    FontSize = 6,
+                    Foreground = (Brush)FindResource("Faint"),
+                    HorizontalAlignment = System.Windows.HorizontalAlignment.Center
+                });
                 var cell = new Button
                 {
-                    Content = exists ? "●" : "·",
-                    Width = 38,
-                    Height = 20,
-                    Padding = new Thickness(0),
+                    Content = cellContent,
+                    Width = 90,
+                    Height = 42,
+                    Padding = new Thickness(2),
                     Margin = new Thickness(1),
                     Tag = new MatrixCellSelection { SceneIndex = sceneIndex, LayerIndex = layerIndex },
                     IsEnabled = exists,
+                    Opacity = layerData?.Visible == false ? 0.48 : 1.0,
                     Style = (Style)FindResource(sceneIndex == _scenes.EditingSceneIndex && exists &&
                         activeRawToResolved != null && layerIndex < activeRawToResolved.Length &&
                         activeRawToResolved[layerIndex] == _selectedLayerIndex ? "SegBtnOn" : "SegBtn"),
                     ToolTip = exists
-                        ? $"Cena {sceneIndex + 1:D2} · Layer {layerIndex + 1:D2}: {scenes[sceneIndex].Layers[layerIndex].Name} — clique coloca em audição"
-                        : $"Cena {sceneIndex + 1:D2} · Layer {layerIndex + 1:D2}: slot vazio"
+                        ? $"{sceneName} · Layer {layerIndex + 1:D2}: {clipName} — clique coloca a cena em audição e seleciona a layer"
+                        : $"{sceneName} · Layer {layerIndex + 1:D2}: slot vazio"
                 };
                 cell.Click += MatrixCell_Click;
                 row.Children.Add(cell);

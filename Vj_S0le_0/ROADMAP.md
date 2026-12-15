@@ -78,6 +78,8 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 ### P2 — Polish / infra
 
 - [x] **Inspector acessível:** contorno visível de foco por teclado e status de aba selecionada via UI Automation (2026-12-15).
+- [x] **LIVE Clip Grid:** alternância CENAS/GRID no deck esquerdo; rows=layers e columns=scenes, pads nomeados com Preview/TAKE coerentes; PERFORMANCE abre no grid e o workspace salva a escolha (`ui.workspaces[].clip_grid`, campo aditivo schema v25). Reusa o matrix existente.
+- [x] **Enquadramento isolado para vídeo local:** cada arquivo novo recebe `FitMode=fit` e não modifica o `MediaMode` global nem outras layers. SAR/PAR anamórfico só pode ser verificado com o arquivo original; render e DMX permanecem isolados.
 - [x] **Interop QLC+ e janela DMX (software):** .qxw mapeia outputs de rede ativos por universo/protocolo/endereço; descoberta Art-Net assíncrona; janela rolável com rodapé fixo. Cobertura automatizada; abertura no QLC+ e validação de multicast acima do universo 255 ainda dependem do app instalado.
 
 - [x] **Áudio real:** entrada `Studio 24c` captura validada (698 blocos/15s, onsets/BPM ativos com sinal).

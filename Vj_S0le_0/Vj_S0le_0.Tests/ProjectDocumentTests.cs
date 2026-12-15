@@ -31,6 +31,17 @@ public class ProjectDocumentTests
     }
 
     [Fact]
+    public void JsonRoundTrip_PreservesWorkspaceClipGridPreference()
+    {
+        var doc = new ProjectDocument();
+        doc.Ui.Workspaces.Add(new UiWorkspaceData { Name = "PERFORMANCE", ClipGrid = true });
+
+        var back = ProjectDocument.FromJson(doc.ToJson());
+
+        Assert.True(Assert.Single(back!.Ui.Workspaces).ClipGrid);
+    }
+
+    [Fact]
     public void LayerFitMode_Normalize_ValidInvalid()
     {
         Assert.Equal("fit", LayerData.NormalizeFitMode("FIT"));

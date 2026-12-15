@@ -1943,3 +1943,31 @@ Exportar uma linha QLC+ por cada `LightingOutput` ativo de rede (`artnet`/`sacn`
 
 ### Consequências
 O arquivo .qxw reflete o routing ativo no projeto e não promete saídas inexistentes. O mapeamento multicast acima do universo 255 precisa de conferência com o QLC+ instalado, cuja documentação da UI descreve entrada multicast até 239.255.0.255; a estrutura sACN do workspace segue o universo E1.31 configurado.
+
+## ADR-013: Grid de clipes reaproveita scenes e layers existentes
+
+**Data:** 2026-12-15
+**Status:** Aceito
+
+### Contexto
+O mockup `mockups/vj-live-deck/index.html` pede um painel de performance com pads, camadas e disparo por coluna. O projeto já possui scenes como looks inteiros, layers sobrepostas, PREVIEW/PROGRAM e um matrix layer×scene no inspector; criar um segundo tipo de clip/deck duplicaria o estado e arriscaria a renderização em show.
+
+### Decisão
+Adicionar `GRID`/`CENAS` no deck lateral. No grid, colunas representam scenes/looks, linhas representam layers e células mostram a mídia/shader daquela combinação. Clique na célula conserva audição/seleção da layer; clique no cabeçalho conserva o TAKE da cena inteira. O preset PERFORMANCE abre o grid e workspaces salvos persistem a preferência em `ui.workspaces[].clip_grid` (campo opcional/aditivo no schema v25). A lista de cenas permanece disponível com um clique.
+
+### Consequências
+Pads não substituem as layers sobrepostas nem mudam o modelo do projeto; eles tornam acessível o fluxo que já existe. Scene/layer matrix continua compartilhada entre o LIVE e a aba MAPA via reparenting do mesmo painel. A grade rola horizontalmente para shows com muitas cenas.
+
+## ADR-014: Enquadramento de arquivos locais pertence à layer
+
+**Data:** 2026-12-15
+**Status:** Aceito
+
+### Contexto
+O importador de vídeos locais alterava `RenderModule.MediaMode`, um estado global, para tentar preservar o aspecto do arquivo. As semantics globais são herdadas por outras layers, e o renderer mapeia `MediaMode=Fit` para `cover` quando uma layer não tem `FitMode`; isso podia recortar outros clips ou parecer que o arquivo novo distorceu o show.
+
+### Decisão
+Cada arquivo local importado começa com `LayerData.FitMode="fit"` e o import não modifica `MediaMode`. O operador ainda pode trocar por `cover`, `stretch` ou Auto no controle por layer. DMX permanece em `Lighting-DMX`; nenhuma rotina de vídeo/shader passa a fazer I/O de luz.
+
+### Consequências
+Adicionar vídeo não altera o framing das layers existentes. A inspeção do repositório não encontrou o arquivo de mídia que reproduz a distorção; streams com pixels não quadrados (PAR diferente de 1:1) continuam como hipótese separada, documentada em `REFERENCES.md`, até validação de um exemplo real.

@@ -472,6 +472,12 @@
                             <TextBlock Text="// CENAS / DECK" Style="{StaticResource Lbl}" VerticalAlignment="Center"
                                        ToolTip="Colunas de cena (clique para ativar/audicionar, duplo-clique renomeia, botão direito exclui). A cena em edição aparece no PREVIEW; TAKE leva ao programa."/>
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                <Button x:Name="SceneListViewBtn" Content="CENAS" Style="{StaticResource SegBtnOn}"
+                                        Padding="5,1" Margin="0,0,3,0" FontSize="8" Click="LiveDeckView_Click" Tag="scenes"
+                                        ToolTip="Lista de cenas/colunas — clique ativa para o programa; duplo-clique renomeia"/>
+                                <Button x:Name="ClipGridViewBtn" Content="GRID" Style="{StaticResource SegBtn}"
+                                        Padding="5,1" Margin="0,0,3,0" FontSize="8" Click="LiveDeckView_Click" Tag="grid"
+                                        ToolTip="Grade prática: linhas = layers, colunas = cenas; clique na coluna dispara o look inteiro"/>
                                 <Button x:Name="AddSceneBtn" Content="+" Style="{StaticResource PanelBtn}"
                                         Padding="6,1" FontSize="10"
                                         Click="AddSceneBtn_Click"
@@ -479,9 +485,15 @@
                             </StackPanel>
                         </DockPanel>
                     </Border>
-                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-                        <StackPanel x:Name="SceneListPanel" Margin="6"/>
-                    </ScrollViewer>
+                    <Grid Grid.Row="1">
+                        <ScrollViewer x:Name="SceneListScroller" VerticalScrollBarVisibility="Auto">
+                            <StackPanel x:Name="SceneListPanel" Margin="6"/>
+                        </ScrollViewer>
+                        <ScrollViewer x:Name="LiveClipGridScroller" Visibility="Collapsed"
+                                      HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+                            <StackPanel x:Name="LiveClipGridHost" Margin="6"/>
+                        </ScrollViewer>
+                    </Grid>
                     <Border Grid.Row="2" Padding="12,8" BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,0">
                         <TextBlock x:Name="SceneBankText" Style="{StaticResource Mono}" FontSize="9"
                                    Foreground="{StaticResource Faint}" Text="0 scenes"/>
@@ -1648,17 +1660,19 @@
                                                TextWrapping="Wrap" Margin="0,3,0,0"/>
                                 </StackPanel>
                             </Border>
-                            <Border Padding="12,7" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1">
-                                <DockPanel>
-                                    <TextBlock Text="// MATRIX · LINHA=LAYER / COLUNA=CENA" Style="{StaticResource Lbl}"/>
-                                    <TextBlock x:Name="MatrixInfoText" Text="0×0" Style="{StaticResource Mono}" FontSize="9"
-                                               Foreground="{StaticResource Faint}" HorizontalAlignment="Right"/>
-                                </DockPanel>
-                            </Border>
-                            <TextBlock Text="Linha = layer (L01...) · Coluna = cena (01...). Clique no número do topo = TAKE (dispara o look inteiro na saída); clique na célula = audição da cena + seleciona a layer."
-                                       Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Muted}"
-                                       TextWrapping="Wrap" Margin="10,3,8,0"/>
-                            <StackPanel x:Name="LayerMatrixPanel" Margin="8,5,8,6"/>
+                            <StackPanel x:Name="LayerMatrixSection">
+                                <Border Padding="12,7" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1">
+                                    <DockPanel>
+                                        <TextBlock Text="// CLIP GRID · LINHA=LAYER / COLUNA=CENA" Style="{StaticResource Lbl}"/>
+                                        <TextBlock x:Name="MatrixInfoText" Text="0×0" Style="{StaticResource Mono}" FontSize="9"
+                                                   Foreground="{StaticResource Faint}" HorizontalAlignment="Right"/>
+                                    </DockPanel>
+                                </Border>
+                                <TextBlock Text="Cada pad é um clipe da layer. Clique na coluna para disparar a cena; clique no pad para audicionar e editar."
+                                           Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Muted}"
+                                           TextWrapping="Wrap" Margin="10,3,8,0"/>
+                                <StackPanel x:Name="LayerMatrixPanel" Margin="8,5,8,6"/>
+                            </StackPanel>
                             <Border Padding="10,6" Background="#12000000" BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,1">
                                 <TextBlock x:Name="MappingRouteText" Text="Layer → Surface → Slice: --" Style="{StaticResource Mono}"
                                            FontSize="8" Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>

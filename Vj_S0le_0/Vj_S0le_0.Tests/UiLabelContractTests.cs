@@ -54,8 +54,8 @@ public class UiLabelContractTests
         var xaml = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.xaml"));
 
         Assert.Contains("LINHA=LAYER / COLUNA=CENA", xaml);
-        Assert.Contains("Linha = layer", xaml);
-        Assert.Contains("Clique no número do topo", xaml);
+        Assert.Contains("linhas = layers, colunas = cenas", xaml);
+        Assert.Contains("clique na coluna dispara o look inteiro", xaml);
     }
 
     [Fact]
@@ -131,6 +131,23 @@ public class UiLabelContractTests
         Assert.Contains("ApplyWorkspaceLayout", cs);
         Assert.Contains("RestoreUiWorkspace", cs);
         Assert.Contains("BuiltInWorkspace", cs);
+        Assert.Contains("ClipGrid = _liveClipGridView", cs);
+        Assert.Contains("SetLiveDeckView(ws.ClipGrid)", cs);
+    }
+
+    [Fact]
+    public void LiveDeckCanSwitchBetweenScenesAndLayerBySceneClipGrid()
+    {
+        var xaml = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.xaml"));
+        var cs = ReadMainWindowCode();
+
+        Assert.Contains("x:Name=\"ClipGridViewBtn\"", xaml);
+        Assert.Contains("x:Name=\"LiveClipGridHost\"", xaml);
+        Assert.Contains("x:Name=\"LayerMatrixSection\"", xaml);
+        Assert.Contains("SetLiveDeckView(bool showGrid)", cs);
+        Assert.Contains("Content = cellContent", cs);
+        Assert.Contains("SceneIndex = sceneIndex, LayerIndex = layerIndex", cs);
+        Assert.Contains("_scenes.SwitchTo(idx)", cs);
     }
 
     [Fact]
@@ -176,7 +193,7 @@ public class UiLabelContractTests
         var take = cs.IndexOf("_scenes.SwitchTo(idx)", handler, StringComparison.Ordinal);
         Assert.True(handler >= 0 && take > handler,
             "MatrixColumnHeader_Click deve chamar _scenes.SwitchTo(idx)");
-        Assert.Contains("dispara o look inteiro na saída", xaml);
+        Assert.Contains("dispara o look inteiro", xaml);
     }
 
     [Fact]
@@ -233,9 +250,9 @@ public class UiLabelContractTests
     }
 
     [Fact]
-    public void VideoPickDecodesEveryExtensionItOffersAndKeepsAspect()
+    public void VideoPickDecodesEveryExtensionItOffersAndUsesPerLayerFit()
     {
-        var xaml = ReadMainWindowCode();
+        var xaml = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.VideoLocal.cs"));
         var media = ReadSource(Path.Combine("Vj_S0le_0", "Media", "MediaModule.cs"));
 
         // O seletor VIDEO LOCAL aceitava .mkv/.wmv/.ts/... mas o MediaModule só
@@ -243,12 +260,13 @@ public class UiLabelContractTests
         foreach (var ext in new[] { ".mkv", ".m4v", ".wmv", ".ts", ".mpg", ".mpeg" })
             Assert.Contains($"\"{ext}\"", media);
 
-        // Webcam/Kinect já forçam MediaMode=Fit ao adicionar; vídeo de pasta
-        // ficava no Fill default e esticava quando o aspecto diferia da saída.
-        var pick = xaml.IndexOf("VideoPick_Click", StringComparison.Ordinal);
-        var fit = xaml.IndexOf("MediaFillMode.Fit", pick, StringComparison.Ordinal);
-        Assert.True(pick >= 0 && fit > pick,
-            "VideoPick_Click deve setar MediaMode=Fit como os demais caminhos de mídia");
+        // MediaMode is global. Imported files must carry their own aspect
+        // policy instead of changing how the existing scene layers render.
+        var add = xaml.IndexOf("AddVideoFilesToScene", StringComparison.Ordinal);
+        var fit = xaml.IndexOf("FitMode = \"fit\"", add, StringComparison.Ordinal);
+        Assert.True(add >= 0 && fit > add,
+            "Cada arquivo importado deve receber fit na própria layer");
+        Assert.DoesNotContain("_render.MediaMode = Vj_S0le_0.Render.MediaFillMode.Fit", xaml, StringComparison.Ordinal);
     }
 
     [Fact]

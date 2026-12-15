@@ -19,12 +19,15 @@ open source; registrar fonte, licença e decisão em `REFERENCES.md`.
 
 ## Interface de performance (deck de clipes)
 
-A aba **MAPA** do inspector segue o modelo Resolume Arena/Sonomika: o gesto principal e' o **clipe**, nao a lista.
+A aba **MAPA** do inspector segue o modelo Resolume Arena/Sonomika: o gesto principal e' o **clipe**, nao a lista. No painel esquerdo do workspace **AO VIVO**, use `GRID` para trocar a lista de cenas pela grade de pads; `CENAS` volta para a lista tradicional. O preset **PERFORMANCE** ativa a grade e workspaces salvos lembram essa escolha.
 
-- **// CLIPS · DECK** (topo da aba): grade fixa de slots — uma por layer da cena em edicao. Cores de estado: tocando = borda ciano, off = apagada, rascunho = borda ambar, selecionada = acento. **1 clique dispara E seleciona**; **Shift+clique** so seleciona; **arrastar arquivos do Explorer** sobre a grade cria layers (video/imagem, qualquer container do Media Foundation — vertical/quadrado entram com slot em "fit" letterbox, sem distorcer). **Botao direito** no pad escolhe a cor do clipe (paleta Arena, `accent_color` persistido). Layers de imagem mostram **thumbnail real**; slot `+` abre o picker de midia.
+- **Grade de performance:** linha = layer; coluna = cena/look. Cada célula mostra o clipe/fonte daquela layer na cena. Clique na célula para colocar a cena em PREVIEW/audição e selecionar a layer; clique no cabeçalho da coluna para disparar o look completo no PROGRAM. A grade usa as cenas/layers existentes, sem criar outro tipo de projeto nem alterar o significado das scenes. Colunas excedentes rolam horizontalmente.
+
+- **// CLIPS · DECK** (topo da aba MAPA): grade de pads da cena em edição — uma por layer. **1 clique dispara e seleciona**; **Shift+clique** só seleciona; arrastar arquivos do Explorer cria layers. Botão direito escolhe cor (`accent_color`); imagens mostram thumbnail real; slot `+` abre o picker de mídia.
 - **// LAYERS · LISTA** (abaixo do deck): lista detalhada das layers com botoes `+`/`-` — detalhe secundario, nao o gesto principal.
 - **Layers redimensionam**: XY pad move; **Shift+drag** redimensiona a partir do centro (vale para shader, video e imagem).
 - **MEDIA BANK** (aba FONTES, dentro de VIDEO LOCAL): banco de clipes persistido no projeto (`media_bank`). `+ adicionar ao banco` ou **drag&drop** sobre a grade; clique num clipe envia a cena pelo mesmo caminho do picker (dedup por path).
+- **Vídeo local sem distorcer outras layers:** arquivos importados começam em `FitMode=fit` na própria layer. O import não altera `MediaMode` global; assim uma mídia nova não muda o crop/fit das layers que já estão no show. Modos `fit/cover/stretch` seguem ajustáveis por layer.
 - **Painel flutuante**: botao `⧉` na linha LAYOUT destaca a aba ativa do inspector em janela propria (reparenting WPF — controles e handlers intactos). Fechar a janela ou clicar no placeholder re-ancora; posicao/tamanho lembrados na sessao.
 - **MIDI/APC**: preset automatico por projeto (`midi.apc_preset`) — APC40 mkII grade=notes 0-39 (mkI: 53-57/canal), APC mini mk2 cenas=112-119, APC Key 25 grid 0-39/laterais 64-71/cenas 82-86. Learn manual continua livre por cima (Ctrl+M). Novas acoes: `layer.visible`, `layer.select`, `layer.genmode.cycle`, `scene.switch`, `layer.opacity`.
 - **LAYOUT** (linha no inspector): presets PERFORMANCE/SETUP/MIX/MINIMAL + workspaces salvos no projeto (schema v24, secao `ui`).
