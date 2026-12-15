@@ -69,6 +69,13 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - **2026-12-15 (fatia 2, mesmo dia) — `[IA-devin]`:** SISTEMA subdividida → 5ª aba **SAÍDA** (audio reativo + monitor out/driver + saida/projetor); cabeçalho de abas em 2 linhas (coluna tem 252 px). **Aba contextual por workspace:** `_inspectorTabLive`/`_inspectorTabMapping` lembram a última aba por workspace LIVE/MAP, default MAPA; `WorkspaceModeBtn_Click` → `ApplyWorkspaceInspectorTab`. `CfgAudio_Click` → aba SAÍDA. Build limpo, suíte **179/179** (cópia isolada). Também nesta sessão: fix vídeo de pasta (exts do picker decodificadas no `MediaModule` + `MediaMode=Fit` no `VideoPick_Click` — commit `8337a8d`).
 - **Working tree:** WIP de outras IAs intacto e **não commitado** (`LightingConfigWindow.*`, `DmxInput.cs`, `QlcInterop.cs`, `LightingInteropTests.cs`, `QlcExportTool.cs` — interop DMX schema v21). Este commit staged apenas `MainWindow.xaml`, `MainWindow.xaml.cs`, `UiLabelContractTests.cs` e docs.
 
+### 2026-12-15 — `[IA-devin]` I4 continuação: tooltips em controles de code-behind
+
+- **Pedido do usuário:** "continuar" → varredura dos controles criados em código (`new Button` etc. no `MainWindow.xaml.cs`) — os 5 botões + 1 slider sem tooltip ganharam texto (dias do scheduler, × de agendamento/saída DMX/patch DMX, cenas do video wall, slider do deck).
+- **Estado do I4:** `MainWindow` 100 % (XAML + code-behind); `LightingConfigWindow` ~46 pendentes ainda bloqueados pelo WIP de interop não commitado.
+- **Nota operacional:** o app Debug aberto pelo usuário (PID 8084) trava o apphost Debug — build local falha na cópia do .exe; validei em cópia isolada `%TEMP%\vjs0le_i4check` (204/204). O código compila limpo (dll em obj/).
+- **Próximos cortes:** I6 (painéis flutuantes — alto risco), I7 (split code-behind — precisa parser C# real), I9 (media browser), I4 LightingConfigWindow quando o WIP assentar.
+
 ### 2026-12-15 — `[IA-devin]` I5: workspaces de layout (schema v24)
 
 - **Pedido do usuário:** "continuar" → executado **I5** (maior fatia até aqui: schema + UI + persistência).

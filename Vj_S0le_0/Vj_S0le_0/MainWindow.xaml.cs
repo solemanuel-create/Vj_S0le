@@ -6183,7 +6183,8 @@ void main()
                 FontWeight = FontWeights.Bold,
                 Padding = new Thickness(4, 1, 4, 1),
                 Margin = new Thickness(0, 0, 3, 3),
-                Cursor = System.Windows.Input.Cursors.Hand
+                Cursor = System.Windows.Input.Cursors.Hand,
+                ToolTip = $"Dia {labels[i]}: inclui/exclui este dia da semana no agendamento"
             };
             btn.Style = (Style)FindResource("SegBtn");
             btn.Click += SchedulerDay_Click;
@@ -6247,7 +6248,8 @@ void main()
                 var del = new Button
                 {
                     Content = "×", FontSize = 9, Padding = new Thickness(4, 0, 4, 0),
-                    Tag = idx, Cursor = System.Windows.Input.Cursors.Hand
+                    Tag = idx, Cursor = System.Windows.Input.Cursors.Hand,
+                    ToolTip = "Remove este agendamento"
                 };
                 del.Style = (Style)FindResource("PanelBtn");
                 del.Click += SchedulerDelete_Click;
@@ -6724,7 +6726,8 @@ void main()
                 var del = new Button
                 {
                     Content = "×", FontSize = 9, Padding = new Thickness(4, 0, 4, 0),
-                    Tag = $"out:{idx}", Cursor = System.Windows.Input.Cursors.Hand
+                    Tag = $"out:{idx}", Cursor = System.Windows.Input.Cursors.Hand,
+                    ToolTip = "Remove esta saída DMX"
                 };
                 del.Style = (Style)FindResource("PanelBtn");
                 del.Click += LightingDelete_Click;
@@ -6766,7 +6769,8 @@ void main()
                 var del = new Button
                 {
                     Content = "×", FontSize = 9, Padding = new Thickness(4, 0, 4, 0),
-                    Tag = $"patch:{idx}", Cursor = System.Windows.Input.Cursors.Hand
+                    Tag = $"patch:{idx}", Cursor = System.Windows.Input.Cursors.Hand,
+                    ToolTip = "Remove este patch DMX"
                 };
                 del.Style = (Style)FindResource("PanelBtn");
                 del.Click += LightingDelete_Click;
@@ -8085,7 +8089,8 @@ void main()
                 var btn = new Button
                 {
                     Content = $"{s + 1:D2}", Style = (Style)FindResource(active ? "SegBtnOn" : "SegBtn"),
-                    Padding = new Thickness(6, 2, 6, 2), FontSize = 9, Margin = new Thickness(0, 0, 3, 0)
+                    Padding = new Thickness(6, 2, 6, 2), FontSize = 9, Margin = new Thickness(0, 0, 3, 0),
+                    ToolTip = $"Atribui a cena {s + 1:D2} a esta célula do video wall"
                 };
                 btn.Click += (_, _) =>
                 {
@@ -9482,7 +9487,8 @@ void main()
                     Maximum = 1,
                     Value = layer.Opacity,
                     VerticalAlignment = VerticalAlignment.Center,
-                    Tag = li
+                    Tag = li,
+                    ToolTip = $"Opacidade da layer L{li + 1} no deck (mesmo controle do inspector)"
                 };
                 slider.ValueChanged += DeckLayerSlider_ValueChanged;
                 slider.PreviewMouseLeftButtonDown += (_, _) =>

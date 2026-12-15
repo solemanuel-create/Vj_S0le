@@ -5,6 +5,7 @@ Historico de mudancas no formato Keep a Changelog.
 ## [Unreleased]
 
 ### Added
+- **I4 continuação 2 — tooltips nos controles criados por código:** varredura de `new Button/Slider/ComboBox/...` no code-behind achou 6 sem tooltip — dias da semana do scheduler, × de remover agendamento, × de remover saída DMX, × de remover patch DMX, botões de cena do video wall e slider de opacidade do deck de layers. Com isso **todo** controle interativo do `MainWindow` (XAML + code-behind) tem tooltip. Suíte **204/204** em cópia isolada (app Debug aberto trava o apphost local).
 - **I5 — Workspaces de layout salvos (schema v24, `ui.workspaces`):**
   - Nova seção `ui` no projeto: `active_workspace` + `workspaces[]` (`{name, mode, tab_live, tab_mapping, expanders{}}`). Migração v23→v24 sem backfill (defaults do desserializador); `NormalizeCollections` blinda `ui`/`ui.workspaces`/`expanders` contra null explícito.
   - **4 presets embutidos** na linha `LAYOUT` do inspector (não persistem, não removíveis): **PERFORMANCE** (live/mapa limpo), **SETUP** (fontes + NDI/Kinect abertos), **MIX** (saída + monitor de áudio aberto), **MINIMAL** (modo MAP puro). Selecionar aplica na hora.
