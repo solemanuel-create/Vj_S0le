@@ -1,0 +1,679 @@
+# AI_HANDOFF.md
+
+Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
+
+---
+
+## Sessao Atual
+
+| Campo | Valor |
+|-------|-------|
+| **Data/Sessao** | 2026-12-10 (noite — **fim do dia**: Fase 22 + áudio multi-driver schema v20 + UI rodadas 1-4 + validações ao vivo HD User Facing/MIDI) |
+| **Fase Atual** | **Fases 16–22 Em implementação (software, schema v20).** Fase 22 — vídeo local com áudio (`VideoAudioBus`, `audio_enabled` por layer); áudio monitorado multi-driver WASAPI/MME/ASIO (NAudio.Asio 3.3.0, `MONITOR OUT → DRIVER`); ponte OSC `/vj/*`; barramento de sinais (Fase 21). UI reorganizada: seções secundárias colapsáveis, layers no topo do inspector, transport condicional. |
+| **Branch/Commits locais** | `main`; commits `[IA-devin]` desta sessão em push (último `9f1cd13`) |
+| **Status** | Build limpo, suíte **117/117** (96 anteriores + 7 sym/scale/speed originais + 6 deep + 6 boost/novo mapping + 2 contract). **2026-12-14 (`[IA-minimax]`)** — Reatividade profunda com novo mapeamento v2: Low→sym e High→scale passam por boost perceptual `pow(x,0.6)*1.5` (clamped 1) para que Low/High reajam "marcado"; Mid→speed fica linear. Helper `AudioReactiveUniforms.Compute` agora retorna `BoostLow(low)`×react, `BoostHigh(high)`×react, `mid*react`. Pipeline estendido (`u_audio_burst/amp/hue/bands[12]`) em `ComputeAll(...)`. Shaders rewired com domain warping multi-oitava (plasma 2 níveis, fractal-warp 3 níveis); 3 novos shaders andinos `chakana.fs`, `nasca-zigzag.fs`, `fractal-warp.fs`. Contract invariante: 6 uniforms reativos obrigatórios em todos os shaders. **Pendentes p/ próximo dia:** EOS Webcam Utility, Kinect (`kinect_depth`/`skeleton` — sensor precisa estar livre), vídeo local com áudio real, ASIO nativo da interface, LoopBe1 precisa do app rodando p/ rotear. |
+
+### WIP atual — 2026-12-15 (Codex)
+
+- **Interface LIVE DECK (feedback do artista / ADR-015):** descoberta inicial ficou fraca porque o app abriu `CENAS` e o botão `GRID` era discreto. Agora o fallback sem workspace válido inicia em `PERFORMANCE/CLIP GRID`; controle evidente `LISTA/CLIP GRID`, deck lateral de 340px, pads 120×56 com bordas por tipo e `TAKE` explícito por coluna. A grade continua reaproveitando `LayerMatrixSection`: linhas=layers, colunas=scenes/looks; célula audiciona/seleciona, cabeçalho dispara o look. Não duplicar nem remodelar `SceneData`/`LayerData` sem novo ADR.
+- **Vídeo local:** corrigido vazamento de `MediaMode` global. Arquivo adicionado recebe `FitMode="fit"` na layer e o import não toca nas layers existentes. WPF `NaturalVideoWidth` é pixel width; PAR/DAR não quadrado permanece hipótese até receber o arquivo que distorce. Preservar fronteiras: vídeo/shaders não fazem I/O DMX; `Lighting-DMX` continua com snapshot imutável e thread própria.
+- **Validação UI:** conferir primeiro-uso em `PERFORMANCE/CLIP GRID`, textos longos, muitas colunas, navegação LISTA↔GRID e sizing em 768p/125% DPI; validar visualmente o vídeo local com o arquivo original do usuário (PAR/DAR ainda pendente). Fontes e decisões em ADR-013/014/015 e `REFERENCES.md`.
+
+### 2026-12-15 — `[IA-devin]` modelo Arena completo + layout Live Deck
+
+- **Ciclo Arena (3 fatias):** cena em audição (`SetEditingScene`/`EditingLayers`/`PreviewDiverges` — clique = preview/edição, TAKE = ativação), LAYER SHADER por layer (schema v22, FBO privado por layer), `fit_mode` por layer (schema v23) e draft descartável por layer (clone privado, TAKE confirma / DESCARTAR cancela — modelo OBS Studio Mode).
+- **Composição direta no preview:** contornos de layer interativos (select/drag/resize 8 handles) → `SetLayerRect` draft-aware; EJECT descarrega clipe preservando a layer.
+- **Layout Live Deck** (`mockups/vj-live-deck/index.html`): esquerda = deck de cenas; centro = PREVIEW (imagem) sobre PROGRAM (canvas GL); card COMPOSITION-imagem removido (o GL já é o programa real — overlay WPF não pode cobrir `HwndHost`); badges FX/status no header GL; monitores sempre maximizados (controles S/M/L/XL removidos).
+- **Feedback do usuário (mesma noite):** handles "fora do vídeo" → overlay agora desenha o **quad visível** (`GetOverlayQuadPx`, letterbox do `fit`); resize sob fit é uniforme (Shift=livre). Monitores **lado a lado** (preview|program); **LAYER CHIPS** sobre o preview (select/×/+); card `// GENERATIVE MODE` no inspector; `// LAYERS` com × por linha + bug corrigido (`audioPanel` nunca era adicionado ao Grid — toggle "A" invisível). Suíte **201/201**, commit `7757cf5`.
+- **Vídeo distorcido — achado atualizado em 2026-12-15:** `AddVideoFilesToScene` alterava o `MediaMode` global ao importar; no renderer `MediaMode=Fit` vira `cover` para layers sem `FitMode`, espalhando o crop para layers pré-existentes. Corrigido em ADR-014: cada arquivo recebe `FitMode=fit`. Ainda falta o arquivo/print original para validar a aparência; se o erro persistir, conferir PAR/SAR não quadrado conforme `REFERENCES.md`, rotação e cor (BT.709/BT.601) separadamente.
+- Suíte **199/199**. Commits `[IA-devin]` até `5eda824`+ (EJECT `a6d12aa`, layout nesta sessão).
+
+### 2026-12-14 — `[IA-devin]` vídeo × iluminação
+
+- **Sintoma:** SL3000 passou a funcionar, mas "estragou os shaders/parameters".
+- **Causa raiz (dupla):**
+  1. `LightingModule.SendOutputs()` rodava dentro de `UpdateAll` na mesma thread do OpenGL; SL3000/Open DMX raw a `250000 8N2` custa ~20 ms/frame de 513 bytes → frame rate/render dos shaders cai e uniforms param de responder.
+  2. `u_audio_bands[12]` era calculado em `AudioReactiveUniforms.ComputeAll`, mas `CacheShaderUniforms` nunca localizava `u_audio_bands[0..11]` no passe custom → array sempre 0.
+- **Fix:** render thread só publica `SenderFrame` imutável (outputs snapshot + universos já com master/blackout); thread dedicada `Lighting-DMX` faz Art-Net/sACN/serial, break/MAB, rate-limit por output e reopen só quando protocolo/alvo muda. `u_audio_bands[0..11]` entrou no cache de uniforms; contract dos shaders agora exige `u_audio_bands[12]`.
+- **Separação vídeo/iluminação:** Lighting continua consumindo os mesmos sinais vivos (audio/tracking/render), mas **não toca mais nos buffers vivos do vídeo** — a thread DMX só lê a cópia publicada. Nenhuma mudança de protocolo SL3000 nem de schema.
+- **Bug correlato 2 (achado no teste físico):** `audio-rings.fs` declarava `hueRot` **dentro** de `main()` — GLSL não tem função aninhada → `'{' : syntax error` no driver, shader inerte. Movida p/ escopo global + teste `No_Shader_Defines_Functions_Inside_Main` na contract. **Atenção:** o app precisa ser aberto com o projeto certo — o SL3000 vive em `projects/default.vjs0le.json` do bin Release (copiado de `%TEMP%\vj_light_test\sl3000_guitarra_test`); abrir sem projeto carrega um default vazio (outputs=0) e "some" a config.
+- **Verificação:** build Debug/Release limpo; suíte **133/133**; smoke shader/generative ok. **Pendente do usuário:** confirmar audio-rings compilando (`compile ok` no log ao selecionar) e ParLeds reagindo com shaders ativos.
+- **2026-12-14 (tarde) — mistura aditiva + retune ParLEDs:** `LightingPatch.Combine="add"` implementado (duas fases replace→add, canais aditivos zerados por frame — sem acúmulo; bug de HashSet pego pelo teste). ParLEDs 2–5 retunados p/ LOW→Dim+vermelho, MID→violeta, HIGH→branco/amarelo (48 patches no `default.vjs0le.json` do Release). **ParLED 1 não responde no endereço 17** — usuário vai usar a sonda (`Testar endereço`/`Próximo (+ch)` na subjanela DMX) para achar o endereço real; depois regenerar o bloco de patches dele com o mesmo esquema. `combine` ainda não tem controle na UI (só JSON). Suíte **139/139**.
+- **2026-12-14 (noite) — endereços reais + fade DMX:** sonda física revelou que os ParLEDs estão em **1/17/33/49/65** (dip-switch, passo 16) — o projeto estava um slot à frente e o endereço 81 não existe. ParLEDs 1–2 são RGBW, 3–5 RGB (mapa RGB7 assumido nos 5 — se a cor do 1/2 estiver errada, ajustar `channel_map`). "Distorcer" = bandas de áudio cruas (`audio.smoothing=0.2`) tremendo os LEDs — resolvido com **`lighting.smoothing`** (fade attack/release só na saída DMX, slider `SMOOTH` em `// LIGHT`; `audio.smoothing`/shaders intocados — isolamento). Dimmer virou reativo: piso 100 + `audio.level`→+155. Bug bônus: sonda deixava canais não patchados travados — `_probeFootprint` zera ao expirar. Suíte **142/142**. **Pendente:** validação física do fade e das cores RGBW; `combine`/`channel_map` ainda sem controle completo na UI inline.
+- **2026-12-14 (noite 2) — bandas dedicadas + SENS:** "distorcer" tinha mais uma causa: `BandLevel` somava energia bruta → MID dominava (7× mais larga que LOW). Novo `LightingBandAnalyzer` calcula LOW/MID/HI **só na iluminação** a partir do `Spectrum` público (`max(RMS, pico²)`, 20–250/250–2000/2000–8000 Hz) — shaders/`AudioModule` intocados. Novo `lighting.sensitivity` (slider `SENS` 0–400%) escala só fontes `audio.*`/`tracking.*`. `audio.low/mid/high` dos patches agora usam a análise local (melhora automática, sem migração). Atenção: Studio 24c recebe mix de 3 instrumentos da mesa — banda é a granularidade certa. Suíte **148/148**.
+- **2026-12-14 (noite 3) — anti pisca-pisca:** usuário ainda via flicker → causa: dimmer usava `audio.level` (Envelope attack instantâneo → bombear a cada transient) e bandas com attack ~2 frames. Criada fonte **`audio.slow`** (nível geral attack ~10/release ~50 frames) — dimmer dos ParLEDs migrado; bandas relaxadas (attack k=0.35, release k=0.08). Se ainda falcar, próximo passo é subir `SMOOTH` ou reduzir `out_max` das cores.
+- **2026-12-14 (noite 4) — zonas por fixture:** usuário pediu ParLEDs 1–2 só LOW e 3–5 só MID+HI. Reescritos os patches: LOW→vermelho puro nos 2 primeiros; MID→violeta + HI→branco/amarelo nos 3 últimos (46 patches). Se quiser LOW também nos 3–5 ou outra cor no grupo LOW, é ajuste de `out_max`/fontes no JSON.
+- **2026-12-14 (noite 5) — flicker residual:** verificado que NÃO há conflito vídeo↔DMX (log limpo, sender thread ok, FPS ~32 estável). Causa real: smoothing de bandas/`audio.slow` era **por frame** → variava com FPS; migrado p/ `deltaTime` exponencial (bandas 0,12s/0,45s, slow 0,30s/1,2s). LOW dos ParLEDs 1–2 suavizado (in_max 0,7 / out_max 210).
+- **2026-12-14 (noite 6) — zonas invertidas:** ParLEDs 1–2 agora MID+HI (violeta/branco), 3–5 LOW+MID (vermelho/violeta, sem agudo — G=0). 47 patches. Histórico de divisões anteriores no CHANGELOG.
+- **Docs:** CHANGELOG (Fixed vídeo×iluminação + Added fade DMX + Added bandas/SENS + anti pisca-pisca + zonas + flicker residual + zonas invertidas), DECISIONS (ADR thread DMX + ADR combine + ADR smoothing + ADR bandas), REFERENCES (QLC+/OLA/Enttec + Aputure/Creamsource/ETC + bandas), ROADMAP Fase 16.
+- **2026-12-14 (noite 7) — Ajuda + UI de mapping:** menu Ajuda tinha itens que só escreviam no StatusText (invisível) — agora todos abrem conteúdo (guia com seção DMX, atalhos, Sobre=MessageBox); README ganhou guia DMX. **Mapping:** // MAPPING CONTEXT ganhou linha TELAS (seleção + add/remove de screens) e SLICES com +/− (antes só via JSON/auto-criação); expander CORREÇÃO DE COR com 5 sliders (brightness/contrast/RGB — uniforms `u_map_*` já existiam no shader). `AdvancedOutputModule`: `SelectScreen`/`RemoveSlice`/`RemoveScreen`/`SetSliceColorCorrection`. Suíte **153/153**.
+- **Lumikit PRO 2 RDM aprovado pelo usuário (2026-12-14):** Art-Net → 192.168.0.30 funcionando com os 5 ParLEDs; SL3000 preservado (backup `projects/sl3000-5parleds.vjs0le.json`, serial COM3 `enabled=false`). ParLEDs: 1/2/4=RGBW MID+HI (4 uniforme 49–64), 3/5=RGB só LOW→vermelho; sem som=tudo apagado. **Pendente:** ParLED 4 azul real (mapa de canais desconhecido — sonda Art-Net aguardando observação do usuário), RDM real, MIDI learn p/ luz, sACN, ESP32/WLED.
+
+### 2026-12-15 - `[IA-minimax]` Interop de iluminacao + README secao 4 (arquitetura de UI)
+
+- **Motivo:** o usuario pediu (a) subjanela de iluminacao com add/remove de ParLeds, perfis SL3000/Lumikit PRO 2 RDM/DMX generico e **dialogo/link com QLC+ e GrandMA**, e (b) depois, **reorganizar a interface** com o pacote completo (antes/depois, referencia real, impacto, risco).
+- **Inventario (medido, nao opinado):** 748 controles de UI, 383 nomeados, 194 handlers (177 no XAML, 16 por `AddHandler`, **1 codigo morto** = `CfgWall_Click`), 48 sliders, 11 `Expander` no inspector, 144 tooltips de 748 (19 %), e **`ChromeRight` com 127 controles (33 % da UI)** num scroll unico. `MainWindow.xaml` = 198 KB / `MainWindow.xaml.cs` = 487 KB (11.197 linhas, a classe **ja e' `partial`**).
+- **Entregue (codigo, schema v21, suite 165/165):** `DmxInput` (receptor Art-Net/sACN + fonte de patch `dmx.in`), `QlcInterop` (export/import `.qxf` e `.qxw`), `GrandMaInterop` (CSV de fixture sheet), `ArtNetDiscovery` (ArtPoll p/ achar a Lumikit PRO 2 na rede) - **12 testes novos**. Bug pego pelos testes: o parser Art-Net lia Net/SubUni nos bytes errados (byte 13 = Physical, nao Net).
+- **Pendente (proximo corte):** expor os botoes de export/import + o painel `DMX IN` + a lista de nodes Art-Net **na `LightingConfigWindow`**; a UI de interop ainda nao existe (os modulos estao prontos e testados).
+- **README secao 4 ("Arquitetura de interface") = proposta documentada, NADA aplicado no layout:** mapa A-H, especificacao visual com **contraste WCAG medido por token** (o unico reprovavel hoje e `AccDim` #1E6F8F em 3,34:1 como texto), 9 propostas I1-I9 no formato ELEMENTO|MUDANCA|MOTIVO|REFERENCIA|IMPACTO|RISCO com wireframe ANTES->DEPOIS, 3 alternativas comparadas e validacao S/N honesta. Referencias: Resolume, Ableton Session View, MadMapper, After Effects, TouchDesigner, MCast, WCAG.
+- **Tentativa revertida (honestidade):** o split de `MainWindow.xaml.cs` em 10 partial classes por dominio foi tentado com parser home-made - **nao compilou (2 erros) e foi revertido**; o repo ficou verde. Refazer so com parser de C# real + build/suite a cada fatia.
+- **Docs:** CHANGELOG (Added/Fixed), DECISIONS (ADR de arquitetura de UI), REFERENCES (secao 2026-12-15-ui-arquitetura).
+
+### 2026-12-15 — `[IA-opencode]` diagnóstico geral + clareza da interface
+
+- **Pedido do usuário:** verificar buttons/menus/parâmetros, Layers/Colunas, PREVIEW vs COMPOSITION e ajuda didática. **Diagnóstico:** 160 handlers no XAML, **0 ausentes** no code-behind, **0 botões sem ação**, 39 `MenuItem` com handler — não havia wiring morto; o problema era **vocabulário ambíguo**. Aplicado: PREVIEW = `ESPELHO DA COMPOSITION`, COMPOSITION = `O QUE VAI À SAÍDA`, GO LIVE = ação (`VOLTAR` quando já em fullscreen), MATRIX = `linha=layer / coluna=cena` com legenda inline, ajuda em 8 seções com saltos contextuais (`Ajuda`/`Atalhos`/`DMX`). Contrato em `UiLabelContractTests` (3 testes). ADR em `DECISIONS.md`; fontes (Resolume + Microsoft Learn) em `REFERENCES.md`.
+- **Validação:** build Release 0/0; suíte **176/176** em cópia isolada (`%LOCALAPPDATA%\Temp\opencode\vj-full-check`) porque o PID 21948 (instância elevada do app de teste SL3000/guitarra) travou o apphost em `bin/Release`; `Stop-Process` e `taskkill /F` negados pelo SO mesmo após autorização do usuário. **Nada commitado ainda.**
+- **Diagnóstico vídeo × iluminação × 4 HDMI (somente-leitura):** isolamento confirmado — `Lighting-DMX` publica `SenderFrame` imutável e nunca lê universos vivos; render thread não faz I/O DMX; `LightingBandAnalyzer` é independente do analisador dos shaders. **Atenção operacional:** `PANIC` corta vídeo/FX/cinema, **não** corta a luz — use `LIGHTING BLACKOUT` na subjanela para escuridão total. `ProgramOut` e `Wall` são caminhos alternativos no mesmo FBO; escolha um por show. Porta `COM3` e UDP 6454/5568 não têm arbitragem.
+- **Próximos cortes:** integrar o diagnóstico dos shaders/parâmetros que sumiram (agente dedicado), fechar I4 (68 tooltips) e I1 (inspector em 6 abas), sempre com build+teste por fatia.
+
+### 2026-12-15 — `[IA-devin]` I1 fatia 1: inspector em abas contextuais
+
+- **Pedido do usuário:** continuar a otimização da interface (README seção 4, item I1).
+- **Entregue:** barra de abas **FONTES / MAPA / LUZ / SISTEMA** no topo do `// INSPECTOR`; grupos do scroll envolvidos em 6 `TabPanel*` (`Fontes`, `Mapa`, `Luz`, `Schedule`, `SistemaA`, `SistemaB`) com `Visibility` alternada por `ShowInspectorTab` — **nenhum `x:Name` movido** (ADR em `DECISIONS.md`). MAPA é a aba default (layers+matrix+mapping context). Menus `CfgOsc`/`CfgProgramOut`→sistema, `CfgLight`→luz, `CfgCamera`/`CfgKinect`→fontes via parâmetro `tab` de `OpenInspectorExpander`.
+- **Validação:** build Debug limpo; suíte **178/178** em cópia isolada (`%TEMP%\vjs0le_tests`) — PID 21948 continua travando o apphost Release original. Contrato novo `InspectorTabsCoverEveryScrollSection` em `UiLabelContractTests`.
+- **Próximas fatias I1:** subdividir SISTEMA (schedule/osc/wall/audio/saida) ou default contextual por workspace; a visão final (6 painéis reais com controles dentro) continua dependente de parser XAML/C# real — a tentativa caseira já falhou uma vez.
+- **2026-12-15 (fatia 2, mesmo dia) — `[IA-devin]`:** SISTEMA subdividida → 5ª aba **SAÍDA** (audio reativo + monitor out/driver + saida/projetor); cabeçalho de abas em 2 linhas (coluna tem 252 px). **Aba contextual por workspace:** `_inspectorTabLive`/`_inspectorTabMapping` lembram a última aba por workspace LIVE/MAP, default MAPA; `WorkspaceModeBtn_Click` → `ApplyWorkspaceInspectorTab`. `CfgAudio_Click` → aba SAÍDA. Build limpo, suíte **179/179** (cópia isolada). Também nesta sessão: fix vídeo de pasta (exts do picker decodificadas no `MediaModule` + `MediaMode=Fit` no `VideoPick_Click` — commit `8337a8d`).
+- **Working tree:** WIP de outras IAs intacto e **não commitado** (`LightingConfigWindow.*`, `DmxInput.cs`, `QlcInterop.cs`, `LightingInteropTests.cs`, `QlcExportTool.cs` — interop DMX schema v21). Este commit staged apenas `MainWindow.xaml`, `MainWindow.xaml.cs`, `UiLabelContractTests.cs` e docs.
+
+### 2026-12-15 — `[IA-devin]` MIDI pads Fases C+D: preset APC + LED feedback
+
+- **Entregue:** `MidiSettings.ApcPreset` + `MaybeSeedApcPreset`/`SeedApcMappings` (apc40/apc25/apcmini — pads, faders, cenas, selects; dedupe respeita learns) + `MaybeRefreshApcFeedback` (LEDs via note-on/off, throttle 250ms, diff-cache `_apcLedSent`). +4 testes `MidiModuleTests` (**211/211**).
+- **⚠️ Não verificado em hardware:** endereçamento de LED é best-effort por protocolo público (APC mini mk2: canal=comportamento, 6=sólido; APC40: nota+canal do track). Se LEDs não acenderem ou acenderem errado, ajustar `MaybeRefreshApcFeedback` — não afeta nada além do feedback.
+- **Fila:** I7 restante (`// handlers`, PROGRAM OUT, output transform, smokes, GL draw); validação física com APC real pendente do usuário.
+
+### 2026-12-15 — `[IA-devin]` MIDI pads Fase B: grade // PADS no inspector
+
+- **Entregue:** `LayerPadsPanel` (WrapPanel) na aba MAPA abaixo de // LAYERS; `RefreshLayerPads()` chamada no fim de `RefreshLayers()` e em `OnMidiMappingsChanged` (badge M). Pads por índice RAW; clique=toggle visibilidade, Shift+clique=selecionar via `SelectLayerByRawIndex` (dedup do OnMidiSelectLayer). Contrato novo em UiLabelContractTests (**207/207**).
+- **Decisões de UX:** pad oculta continua visível/apagada (pode religar); seleção de layer oculta é impossível por natureza (não resolve em EditingLayers) — shift+clique em pad oculta é no-op.
+- **Fila:** Fase C (auto-preset por device APC), Fase D (LED SysEx), I7 restante.
+
+### 2026-12-15 — `[IA-devin]` MIDI pads Fase A (ADR-006)
+
+- **Entregue:** ações `layer.visible`/`layer.select`/`layer.genmode.cycle` no `Apply()` do MidiModule + `SceneModule.ToggleLayerVisible`/`CycleLayerGenMode` (índice RAW — `EditingLayers` filtra ocultas) + `SelectLayerRequested`→`OnMidiSelectLayer` (raw→resolvido por Id) + 3 linhas por layer no MIDI MAP. Testes: +2 em SceneModuleTests (**206/206**).
+- **Pesquisa registrada:** REFERENCES.md seção `2026-12-15-midi-pads` (openVJ, protocolo APC40 mkII, Phosphor, Verso).
+- **Fases seguintes (fila do usuário — pads APC40/APC25):** B) pad grid na UI com thumbs/estado; C) auto-preset por device detectado; D) LED feedback SysEx. Pendente I7: `// handlers`, PROGRAM OUT, output transform, smokes, GL draw.
+
+### 2026-12-15 — `[IA-devin]` I7 fatias 13–14: MainWindow.Mapping.cs + MainWindow.Panels.cs
+
+- **Entregue:** MATRIX + mapping inspector → `MainWindow.Mapping.cs`; paineis vivos (XY pad, layers, transport, generativo, cinema, audio, readouts) → `MainWindow.Panels.cs` (~1610 linhas no total).
+- **Validação:** suíte **204/204** em `%TEMP%\vjs0le_i4check`.
+- **Restante:** `// handlers` (~7420→), PROGRAM OUT, output transform; fora do cluster: smokes (~2400–5560), GL draw, NDI/vídeo/kinect/midi/piano/wall, project open/save.
+
+### 2026-12-15 — `[IA-devin]` I7 fatias 10–12: SceneUi + Scenes + Deck
+
+- **Entregue:** `MainWindow.SceneUi.cs` (drag/resize preview + scene list + Take/Discard), `MainWindow.Scenes.cs` (CRUD cenas/layers), `MainWindow.Deck.cs` (transição, crossfader, faders, thumbs).
+- **Validação:** suíte **204/204** em `%TEMP%\vjs0le_i4check`.
+- **Aprendizado:** usings que os partials novos precisam além do template — `System.Windows.Media` (SolidColorBrush/Stretch/PixelFormats), aliases `Color`/`Orientation`/`FontFamily` (WinForms via ImplicitUsings gera ambiguidade), `Vj_S0le_0.Output` (OutputModule/WallCellRect), `Vj_S0le_0.Media.Imaging` (BitmapSource), `System.Globalization` quando `CultureInfo` é usado sem qualificar.
+- **Restante no cluster:** MATRIX + mapping inspector (~6259→6710), LAYER XY pad (~6711→8280), handlers (~8280→), PROGRAM OUT, output transform. Fora: smokes, GL draw, NDI/vídeo/kinect/midi/piano/wall, project open/save.
+
+### 2026-12-15 — `[IA-devin]` I7 fatia 9: MainWindow.ConsoleUi.cs
+
+- **Entregue:** Console UI (~547 linhas) → `MainWindow.ConsoleUi.cs`.
+- **Validação:** suíte **204/204** em `%TEMP%\vjs0le_i4check`.
+- **Restante no cluster:** direct manipulation (~6259→6675), scene mgmt + LAYERS, DECK (strip/crossfader/opacity), LAYER XY pad, handlers, PROGRAM OUT, output transform — marcadores `----` seguem válidos (shift -547 a partir de 6806 antigo).
+
+### 2026-12-15 — `[IA-devin]` I7 fatia 8: MainWindow.Inspector.cs
+
+- **Entregue:** inspector tabs I1 + menu Configurações + `ApplyProjectToRuntime` + fingerprint (~176 linhas) → `MainWindow.Inspector.cs`.
+- **Validação:** suíte **204/204** em `%TEMP%\vjs0le_i4check`.
+- **Próximas fatias I7:** Console UI/deck/layers (~6259→fim, ~4000 linhas — subdividir por marcadores `----`), smokes (~2400–5560), GL draw + project open/save, NDI/vídeo local/kinect/midi/piano/wall smokes.
+
+### 2026-12-15 — `[IA-devin]` I7 fatia 7: MainWindow.Menus.cs + ReadMainWindowCode
+
+- **Entregue:** menus/devices/ajuda/opções (~178 linhas) → `MainWindow.Menus.cs` + `_devicesPopulating`. Testes de contrato agora leem todos os partials via `ReadMainWindowCode()` (glob `MainWindow*.cs`) — não precisam mais de update manual a cada fatia.
+- **Validação:** suíte **204/204** em `%TEMP%\vjs0le_i4check`.
+- **Próximas fatias I7:** inspector tabs + ApplyProjectToRuntime + fingerprint (~6436→6612 pré-extração), Console UI/deck/layers (cluster grande), smokes (~2500–5560), GL draw.
+
+### 2026-12-15 — `[IA-devin]` I7 fatia 6: MainWindow.Recording.cs
+
+- **Entregue:** bloco Recording (~227 linhas) → `MainWindow.Recording.cs`. `_recorder`/`_recordArg` ficaram no principal.
+- **Validação:** suíte **204/204** em `%TEMP%\vjs0le_i4check`.
+- **Próximas fatias I7:** menus/devices/opções (~6258→6612 pré-extração), Console UI/deck/layers (~6840→fim, cluster grande — subdividir), smokes (~2500–5560), GL draw + project open/save.
+
+### 2026-12-15 — `[IA-devin]` I7 fatia 5: MainWindow.Tracking.cs
+
+- **Entregue:** bloco TRACKING (~97 linhas) → `MainWindow.Tracking.cs` + `_syncingTrackingUi`. `_tracking` ficou no principal.
+- **Validação:** suíte **204/204** em `%TEMP%\vjs0le_i4check`.
+- **Próximas fatias I7:** Recording H.264 (~6710→, agora ~6610), Console UI/deck/layers (cluster grande), menu/devices/opções, áudio output.
+
+### 2026-12-15 — `[IA-devin]` I7 fatia 4: MainWindow.Osc.cs
+
+- **Entregue:** bloco `// OSC (Fase 19)` (~198 linhas) → `MainWindow.Osc.cs`, incluindo `_syncingOscUi` (uso exclusivo no painel). `_osc` ficou no principal — criado no boot e referenciado por outros domínios.
+- **Validação:** suíte **204/204** em `%TEMP%\vjs0le_i4check`.
+- **Próximas fatias I7:** Deck/transport (linhas ~7700+), Mapping/advanced output, mídia, GL draw/project open-save (bloco 6234+ no arquivo pré-extração).
+
+### 2026-12-15 — `[IA-devin]` I7 fatia 3: MainWindow.Lighting.cs
+
+- **Entregue:** bloco `// LIGHT` inteiro (~543 linhas, o maior restante) → `MainWindow.Lighting.cs`, incluindo os campos privados `_lightingSelected*`/`_*Signature`/`_syncingLightingUi`/`_lightingEditorKind` (verificado zero uso fora do bloco). Usings extras vs. template: `System.Globalization`, `Vj_S0le_0.Core`.
+- **Validação:** suíte **204/204** em `%TEMP%\vjs0le_i4check`.
+- **Próximas fatias I7:** OSC (~6579+, inclui `HandleOscCommand`), Deck/transport, Mapping/advanced output, mídia. Regra: checar usos externos dos campos privados antes de mover (grep fora do range).
+
+### 2026-12-15 — `[IA-devin]` I7 fatia 2: MainWindow.Scheduler.cs
+
+- **Entregue:** bloco `// SCHEDULE` inteiro (~276 linhas: handlers, editor, dias, lista, `SyncSchedulerUi`) → `MainWindow.Scheduler.cs`. Mesmo método da fatia 1.
+- **Template dos novos partials (copiar daqui):** usings `System`, `System.Globalization` (se usar), `System.Linq`, `System.Windows`, `System.Windows.Controls` + aliases `Button`/`Brush`/`Brushes` (= `System.Windows.Media.*` — SEM eles `ImplicitUsings` resolve `Button`/`Brush` para WinForms e quebra) + `Vj_S0le_0.Project` se tocar settings.
+- **Validação:** suíte **204/204** em `%TEMP%\vjs0le_i4check`.
+- **Próximas fatias I7:** Lighting (~6311–6845, o maior bloco restante ~530 linhas), OSC, Deck/transport, Mapping.
+
+### 2026-12-15 — `[IA-devin]` I7 fatia 1: split do code-behind (partial)
+
+- **Pedido do usuário:** "continuar" → primeira fatia do **I7** (separação `MainWindow.xaml.cs` → partials por domínio).
+- **Método que funcionou (diferente da tentativa anterior que falhou):** extração por **região contígua conhecida**, não parser caseiro — o cluster workspace inteiro (`WorkspaceModeBtn_Click`/`SetWorkspaceMode`/bloco I5/`RefreshWorkspaceMode`, 237 linhas) foi para **`MainWindow.Workspaces.cs`** com usings próprios + alias `Button` (obrigatório: `ImplicitUsings` traz `System.Windows.Forms` → `Button` ambíguo sem o alias, mesmo motivo do arquivo principal).
+- **Contrato ajustado:** `UiWorkspaces_AreWired` agora lê `MainWindow.xaml.cs` + `MainWindow.Workspaces.cs` concatenados — futuros contratos de domínio devem fazer o mesmo.
+- **Validação:** suíte **204/204** em cópia isolada `%TEMP%\vjs0le_i4check` (app Debug aberto trava apphost local).
+- **Próximas fatias I7 sugeridas (mesmo método):** Lighting (~Sync*/Refresh*Lighting*), Scheduler, OSC, Deck/transport — sempre região contígua + build+suíte por fatia. Cuidado: métodos chamados de XAML (`Click=`) podem ficar em qualquer partial; não mover campos.
+- **Fila restante:** I6 (alto risco), I9 (media browser), I4 LightingConfigWindow (WIP alheio).
+
+### 2026-12-15 — `[IA-devin]` I4 continuação: tooltips em controles de code-behind
+
+- **Pedido do usuário:** "continuar" → varredura dos controles criados em código (`new Button` etc. no `MainWindow.xaml.cs`) — os 5 botões + 1 slider sem tooltip ganharam texto (dias do scheduler, × de agendamento/saída DMX/patch DMX, cenas do video wall, slider do deck).
+- **Estado do I4:** `MainWindow` 100 % (XAML + code-behind); `LightingConfigWindow` ~46 pendentes ainda bloqueados pelo WIP de interop não commitado.
+- **Nota operacional:** o app Debug aberto pelo usuário (PID 8084) trava o apphost Debug — build local falha na cópia do .exe; validei em cópia isolada `%TEMP%\vjs0le_i4check` (204/204). O código compila limpo (dll em obj/).
+- **Próximos cortes:** I6 (painéis flutuantes — alto risco), I7 (split code-behind — precisa parser C# real), I9 (media browser), I4 LightingConfigWindow quando o WIP assentar.
+
+### 2026-12-15 — `[IA-devin]` I5: workspaces de layout (schema v24)
+
+- **Pedido do usuário:** "continuar" → executado **I5** (maior fatia até aqui: schema + UI + persistência).
+- **Entregue:** seção `ui` no projeto (**schema v24**): `active_workspace` + `workspaces[]` com modo console, abas do inspector por modo LIVE/MAP e `IsExpanded` dos 11 Expanders nomeados (3 anônimos ganharam `x:Name`). Linha `LAYOUT` no inspector: ComboBox com **4 presets embutidos** (PERFORMANCE/SETUP/MIX/MINIMAL) + **SALVAR** (captura arranjo atual → `WS1..n`) + **×** (remove só salvos). `SetWorkspaceMode` extraído do `WorkspaceModeBtn_Click` para reuso. `RestoreUiWorkspace` em `ApplyProjectToRuntime` reaplica o último layout ao abrir o projeto. ADR-005.
+- **Decisões de escopo:** "tamanho dos painéis" ficou fora (sem splitters hoje); presets embutidos não persistem nem removem; chaves ausentes no dict de expanders = fechado (preset define arranjo inteiro).
+- **Validação:** build Debug limpo; suíte **204/204** em Debug (Release segue travado pelo app aberto). Contrato `UiWorkspaces_AreWired`; `ProjectDocumentTests` schema 23→24.
+- **Cuidados p/ próxima IA:** `RefreshWorkspaceCombo`/`ApplyWorkspaceLayout` usam `_workspaceUiSyncing` para não reentrar no `SelectionChanged`; `Ui` pode ser null em docs antigos → sempre `??= new UiSettings()` antes de tocar.
+- **Próximos cortes:** I4 restante na LightingConfigWindow (após WIP), I6 painéis flutuantes (alto risco — fase 2 do I5), I7 split do code-behind (precisa parser C# real), I9 media browser.
+
+### 2026-12-15 — `[IA-devin]` I3: cor = escopo nos faders
+
+- **Pedido do usuário:** "proximo" (após I2) → executado o próximo item de menor risco da fila: **I3**.
+- **Entregue (só XAML, zero lógica):** tick `Rectangle` 3×9 antes dos rótulos — LAYER OPACITY=`Acc` (ciano), SURFACE OPACITY=`Mag`, SLICE OPACITY=`Amber`, MASTER (deck + // LIGHT) e SENS (// LIGHT)=`Text`. Piano SENSIBILIDADE ficou de fora de propósito (mostra "0.020", não "100%" — fora da ambiguidade original).
+- **Teste:** `OpacityFaders_HaveScopeColorTicks` — pega o `Fill="{StaticResource …}"` mais próximo antes de cada rótulo e exige o brush do escopo (pega regressão de cor trocada). Bug do próprio teste corrigido na 1ª rodada (`}` vs `"` no parse do brush).
+- **Validação:** suíte **203/203** em Debug (Release ainda travado pelo app aberto).
+- **Próximos cortes:** I4 restante na LightingConfigWindow (após WIP), I5 workspaces salvos (schema novo — decidir versão), I6/I7/I9 backlog.
+
+### 2026-12-15 — `[IA-devin]` I2: MATRIX coluna = trigger (TAKE)
+
+- **Pedido do usuário:** "siga com o I2".
+- **Decisão:** cabeçalho de coluna da `// MATRIX` virou o **trigger do look** — `MatrixColumnHeader_Click` → `_scenes.SwitchTo(idx)` (mesmo caminho do TAKE: commita drafts, crossfade, audição ressincroniza). Células/lista/deck **permanecem em audição** — preparar cena não sumiu, o disparo de 1 clique é que passou a existir na coluna (spec I2 / Resolume column trigger).
+- **Inconsistência corrigida de graça:** a legenda inline e a ajuda já diziam "clique no topo **ativa** a cena", mas o handler auditava — texto agora bate com o comportamento.
+- **Validação:** build Debug limpo; suíte **202/202** em **Debug** (Release bloqueado de novo — app aberto PID 21088 trava o apphost; não matei, é instância do usuário). Contrato novo `MatrixColumnHeader_IsTheLookTrigger`.
+- **Próximos cortes:** I4 restante na LightingConfigWindow (após WIP), I3 (escopo layer≠clip — cores nos faders), I5 workspaces.
+
+### 2026-12-15 — `[IA-devin]` I4: tooltips 100 % no MainWindow.xaml
+
+- **Pedido do usuário:** "continuar com otimização da interface sem estragar nada".
+- **Entregue:** varredura automatizada dos controles interativos sem `ToolTip` — `MainWindow.xaml` tinha 17 pendentes reais (o `ToggleButton` dentro do `ControlTemplate` do ComboBox é parte de template, não controle — ficou de fora). Adicionados tooltips em: 4 `MenuItem` (Opções, Video Wall, Shader, Generativo), 11 `Expander` de seção (NDI/Kinect/Schedule/Light/OSC/Wall/ProgramOut/Correção de cor/Monitor Out/Saída-Projetor/Piano) e 2 botões de fechar overlay (drivers ✕, ajuda X). Textos descritivos no mesmo estilo do arquivo.
+- **Não tocado (conflito evitado):** `LightingConfigWindow.xaml` tem ~46 controles sem tooltip, mas está em **WIP ativo de outra IA** (interop DMX/QLC não commitado) — mexer lá arriscaria conflito. I4 fecha de vez quando esse WIP assentar.
+- **Validação:** build Debug limpo (0 avisos/0 erros); suíte **201/201** em Release (agora compilou — o apphost destravou). Aviso `xUnit1013` em `QlcExportTool.cs` é do WIP alheio, não meu.
+- **Próximos cortes:** I4 na LightingConfigWindow (após WIP), I2 (Grid Columns × Layers — coluna = trigger), subdivisões restantes de I1.
+
+### 2026-12-15 — `[IA-devin]` layers add/remove + LAYER SHADER (schema v22)
+
+- **Pedido do usuário:** "separar os shaders por layers e columnas com possibilidade de adicionar e restar layers" — modelo Arena (preview editável → TAKE p/ composition ficou para a **Fatia C**, ainda não iniciada).
+- **Fatia A (commit `9954707`):** botões +/− em `// LAYERS`, `SceneModule.AddLayer`/`RemoveLayer`, `EmptyMediaSource` (placeholder transparente 2×2 — layer vazia resolve e aparece na lista/matrix/inspector). Suíte 182/182.
+- **Fatia B (este commit, schema v22):** `LayerData.GenMode` + combo **LAYER SHADER** no inspector + `SceneModule.SetLayerGenMode` + render `DrawSceneLayer`/`DrawGenLayerClip` — shader generativo por layer via **FBO privado** (aspecto do rect, 512px max, programa compartilhado no `_wallGenPrograms`, seed estável por layer). Cobre composition/crossfade/wall; feedback rejeitado por layer (precisa do ping-pong global) → fallback p/ mídia. ADR em `DECISIONS.md`; pesquisa Resolume FFGL/TouchDesigner em `REFERENCES.md`.
+- **Validação:** build Debug limpo; suíte **186/186** em cópia isolada (`%TEMP%\vjs0le_tests`). 4 testes novos (setter, roundtrip, sanitização no load, contrato UI↔render).
+- **Pendente — Fatia C (próxima):** modelo Arena — preview editável (draft) separado da composition com TAKE explícito. Hoje PREVIEW é espelho não-commitado da COMPOSITION (contrato testado) — a fatia vai precisar de decisão de arquitetura (draft scene vs overlay de edição) e ADR antes de codar.
+- **Working tree:** WIP de outras IAs continua intacto e não commitado (`LightingConfigWindow.*`, `DmxInput.cs`, `QlcInterop.cs`, `LightingInteropTests.cs`, `QlcExportTool.cs`).
+
+### 2026-12-15 — `[IA-devin]` Fatia C: modelo Arena — audição de cena + TAKE
+
+- **Decisões do usuário (ask):** "Cena em audição (Arena real)" — PREVIEW mostra cena não-ativa sendo preparada; COMPOSITION segue na ativa. "Seleção separada de ativação" — clique = preview+edição; TAKE = gesto separado.
+- **Entregue:**
+  - `SceneModule`: `_editingSceneIndex` + `EditingSceneIndex`/`EditingLayers`/`PreviewDiverges`/`SetEditingScene`; `FindLayerData(sceneIndex,…)` generalizado; **todos os setters de layer** (`SetLayerOpacity`/`SetLayerRect`/`SetLayerGenMode`/`MoveLayer`/`AddLayer`/`RemoveLayer`/`SetLayerTransport`, overloads SceneLayer e índice) miram `EditingSceneIndex`; `RefreshAfterEdit` só reconstrói `_layers` quando a editada é a ativa; `SwitchTo` move o foco de audição (TAKE ressincroniza); `AddScene`/`RemoveScene`/`Reapply` mantêm o índice válido.
+  - `RenderModule`: `MirrorOrRenderPreview` nos 2 call sites do mirror — com `PreviewDiverges` roda `RenderAuditionPreview` (`EditingLayers` + generative c/ `GenModeForScene` + shader no `_masterFbo`); sem divergência, mirror inalterado. Comentário do gate `CaptureMonitorFrames` atualizado (preview pode ser audição, não só espelho).
+  - `MainWindow`: `SceneBtn_Click`/`MatrixCell_Click` → `SetEditingScene` (era `SwitchTo`); botão **TAKE → Cnn** no card PREVIEW (visível só divergindo); tag "CENA EM AUDIÇÃO"/"ESPELHO DA COMPOSITION" dinâmica; cena auditada `▸`/`· PV` na lista+deck; inspector/faders/transport/matrix/`FindVideoLayer`/mapping route operam sobre `EditingLayers`.
+- **Validação:** build Debug limpo; suíte **189/189** em cópia isolada (`%TEMP%\vjs0le_tests`) — 3 testes novos em `SceneModuleTests` (audição+setters+TAKE, AddLayer default, RemoveScene clamp). ADR-002 adendo em `DECISIONS.md`; referência Arena on-deck em `REFERENCES.md`.
+- **Notas:** gestos de programa (teclas 1–9, prev/next, OSC `/vj/scene`, `AddSceneBtn`→SwitchTo) continuam TAKE direto e a audição acompanha. WIP das outras IAs segue não commitado.
+- **Próximas fatias possíveis:** validação física do fluxo audição→TAKE; "draft de layer" (cópia isolada da cena, modelo OBS Studio Mode) se o usuário quiser edições descartáveis; I4 (68 tooltips).
+
+### 2026-12-15 — `[IA-devin]` draft descartável por layer (OBS Studio Mode)
+
+- **Decisões do usuário (ask):** draft **por layer individual** (opacidade/rect/gen_mode em overlay descartável — transporte/mídia/visibilidade seguem diretos); **TAKE confirma, DESCARTAR cancela**.
+- **Entregue:**
+  - `LayerData.Clone()` (POCO em `ProjectDocument.cs`) + `SceneModule._layerDrafts` (`Dictionary<LayerData.Id, LayerData>`) bound ao `SceneData.Id` da cena auditada; `EditingLayers` aplica drafts **depois** de `LayersForScene` → wall/programa nunca veem rascunho.
+  - Setters visuais (`SetLayerOpacity`/`SetLayerRect`/`SetLayerGenMode`, overloads SceneLayer e índice) roteiam via `ResolveVisualEditTarget` → draft quando `PreviewDiverges`; `PendingDraftCount`/`HasLayerDraft`/`DiscardLayerDrafts`/`CommitLayerDrafts`.
+  - `SwitchTo`: `CommitLayerDrafts(index)` roda **antes** de `Commit(index)` (bug pego pelo teste — rebuild lia LayerData pré-draft); take em cena ≠ auditada descarta; `SetEditingScene`/`Reapply`/`RemoveScene` descartam drafts órfãos.
+  - UI: botão **↺ DESCARTAR** no card PREVIEW (só com rascunhos pendentes); TAKE mostra `+N✎`; linhas de layer com draft ganham `✎`; tag do monitor conta drafts.
+- **Validação:** build limpo; suíte **192/192** (3 testes novos + teste de audição reescrito p/ semântica draft). ADR-002 adendo 2 em `DECISIONS.md`; fontes OBS Studio Mode já estavam em `REFERENCES.md`.
+- **Próximo passo combinado:** **validação física** do fluxo audição→draft→TAKE/DESCARTAR no app (PID elevado segue travando o apphost Release — usuário precisa fechar/reabrir).
+- **Validação física (mesma sessão, pós-restart):** usuário reportou "vídeo da pasta não aparece como vídeo; webcam HD User Facing + shaders sobrepõem sem coerência; não dá para separar por layer". Diagnóstico via log+projeto: generative global `acid` (alpha 0,79) ligado cobrindo o frame inteiro — layers normais (webcam fullscreen embaixo, vídeo ½ dir. em cima). Entregue **overlays de layer bounds** nos monitores PREVIEW/COMPOSITION (padrão OBS bounding box: todas as layers com contorno fino, selecionada brilhante+etiqueta, draft tracejado) + **badge FX âmbar** quando GEN/SHADER global está on. WPF puro, não toca GL. Suíte **193/193**.
+- **Segunda rodada (mesmo dia):** usuário reforçou — "não tem como compor/misturar por layers/colunas como Resolume/MadMapper; vídeo sai distorcido; não entende como compor desde o preview". Entregue: (a) **`fit_mode` por layer — schema v23** (`fit`/`cover`/`stretch`, null=herda MediaMode global; `MediaMode` era GLOBAL — causa raiz da distorção quando o modo não serve à layer); combo LAYER FIT no inspector, `SetLayerFitMode` draftável, `GetLayerQuad`/`GetSourceFraming` por layer. (b) **Bounds arrastáveis no PREVIEW** — layer selecionada move/redimensiona por drag (8 handles), clique no contorno de outra seleciona; escreve via `SetLayerRect` → draft-aware. Bug pego por teste: `continue` do gen_mode em ProjectStore pulava normalização de fit_mode. Suíte **197/197**. **Pendente:** validação física do drag + fit no app; se "distorcido" persistir com fit=fit, investigar cor NV12 (log mostrou `bt709=False`).
+- **Terceira rodada (mesmo dia):** usuário pediu "opção para sair do vídeo" + reportou distorção persistente. Entregue **EJECT**: botão na transport strip → `SceneModule.EjectLayerMedia` limpa `MediaUri`+`AudioEnabled`, **dropa o draft da layer** (clone `LayerData` carrega `MediaUri` — sem o drop o preview ressuscitaria o clipe), libera device source se ninguém mais usa; layer vira EMPTY/GEN com rect/shader/nome preservados ("unload clip" do Resolume). Op estrutural — commita direto em audição. Testes: 2 novos. Suíte **199/199**. **Distinção pendente:** geometria de fit/cover/stretch auditada e correta; resta saber O QUE é "distorcido" no vídeo do usuário — sem rotação no tkhd (matrix identidade, verificado no MP4), suspeitas restantes: SAR/pixel-aspect não lido (`MF_MT_PIXEL_ASPECT_RATIO` definido mas nunca consultado), cor BT.601 vs 709 (`bt709=False` no log — se o arquivo for 709 as cores saem erradas), ou FX global ainda ligado. **Próximo:** pedir print/descrição do distorcido + considerar ler PAR no `MediaFoundationVideoSource` se confirmado.
+
+### ⏸️ Retomar depois — pendências Kinect (ver KNOWN_ISSUES.md)
+
+1. **`kinect:player` — validação física pendente:** fix do bridge commitado
+   (`NUI_INITIALIZE_FLAG_USES_SKELETON` + `NuiSkeletonTrackingEnable` para
+   `mid==5`) **+ flag `SEATED_SUPPORT | IN_NEAR_RANGE`** (commit `26f35e0` —
+   antes pessoa sentada/perto era descartada silenciosamente); falta
+   confirmar com **pessoa a 1,5–2 m de frente pro sensor** que pixels de
+   player acendem e piano dispara. Probe: `python kprobe.py
+   player 15` (script em `%TEMP%`/descartável — reescrever se sumir).
+2. **Kinect mic (`:mic` / botão MIC):** código pronto; **Audiosrv recuperado**
+   (Running, `waveInGetNumDevs=2`, `Studio 24c` capturando) — retestar
+   `KinectBridge --mic` e o endpoint "Kinect USB Audio"/"Grupo de microfones"
+   no `// AUDIO`. Cuidado: array de mics do laptop tem NS/AGC que corrompe
+   tons puros (descoberto no teste LTC acústico).
+3. ~~**Fase 12 — LTC**~~ **ENTREGUE:** `LtcDecoder`/`LtcEncoder` +
+   `ltcSync`/botão LTC + `--ltc-demo` para validação sem hardware.
+   Validado ao vivo: frames 30fps contando + playhead seguindo. Pendente só
+   nota externa: LTC de equipamento real (câmera/interface) quando houver.
+4. `HD User Facing`/`EOS Webcam Utility` coexistem com o Kinect sem conflito
+   (USB devices independentes; único single-owner é dentro do próprio sensor).
+
+### Mapa canônico de prontidão
+
+- **Concluídas (software + gates validados):** Fases 0–13 — fundação, motor, projetos, mapping/Advanced Output (incl. P1: máscaras poligonais, fontes independentes, homografia, layout GL confinado), MIDI, piano, áudio, shaders, arte generativa (particles=video-to-particles), cinema/LTC, videoarte, video wall (base). Ver commits `114460b`..`68a31d8` para os gates físicos já executados.
+- **Concluída (software + validação física webcam):** Fase 14 (Videodança) — `webcam_motion` com `BlobTrackerCore` (fundo aprendido + blobs/IDs), uniforms `u_tracking_*`+`u_tracking_blobs`, MIDI CC20-23, UI `// TRACKING`. Gate físico pendente só para `kinect_skeleton` (Kinect 1473 real).
+- **Extensão pronta para gate:** Fase 20 — Video Wall; faltam 3–4 telas e controller dedicado.
+- **Concluída (software + gates validados):** Fase 15 — Instalações Interativas (heartbeat, watchdog com freeze real, kiosk `--install`, scheduler v16 + UI, boot via HKCU Run validado em reboot real).
+- **Em implementação (software base):** Fase 16 — Iluminação (LightingModule, Art-Net/sACN/serial, pixel maps → ESP32/WLED, UI // LIGHT, schema v17). Pendentes: fixture editor, MIDI learn p/ canais, DDP, validação com hardware real.
+- **Em implementação (software; hardware pendente):** Fase 17 — Profundidade (`kinect_depth` no tracking + estudo RealSense documentado). Pendentes: `kinect:player`/`rawdepth` com pessoa real, device RealSense físico se adquirido.
+- **Em implementação (software; hardware pendente):** Fase 18 — Point Cloud (modo generativo `pointcloud`). Pendentes: `kinect:rgbd` no bridge, textura `u_depth` p/ shaders, point cloud de frames depth reais.
+- **Em implementação (software; validação externa pendente):** Fase 19 — Interoperabilidade (ponte OSC `/vj/*` bidirecional, schema v18, UI // OSC). Pendentes: validação com TouchDesigner/Ableton/Resolume, signals de piano/mapping/wall, Spout/Syphon.
+- **Em implementação (software; validação ao vivo pendente):** Fase 21 — Instrumento Audiovisual (`SignalBusCore` port do Ctrl-v-0 → uniforms/MIDI/OSC). **HD User Facing validada ao vivo (2026-12-10)**: 53.848 datagramas OSC/90s, `/vj/signal/*` reativos (energy 0,74, zones diferenciadas, speed 1,0). Pendentes: validação Kinect (`kinect_depth`/`skeleton`) e EOS Webcam Utility, ASIO/síntese interna (P2), zona→nota no PianoModule.
+- **Em implementação (software; validação ao vivo pendente):** Fase 22 — Video local com áudio (`VideoAudioBus` + file picker + `audio_enabled` schema v19). Pendentes: validar com vídeo real, toggle por layer, syncoffset, deck/playlist.
+- **Planejadas:** — (19 e 21 iniciadas); **usuário autorizou iniciar ANTES dos gates do MVP** (2026-12-10 — "fase 16,17,18,19" + "pode iniciar" + "continuar fase 17 deixar pendente validações de hardware" + "continuar").
+- **Gates físicos prioritários:** Gate A (medição PresentMon/fotodiodo/quads), Gate E (wall 2x2 com 4 telas), Kinect físico (seated/near-range + mic), câmera + sintetizador, áudio real, LTC de equipamento real.
+- **Extensões generativas:** `rotoscope` (aquarela/linhas/gotas, referência Rotroscop-Art) e `signals` (silhueta abstrata/zones 3x2, referência Circle-000).
+
+---
+
+## ⚠️ Bloqueio conhecido — Kinect v1 não conversa com .NET 9
+
+O sensor está **fisicamente OK** (`Kinect for Windows Camera`, `Audio Array
+Control`, `Security Control`; `Connected`/`IsRunning` via SDK). O
+`Microsoft.Kinect.dll` (SDK v1.8) carrega em .NET 9, mas **falha ao ler o
+esqueleto**:
+
+```
+TypeLoadException: Could not load type
+'System.Diagnostics.Eventing.EventDescriptor' from assembly 'System.Core, v4.0.0.0'
+```
+
+Causa: o SDK é compilado contra .NET Framework (usa `EventDescriptor`), que não
+existe no .NET Core/9. O código novo (`Kinect` folder + `KinectModule`)
+**degrada honestamente** para `unavailable:…` em vez de derrubar o app, e a
+referência ao assembly é condicional (`Exists(...)` no `.csproj`): CI e
+máquinas sem SDK continuam compilando.
+
+Saídas possíveis, em ordem de custo:
+1. **Bridge out-of-process** — processo nativo que usa `NuiApi` e publica
+   esqueleto em JSON/OSC (padrão da comunidade; `REFERENCES.md`). FEITO.
+2. **Cliente OSC nativo** — falar com Kinect v2/libfreenect/OSCEleton.
+3. **Reescrever o sensor no .NET 9** — inviável; o driver não é público.
+
+### Implementado: KinectBridge.exe (nativo)
+
+A referência a `Microsoft.Kinect.dll` foi REMOVIDA do .csproj — ela fazia o
+app distribuir uma DLL que não consegue chamar. O SDK agora vive em
+`KinectBridge/main.cpp` (MSVC do VS + `Kinect10.lib`), que fala JSON
+por linha no stdout. `KinectSensorAccess` sobe o processo e lê em thread própria.
+
+Medido nesta máquina (`KinectBridge.exe` sozinho): sensors=1,
+NuiInitialize=0x0, NuiSkeletonTrackingEnable=0x0, 296/300 frames de esqueleto.
+
+Integração ponta a ponta medida no app:
+
+    [Kinect] bridge started (native, SDK v1.8)
+    [Kinect] sensor online
+    [SMOKE] kinect ok:bridge=live:frames=0:joints=0:NO-BODY(ninguem em frente ao sensor)
+
+`NO-BODY` é o estado correto sem pessoa na frente — o SDK está dirigindo o
+sensor, só não há corpo. Falta validar com alguém a ~2 m.
+
+### Watchdog de órfãos NÃO validado
+
+Se o app morrer sem `Shutdown` (Task Manager, crash), o bridge fica preso
+em `NuiSkeletonGetNextFrame` segurando o sensor, e o próximo `NuiInitialize`
+devolve E_NUI_DEVICE_IN_USE (0x83010009). Adicionei thread watchdog que mata o
+filho quando o pai sai. AINDA NÃO FOI EXERCITADA: os bridges órfãos de sessões
+anteriores nunca liberaram o sensor, então o bridge novo nem chegou a abrir.
+Não tratar como resolvido até medir.
+
+## Bloqueio conhecido — nenhuma câmera entrega frames nesta sessão
+
+Não é webcam, não é Kinect, não é o código do app. Medido com um probe FORA
+do projeto (MediaCapture + MediaFrameReader, sem uma linha do Vj_S0le_0):
+
+    EOS Webcam Utility   start=Success  frames_in_3s=0
+    NDI Webcam Video 1-4 start=Success  frames_in_3s=0
+    HD User Facing       start=Success  frames_in_3s=0   (NV12 1280x720, único formato)
+                         poll: no frame in 30 attempts
+                         event arrivals in 3s: 0
+
+Câmeras virtuais (NDI) que não tocam USB falham igual → o bloqueio está no
+pipeline de captura do Windows, não no dispositivo. Hardware OK, problem=0,
+driver 10.0.26100.9974, consentimento Allow, camsvc Running, FrameServer
+Stopped (não inicia sem elevação).
+
+Processos MEUS travados em estado de kernel (taskkill /F, TerminateProcess e
+Stop-Process todos falham; threads=0 handles=0) seguem segurando os
+dispositivos: camtest.exe 17184/20532/28484, KinectBridge.exe
+12876/18548/22748/25888, Vj_S0le_0.exe 12104.
+
+Ação necessária: reiniciar o Windows. Nenhuma correção de código contorna isso.
+
+### Corrigido no caminho: crash 0xC0000005 ao falhar a câmera
+
+`Capture_Failed` chamava `CleanupCapture()`, que desinscreve o PRÓPRIO
+evento que o invocou. Sob CsWinRT isso derruba o processo:
+
+    Fatal error. 0xC0000005
+      at ABI.WinRT.Interop.EventSource.UnsubscribeFromNative
+      at Windows.Media.Capture.MediaCapture.remove_Failed
+      at Vj_S0le_0.Media.WebcamMediaSource.CleanupCapture()
+      at Vj_S0le_0.Media.WebcamMediaSource.Capture_Failed
+
+Agora a limpeza é diferida para `Update`, fora do callback.
+
+Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
+
+## O Que Foi Feito
+
+### Fase 0 - Fundacao (base)
+- Estrutura, docs, `.gitignore`, `LICENSE`, stack C#/.NET9/WPF/SharpGL.
+
+### Fase 1 - Motor Basico (concluida em 2026-12-07)
+- WPF + SharpGL OpenGLControl (FBO, Manual).
+- Loop de render em `CompositionTarget.Rendering` -> `DoRender()` (fix do gargalo de DispatcherTimer).
+- `IModule`, `ModuleManager`, `FileLogger`, `FrameTimer`, `RenderModule`.
+- Smoke harness + `tools/smoke-phase1.ps1` (checa `handles_delta` por ciclo com `-HandleGrowthLimit` e isola dados com `-IsolateData`).
+- `MainWindow` amostra `Process.HandleCount`/`Threads.Count` a cada relatório de FPS; `[SMOKE-SUMMARY]` traz `handles=last:first:delta` e `threads=last:first`.
+- **Bug corrigido:** o script antigo redirecionava stdout/stderr para pipes sem leitura; ao encher o buffer (~4 KB) o app bloqueava e o smoke travava. Agora drena async e grava em arquivo.
+- **Evidência:** 10/10 ciclos `clean`, `handles_delta=0`; 70 s fullscreen 1080p `fps_avg=56,07` na saída 2x2 e `59,77` na primária; 4K@30 `59,28`; GPU `p50=0,38 ms`. Windowed na GTX 1650: `96,27` FPS (vs `66,68` na Intel UHD).
+- **Hardware:** Notebook tem Intel UHD + GTX 1650. Preferência de GPU em `HKCU\Software\Microsoft\DirectX\UserGpuPreferences` (`GpuPreference=2;` para o exe). Saída externa: controlador 2x2 MacroSilicon = uma tela 1920x1080@60 (4K só 24–30 Hz); serve para validação visual, não para duas telas independentes.
+
+### Fase 2 - Projetos (concluída no software; gates físicos externos pendentes)
+- `Project/ProjectDocument.cs`: schema JSON `schema_version=1`, settings/scenes/metadata, `System.Text.Json`.
+- `Project/ProjectStore.cs`: save/load com escrita atomica, validacao, backup rotativo (5), recovery por backup, migracao vN->current (hook).
+- `Project/ProjectStore.cs`: sanitização também ocorre antes de salvar, garantindo estado canônico no save/reopen.
+- `Project/ProjectModule.cs`: modulo IModule com autosave 30s, dirty/debounce, save no shutdown, API `SaveNow/Reload/MarkDirty`.
+- `MainWindow` integra ProjectModule, botoes Marcar/Salvar projeto, smoke arg `--smoke-project-roundtrip`.
+- `tools/phase2-project-tests.ps1`: roundtrip + corrupcao/recovery.
+- `ProjectStore.ValidateAndSanitize`: limites inválidos são corrigidos no load, incluindo seções JSON explicitamente nulas.
+- `--data-dir <pasta>` separa `projects/` e `logs/` do diretório do executável; smoke validado em diretório temporário.
+- Gate validado em 2026-12-07: build Release, 20 testes, roundtrip profundo/UI/restauração `ok`, autosave `ok` e recovery `True` com 5 backups preservados.
+- **P0 corrigido (2026-12-07):** `NormalizeCollections` roda antes da sanitização e elimina os `NullReferenceException` de `Initialize` quando o JSON traz seções/coleções nulas (10 seções de topo e aninhadas); 3 testes de regressão cobrem o caso. Cenas nulas viram cenas vazias para não deslocar os índices usados por cues, MIDI e células do wall. No mesmo commit, o CI voltou a ficar verde (`ci.yml` passou a apontar para `Vj_S0le_0/Vj_S0le_0.slnx` e `global.json` fixou o SDK 11.0.100).
+- **Regra de ouro reforçada (2026-12-07):** `AGENTS.md` agora tem a seção "🥇 Regra de ouro: pesquisa de referentes nas comunidades (periódica)" — gatilhos explícitos (todo erro/crash, toda decisão não trivial, periodicamente a cada fase), ordem de fontes, obrigação de registrar em `REFERENCES.md`/`DECISIONS.md` e o anti-padrão "corrigir por tentativa e erro sem consultar referentes". Vale para qualquer agente/sessão que retomar o projeto.
+
+- **ADR-002 — PREVIEW é projeção da COMPOSITION (2026-12-07):** corrigida a divergência real do caminho UV Remap, onde o `_masterFbo` (monitor PREVIEW) recebia o *programa de cenas* enquanto o output recebia a composição remapeada — duas renderizações divergentes no mesmo frame. Novo tipo `RenderViewport(Kind, Fbo, Committed)`, `MirrorCompositionToMaster` agora roda em **todo** caminho que preenche `_compositionFbo`, e `IsPreviewSynchronized` + `CaptureMonitorFrames` recusam publicar preview não sincronizado (fail-closed). Referências da indústria e trade-offs em `DECISIONS.md` (ADR-002) e `REFERENCES.md`. Draft por overlay de deltas é o próximo passo, **não** um segundo `ProjectDocument`.
+- **Diagnóstico cirúrgico da UI (2026-12-07):** 25 `Button` + 10 `Slider` no XAML e 8 botões criados em código; 44 elementos com evento, 26 handlers distintos, **nenhum handler órfão**. Pendências encontradas: `WallBtn` não reflete estado (só o `WallLed`); `ToggleWall()` usa `_project!`/`_output!` sem guarda (L1442-1447) e o botão `MODO` do painel do wall usa `_project!` (L4283); `Window_Loaded` não tem `try/catch` em volta dos construtores de módulo; `CinemaModule.Seek/RemoveCue/AddCueAtBeat`, `MidiModule.SendProgramChange` e `ShaderModule.SelectIndex` são públicos e nunca chamados.
+- `GenerativeModule` agora oferece sete modos persistidos: `noise`, `geometry`, `particles`, `feedback`, `precolombian`, `rotoscope` e `signals`. Os dois últimos usam somente GLSL interno e preservam o fallback dos modos anteriores.
+
+### Fase 3 - Midia/Codecs (concluída — gate físico validado 2026-12-08)
+- `ImageMediaSource`, `WebcamMediaSource` (MediaCapture/FrameReader), `MissingMediaSource`.
+- `MediaFoundationVideoSource`: SourceReader com NV12 preferido (planos Y/UV) + RGB32 como fallback; le matriz/range do media type nativo/negociado; stride/orientacao normalizados; fallback WPF automatico.
+- `INv12Source`: contrato `TryConsumeNv12`/`UsesBt709`/`UsesFullRange`; `IMediaSource.HasFrame` para fontes sem BGRA.
+- `RenderModule`: shader GLSL `#version 120` converte NV12->RGB na GPU; texturas Y (luminance) e UV (luminance/alpha); matriz BT.601/BT.709 com range limited/full; caminho BGRA mantido.
+- Advanced Output: cada slice pode selecionar uma superfície de origem por `source_surface_id`; IDs vazios preservam o fallback para a primeira superfície visível. O Remap UV compõe as superfícies visíveis em FBO RGBA8 antes do lookup.
+- `MediaFoundationInterop`: interfaces COM achatadas; runtime MFStartup/MFShutdown com contador; GUIDs NV12/matriz/range.
+- Loop de render: upload GL + quad aspect-fit; timestamp de decode/copia/upload no log de FPS.
+- Smokes nao bloqueantes (timer Normal + polling), `--media-file`, `--screen`.
+
+### Fase 4 - Saidas (implementada; gate físico pendente)
+- `Output/OutputModule.cs`: preview no primario, fullscreen na segunda tela, `F11` alterna, HUD/botoes ocultos na saida.
+- `DisplaySettingsChanged` reaplica o destino; tela inexistente -> fallback primaria sem crash.
+- `--fullscreen` e `--smoke-output`; `--screen <indice>` ja existia.
+- Selecao de camera em `WebcamMediaSource` (`webcam:0`, `webcam:Nome`, `webcam:default`) + `--list-cameras`/`--webcam`.
+- `--smoke-latency`: `RenderModule.MeasureLatency` liga `glFinish` por frame e coleta p50/p95 (`GetLatencyStats`) no `SMOKE-SUMMARY`.
+
+### Fase 5 - Performance VJ (concluida)
+- Schema JSON v2: `SceneData.Layers`, `PresetData`, `MediaBank`, `Settings.ActiveScene`; migracao automatica v1->v2 no `ProjectStore`.
+- `Scenes/SceneModule.cs`: cenas como containers de layers, `SwitchTo` com **crossfade** (0,20s: commit/resolucao no inicio, cena anterior mantida viva em `OutgoingLayers`, `TransitionProgress` 0..1), `EnsureScenes`, `CapturePreset`/`ApplyPreset`, `ScanMediaBank` (varredura recursiva), `LastSwitchMs`.
+- Renderer: `DrawMedia` desenha layers com alpha por camada; durante a troca, `DrawCrossfade` renderiza saida e entrada em duas FBOs RGBA8 (recriadas no resize) e mistura com shader de composicao (`incoming*t + outgoing*(1-t)`); fallback de overlay se FBO/shader falhar; sonda `ReadPixels` no centro em 0.4<t<0.6.
+- Teclas `1`-`9` e numpad trocam de cena; `F11` mantem toggle de saida.
+- `--smoke-scenes`: cria 2 cenas (vermelho/azul solidos, escritos antes da inicializacao), alterna com medicao, captura/aplica preset, varre banco e valida a mistura por pixel; `--soak-switch-seconds N` alterna cenas durante soak.
+
+### Fase 6 - Video Mapping (implementada; gate físico pendente)
+- Schema JSON v3: `ProjectDocument.Surfaces` + `SurfaceData` (id, name, media_uri, opacity, visible, 4 `SurfaceCorner` normalizados TL/TR/BR/BL, `mask_mode` none/rect/ellipse, retangulo de mascara e feather); migracao automatica v2->v3 no `ProjectStore` (`AppVersion=0.6.0-phase6`).
+- `Mapping/MappingModule.cs`: resolve `media_uri` pelo cache do `MediaModule`, mantem `Layers` (SurfaceData + IMediaSource), add/remove/clear, `SetCorner`, `SetMaskMode`, `SetVisible` e `Rebuild` apos reload; `HasVisibleSurfaces` decide se o mapping assume a saida.
+- Renderer: `DrawMapping`/`DrawSurface` desenham cada superficie como quad de tela e aplicam a **homografia inversa** (`hInv`, NDC->UV) no fragment shader GLSL 1.20; mascara rect/ellipse com feather no shader; suporta BGRA e NV12 (dois samplers + matriz/offset BT.601/709); sem shader/cantos invalidos cai para `DrawLayer`.
+- `Mapping` roda depois de `Scenes` no `ModuleManager`; `RenderModule.SetMappingModule` liga o renderer. Quando ha superficie visivel, o mapping substitui a saida de cenas; sem superficies, nada muda.
+- Editor WPF (`MappingOverlay` no `MainWindow.xaml`): `M` alterna, wireframe + 4 handles arrastaveis (`MappingOverlay_MouseMove`), `1`-`8` seleciona, `A` adiciona com a midia da cena ativa, `Del` remove, `K` cicla mascara, `Esc` sai; overlay nao bloqueia o loop de render.
+- `--smoke-mapping`: etapa 1 superficie full-frame + sonda de pixel; etapa 8 superficies em grade 4x2 com FPS medido por contagem de frames; roundtrip `SaveNow`+`Reload` comparando cantos (1e-9) e schema; etapa 3 superficie com video NV12 real; limpa as superficies ao final para nao contaminar a proxima corrida.
+
+### Fase 7 - MIDI (implementada nesta sessao)
+- Schema JSON v4: `midi.input_device`, `midi.output_device`, `midi.mappings` (`id`, `control` cc/note/pc, `number`, `channel` -1=qualquer, `action` scene.switch/layer.opacity, `target`); migracao automatica v3->v4 (`AppVersion=0.7.0-phase7`).
+- `Midi/MidiInterop.cs`: winmm P/Invoke (enumeracao de dispositivos, `midiInOpen` CALLBACK_FUNCTION, `MIM_DATA=0x3C3`, `midiOutShortMsg`).
+- `Midi/MidiModule.cs`: callback so enfileira + `Interlocked` no contador; fila drenada no `Update` (UI thread) onde os mapeamentos tocam cenas; latencia por `Stopwatch` (fila->dispatch); Learn captura a proxima mensagem e substitui duplicata do mesmo controle/numero/canal; poll de dispositivos a cada 2s reabre entrada/saida quando a contagem muda ou o handle cai; `SendControlChange/NoteOn/NoteOff/ProgramChange`; `InjectForSmoke`.
+- `SceneModule.SetLayerOpacity` para fader ao vivo; dirty com throttle de 500ms (`midi-fader`).
+- UI: `L` arma learn de opacidade da camada 0, `Ctrl+1..8` arma learn de troca de cena, `Esc` cancela; linha MIDI no HUD (dispositivos, mapeamentos, LEARN).
+- MIDI MAP (`Ctrl+M`): overlay WPF lista cenas e opacidades da cena ativa; clicar num parametro arma `ArmLearnParameter` (learn generico por acao+alvo) e a proxima mensagem MIDI vira o mapeamento; `×` remove os mapeamentos do parametro via `RemoveMappingsFor`; evento `MappingsChanged` atualiza a lista e o Status. Mesmo schema v4.
+- `--smoke-midi`: 2 mapeamentos no projeto -> `SaveNow`+`Reload` (persistencia) -> injeta note-on 60 e CC7 64 na mesma fila do callback -> confere `ActiveSceneIndex=1` e opacidade 64/127 -> arma learn e injeta CC74 -> confere mapeamento aprendido -> arma learn generico (`scene.switch` target 0) e injeta CC75, removendo em seguida por `RemoveMappingsFor` (`map=ok`) -> envia CC pela saida real se aberta -> restaura opacidades, remove mapeamentos de smoke e salva.
+
+### Fase 8 - Webcam Piano (implementada nesta sessao)
+- Referencia: Webcam Piano v1.5 (Memo Akten, Processing, GPL-3.0; serie Patreon/TouchDesigner + memo.tv). Algoritmo portado para os modulos de webcam/MIDI existentes, sem dependencia nova.
+- Schema JSON v5: bloco `piano` (`enabled`, `webcam`, `grid_x`/`grid_y`, `root_note`, `scale`, `threshold`, `decay`, `velocity_mult`, `channel`, `flip_horizontal`); migracao automatica v4->v5 (`AppVersion=0.8.0-phase8`).
+- `Piano/PianoModule.cs`: analise 160x120 a 15 Hz (mesmo tick do original); cinza = media RGB, blur 3x3 separavel, **frame differencing** com `_prev`, acumulo por celula (`row` contada de baixo) e normalizacao por `area*255`; movimento com decay por tick; nota = `root + oitava*12 + intervalo` (7 escalas); note on/off so em transicao, velocity `movement*velocity_mult*127` (1-127); `AllNotesOff` em disable/shutdown; `InjectFrameForSmoke` para smoke sem camera; `EnableForSmoke`/`DisableForSmoke` com `persist=false`.
+- Le a webcam via `IMediaSource.PixelsBgra` sem consumir o frame de novo (o `WebcamMediaSource` aloca um `byte[]` novo por frame; comparacao de referencia detecta frame novo).
+- `RenderModule.DrawPianoOverlay`: overlay GL instantaneo (sem shader) com a grade de pads, alpha pelo valor; `SetPianoModule` liga ao renderer.
+- UI: `P` alterna; com Piano ativo `[`/`]` ciclam escala e `-`/`+` deslocam a raiz (+-12, clamp 0..96), sem auto-repeat; HUD `PianoText`; args `--piano`, `--piano-webcam <spec>`, `--smoke-piano`.
+- `--smoke-piano`: frames sinteticos preto/branco (64x48, branco no canto inferior esquerdo, `flip_horizontal=false`); valida +1 note on (pad 0 = nota 36), off por decay em 6 ticks, retrigger, all-notes-off no disable, persistencia v5 (escala major apos `SaveNow`+`Reload`) e envio pela saida; restaura o snapshot do projeto ao final.
+
+### Fase 9 - Audio Reativo (implementada nesta sessao)
+- Schema JSON v6: bloco `audio` (`enabled`, `input_device`, `gain`, `smoothing`, `fft_size`, `show_overlay`); migracao automatica v5->v6 (`AppVersion=0.9.0-phase9`).
+- `Audio/AudioInterop.cs`: P/Invoke winmm `waveIn` (caps, open CALLBACK_FUNCTION, prepare/add/start/stop/reset/close; WAVEHDR/WAVEFORMATEX; `dwFormats` 48M16/44M16 para escolher a taxa).
+- `Audio/AudioModule.cs`: captura 16-bit mono 48 kHz (fallback 44,1 kHz), 3 buffers de 1024 amostras (~21 ms); o callback converte int16->float e copia para um ring protegido por lock, sem FFT na thread da winmm. Analise na thread de UI a cada Update.
+- FFT radix-2 propria (bit-reversal + twiddles pre-computados, Hann 2048) — sem dependencia nova. Espectro de 1024 bins com amplitude aproximada `4|X|/N`; bandas low 20–250, mid 250–2000, high 2000–8000; RMS do buffer; suavizacao por frame configuravel (`smoothing`).
+- Onsets por spectral flux (soma so das diferencas positivas / bins) com limiar `max(1,5*media, 0,001)` e cooldown 150 ms; BPM = 60000/mediana dos ultimos 8 intervalos (100–2000 ms).
+- Fechamento seguro: `_closing` + contador `_inCallback` com espera limitada (200 ms) antes de `waveInStop/Reset`; re-adicionar buffer dentro do callback durante reset travava a winmm (processo nao fechava).
+- `RenderModule.DrawAudioOverlay`: 64 barras log-espacadas no rodape, cor azul->vermelha, alpha/altura pelo nivel; escala por `gain`; `SetAudioModule`.
+- UI: `A` alterna (persistido); HUD `AudioText` (taxa, fft, dispositivo, rms, bandas, onsets, BPM); args `--audio`, `--audio-in <indice|trecho>`, `--list-audio`, `--smoke-audio`.
+- `--smoke-audio`: 8 batidas a 120 BPM (80 Hz 100 ms por batida, acento 3 kHz em batidas pares) alimentadas em blocos de 50 ms; valida onsets 6–12, BPM 100–140, bandas (`low>5*high`, `low>0,05`), RMS, espectro de 1024 e persistencia v6 (gain 2,5 + overlay off + Enabled inalterado); restaura o snapshot.
+
+### Reatividade simbólica — sym/scale/speed (extensão `[IA-minimax]` 2026-12-14)
+- **Motivação:** o pipeline reativo (`u_audio_low/mid/high` etc.) já estava em produção, mas faltava um par simbólico (symmetry/scale/speed) que dá leitura imediata — "grave → espelha, vocal → engrossa, agudo → acelera". Convenção padrão em Resolume, VDMX, ISF, Hydra, mapeada banda→efeito perceptual (não posição espectral).
+- **Helper testável `Vj_S0le_0.Audio.AudioReactiveUniforms.Compute`** (`Audio/AudioReactiveUniforms.cs`): formula única `lowBand*react` → `symmetry`, `midBand*react` → `scale`, `highBand*react` → `speed`, com chão de 0.15 quando áudio ausente (shader não congela), clamp em 0..1, escala pela `ReactivityScale` global. Mesmo helper nas duas pass de render (`DrawShader` + `SetGenerativeUniforms`) — fórmula única, side-effect-free, 100% coberta por testes.
+- **Aplicação sem exceção nos 6 shaders da `ShaderLibrary/`** (plasma/audio-rings/blob-field/video-datamosh/video-pointcloud/isf-gradient): cada um consome os 3 uniforms de forma idiomática — plasma vira caleidoscópio angular nos graves, anéis dobram em gomos, blob-field espelha o grid, datamosh acelera o tear, pointcloud vira flor radial, isf-gradient ganha fold de phaseVec. Lista exaustiva em `DECISIONS.md` (ADR da escolha).
+- **Testes de regressão:** `AudioReactiveUniformTests` (7 casos — pino do mapping, chão, reatividade, clamp, idle estável) e `ShaderUniformContractTests` (2 casos — regra "todo shader da `ShaderLibrary/` declara os 3 uniforms" para que um shader novo sem a contract falhe o build em vez de ficar visualmente inerte).
+- **Decisões registradas:** `REFERENCES.md` ganhou seção sobre o padrão Low/Mid/High → sym/scale/speed em projetos VJ de referência. `DECISIONS.md` (ADR-XXX) com a justificativa da escolha.
+
+### Fase 10 - Shaders GLSL/ISF (implementada nesta sessao)
+- Schema JSON v7: bloco `shader` (`enabled`, `file`, `alpha`); migracao automatica v6->v7 (`AppVersion=0.10.0-phase10`).
+- `Shaders/ShaderModule.cs`: biblioteca em `BaseDirectory/shaders` (`.fs`, `.frag`, `.glsl`, `.isf`), ordenada por nome, recarregavel; `--shader <arquivo|nome>` copia o arquivo para a lib (se for caminho) ou seleciona, e liga; `--shader-dir` troca a pasta.
+- **GLSL comum**: fonte usada como esta; contrato `u_time`, `u_resolution`, `u_alpha`, audio estendido (`u_audio_*`), `u_kinect_*`, `u_tracking_*` (ver README). **ISF**: header `/*{ DESCRIPTION, CATEGORY, INPUTS }*/` parseado (System.Text.Json), prologo com `#version 120`, `TIME`, `RENDERSIZE`, `DATE`, `PASSINDEX`, `u_alpha` e inputs escalares (`float`/`bool`/`long`); `CATEGORY` diferente de Generator ou input de imagem/audio/matriz -> `ParseError` com motivo e o shader nao e ativado.
+- Compilacao/link sob demanda no `RenderModule` (`EnsureShaderProgram`) quando `Revision` muda: reusa `Nv12VertexShader` (quad fullscreen via ftransform), `CompileShader`/`GetShaderLog`/`GetProgramLog`; uniform locations em cache (`_shaderUniforms`); falha reportada a `ShaderModule.SetCompileResult` (Health=Degraded, log no HUD); programa antigo liberado antes de compilar.
+- `DrawShader` desenha o quad `-1..1` com blend por cima da cena e antes dos overlays de piano/audio, alimenta bandas de audio da Fase 9 e faz `ReadPixels` quando `ResetShaderProbe()` foi chamado (evidencia de smoke). `ResetShaderProbe(minRevision)` segura a sonda ate o programa da revisao nova estar compilado (usado no hot reload).
+- **Biblioteca recursiva + hot reload**: `ScanStamps()` varre subpastas (packs), guarda caminho relativo com `/` e carimbo por arquivo; `Update(dt)` compara carimbos a cada ~1 s, recarrega a lib, religa o ativo por caminho relativo e faz `Revision++` -> recompilacao. Log `[Shader] hot reload active=...` / `library reloaded entries=...`.
+- **Aliases de compatibilidade**: `DrawShader` envia `u_delta`, `u_frame`, `u_date` (glslViewer) e `iTime`, `iResolution`, `iFrame`, `iDate` (Shadertoy) alem do contrato proprio/ISF. `CacheShaderUniforms` le `GL_ACTIVE_UNIFORMS` com `GetActiveUniform` e marca uniforms int/bool; `SetShaderIntUniform` usa `Uniform1i` so quando o tipo declarado e inteiro (uniform float com comando int ficava em 0 — pego pela sonda alias).
+- UI: `S` cicla `off -> 1..N -> off` (persiste arquivo/estado); HUD `ShaderText` (arquivo, GLSL/ISF, ok/erro/compilando, tamanho da lib, alpha); args `--shader`, `--shader-dir`, `--smoke-shader`.
+- Biblioteca de exemplo no repo e copiada para o output: `shaders/plasma.fs`, `audio-rings.fs`, `blob-field.fs`, `isf-gradient.isf`, `video-pointcloud.fs`, `video-datamosh.fs`. Os 4 primeiros usam o **contrato reativo completo** (`u_audio_*` estendido + `u_kinect_*` + `u_tracking_*`) com idle fallback — ver README "Contrato GLSL reativo completo". Os `video-*` usam **`u_video`/`u_video_on`**: frame real da última layer de mídia (webcam/NDI/Kinect/vídeo, letterboxed) via o mesmo `_genVideoFbo` dos generativos — custo zero se o shader não declarar `u_video`.
+- `--smoke-shader` (5 estagios): grava em `%TEMP%\vj-shader-smoke` um pass solido (`51,204,102`), um ISF solido (`25,51,229` via RENDERSIZE/TIME), um alias Shadertoy em `pack/alias.fs` (branco `255,255,255` so se `iResolution`/`iTime`/`u_delta`/`iFrame` chegam), um hot reload (reescreve `smoke-pass.fs` para `230,51,26` e espera a recarga) e um fail com erro de sintaxe; sonda de pixel no centro, checagem de log e persistencia v7 (alpha 0,333 + desligado) com restauracao do snapshot.
+
+---
+
+## Evidencias de Verificacao
+
+**[EXECUTADO]** `dotnet build Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj -c Release` -> 0 erros, 0 avisos.
+
+**[EXECUTADO]** `dotnet test Vj_S0le_0/Vj_S0le_0.Tests/Vj_S0le_0.Tests.csproj -c Release --no-restore` -> **9 aprovados, 0 falhas**.
+
+**[EXECUTADO]** Smoke generativo em 2026-12-04 -> `generative=ok`, os 7 modos compilaram em OpenGL 4.6, todos produziram probe não-preto, persistência schema 12 e `shutdown clean`.
+
+**[EXECUTADO]** Smoke Fase 1/2 app: `--smoke-seconds 8 --smoke-project-roundtrip --smoke-exit --no-dialog`  
+- `project roundtrip ok`, `project_health=Healthy`, `render_health=Healthy`, `shutdown clean`.
+
+**[EXECUTADO]** `tools/smoke-phase1.ps1 -Iterations 3 -SmokeSeconds 5 -Configuration Release` -> **ALL OK**.
+
+**[EXECUTADO]** Smoke Fase 2 autosave: `--smoke-seconds 50 --smoke-autosave` -> `autosave=ok`, shutdown clean. Project roundtrip smoke ok.
+
+**[EXECUTADO]** Fase 4 - smoke de saida (2 monitores):
+- `--smoke-output --smoke-seconds 10` -> `output=ok:screens=2:preview={X=0,Y=0,Width=1920,Height=1032};second=\\.\DISPLAY5:{X=-1920,Y=0,Width=1920,Height=1080};fallback=\\.\DISPLAY1`, `shutdown clean`. (FPS baixa no trecho porque mover/redimensionar a janela e proposital no teste.)
+- `--list-cameras` -> 6 dispositivos: `0:EOS Webcam Utility, 1-4:NDI Webcam Video 1-4, 5:HD User Facing`.
+- `--smoke-webcam --webcam 5` -> `webcam ok 1280x720` (camera integrada), `fps_avg=98,77`, clean.
+- `--smoke-webcam` (default) -> `webcam ok 1280x720` (EOS Webcam Utility), `fps_avg=100,28`, clean.
+
+**[EXECUTADO]** Fase 3.6 - NV12 + shader na GPU (build `vjbuild-final`):
+- `--smoke-video --media-file <1080p h264> --smoke-seconds 15` -> `video=ok:1920x1080:MediaFoundationVideoSource`, `MF color: matrix=1 range=2`, `fps_avg=91,64` (`fps_min=69,72`), `mf_ms ~2-3/2`, `up_ms ~0,6`, `shutdown clean`.
+- `--smoke-video --media-file <1080p png> --smoke-seconds 8` -> `video=ok:1920x1080:ImageMediaSource`, `fps_avg=98,35`, `shutdown clean`.
+- Cores no framebuffer (video de quadrantes, MPEG-4 sem tag -> BT.601): `TL=#FE0000 TR=#00FF00 BL=#0000FF BR=#FFFF00`.
+- H.264 taggeado BT.709: `MF color: matrix=1 range=2` (respeitado).
+- `--smoke-media --smoke-video --smoke-webcam --smoke-seconds 15` -> `media=ok`, `video=ok`, `webcam=ok:1280x720`, `fps_avg=96,09`, `shutdown clean`.
+- Stress 3x/5s: exit 0, `shutdown clean`, `fps_avg 99,79 / 100,76 / 100,38`.
+- Gate 1080p: queda de ~100 (motor) para ~91,6 (video) = ~8% (< 10%).
+
+**[EXECUTADO]** Fase 4 - latencia GPU (`--smoke-latency`):
+- Motor puro (sample png), 10s: `latency=p50_ms=0,81:p95_ms=2,17:samples=1030`, `fps_avg=100,54`, `shutdown clean`.
+- Video NV12 (1114x598 via `--media-file`), 15s: `latency=p50_ms=0,89:p95_ms=2,24:samples=1659`, `mf_ms ~0,9/0,8`, `shutdown clean`.
+- Ressalva: mede submit->`glFinish`; nao inclui composicao/present/scanout, logo o Gate 4 fisico (< 50ms de exibicao) continua aberto.
+
+**[EXECUTADO]** Fase 4 - revalidacao software-side 2026-12-09 (pos transform v2, commit `07d156f`):
+- `--smoke-output --screen 5 --smoke-seconds 12` -> fallback para primária ok, `output=ok:screens=2:...;fallback=\\.\DISPLAY1`, clean.
+- `--screen 1 --fullscreen --smoke-latency --smoke-seconds 15` na DISPLAY5 -> GPU pipeline `p50=0,97ms / p95=14,02ms`, `render_ms_avg=3,00`, `fps_avg=29,0`, clean. Melhor que a medicao de 2026-12-08 (p95=23,8 sob contencao).
+- `--program-out --out-screen=1` na DISPLAY5 com rotacao+mirror+crop ativos -> feed transformado confirmado por captura de tela; fix do FBO do program-out no caminho UV Remap verificado.
+- Pendente continua sendo fisico: projetor real, hot-unplug com cabo, PresentMon/fotodiodo.
+
+**[EXECUTADO]** Bloco P1 — mascaras poligonais reais (2026-12-09):
+- `AdvancedMaskData.Polygon` sai do bounding-rect: shaders `maskMode=3` (map) e `maskMode=2` (UV bake) avaliam even-odd + feather por distancia a aresta em GLSL 120, `maskPoly[32]`/`maskPolyCount` uniforms (max 32 vertices).
+- Mascara agora e avaliada no espaco parametrico do quad (`maskUv`, antes do `inputRect`) — corrige divergencia quando `input_rect` != full frame. Legado `DrawSurface` intacto (`maskPolyCount=0`).
+- `AdvancedOutputModule`: `SetSliceMaskPoint/InsertSliceMaskPoint/RemoveSliceMaskPoint/SetSliceMaskFeather` (min 3 vertices, clamp 0..1, `BakeRevision++`). `ProjectStore` sanitiza polygon+feather no load; teste `Load_SanitizesMaskPolygon` adicionado (37 testes).
+- UI: wireframe magenta tracejado + handles arrastaveis por vertice no overlay (com e sem mesh); inspector ganha `+` (ponto medio da aresta mais longa), `-` (vertice selecionado/ultimo arrastado) e slider MASK FEATHER.
+- Validacao runtime: JSON patch com triangulo em todas as slices + `--program-out` → 62% dos pixels alterados vs baseline, areas fora da mascara ficam no fundo escuro [14,18,24]. Shader compila limpo ("UV lookup/remap pipeline ready").
+- Pesquisa registrada em REFERENCES.md adendo 3 (MadMapper masking, NawsMapper pen tool, Khronos polygon masking) + ADR em DECISIONS.md.
+
+**[EXECUTADO]** Fase 5 - cenas/presets/banco (`--smoke-scenes`, build isolada):
+- `--smoke-scenes --smoke-seconds 12` -> `scenes=ok:scenes=2:switch_ms=43,7:preset=ok:bank=1`, `fps_avg=111,65`, `shutdown clean` (medicao pre-crossfade).
+- Regressao de latencia apos o refactor de texturas: `latency=p50_ms=0,90:p95_ms=2,27` (motor), sem degradacao.
+- Video NV12 dentro de layer de cena: `video=ok:1114x598:MediaFoundationVideoSource`, `nv12 bt709=True`, `fps_avg ~107`, clean (projeto schema 2 escrito a mao com layer de video).
+- Migracao v1->v2: projeto antigo abre, `schema_version=2` persistido, roundtrip de projeto ok.
+
+**[EXECUTADO]** Fase 5 - crossfade em FBOs (`--smoke-scenes`, assets solidos vermelho/azul):
+- `--smoke-scenes --smoke-seconds 12` -> `scenes=ok:scenes=2:switch_ms=1,8:preset=ok:bank=1:crossfade=px=141,0,114:t=0,45`, `fps_avg=113,88`, `shutdown clean`.
+- Sonda de pixel bate com a conta: A vermelho (255,0,0) + B azul (0,0,255) em t=0,45 -> R=255*0,55=140, B=255*0,45=115, G=0; ida e volta (0->1->0) medida `px=104,0,150:t=0,41`.
+- FPS nos segundos com transicao: 116-120; sem warnings de FBO incompleto nem fallback.
+- Regressao NV12 1080p apos refactor de FBO: `1920x1080 nv12 bt709=True`, `fps_avg=105,46`, `shutdown clean`.
+- Banco com 120 assets em copia isolada do build (`vjdiag-bank`): `bank=121`, `switch_ms=2,7`, `shutdown clean`.
+- Ressalva: ainda resolve a fonte de video sincronamente no inicio da troca (possivel hitch no primeiro open); crossfade validado por pixel.
+
+**[EXECUTADO]** Fase 5 - soak de 1h (`--smoke-scenes --soak-switch-seconds 30 --smoke-seconds 3600`):
+- `SMOKE-SUMMARY`: `elapsed_s=3600,8 frames=396439 fps_avg=110,10 fps_min=55,79 fps_max=124,41`, `scenes=ok:...`, `shutdown clean`, exit 0.
+- Zero `[WARN]`/`[ERROR]` e zero segundos com FPS < 55 (minimo 55,79 num unico segundo isolado, dt=15,28ms).
+- 121 trocas de cena (120 do soak + 1 do smoke) e 121 sondas coerentes (ex.: `px=102,0,152:t=0,40`, `px=150,0,105:t=0,41`).
+
+**[EXECUTADO]** Fase 6 - video mapping (build isolada `%TEMP%\vjdiag6`):
+- `--smoke-mapping --smoke-seconds 18` -> `mapping=ok:surfaces=8:persist=ok:probe=px=255,0,0:fps8=86,6:nv12=px=6,44,228`, `fps_avg=84,33`, `fps_min=60,56`, `shutdown clean`, 0 WARN/ERROR.
+- Sonda full-frame le exatamente `px=255,0,0` (PNG vermelho solido) = homografia + amostragem BGRA corretas no centro.
+- Persistencia: `SaveNow`+`Reload` com cantos iguais em 1e-9; arquivo final `schema_version=3` e `surfaces: []` (limpeza pos-smoke).
+- Etapa NV12: superficie full-frame com MP4 real le `px=6,44,228` (conteudo do video, nao preto) = ramo NV12 do shader exercitado.
+- Migracao v2->v3: projeto `schema_version=2` escrito a mao abriu (`Migrated ... to schema 3`), roundtrip ok e schema 3 persistido.
+- Regressao pos-mapping: `--smoke-scenes` -> `scenes=ok:scenes=2:switch_ms=1,9:preset=ok:bank=1:crossfade=px=0,0,107:t=0,42`, `shutdown clean`; `--smoke-video` -> `video=ok:1114x598:MediaFoundationVideoSource`, `MF color: matrix=1 range=2`, `shutdown clean`.
+
+**[EXECUTADO]** Fase 7 - MIDI (build isolada `%TEMP%\vjdiag7`):
+- `--smoke-midi --smoke-seconds 12` -> `midi=ok:in=3:out=4:maps=2:persist=ok:scene=ok:fader=ok:learn=ok:send=ok:lat_ms=1,476`, `shutdown clean`, exit 0.
+- Dispositivos reais: entrada `LoopBe Internal MIDI`, saida `Microsoft GS Wavetable Synth`; `SendControlChange` ok.
+- Persistencia: mapeamentos sobrevivem a `SaveNow`+`Reload`; arquivo final `schema_version=4`, `midi.mappings=[]`, `active_scene=0`, opacidades restauradas.
+- Migracao v3->v4: projeto schema 3 sem `midi` abriu (`Migrated ... to schema 4`), roundtrip ok.
+- Regressao: `--smoke-scenes` -> `scenes=ok:scenes=2:switch_ms=1,6:preset=ok:bank=1:crossfade=px=143,0,112:t=0,44`; `--smoke-mapping --smoke-seconds 18` -> `mapping=ok:surfaces=8:persist=ok:probe=px=255,0,0:fps8=86,7:nv12=px=6,44,228`, `shutdown clean`.
+
+**[EXECUTADO]** Fase 7.1 - MIDI MAP (build isolada `%TEMP%\vjdiag8`):
+- `--smoke-midi --smoke-seconds 12` -> `midi=ok:in=4:out=5:maps=2:persist=ok:scene=ok:fader=ok:learn=ok:map=ok:send=ok:lat_ms=2,657`, `shutdown clean`, exit 0; `fps_avg=83,74`.
+- Teste fisico APC40 (build `%TEMP%\vjdiag7`): learn capturou `cc20`/`cc49`/`cc7` ch0 -> `layer.opacity 0`; com `L` solto, o fader 1 (CC7 ch1) aplica opacidade ao vivo (`Dirty: midi-fader` continuo, FPS 95-128) — fader do Gate 7 ok.
+- Tempestade de `learn armed` (~30/s) diagnosticada como auto-repeat do `L` segurado; guarda `!e.IsRepeat` + arm idempotente validada na build `vjdiag7b` (smoke ok, `lat_ms=1,845`), ainda nao trocada durante o teste fisico.
+- Pendente Gate 7: pads (`Ctrl+2` + pad -> `scene.switch 1`), hot-plug de cabo (poll 2s) e reabrir app com mapeamentos intactos.
+
+**[EXECUTADO]** Fase 7.1 - teste fisico APC40 no MAP (build isolada `%TEMP%\vjdiag9`, `session-20261204-130526.log`):
+- MAP operavel por teclado (`Enter` arma, `↑↓`/`Del`) e por mouse (`map row click scene.switch 0` as 13:06:57).
+- Learn capturou knobs (`cc16`, `cc18`, `cc20`), e as 13:07:19 o fader fisico: `learned cc:7 ch=0 -> layer.opacity target=0`, com `Dirty: midi-fader` continuo e FPS 95-128.
+- Encerrado pelo usuario as 13:11:21: `received=1586 dispatched=1586 applied=308`, `shutdown clean`; nenhum `apply scene.switch` no log (CC de cena nunca passou de 64).
+- Projeto salvo no shutdown com 5 mapeamentos em `schema_version=4` (`cc18 ch0`, `cc16 ch0`->Cena 1, `cc20 ch1`->Cena 2, `cc7 ch0`, `cc16 ch1`).
+- **Gate 7 registrado como parcial por decisao dele**: fader provado; pads/`apply scene.switch`, hot-plug e reabrir seguem pendentes.
+
+**[EXECUTADO]** Fase 7.2 - nomes por protocolo + preferencia por controlador fisico (build isolada `%TEMP%\vjdiag10`, `session-20261204-131616.log`):
+- `MidiModule.NoteNameForDevice`: APC40 (notes 53-57 clip x track, 82-86 cena, 48-52 arm/solo/activator/select/stop clip, 80/81 master/stop all) e APC Key 25 (0-39 `pad rNcM`, 64-71 lateral, 82-86 cena); `DescribeMapping` usa o mesmo nome nas linhas do MAP.
+- Sem `--midi-in`, a abertura escolhe o primeiro token preferido presente (`APC40`, `APC Key 25`, `APC MINI`) em vez do indice 0 (`LoopBe`).
+- `--smoke-midi --smoke-seconds 12` -> `midi=ok:...:name=ok:send=ok:lat_ms=3,494`, `shutdown clean`, `fps_avg=87,55`; log: `auto-selected input: Akai APC40`, `input opened: Akai APC40`.
+- A/B/C das referencias: **A** (nomes por protocolo) e **B** (preferir fisico) aplicados; **C** (apagar o `Apply` de cena por CC>=64 ou feedback de LED) segue sem decisao.
+
+**[EXECUTADO]** Fase 8 - Webcam Piano (build isolada `%TEMP%\vjdiag11`, `session-20261204-132520.log`):
+
+---
+
+- **UI — rodada deck/floats FECHADA (2026-12-15, `[IA-devin]`):** // CLIPS · DECK (deck primario, drag&drop, thumbnails de imagem, cores por botao direito, Shift+drag resize), MEDIA BANK, paineis flutuantes persistidos (schema v25 + clamp ao desktop virtual). Backlog restante de UI: thumbnails de VIDEO por layer (exige decoder — custo/beneficio ruim hoje), subdivisao semantica do nucleo ~2.9k linhas do MainWindow.xaml.cs (opcional, risco medio), I4 LightingConfigWindow aguardando commit do WIP alheio.
+
+## 💡 Sugestões
+
+- **Vídeo local — PAR/DAR:** se um clip do usuário ainda ficar deformado depois do fix por layer, reproduzir com esse arquivo e comparar resolução de pixels com DAR/PAR do stream; WPF `NaturalVideoWidth` fornece pixel width e a doc MF exige PAR ao apresentar pixel não quadrado. Não adicionar um segundo decoder sem medições do arquivo.
+- **Clip Grid / pads:** revisar em 768p e 125% DPI, teclado e shows com mais de 8 cenas; avaliar preview de frame de vídeo nos pads só depois de medir custo de decode/thumbnail para não competir com o render em tempo real.
+- **Interop DMX/QLC+ (2026-12-15):** revisar no QLC+ 4.10.5b o .qxw exportado para sACN, especialmente multicast de universos >255; opcionalmente enriquecer o import com outputs. A janela DMX pode receber revisão visual em 768p/125%.
+- **UI — acessibilidade do inspector (2026-12-15):** foco de teclado visível no estilo compartilhado e `AutomationProperties.ItemStatus` nas cinco abas (ADR-011; refs WPF/UIA em `REFERENCES.md`). Próximo ganho de baixo risco: revisão visual em 100%/125% de escala e teclado real, verificando legibilidade sem tocar no pipeline de render.
+
+- **Fase 19 — próximos passos OSC:** (1) validar endereços `/vj/*` com TouchDesigner real (OSC In CHOP → DAT) e mapear convenções AbletonOSC se o usuário preferir `/live/*`; (2) emitir signals de piano/mapping/wall na saída; (3) bundles com timetag real quando o consumidor exigir ordenação temporal.
+- **Fase 19 — Spout/Syphon:** só se um parceiro de estúdio exigir frame-shared texture de baixa latência — NDI já cobre o caso comum; bridge Spout Windows é viável via `spout2` C API se necessário.
+- **Geral:** smoke `--smoke-osc` headless (UDP loopback já coberto nos testes; smoke só faria sentido com flag de enable automático do projeto).
+- **Fase 22 — pendentes naturais:** (1) toggle de `audio_enabled` por layer na lista de layers (transport bar só controla o 1º clip de vídeo); (2) parâmetro `syncoffset` manual se surgir latência (TD tem o mesmo); (3) deck/playlist de pasta (Resolume-style) em vez de file picker; (4) vídeo com áudio → análise **por clip** (Resolume clip-FFT) se o mix global não bastar.
+- **UI — rodada 2 feita (2026-12-10):** `MONITOR OUT` + `SAIDA / PROJETOR` colapsáveis no `// AUDIO`; parâmetros do generativo ocultos com o modo off; transport strip some sem vídeo na cena; `PIANO POR CAMERA` virou Expander com auto-expansão ao ligar.
+- **UI — rodada 4 feita (2026-12-10):** `LayerListPanel` subiu para logo após `// LAYERS / INSPECTOR` (selecionar→configurar); `NDI FONTES` e painel `KINECT` colapsáveis (Kinect auto-expande com `kinect.enabled`, NDI auto-expande ao achar fontes). **Correção de premissa:** `// MATRIX` é layer×cena, não surface-mapping — ficou onde está. **Rodada 5+:** medir scroll em 768p, colapsar `// CAMERA` quando saturado, avaliar unificar header `// LAYERS / INSPECTOR` (agora abriga lista + matrix + context + inspector — pode virar sub-grupos).
+- **Áudio — drivers (schema v20, 2026-12-10):** MONITOR OUT agora tem DRIVER (WASAPI/MME/ASIO via NAudio.Asio) + device por backend. **Próximos:** (1) validar ASIO real com interface que tenha driver (Studio 24c/Behringer tem ASIO? verificar no painel); (2) `AsioDevice.InitDuplex` p/ monitor de baixa latência real (<10ms) se o uso for performance-critical; (3) MIDI OUT multi-destino (hoje destino único — notas pro Ableton + CCs pro TD simultâneos exigem split no cabo virtual ou feature nova); (4) device "follow default" (WasapiPlayerBuilder já persegue o default se não fixarmos device — avaliar expor opção "seguir padrão do Windows" que já é o Tag="").
+- **MIDI — achado de ambiente:** `LoopBe Internal MIDI` enumera mas não roteia sem o app LoopBe1 rodando; `Live TD` e `loopMIDI.exe` funcionam. Se o usuário usa LoopBe p/ Vital/Ableton, precisa abrir o LoopBe1 (ou migrar p/ loopMIDI).
+- **Iluminação — 2026-12-14 (`[IA-pickle]`):** SL3000: troca Enttec Pro → Open DMX raw confirmada (LED com sinal ≠ protocolo certo); artista confirmou que trocar para `RGB7B` **não** fez os 2 primeiros acenderem, então o problema é endereço/cabo, não mapa. Implementado: **mapa de canal editável por slot** (modo `Custom`, tabela função/fonte/valor) e **sonda de endereço** na subjanela DMX — item (4) da sugestão anterior agora está pronto. Sugestões restantes: (1) biblioteca de mapas salvos pelo usuário (reutilizar entre fixtures); (2) RDM real para a Lumikit Pro2 (validar hardware antes); (3) pré-computar `DmxChannelMap` por tick como no stageLX, hoje o mapa é lido só ao gerar patches; (4) perfis de moving head com gobo/pan/tilt; (5) MIDI learn de canais para faders físicos.
+
+## ⚔️ Conflitos
+
+- **Pendente de informação física (2026-12-14):** o artista confirmou que **3 dos 5 ParLeds acenderam** após a troca para raw DMX, mas os **2 primeiros não**, mesmo após trocar para `RGB7B`; LED da SL3000 pisca (dados ativos). O app agora tem sonda de endereço — falta o humano usar `Testar endereco` em 17/33 e arredores e dizer qual aparelho acende. Não há como determinar daqui se os endereços reais diferem de 17/33, se há air-gap no cabo ou se estão em modo sound/auto. Endereços do projeto temporal continuam 17/33/49/65/81 (`65` assumido); não alterados sem confirmação.
+- **SL3000 framing — resolvido em 2026-12-15:** por escolha do usuário, `sl3000` seleciona protocolo raw 250k 8N2 + break/MAB (ADR-2026-12-14); `enttec_pro` e Lumikit Pro2 usam enquadramento Pro. Testes validam classificador e payload de 513 bytes.
+
+- **Interop DMX/QLC+ e SL3000 (2026-12-15):** pendências resolvidas em ADR-012 e ADR SL3000; outputs de rede mapeados corretamente, ArtPoll não bloqueia a UI, janela rolável, e tag direta `sl3000` usa raw DMX. Build Release limpo e suíte 222/222; abertura do .qxw no QLC+ e validação física final permanecem gates externos.
+
+### I7 — split MainWindow.xaml.cs (continuacao, fatia 15)
+- `// handlers` era na verdade o bloco CINE: transporte, TAP, cues, setlist → `MainWindow.Cinema.cs`. Restam: PROGRAM OUT (~619), Output transform (~234) e o corpo principal (~6260: boot, smokes, GL draw, NDI/video/kinect/midi/piano/wall, project open/save).
+
+### I7 fatia 16 — PROGRAM OUT
+- `MainWindow.ProgramOut.cs` (~625 linhas): OnProgramFramesReady, resolucao efetiva, screen index, OpenProgramOut. Usings: Media/Output/Project + aliases Button/Brush/Brushes + System.IO. Resta: Output transform (~234) e o corpo principal (~6510 linhas).
+
+### I7 fatia 17 — Output transform
+- `MainWindow.Output.cs` (~147 linhas): ApplyOutputTransform, SyncOutputTransformUi, handlers Out* sliders. Tail restante: smoke snapshot + display settings + Window_Closed (~88 linhas).
+
+### I7 fatias 15-18 — cluster final extraido
+- `MainWindow.Cinema.cs` (transporte/cues/setlist), `MainWindow.ProgramOut.cs` (~625), `MainWindow.Output.cs` (transform), `MainWindow.Lifecycle.cs` (smoke snapshot/display/close). MainWindow.xaml.cs agora ~6266 linhas: restam boot/campos, smokes, GL draw, project open/save e handlers de dominio (NDI/video/kinect/midi/piano/wall) intercalados — proxima fase exige mapa de metodos, nao so regioes contiguas.
+
+### I7 fatias 19-24 — tail extraido em massa (MAINREDUCAO)
+- 8 novos partials: Ndi, VideoLocal, Kinect, Smokes (~2060!), Loop, AudioOut, GlDraw, ProjectUi. MainWindow.xaml.cs agora ~2934 linhas = fields/ctor/boot/project-core. Split mecanico I7 essencialmente completo; o que resta e o nucleo interconectado (avaliar se vale subdividir semanticamente ou parar).
+
+### I9 — media browser (entregue)
+- MEDIA BANK na aba FONTES: clipes do MediaBank do projeto; clique envia à cena; + adicionar / ⟳ scan. ADR-007. Suite 213/213.
+- Melhorias futuras registradas: thumbnails de video no banco, drag&drop real, favoritos/pastas raiz (padrao Resolume Files panel).
+
+### I6 fatia 1 — paineis flutuantes (entregue)
+- ⧉ na linha LAYOUT: aba ativa do inspector vira Window flutuante (reparent, nao clone). Fechar janela ou clicar placeholder re-doca. Nao persiste em workspace (ver ADR-008). Suite 214/214.
+- Backlog I6: destacar sub-secoes, lembrar posicao, drag-out.
+
+### I6 fatia 2 — bounds das janelas flutuantes
+- `_floatBounds` por aba: reabrir o painel flutuante restaura Left/Top/W/H da sessao. Suite 214/214.
+
+### Deck pads + video + APC (entregue)
+- // PADS clip-cell (thumb+opacidade real); formatos MF completos; slot por orientacao; preset APC mkII/apcmini corrigido. ADR-009. Suite 214/214. App Debug precisa rebuild p/ validar.
+
+### Fix video distorcido + resize XY
+- FitMode="fit" nas layers de orientacao (letterbox); Shift+drag no LAYER XY pad redimensiona (antes so movia). Suite 214/214.
+
+### // PADS Resolume-style
+- UniformGrid 4 col; cores de estado; clique=toggle+select; slot + adiciona midia. Suite 214/214.
+
+### Drag&drop pads/bank
+- // PADS e MEDIA BANK aceitam drop de arquivos (FileDrop -> IsMediaFile -> AddVideoFilesToScene/AddMediaBankEntries). Patreon Sonomika 403 — padrao Arena aplicado. Suite 214/214.
+
+- **⚔️ Interop DMX/QLC+ — resolvido em ADR-012 (2026-12-15):** revisão WIP concluída; a limitação externa restante é validar a abertura de .qxw e multicast sACN acima de 255 no QLC+ real.
+
+### Diagnóstico — vídeo local com faixas diagonais (2026-12-15)
+- Reproduzido no projeto temporário com `generative=false`, `shader=false`, layer `fit`, fonte 732×854. O defeito permanece com efeitos desligados, portanto está no pipeline da mídia.
+- Log Release: `[Media] MF video ready ... 732x854 stride=732 nv12 ...`; NV12 veio sem `MF_MT_DEFAULT_STRIDE`. RGB32 no mesmo SourceReader também ficou com faixas, então pitch não está comprovado como causa única; o backend MF é o domínio isolado do defeito neste clipe.
+- Correção em ADR-016: se o decoder não declara pitch, falhar o backend MF e usar o decoder WPF independente; o teste visual mostrou que RGB32 no mesmo SourceReader ainda reproduz artefatos.
+- Validação Release: WPF elimina as faixas e mostra frame limpo; build 0 warnings, suíte 225/225. O output marcou ~15 FPS — aquém do uso VJ ideal — portanto otimização do fallback continua P1. Investigar `IMF2DBuffer::Lock2D` ou decode MF por software. A janela do app foi deixada aberta no projeto temporário para validação humana.
+
+## 💡 Sugestões
+- Considerar suporte nativo a `IMF2DBuffer::Lock2D` para obter pitch de superfícies NV12 sem fallback WPF, após validação do offset UV nos decoders suportados.
+- Adicionar uma amostra visual de teste com linhas horizontais/verticais para detectar pitch incorreto na saída do render em CI/smoke.
+- Considerar arraste vertical direto na lista para reordenar quando a lista de layers crescer; manter botões FRENTE/FUNDO como alternativa acessível.
+- Adicionar presets de escala por shader após o artista calibrar valores em projeção real.
+
+### Composição por layer — 2026-12-15
+- Novo pedido: escala de shader individual, descobrir seleção de shader, compor sobre vídeo local/HD User Facing e escolher frente/fundo como em Photoshop/Resolume.
+- Entregue em ADR-017: `LayerData.GenScale` (`gen_scale`, 0.1–4, default 1) + `GenOpacity` (`gen_opacity`, 0–1, default 0.7); setters são draft-aware e TAKE commita. O renderer desenha mídia como base e compõe o shader com mistura independente por layer.
+- UX: controles de shader e escala movidos para junto da lista; a lista inicia pela frente e mostra `↑ Frente` / `↓ Fundo`; `Mídia (sem shader)` limpa o override.
+- Isolamento mantido: alteração somente no renderer de vídeo/shader. Nenhum código de lighting/DMX tocado. Fontes e trade-off de custo registrados em `REFERENCES.md`/`DECISIONS.md`.
+- Testes/regressões: draft/commit/clamp de escala e mistura por layer; default/clamp no load; contrato de UI para seleção, escala, mistura e ordem. Release: 227/227 testes e build com 0 avisos. Preview visual validado no app com FX global e controles da aba MAPA; falta o artista validar suas fontes reais local video + HD User Facing.
+
+### Clareza de FX por layer — 2026-12-15
+- Relato do artista: a distinção dos layers de shader ainda não estava clara.
+- WIP aplicado: combo `FX DA LAYER` visível em cada linha de fonte; opção sem shader explícita; tag da linha identifica mídia; combo sincroniza a seleção para ajustes do inspector sem reconstruir a linha durante a interação; cabeçalho diz `FRENTE NO TOPO`; texto separa FX local do FX GLOBAL.
+- Regra UX confirmada em Resolume: efeito pode ser atribuído diretamente à layer e efeito de composição opera após a mixagem; fonte em `REFERENCES.md`, decisão em ADR-018.
+- Verificado nesta rodada: build Release sem avisos; suíte Release 228/228; app aberto na aba MAPA e seletor `FX DA LAYER` visível junto à linha da mídia em inspeção visual. Atribuição por camada pode ser validada pelo artista escolhendo um modo no combo da linha. Não tocou vídeo/DMX ou renderer.
