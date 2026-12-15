@@ -69,6 +69,13 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - **2026-12-15 (fatia 2, mesmo dia) — `[IA-devin]`:** SISTEMA subdividida → 5ª aba **SAÍDA** (audio reativo + monitor out/driver + saida/projetor); cabeçalho de abas em 2 linhas (coluna tem 252 px). **Aba contextual por workspace:** `_inspectorTabLive`/`_inspectorTabMapping` lembram a última aba por workspace LIVE/MAP, default MAPA; `WorkspaceModeBtn_Click` → `ApplyWorkspaceInspectorTab`. `CfgAudio_Click` → aba SAÍDA. Build limpo, suíte **179/179** (cópia isolada). Também nesta sessão: fix vídeo de pasta (exts do picker decodificadas no `MediaModule` + `MediaMode=Fit` no `VideoPick_Click` — commit `8337a8d`).
 - **Working tree:** WIP de outras IAs intacto e **não commitado** (`LightingConfigWindow.*`, `DmxInput.cs`, `QlcInterop.cs`, `LightingInteropTests.cs`, `QlcExportTool.cs` — interop DMX schema v21). Este commit staged apenas `MainWindow.xaml`, `MainWindow.xaml.cs`, `UiLabelContractTests.cs` e docs.
 
+### 2026-12-15 — `[IA-devin]` I7 fatias 10–12: SceneUi + Scenes + Deck
+
+- **Entregue:** `MainWindow.SceneUi.cs` (drag/resize preview + scene list + Take/Discard), `MainWindow.Scenes.cs` (CRUD cenas/layers), `MainWindow.Deck.cs` (transição, crossfader, faders, thumbs).
+- **Validação:** suíte **204/204** em `%TEMP%\vjs0le_i4check`.
+- **Aprendizado:** usings que os partials novos precisam além do template — `System.Windows.Media` (SolidColorBrush/Stretch/PixelFormats), aliases `Color`/`Orientation`/`FontFamily` (WinForms via ImplicitUsings gera ambiguidade), `Vj_S0le_0.Output` (OutputModule/WallCellRect), `Vj_S0le_0.Media.Imaging` (BitmapSource), `System.Globalization` quando `CultureInfo` é usado sem qualificar.
+- **Restante no cluster:** MATRIX + mapping inspector (~6259→6710), LAYER XY pad (~6711→8280), handlers (~8280→), PROGRAM OUT, output transform. Fora: smokes, GL draw, NDI/vídeo/kinect/midi/piano/wall, project open/save.
+
 ### 2026-12-15 — `[IA-devin]` I7 fatia 9: MainWindow.ConsoleUi.cs
 
 - **Entregue:** Console UI (~547 linhas) → `MainWindow.ConsoleUi.cs`.
