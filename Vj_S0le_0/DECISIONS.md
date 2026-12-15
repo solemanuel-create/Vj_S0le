@@ -1760,3 +1760,33 @@ desenhava o rect cru — handles "fora do vídeo" (reclamação do usuário).
 
 **Trade-offs:** sob "fit" não dá para mudar o aspecto do rect pelo mouse
 (usar Shift ou LAYER FIT); o centro do resize é o do rect = do quad.
+
+## ADR-005 — Workspaces de layout (I5): schema v24 `ui.workspaces`
+
+**Contexto:** README §4 propõe workspaces salvos (Performance/Setup/Mix/
+Minimal — After Effects/MCast/TouchDesigner). O app já tinha "workspace"
+LIVE/MAP (eixo console) e abas de inspector lembradas por modo — mas nada
+persistia arranjo de paineis no projeto.
+
+**Decisão:**
+- Novo bloco `ui` no schema (**v24**): `active_workspace` + `workspaces[]`
+  com `{name, mode, tab_live, tab_mapping, expanders{}}`. `expanders` é
+  keyed por chave estável (não por `x:Name` — os 3 expanders anônimos
+  ganharam nome só para isso: `ColorCorrectExp`/`AudioMonitorExp`/
+  `OutTransformExp`).
+- **4 presets embutidos** (não persistem): PERFORMANCE (live/mapa/limpo),
+  SETUP (fontes + NDI/Kinect abertos), MIX (saída + monitor de áudio),
+  MINIMAL (modo MAP puro). Presets não podem ser removidos; SALVAR cria
+  `WS1..n` sobrescrevendo o salvo selecionado.
+- Aplicar = `SetWorkspaceMode` (extraído de `WorkspaceModeBtn_Click`) +
+  restaurar abas por modo + `IsExpanded` de cada expander. Chaves
+  ausentes no dict = fechado (preset define o arranjo inteiro).
+- `RestoreUiWorkspace` roda em `ApplyProjectToRuntime` — reabrir o
+  projeto restaura o último layout aplicado. `MarkDirty` garante que
+  salvar/deletar workspace entra no autosave normal.
+
+**Trade-offs:** "tamanho dos painéis" do spec original ficou fora — não
+há splitters redimensionáveis hoje; quando existirem, entram como campos
+novos no mesmo `UiWorkspaceData` sem quebrar schema (dict extensível).
+Expanders criados em code-behind (se houver) ficam fora do capture —
+hoje todos os persistidos são declarativos no XAML.

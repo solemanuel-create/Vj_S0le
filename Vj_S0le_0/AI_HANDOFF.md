@@ -69,6 +69,15 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - **2026-12-15 (fatia 2, mesmo dia) — `[IA-devin]`:** SISTEMA subdividida → 5ª aba **SAÍDA** (audio reativo + monitor out/driver + saida/projetor); cabeçalho de abas em 2 linhas (coluna tem 252 px). **Aba contextual por workspace:** `_inspectorTabLive`/`_inspectorTabMapping` lembram a última aba por workspace LIVE/MAP, default MAPA; `WorkspaceModeBtn_Click` → `ApplyWorkspaceInspectorTab`. `CfgAudio_Click` → aba SAÍDA. Build limpo, suíte **179/179** (cópia isolada). Também nesta sessão: fix vídeo de pasta (exts do picker decodificadas no `MediaModule` + `MediaMode=Fit` no `VideoPick_Click` — commit `8337a8d`).
 - **Working tree:** WIP de outras IAs intacto e **não commitado** (`LightingConfigWindow.*`, `DmxInput.cs`, `QlcInterop.cs`, `LightingInteropTests.cs`, `QlcExportTool.cs` — interop DMX schema v21). Este commit staged apenas `MainWindow.xaml`, `MainWindow.xaml.cs`, `UiLabelContractTests.cs` e docs.
 
+### 2026-12-15 — `[IA-devin]` I5: workspaces de layout (schema v24)
+
+- **Pedido do usuário:** "continuar" → executado **I5** (maior fatia até aqui: schema + UI + persistência).
+- **Entregue:** seção `ui` no projeto (**schema v24**): `active_workspace` + `workspaces[]` com modo console, abas do inspector por modo LIVE/MAP e `IsExpanded` dos 11 Expanders nomeados (3 anônimos ganharam `x:Name`). Linha `LAYOUT` no inspector: ComboBox com **4 presets embutidos** (PERFORMANCE/SETUP/MIX/MINIMAL) + **SALVAR** (captura arranjo atual → `WS1..n`) + **×** (remove só salvos). `SetWorkspaceMode` extraído do `WorkspaceModeBtn_Click` para reuso. `RestoreUiWorkspace` em `ApplyProjectToRuntime` reaplica o último layout ao abrir o projeto. ADR-005.
+- **Decisões de escopo:** "tamanho dos painéis" ficou fora (sem splitters hoje); presets embutidos não persistem nem removem; chaves ausentes no dict de expanders = fechado (preset define arranjo inteiro).
+- **Validação:** build Debug limpo; suíte **204/204** em Debug (Release segue travado pelo app aberto). Contrato `UiWorkspaces_AreWired`; `ProjectDocumentTests` schema 23→24.
+- **Cuidados p/ próxima IA:** `RefreshWorkspaceCombo`/`ApplyWorkspaceLayout` usam `_workspaceUiSyncing` para não reentrar no `SelectionChanged`; `Ui` pode ser null em docs antigos → sempre `??= new UiSettings()` antes de tocar.
+- **Próximos cortes:** I4 restante na LightingConfigWindow (após WIP), I6 painéis flutuantes (alto risco — fase 2 do I5), I7 split do code-behind (precisa parser C# real), I9 media browser.
+
 ### 2026-12-15 — `[IA-devin]` I3: cor = escopo nos faders
 
 - **Pedido do usuário:** "proximo" (após I2) → executado o próximo item de menor risco da fila: **I3**.

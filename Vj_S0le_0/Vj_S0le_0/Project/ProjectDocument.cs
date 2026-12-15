@@ -10,13 +10,13 @@ namespace Vj_S0le_0.Project;
 
 public sealed class ProjectDocument
 {
-    public const int CurrentSchemaVersion = 23;
+    public const int CurrentSchemaVersion = 24;
 
     [JsonPropertyName("schema_version")]
     public int SchemaVersion { get; set; } = CurrentSchemaVersion;
 
     [JsonPropertyName("app_version")]
-    public string AppVersion { get; set; } = "0.21.0-lighting-interop";
+    public string AppVersion { get; set; } = "0.24.0-ui-workspaces";
 
     [JsonPropertyName("created_at")]
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
@@ -86,6 +86,10 @@ public sealed class ProjectDocument
 
     [JsonPropertyName("program_out")]
     public ProgramOutSettings ProgramOut { get; set; } = new();
+
+    /// <summary>Estado de interface persistido — workspaces de layout (I5, schema v24).</summary>
+    [JsonPropertyName("ui")]
+    public UiSettings Ui { get; set; } = new();
 
     [JsonPropertyName("advanced_output")]
     public AdvancedOutputSettings AdvancedOutput { get; set; } = new();
@@ -333,6 +337,44 @@ public sealed class ProjectSettings
     /// <summary>Transition effect when TransitionMs &gt; 0: "fade" (crossfade) or "wipe" (left-to-right reveal).</summary>
     [JsonPropertyName("transition_kind")]
     public string TransitionKind { get; set; } = "fade";
+}
+
+/// <summary>
+/// Estado de UI persistido no projeto (schema v24 — workspaces I5):
+/// arranjos nomeados de paineis (aba do inspector por modo LIVE/MAP,
+/// seções expandidas) que o operador salva e reaplica com 1 clique.
+/// </summary>
+public sealed class UiSettings
+{
+    /// <summary>Nome do workspace aplicado por último (preset embutido ou salvo; null = nenhum).</summary>
+    [JsonPropertyName("active_workspace")]
+    public string? ActiveWorkspace { get; set; }
+
+    /// <summary>Workspaces salvos pelo operador.</summary>
+    [JsonPropertyName("workspaces")]
+    public List<UiWorkspaceData> Workspaces { get; set; } = new();
+}
+
+public sealed class UiWorkspaceData
+{
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = "";
+
+    /// <summary>"live" | "mapping" — modo console (AO VIVO / MAP).</summary>
+    [JsonPropertyName("mode")]
+    public string Mode { get; set; } = "live";
+
+    /// <summary>Aba do inspector lembrada no modo live.</summary>
+    [JsonPropertyName("tab_live")]
+    public string TabLive { get; set; } = "mapa";
+
+    /// <summary>Aba do inspector lembrada no modo mapping.</summary>
+    [JsonPropertyName("tab_mapping")]
+    public string TabMapping { get; set; } = "mapa";
+
+    /// <summary>Estado IsExpanded por Expander nomeado (chave = x:Name sem "Exp").</summary>
+    [JsonPropertyName("expanders")]
+    public Dictionary<string, bool> Expanders { get; set; } = new();
 }
 
 public sealed class SceneData

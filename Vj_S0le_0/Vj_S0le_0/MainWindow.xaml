@@ -1098,6 +1098,20 @@
                                 <TextBlock Text="SAÍDA" FontSize="8" FontWeight="Bold"/>
                             </Button>
                             </StackPanel>
+                            <!-- I5: workspaces de layout — presets embutidos + arranjos salvos no projeto (schema v24) -->
+                            <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
+                                <TextBlock Text="LAYOUT" Style="{StaticResource Mono}" FontSize="8"
+                                           Foreground="{StaticResource Faint}" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                                <ComboBox x:Name="WorkspaceCombo" Width="102" FontSize="9" VerticalAlignment="Center"
+                                          SelectionChanged="WorkspaceCombo_SelectionChanged"
+                                          ToolTip="Workspace de layout: presets PERFORMANCE/SETUP/MIX/MINIMAL + arranjos salvos no projeto — restaura aba do inspector, seções abertas e modo AO VIVO/MAP"/>
+                                <Button x:Name="WorkspaceSaveBtn" Style="{StaticResource SegBtn}" Padding="5,1" Margin="4,0,0,0"
+                                        Click="WorkspaceSaveBtn_Click"
+                                        ToolTip="Salva o arranjo atual (aba, seções abertas, modo) como workspace no projeto — sobrescreve o selecionado se for um salvo"><TextBlock Text="SALVAR" FontSize="8" FontWeight="Bold"/></Button>
+                                <Button x:Name="WorkspaceDeleteBtn" Style="{StaticResource SegBtn}" Padding="5,1" Margin="3,0,0,0"
+                                        Click="WorkspaceDeleteBtn_Click"
+                                        ToolTip="Remove o workspace salvo selecionado (presets embutidos não podem ser removidos)"><TextBlock Text="×" FontSize="9" FontWeight="Bold"/></Button>
+                            </StackPanel>
                         </StackPanel>
                     </Border>
 
@@ -1781,7 +1795,7 @@
                                                     IsSnapToTickEnabled="True" ValueChanged="MappingInspectorSlider_ValueChanged" Tag="grid-rows" ToolTip="Número de linhas da grade do mesh/slice"/>
                                         </StackPanel>
                                     </Grid>
-                                    <Expander ToolTip="Ajusta brilho/contraste/RGB do recorte (slice) do advanced output" IsExpanded="False" BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,0" Margin="0,6,0,0" Padding="0">
+                                    <Expander x:Name="ColorCorrectExp" ToolTip="Ajusta brilho/contraste/RGB do recorte (slice) do advanced output" IsExpanded="False" BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,0" Margin="0,6,0,0" Padding="0">
                                         <Expander.Header>
                                             <TextBlock Text="CORREÇÃO DE COR (slice)" Style="{StaticResource Mono}" FontSize="8"
                                                        Foreground="{StaticResource Faint}" Margin="0,6,0,0"/>
@@ -1872,7 +1886,7 @@
                                         <TextBlock x:Name="AudioRmsText" Text="-" Style="{StaticResource Mono}" FontSize="11"/>
                                     </StackPanel>
                                 </Grid>
-                                <Expander ToolTip="Escolhe o dispositivo e o driver de saída de áudio para monitorar a mídia local" IsExpanded="False" BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,0" Margin="0,8,0,0" Padding="0">
+                                <Expander x:Name="AudioMonitorExp" ToolTip="Escolhe o dispositivo e o driver de saída de áudio para monitorar a mídia local" IsExpanded="False" BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,0" Margin="0,8,0,0" Padding="0">
                                     <Expander.Header>
                                         <DockPanel Margin="0,8,0,0">
                                             <TextBlock Text="MONITOR OUT / DRIVER DE SAIDA" FontSize="8" FontWeight="SemiBold"
@@ -1938,7 +1952,7 @@
                                 </Expander>
                             </StackPanel>
 
-                            <Expander ToolTip="Escala, posição e corte da saída de programa no projetor" IsExpanded="False" BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,1" Padding="0">
+                            <Expander x:Name="OutTransformExp" ToolTip="Escala, posição e corte da saída de programa no projetor" IsExpanded="False" BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,1" Padding="0">
                                 <Expander.Header>
                                     <DockPanel Margin="12,4,12,0">
                                         <TextBlock Text="SAIDA / PROJETOR (posicao e corte)" Style="{StaticResource Lbl}"/>

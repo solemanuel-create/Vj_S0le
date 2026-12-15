@@ -89,6 +89,28 @@ public class UiLabelContractTests
     }
 
     [Fact]
+    public void UiWorkspaces_AreWired()
+    {
+        var xaml = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.xaml"));
+        var cs = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.xaml.cs"));
+        var doc = ReadSource(Path.Combine("Vj_S0le_0", "Project", "ProjectDocument.cs"));
+
+        // I5 (schema v24): workspaces de layout — presets embutidos + arranjos
+        // salvos em ui.workspaces; captura modo console, abas do inspector e
+        // IsExpanded dos Expanders nomeados; restaura no ApplyProjectToRuntime.
+        Assert.Contains("\"ui\"", doc);
+        Assert.Contains("workspaces", doc);
+        Assert.Contains("UiWorkspaceData", doc);
+        Assert.Contains("WorkspaceCombo", xaml);
+        Assert.Contains("WorkspaceSaveBtn", xaml);
+        Assert.Contains("WorkspaceDeleteBtn", xaml);
+        Assert.Contains("CaptureWorkspace", cs);
+        Assert.Contains("ApplyWorkspaceLayout", cs);
+        Assert.Contains("RestoreUiWorkspace", cs);
+        Assert.Contains("BuiltInWorkspace", cs);
+    }
+
+    [Fact]
     public void MatrixColumnHeader_IsTheLookTrigger()
     {
         var xaml = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.xaml"));

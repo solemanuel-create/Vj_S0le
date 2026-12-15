@@ -259,9 +259,12 @@ public sealed class ProjectStore
             // v22 -> v23: layer.fit_mode defaults null through the
             // deserializer (layers keep inheriting the global MediaMode),
             // so nothing to backfill.
+            // v23 -> v24: ui.workspaces defaults through the deserializer
+            // (empty list, no active workspace — old projects open with the
+            // factory layout), so nothing to backfill.
             doc.SchemaVersion++;
         }
-        doc.AppVersion = "0.23.0-layer-fit";
+        doc.AppVersion = "0.24.0-ui-workspaces";
         return doc;
     }
 
@@ -337,6 +340,15 @@ public sealed class ProjectStore
         doc.Lighting.PixelMaps = EnsureList(doc.Lighting.PixelMaps, "lighting.pixel_maps");
         doc.Lighting.Fixtures = EnsureList(doc.Lighting.Fixtures, "lighting.fixtures");
         doc.Lighting.DmxInput = EnsureSection(doc.Lighting.DmxInput, "lighting.dmx_input", () => new DmxInputSettings());
+        doc.Ui = EnsureSection(doc.Ui, "ui", () => new UiSettings());
+        doc.Ui.Workspaces = EnsureList(doc.Ui.Workspaces, "ui.workspaces")
+            .Where(ws => ws is not null)
+            .Select(ws =>
+            {
+                ws!.Expanders ??= new Dictionary<string, bool>();
+                return ws;
+            })
+            .ToList();
 
         // Scenes keep their index: replace null entries with an empty scene.
         for (int i = 0; i < doc.Scenes.Count; i++)
