@@ -900,6 +900,48 @@ public sealed class SceneModule : IModule
     }
 
     /// <summary>
+    /// Eject the media of a layer addressed by its resolved
+    /// <see cref="SceneLayer"/> — the clip is unloaded ("sair do vídeo")
+    /// while the layer itself survives: rect, name, generative shader and
+    /// visibility are preserved, so the row becomes an EMPTY/GEN layer that
+    /// can take new media later. Audio follow is switched off. Device
+    /// sources (webcam:/ndi:/kinect:) are released when no remaining layer
+    /// in ANY scene still uses the URI — same rule as
+    /// <see cref="RemoveLayer"/>. Structural op: commits directly even
+    /// while auditioning (like add/remove layer), and any staged draft for
+    /// the layer is dropped so the preview cannot resurrect the clip.
+    /// Returns false when the layer has no media or is not found.
+    /// </summary>
+    public bool EjectLayerMedia(SceneLayer layer)
+    {
+        lock (_gate)
+        {
+            var sceneIndex = EditingSceneIndex;
+            var target = FindLayerData(sceneIndex, layer);
+            if (target == null || string.IsNullOrWhiteSpace(target.MediaUri)) return false;
+            var scenes = _project.Current.Scenes;
+            if (sceneIndex < 0 || sceneIndex >= scenes.Count) return false;
+
+            var uri = target.MediaUri;
+            target.MediaUri = "";
+            target.AudioEnabled = false;
+            _layerDrafts.Remove(target.Id);
+
+            var releaseDevice = (uri.StartsWith("webcam:", StringComparison.OrdinalIgnoreCase) ||
+                 uri.StartsWith("ndi:", StringComparison.OrdinalIgnoreCase) ||
+                 uri.StartsWith("kinect:", StringComparison.OrdinalIgnoreCase)) &&
+                !scenes.Any(s => s.Layers.Any(l =>
+                    string.Equals(l.MediaUri, uri, StringComparison.OrdinalIgnoreCase)));
+
+            RefreshAfterEdit(sceneIndex);
+            _project.MarkDirty("layer-eject");
+            _logger.Info($"[Scenes] ejected media '{Path.GetFileName(uri)}' layer='{target.Name}' scene={sceneIndex}");
+            if (releaseDevice) _media.Release(uri);
+            return true;
+        }
+    }
+
+    /// <summary>
     /// Resolve the media source for a layer: empty MediaUri yields a
     /// transparent placeholder (the layer exists but draws nothing) instead
     /// of being filtered out — // LAYERS "+" creates such layers on purpose.

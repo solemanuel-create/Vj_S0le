@@ -134,6 +134,42 @@ public class SceneModuleTests : IDisposable
     }
 
     [Fact]
+    public void EjectLayerMedia_ClearsClip_KeepsLayer_AndDropsDraft()
+    {
+        var (scenes, project, _, data) = CreateAudition();
+        data.AudioEnabled = true;
+
+        // Estagia um draft visual antes do eject — o draft não pode
+        // ressuscitar o clipe no preview (clone carrega MediaUri).
+        var resolved = scenes.EditingLayers[0];
+        Assert.True(scenes.SetLayerOpacity(resolved, 0.3));
+        Assert.Equal(1, scenes.PendingDraftCount);
+
+        Assert.True(scenes.EjectLayerMedia(resolved));
+        Assert.Equal("", data.MediaUri);
+        Assert.False(data.AudioEnabled);
+        Assert.Equal(0, scenes.PendingDraftCount);
+        Assert.False(scenes.HasLayerDraft(data.Id));
+
+        // A layer continua existindo e resolvendo EMPTY (não some da lista).
+        var after = scenes.EditingLayers.Single(l => ReferenceEquals(l.Data, data));
+        Assert.IsType<EmptyMediaSource>(after.Source);
+
+        // Segunda chamada é no-op: já não há mídia para ejetar.
+        Assert.False(scenes.EjectLayerMedia(after));
+    }
+
+    [Fact]
+    public void EjectLayerMedia_NoMedia_ReturnsFalse()
+    {
+        var (scenes, _) = Create();
+        var empty = scenes.AddLayer()!;
+        scenes.Reapply();
+        var resolved = scenes.Layers.Single(l => ReferenceEquals(l.Data, empty));
+        Assert.False(scenes.EjectLayerMedia(resolved));
+    }
+
+    [Fact]
     public void SetLayerGenMode_SetsNormalizes_AndClears()
     {
         var (scenes, project) = Create();

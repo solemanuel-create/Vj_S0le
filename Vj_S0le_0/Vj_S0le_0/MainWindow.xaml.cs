@@ -11433,6 +11433,20 @@ void main()
             : "Status: áudio do clipe OFF";
     }
 
+    // EJECT: descarrega o clipe da layer de video ("sair do video") — a
+    // layer sobrevive como EMPTY/GEN com rect/shader preservados.
+    private void VtEjectBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_scenes == null || _project == null) return;
+        var found = FindVideoLayer();
+        if (found == null) return;
+        var name = Path.GetFileName(found.Value.Data.MediaUri);
+        if (!_scenes.EjectLayerMedia(found.Value.Layer)) return;
+        _layerSig = "";
+        RefreshTransport();
+        StatusText.Text = $"Status: clipe ejetado — {name} (layer virou EMPTY/GEN)";
+    }
+
     private void VtInOutBtn_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: string which } || _scenes == null || _project == null) return;
