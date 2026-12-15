@@ -1540,3 +1540,30 @@ public partial class MainWindow
     }
 
 }
+
+public partial class MainWindow
+{
+    // Drag&drop estilo Sonomika/Arena: arquivos do Explorer caem direto na
+    // grade de pads e viram layers na cena (mesmo caminho do picker).
+    private void PadsDragOver(object sender, System.Windows.DragEventArgs e)
+    {
+        e.Effects = e.Data.GetDataPresent(System.Windows.DataFormats.FileDrop) ? System.Windows.DragDropEffects.Copy : System.Windows.DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private void PadsDrop(object sender, System.Windows.DragEventArgs e)
+    {
+        if (e.Data.GetData(System.Windows.DataFormats.FileDrop) is not string[] files) return;
+        var media = files.Where(Vj_S0le_0.Scenes.SceneModule.IsMediaFile).ToArray();
+        if (media.Length == 0)
+        {
+            StatusText.Text = "Status: arraste apenas arquivos de mídia (vídeo/imagem)";
+            return;
+        }
+        var added = AddVideoFilesToScene(media);
+        StatusText.Text = added > 0
+            ? $"Status: {added} clipe(s) adicionados aos pads"
+            : "Status: arquivo(s) já estavam na cena";
+        e.Handled = true;
+    }
+}

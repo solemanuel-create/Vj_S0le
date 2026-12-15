@@ -632,3 +632,6 @@ Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
 
 ### // PADS Resolume-style
 - UniformGrid 4 col; cores de estado; clique=toggle+select; slot + adiciona midia. Suite 214/214.
+
+### Drag&drop pads/bank
+- // PADS e MEDIA BANK aceitam drop de arquivos (FileDrop -> IsMediaFile -> AddVideoFilesToScene/AddMediaBankEntries). Patreon Sonomika 403 — padrao Arena aplicado. Suite 214/214.

@@ -339,3 +339,25 @@ public partial class MainWindow
     };
 
 }
+
+public partial class MainWindow
+{
+    // Drag&drop no MEDIA BANK: arquivos viram entradas do banco do projeto
+    // (não criam layer — o clique no clipe envia à cena).
+    private void BankDragOver(object sender, System.Windows.DragEventArgs e)
+    {
+        e.Effects = e.Data.GetDataPresent(System.Windows.DataFormats.FileDrop) ? System.Windows.DragDropEffects.Copy : System.Windows.DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private void BankDrop(object sender, System.Windows.DragEventArgs e)
+    {
+        if (e.Data.GetData(System.Windows.DataFormats.FileDrop) is not string[] files || _scenes == null) return;
+        var media = files.Where(Vj_S0le_0.Scenes.SceneModule.IsMediaFile).ToArray();
+        if (media.Length == 0) return;
+        var added = _scenes.AddMediaBankEntries(media);
+        RefreshMediaBank();
+        VideoHint.Text = added > 0 ? $"{added} clipe(s) no banco — clique p/ enviar à cena" : "já estavam no banco";
+        e.Handled = true;
+    }
+}

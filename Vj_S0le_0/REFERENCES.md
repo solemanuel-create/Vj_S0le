@@ -1644,3 +1644,9 @@ de contraste viraram a linha de base dos itens I1–I9.
 | [APC mini mk2 Communications Protocol v1.0](https://cdn.inmusicbrands.com/akai/attachments/APC%20mini%20mk2%20-%20Communication%20Protocol%20-%20v1.0.pdf) + [openaudiovisual](https://openaudiovisual.com/controllers/akai-apc-mini-mk2/) | 64 pads notes 0-63; scene launch = notes 112-119 (OITO botões); track buttons 100-107; faders cc7 ch0-7. | Seed corrigido: cenas 112-119 (antes só 5). |
 | [APC Key 25 mk2 Protocol v1.1](https://cdn.inmusicbrands.com/akai/attachments/APC%20Key%2025%20mk2%20-%20Communication%20Protocol%20-%20v1.1.pdf) + [BeepStreet](https://forum.beepstreet.com/discussion/3811/apc-key-25-midi-mapping) | Grade 8×5 = notes 0-39 row-major; side/clip-stop 64-71; scene launch 82-86; play 91. | Seed apc25 já estava correto — confirmado pela doc oficial. |
 | [Ableton — APC40 mkII clip launch](https://www.ableton.com/en/products/controllers/apc40mkii/clip-launch/) | Colunas=tracks, linhas=scenes; scene launch dispara a linha inteira; cores = estado do clip. | Modelo mental: faders=tracks(layers), linhas=scenes — nosso seed segue exatamente isso. |
+
+### Fontes drag&drop deck (Sonomika/Arena)
+
+| Fonte | O que foi observado | Aplicação |
+|---|---|---|
+| [Sonomika for VJ (Patreon — 403, conteúdo não acessível)](https://www.patreon.com/sonomika/posts/sonomika-for-vj-164860487) | Referência indicada pelo usuário: workflow VJ com arraste de mídia direto pro deck. Conteúdo bloqueado — aplicado o padrão conhecido de drag&drop de clipes (Resolume/Arena/Sonomika convergem). | `AllowDrop` na grade // PADS (vira layers) e no MEDIA BANK (vira entradas do banco); filtro por `SceneModule.IsMediaFile`. |

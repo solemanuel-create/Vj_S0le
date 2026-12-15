@@ -25,6 +25,10 @@ public sealed record SceneLayer(IMediaSource Source, double Opacity, LayerData? 
 /// </summary>
 public sealed class SceneModule : IModule
 {
+    /// <summary>True se o path tem extensão de mídia conhecida (imagem/vídeo).</summary>
+    public static bool IsMediaFile(string? path)
+        => !string.IsNullOrEmpty(path) && MediaExts.Contains(Path.GetExtension(path));
+
     // Imagens (decode WPF) + vídeos (Media Foundation). Formatos que o MF não
     // decodifica caem em MissingMediaSource/WPF fallback — a extensão só
     // controla se o arquivo ENTRA no banco/picker, não se toca.
