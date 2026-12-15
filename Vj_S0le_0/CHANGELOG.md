@@ -267,6 +267,20 @@ Historico de mudancas no formato Keep a Changelog.
 ### Changed
 - **Regra de ouro Multi-IA em `AGENTS.md`:** antes de editar, ler README+ROADMAP+CHANGELOG e checar git; nunca contradizer roteiro/trabalho de outra IA sem justificativa registrada; toda mudança atualiza CHANGELOG e commita com prefixo `[IA-nome]`; propostas de melhoria vão para `## 💡 Sugestões` e conflitos para `## ⚔️ Conflitos` no `AI_HANDOFF.md` (seções criadas) — dúvidas perguntam, conflitos aguardam o humano.
 
+### Added — clareza da interface (fatia 2026-12-15, `[IA-opencode]`)
+- **Vocabulário PREVIEW × COMPOSITION corrigido na UI:** cards passam a dizer `PREVIEW / CONSOLE — ESPELHO DA COMPOSITION` e `COMPOSITION / PROGRAMA — O QUE VAI À SAÍDA`; placeholders `PRIVATE/EDIT`, `SOURCE + FX` e `MAPPING OUTPUT` removidos por contradizerem `RenderModule.MirrorCompositionToMaster` e `PreviewCompositionTests`. `RefreshDualMonitors` agora escreve `programa · ...` e `espelho da composition · cópia sincronizada/desatualizada`.
+- **GO LIVE é ação, não modo:** o botão diz `VOLTAR` quando a saída já está em fullscreen e ganha tooltip dinâmico explicando que envia a COMPOSITION ao projetor sem trocar de cena. Texto antigo `GO LIVE alterna preview->program` removido da ajuda.
+- **MATRIX autoexplicativa:** título `// MATRIX · LINHA=LAYER / COLUNA=CENA`, legenda inline (`Clique no número do topo para ativar a cena; clique na célula para selecionar a layer`), cabeçalho `LAYER ↓` e tooltips por célula com cena/layer; `sem colunas ou layers` → `sem cenas ou layers`. Banco lateral passa a `// CENAS / MONITORES`.
+- **Ajuda didática reestruturada em 8 seções** com ordem de operação do show e um mapa "como ler a tela"; `Ajuda`, `Atalhos` e `DMX` agora saltam para seções diferentes do mesmo `HelpOverlay` (`ShowHelp` + `BringIntoView`) em vez de abrirem sempre o topo. Seção DMX reforça que a ponte entre luz e vídeo são apenas os sinais de entrada.
+- **Teste de regressão `UiLabelContractTests` (3 testes):** congela os rótulos do contrato de render, a explicação da matriz e os saltos do menu de ajuda.
+
+### Fixed — clareza da interface (fatia 2026-12-15, `[IA-opencode]`)
+- **Diagnóstico geral dos controles:** varredura automatizada confirmou **160 handlers referenciados no XAML, 0 ausentes no code-behind e 0 botões sem ação** (os 4 sinalizados eram falso positivo do parser). Não havia handler morto remanescente após a remoção de `CfgWall_Click`; a confusão era de vocabulário, não de wiring.
+
+### Verification — clareza da interface (fatia 2026-12-15, `[IA-opencode]`)
+- `dotnet build Vj_S0le_0/Vj_S0le_0.csproj -c Release -o %LOCALAPPDATA%\Temp\opencode\vj-ui-clarity -p:UseSharedCompilation=false` → **0 avisos / 0 erros**.
+- `dotnet test ... -c Release` no repositório original: bloqueado por `MSB3027/MSB3021` — `Vj_S0le_0.exe` PID 21948 (instância elevada) mantém o apphost; `Stop-Process`/`taskkill /F` retornaram "acesso negado" (usuário autorizou o encerramento, mas o SO não permitiu). Validação real feita em cópia isolada (`%LOCALAPPDATA%\Temp\opencode\vj-full-check`): **177/177 aprovados**. Aviso pré-existente `xUnit1013` em `QlcExportTool.cs` (WIP de outra IA) permanece.
+
 ## [0.14.1-phase1-gate] - 2026-12-07
 
 ### Added

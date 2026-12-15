@@ -7438,23 +7438,25 @@ void main()
         _audio?.SetInputDevice(name == "(padrão)" ? "" : name);
     }
 
-    private void ShortcutsMenu_Click(object sender, RoutedEventArgs e)
+    /// <summary>
+    /// Abre o guia didático e salta para a seção pedida pelo menu. Antes os
+    /// três itens (Ajuda/Atalhos/DMX) abriam o mesmo topo do overlay, então o
+    /// usuário tinha de rolar ~600 px e não encontrava a explicação.
+    /// </summary>
+    private void ShowHelp(FrameworkElement? section = null)
     {
-        // Abre o guia completo (seção ATALHOS ESSENCIAIS no fim) — antes
-        // isso so' escrevia uma linha no status bar e o usuario nao via nada.
-        if (HelpOverlay != null) HelpOverlay.Visibility = Visibility.Visible;
+        if (HelpOverlay == null) return;
+        HelpOverlay.Visibility = Visibility.Visible;
+        if (section == null) return;
+        HelpOverlay.UpdateLayout();
+        section.BringIntoView();
     }
 
-    private void HelpMenu_Click(object sender, RoutedEventArgs e)
-    {
-        if (HelpOverlay != null) HelpOverlay.Visibility = Visibility.Visible;
-    }
+    private void ShortcutsMenu_Click(object sender, RoutedEventArgs e) => ShowHelp(HelpSecShortcuts);
 
-    private void DmxHelpMenu_Click(object sender, RoutedEventArgs e)
-    {
-        // Mesmo guia — a seção 7 é dedicada à iluminação DMX.
-        if (HelpOverlay != null) HelpOverlay.Visibility = Visibility.Visible;
-    }
+    private void HelpMenu_Click(object sender, RoutedEventArgs e) => ShowHelp(HelpSecIntro);
+
+    private void DmxHelpMenu_Click(object sender, RoutedEventArgs e) => ShowHelp(HelpSecDmx);
 
     // ---- Opções menu: supersampling, media aspect, monitor size, devices ----
 
@@ -7522,12 +7524,6 @@ void main()
     private void OptTestCard_Click(object sender, RoutedEventArgs e)
     {
         if (_advancedOutput != null) ToggleTestCard();
-        SyncOptionsMenu();
-    }
-
-    private void CfgWall_Click(object sender, RoutedEventArgs e)
-    {
-        ToggleWall();
         SyncOptionsMenu();
     }
 
@@ -8119,7 +8115,7 @@ void main()
         if (OutInfoText != null)
             OutInfoText.Text = mapping
                 ? "source → slice → mesh → output"
-                : "composition → preview → output";
+                : "layers → composition → output (preview = cópia)";
         RefreshDualMonitors();
     }
 
@@ -8141,13 +8137,13 @@ void main()
                 ? "advanced output"
                 : "live composition";
         var compositionFboState = _render?.CompositionOutputReady == true ? "FBO ready" : "FBO standby";
-        CompositionMonitorText.Text = $"{compositionState} · {compositionFboState}";
+        CompositionMonitorText.Text = $"programa · {compositionState} · {compositionFboState}";
 
         var previewSynced = _render?.IsPreviewSynchronized == true;
         var previewState = !previewSynced
-            ? "aguardando mirror"
+            ? "cópia desatualizada"
             : _render?.MasterCompositionReady == true
-                ? "FBO ready"
+                ? "cópia sincronizada"
                 : "FBO standby";
         var scene = _project?.Current.Scenes.ElementAtOrDefault(_scenes?.ActiveSceneIndex ?? -1);
         var source = scene == null
@@ -8155,7 +8151,7 @@ void main()
             : scene.Layers.Count == 0
                 ? $"{scene.Name} · no source"
                 : $"{scene.Name} · {scene.Layers.Count} layer(s)";
-        PreviewMonitorText.Text = $"{source} · projeção da composition · {previewState}";
+        PreviewMonitorText.Text = $"{source} · espelho da composition · {previewState}";
     }
 
     private void MonitorSizeBtn_Click(object sender, RoutedEventArgs e)
@@ -9372,7 +9368,7 @@ void main()
         {
             LayerMatrixPanel.Children.Add(new TextBlock
             {
-                Text = "sem colunas ou layers",
+                Text = "sem cenas ou layers",
                 Style = (Style)FindResource("Mono"),
                 FontSize = 8,
                 Foreground = (Brush)FindResource("Faint")
@@ -9384,7 +9380,7 @@ void main()
         var header = new StackPanel { Orientation = Orientation.Horizontal };
         header.Children.Add(new TextBlock
         {
-            Text = "LAYER",
+            Text = "LAYER ↓",
             Width = 42,
             Style = (Style)FindResource("Mono"),
             FontSize = 8,
@@ -9402,7 +9398,7 @@ void main()
                 Margin = new Thickness(1, 0, 1, 2),
                 Tag = sceneIndex,
                 Style = (Style)FindResource(sceneIndex == _scenes.ActiveSceneIndex ? "SegBtnOn" : "SegBtn"),
-                ToolTip = scenes[sceneIndex].Name
+                ToolTip = $"Cena {sceneIndex + 1:D2}: {scenes[sceneIndex].Name} — clique torna ativa"
             };
             sceneButton.Click += SceneBtn_Click;
             header.Children.Add(sceneButton);
@@ -9460,7 +9456,9 @@ void main()
                     Style = (Style)FindResource(sceneIndex == _scenes.ActiveSceneIndex && exists &&
                         activeRawToResolved != null && layerIndex < activeRawToResolved.Length &&
                         activeRawToResolved[layerIndex] == _selectedLayerIndex ? "SegBtnOn" : "SegBtn"),
-                    ToolTip = exists ? $"{scenes[sceneIndex].Name} · Layer {layerIndex + 1}" : "slot vazio"
+                    ToolTip = exists
+                        ? $"Cena {sceneIndex + 1:D2} · Layer {layerIndex + 1:D2}: {scenes[sceneIndex].Layers[layerIndex].Name} — clique seleciona"
+                        : $"Cena {sceneIndex + 1:D2} · Layer {layerIndex + 1:D2}: slot vazio"
                 };
                 cell.Click += MatrixCell_Click;
                 row.Children.Add(cell);
@@ -10737,7 +10735,13 @@ void main()
     {
         if (GoLiveBtn == null || GoLiveText == null) return;
         var live = _output?.IsFullscreen == true && !_output.WallActive;
-        GoLiveText.Text = live ? "PREVIEW" : "GO LIVE";
+        // O botão é uma AÇÃO, não um modo: quando a saída está no projetor
+        // ele diz VOLTAR. "PREVIEW" aqui fazia o operador pensar que existia
+        // uma cena de preview separada da composition.
+        GoLiveText.Text = live ? "VOLTAR" : "GO LIVE";
+        GoLiveBtn.ToolTip = live
+            ? "Voltar: encerra a tela cheia e deixa a COMPOSITION só no console. [F11 alterna]"
+            : "GO LIVE: envia a COMPOSITION ao projetor (tela 2 se houver; senão tela 1). O PREVIEW fica no console. [F11 alterna]";
         GoLiveBtn.Style = (Style)FindResource(live ? "SegBtn" : "SegBtnOn");
     }
 

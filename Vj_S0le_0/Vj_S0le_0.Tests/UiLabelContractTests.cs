@@ -1,0 +1,79 @@
+using System;
+using System.IO;
+using Xunit;
+
+namespace Vj_S0le_0.Tests;
+
+/// <summary>
+/// Contrato de legibilidade da interface. O renderer já garante que PREVIEW é
+/// um espelho não confirmado da COMPOSITION (ver PreviewCompositionTests);
+/// estes testes impedem que rótulos antigos voltem a sugerir que existe uma
+/// cena de preview separada ou que a MATRIX troca a saída do projetor.
+/// </summary>
+public class UiLabelContractTests
+{
+    private static string RepoRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null)
+        {
+            if (File.Exists(Path.Combine(dir.FullName, "Vj_S0le_0.slnx")))
+                return dir.FullName;
+            dir = dir.Parent;
+        }
+        throw new DirectoryNotFoundException("Vj_S0le_0.slnx not found above " + AppContext.BaseDirectory);
+    }
+
+    private static string ReadSource(string relativePath)
+        => File.ReadAllText(Path.Combine(RepoRoot(), relativePath));
+
+    [Fact]
+    public void PreviewAndCompositionUseTheRendererContract()
+    {
+        var xaml = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.xaml"));
+
+        Assert.Contains("PREVIEW / CONSOLE", xaml);
+        Assert.Contains("ESPELHO DA COMPOSITION", xaml);
+        Assert.Contains("COMPOSITION / PROGRAMA", xaml);
+        Assert.Contains("O QUE VAI À SAÍDA", xaml);
+        Assert.DoesNotContain("GO LIVE alterna preview", xaml);
+    }
+
+    [Fact]
+    public void MatrixExplainsRowsAndColumns()
+    {
+        var xaml = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.xaml"));
+
+        Assert.Contains("LINHA=LAYER / COLUNA=CENA", xaml);
+        Assert.Contains("Linha = layer", xaml);
+        Assert.Contains("Clique no número do topo", xaml);
+    }
+
+    [Fact]
+    public void HelpMenuItemsJumpToTheRequestedSection()
+    {
+        var xaml = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.xaml"));
+        var cs = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.xaml.cs"));
+
+        foreach (var section in new[] { "HelpSecIntro", "HelpSecDmx", "HelpSecShortcuts" })
+        {
+            Assert.Contains(section, xaml);
+            Assert.Contains($"ShowHelp({section})", cs);
+        }
+
+        // GO LIVE é uma ação: quando a saída já está no projetor, o botão
+        // oferece VOLTAR — nunca "PREVIEW" como se fosse outro destino.
+        Assert.Contains("GoLiveText.Text = live ? \"VOLTAR\"", cs);
+    }
+
+    [Fact]
+    public void PanicDoesNotPretendToCutLighting()
+    {
+        var xaml = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.xaml"));
+
+        // PANIC desliga vídeo/FX/cinema, mas o domínio DMX é independente:
+        // o operador precisa ser lembrado de que existe BLACKOUT separado.
+        Assert.Contains("Não apaga a iluminação — use BLACKOUT em // LIGHT", xaml);
+        Assert.Contains("são ações separadas por design", xaml);
+    }
+}

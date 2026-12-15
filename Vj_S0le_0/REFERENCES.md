@@ -1541,3 +1541,16 @@ base para a reorganização proposta na seção 4 do README.
 **proposta documentada**. O inventário medido (748 controles, 194 handlers,
 1 código morto, `ChromeRight` com 127 controles, 144 tooltips de 748) e o cálculo
 de contraste viraram a linha de base dos itens I1–I9.
+
+---
+
+## 2026-12-15-ui-clareza — PREVIEW/COMPOSITION, matriz e ajuda contextual
+
+| Fonte | O que foi observado | Aplicação no projeto |
+|---|---|---|
+| [Resolume — Composition](https://resolume.com/support/en/composition) | *"The composition composites all your layers together, applies the final effects and then sends it to your screen."* (Advanced Output apenas recorta/warpa a composition). O botão Composition da interface *"will let you preview the composition, even when it's faded down"* — preview é visualização da composition, não um segundo grafo. | Confirma o contrato já implementado em `RenderModule.MirrorCompositionToMaster` (`RenderModule.cs:3259-3291`) e em `PreviewCompositionTests`: **PREVIEW = cópia espelhada da COMPOSITION**; COMPOSITION = programa que vai ao projetor/gravação/NDI. Rótulos e ajuda foram corrigidos para dizer isso. |
+| [Resolume — Layers](https://resolume.com/support/en/layers) | *"We start at the bottom, with a blank canvas. Layer 1 is the first layer of paint... slowly adding more and more layers on top."* Colunas disparam clips em várias layers; opacidade/blend são por layer. | Matriz do inspector explicada explicitamente: **linha = layer (L01=fundo), coluna = cena**, ● = layer presente na cena; clique no cabeçalho ativa a cena, clique na célula seleciona a layer. |
+| [Microsoft Learn — Tooltips (Windows apps)](https://learn.microsoft.com/en-us/windows/apps/design/controls/tooltips) | *"Use a tooltip to reveal more info about a control before asking the user to perform an action... Use sparingly... Don't use a tooltip to display text already visible in the UI... If the information is essential, put it directly in the UI."* | Tooltips só como suplemento; a semântica PREVIEW/COMPOSITION e da MATRIX foi para **rótulos inline + ajuda**, não escondida em tooltip. Contrato congelado em `UiLabelContractTests`. |
+| [Resolume — Output Setup / Advanced Output](https://resolume.com/support/en/output-setup) (via índice oficial de suporte) | Saídas secundárias são configuradas por display; Advanced Output atua sobre a composition já pronta. | Reforça que `GO LIVE` é apenas o destino fullscreen da COMPOSITION e não uma troca de cena nem um "take" entre preview e programa. |
+
+**Pesquisa adicional:** `websearch` falhou com HTTP 402 nesta sessão; as páginas acima foram lidas diretamente por `webfetch`. Não havia referência melhor para o contrato PREVIEW/COMPOSITION do que a documentação oficial do Resolume, que coincide com o código já existente — nenhuma reescrita de pipeline foi adotada.

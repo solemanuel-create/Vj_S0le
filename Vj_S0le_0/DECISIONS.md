@@ -1509,3 +1509,51 @@ por engano (o compilador **não** acusa binding perdido) → mitigação: mover 
 reescrever e exigir build + suíte + smoke por fatia. Workspaces exigem bump de
 schema (v22) com roundtrip. Flutuação de painéis mexe em foco/z-order no
 Windows e pode roubar teclado no show — fica fora do corte inicial.
+
+---
+
+## ADR — Clareza operacional: PREVIEW é cópia, COMPOSITION é programa, MATRIX é linha×coluna
+
+**Data:** 2026-12-15
+**Status:** Aceito (aplicado em fatia de baixo risco)
+**Contexto:** o usuário relatou que a interface continuava confusa: "não vejo a
+interface com Layers e colunas coerentemente, não é claro como funciona o
+Preview e o Composition". O diagnóstico automatizado encontrou **160 handlers
+no XAML, 0 ausentes no code-behind e 0 botões sem ação** (os 4 sinalizados
+como "sem Click" eram falso positivo do parser: `Click` está no mesmo bloco,
+mas o script lia só a tag de abertura). Ou seja: **não era código morto — era
+vocabulário ambíguo**.
+
+**Decisões:**
+1. **Manter o contrato do renderer** (`MirrorCompositionToMaster`,
+   `RenderModule.cs:3259-3291`): PREVIEW no console é um *espelho não
+   comitado* da COMPOSITION; COMPOSITION é o frame que vai ao projetor,
+   gravação e NDI. O texto antigo ("GO LIVE alterna preview→program",
+   "PRIVATE / EDIT", "SOURCE + FX") foi **removido** por contradizer o código
+   e a documentação do Resolume.
+2. **GO LIVE é uma ação de destino, não uma cena.** Quando a saída já está em
+   fullscreen o botão passa a dizer **VOLTAR**; ele nunca troca a cena ativa.
+   Troca de look é papel do DECK/MATRIX.
+3. **MATRIX usa linha=layer, coluna=cena** — igual ao inventário da seção 4 e
+   ao grid do Resolume. A explicação foi para o rótulo inline (não para um
+   tooltip), porque informação essencial não pode exigir hover (Microsoft
+   Learn, *Tooltips*).
+4. **Menu Ajuda é contextual**: Ajuda → topo, Atalhos → seção de atalhos, DMX →
+   seção de iluminação. Antes os três abriam o mesmo topo do overlay.
+5. **Nenhuma mudança de pipeline, FBO, shader, DMX ou schema de projeto** nesta
+   fatia: apenas rótulos, textos do overlay, tooltips e os contract tests.
+
+**Alternativas rejeitadas:** (a) renomear `PreviewMonitorImage`/
+`CompositionMonitorImage` no XAML — quebraria `x:Name` e os testes sem ganho
+visual; (b) transformar PREVIEW em render independente — contraria o contrato
+já testado (`PreviewCompositionTests`) e o próprio Resolume; (c) fundir
+`PANIC` com DMX blackout — domínios separados por regra de ouro; registrar
+apenas na ajuda que são ações distintas.
+
+**Trade-offs/riscos:** textos mais longos no overlay (scroll) e um tooltip
+dinâmico no botão GO LIVE; mitigados com `HelpScroll`/`BringIntoView` e com
+`UiLabelContractTests` (3 testes) que impedem o retorno dos rótulos antigos.
+Build Release: 0 avisos/0 erros. Suíte: 176/176 em cópia isolada do repo,
+porque a instância antiga `Vj_S0le_0.exe` (PID 21948, elevada) travava o
+apphost no `bin/Release` original — `Stop-Process` e `taskkill /F` retornaram
+"acesso negado"; a cópia preservou a raiz do projeto que os testes leem.

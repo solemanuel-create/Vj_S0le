@@ -137,7 +137,13 @@ Se alguma resposta for ?n?o?, reescreva a solu??o.
 
 ## 4. Arquitetura de interface (design system + reorganização)
 
-> **Status (2026-12-15): proposta documentada — nada aplicado no layout ainda.**
+> **Status (2026-12-15): proposta documentada - execucao iniciada por fatias de baixo risco (sem mudar layout/fluxo).**
+> - **Fatia anterior (I8 + contraste + I4 parcial):** `CfgWall_Click` morto removido; `AccDim` `#1E6F8F -> #227A9C` (contraste medido: bg 3.43->3.99, texto-sobre-acento 4.75->4.10); tooltips em controles acionaveis (interativos 135/238 -> 170/238; faltam 68, majoritariamente estruturais).
+> - **Fatia atual — clareza operacional (2026-12-15, `[IA-opencode]`):** PREVIEW renomeado `PREVIEW / CONSOLE — ESPELHO DA COMPOSITION` e COMPOSITION `COMPOSITION / PROGRAMA — O QUE VAI À SAÍDA`; `GO LIVE` virou acao com rotulo `VOLTAR` quando a saida ja esta em fullscreen; MATRIX explicita `linha=layer / coluna=cena` com legenda inline; ajuda reestruturada em 8 secoes e os itens Ajuda/Atalhos/DMX saltam para secoes diferentes. Contrato congelado por `UiLabelContractTests` (3 testes). Ver ADR em `DECISIONS.md` e fontes em `REFERENCES.md`.
+> - **Diagnostico geral da UI:** 160 handlers no XAML, **0 ausentes** no code-behind, **0 botoes sem acao** (4 suspeitos eram falso positivo do parser), 39 `MenuItem` com handler presente. O problema relatado nao era wiring morto, era vocabulario ambiguo.
+> - **Validacao:** build Release **0 avisos / 0 erros**; suite **176/176 aprovada** em copia isolada do repositorio (`%LOCALAPPDATA%\Temp\opencode\vj-full-check`) porque o apphost no `bin/Release` original esta travado por `Vj_S0le_0.exe` PID 21948 (instancia elevada; `Stop-Process`/`taskkill /F` negados pelo SO mesmo com autorizacao do usuario). Aviso pre-existente `xUnit1013` em `QlcExportTool.cs` (WIP de outra IA) permanece.
+> - **Working tree (atencao para proxima IA):** alem dos arquivos de UI/README/CHANGELOG/ADRs, ha WIP nao-meu de interop DMX (`Vj_S0le_0/Lighting/LightingConfigWindow.*`, `Vj_S0le_0/Lighting/DmxInput.cs`, `Vj_S0le_0/Lighting/QlcInterop.cs`, `Vj_S0le_0.Tests/LightingInteropTests.cs`, `Vj_S0le_0.Tests/QlcExportTool.cs`). `MainWindow.xaml.cs` chegou a ficar corrompido/mojibake em rodada anterior e foi restaurado do HEAD; nao propagar essa corrupcao.
+> - **Proximo corte (ordem recomendada):** fechar I4 restante (68) e I1 (inspector em 6 abas contextuais, por fatia, build+teste a cada fatia). Separado da UI: `ShaderLibrary/audio-rings.fs` e "sumiram parametros dos shaders" (agente dedicado); conflito DMX<->video diagnosticado como **isolado**, com uma contradicao latente `sl3000` em `LightingModule.SendSerial:766` aguardando decisao humana (ver `AI_HANDOFF.md`, secao Conflitos).
 > A linha de base abaixo foi **medida no código atual** (inventário automatizado
 > sobre `MainWindow.xaml` + `MainWindow.xaml.cs`), e cada item é fundamentado em
 > referência real da comunidade (Resolume, Ableton, MadMapper, TouchDesigner,
@@ -155,10 +161,10 @@ Se alguma resposta for ?n?o?, reescreva a solu??o.
 | Handlers implementados | 194 | `MainWindow.xaml.cs` |
 | Handlers ligados no XAML | 177 |idem |
 | Handlers ligados **por código** (`AddHandler`) | 16 |idem |
-| **Código morto** (implementado, sem referência) | **1** | `CfgWall_Click` |
+| **Codigo morto** (implementado, sem referencia) | **0** (era 1: `CfgWall_Click`, removido 2026-12-15) | `MainWindow.xaml.cs` |
 | Sliders / Combos / TextBoxes / Botões | 48 / 18 / 23 / 99 |idem |
 | Seções `Expander` no inspector | 11 | `ChromeRight` |
-| Tooltips | 144 de 748 (**19 %**) |idem |
+| Tooltips | 144 de 748 (**19 %**) total; interativos (Button/Slider/ComboBox/TextBox/CheckBox/RadioButton/ToggleButton/MenuItem): **170/238 (71 %)** apos fatia I4 parcial (faltam 68) |idem |
 | Concentração no painel `ChromeRight` | **127 controles** (33 % da UI) | 60 `TextBlock`, 23 `Button`, 20 `Slider`, 8 `Expander`, 6 `ComboBox`, 4 `TextBox` |
 | `MappingInspectorPanel` | 33 controles (**15 sliders**) | `ChromeRight` |
 | `GenParamsBox` | 19 controles (**9 sliders**) | `ChromeStrips` |
@@ -195,13 +201,13 @@ conflito perceptual): `100 %` × 3 (`DeckMasterVal`, `LightingMasterText`,
 | acento ciano | `#45D2FF` | **10,7:1 AAA** | `#00F0FF` | **13,2:1 AAA** |
 | acento magenta | `#FF3D9A` | 5,7:1 AA | `#FF2E97` | 5,4:1 AA |
 | verde | `#43E2A0` | 11,3:1 AAA | `#B4FF39` (lime) | **15,4:1 AAA** |
-| **acento dim** | `#1E6F8F` | **3,34:1 — abaixo de AA** ⚠ | — | — |
+| **acento dim** | `#227A9C` (era `#1E6F8F`, 2026-12-15) | ~4.0:1 vs bg / ~4.1:1 texto-sobre-acento (antes 3.43/4.75) | - | - |
 
 > **Achado objetivo:** o brief é **melhor** que o atual em ciano (13,2 vs 10,7) e
 > o lime entra em AAA; o magenta fica em AA nos dois. O único item reprovável
 > hoje é `AccDim` (#1E6F8F) — usado como texto, está em 3,04–3,54:1, abaixo de
 > AA para texto normal. **Ação: `AccDim` sai de uso como texto** (só borda/
-> fill) ou sobe para ≥ `#2E86A8` (4,6:1). Cores do brief são **parcimônia**:
+> AA para texto normal: acao aplicada (2026-12-15) -> `AccDim=#227A9C` (bg 3.99 / texto-sobre-acento 4.10; medido). Regra: acento secundario = selecao/borda/fill, nao texto pequeno. Cores do brief = parcimonia.
 > ciano = estado ativo/seleção, magenta = clip, lime = confirmação/ON.
 
 **Tipografia:** `Segoe UI` 12 (corpo) + estilo `Mono` (Consolas) já existente

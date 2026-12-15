@@ -19,7 +19,8 @@
         <SolidColorBrush x:Key="Muted" Color="#9AB0C6"/>
         <SolidColorBrush x:Key="Faint" Color="#7E93A8"/>
         <SolidColorBrush x:Key="Acc" Color="#45D2FF"/>
-        <SolidColorBrush x:Key="AccDim" Color="#1E6F8F"/>
+        <!-- AccDim: acento secundário (seleção/bordas/fills). #227A9C equilibra contraste vs bg (#0B0E11, ~4.0:1) e legibilidade de texto branco sobre ele (~4.1:1); antes #1E6F8F (3.43/4.75). -->
+        <SolidColorBrush x:Key="AccDim" Color="#227A9C"/>
         <SolidColorBrush x:Key="Green" Color="#43E2A0"/>
         <SolidColorBrush x:Key="Mag" Color="#FF3D9A"/>
         <SolidColorBrush x:Key="Red" Color="#E05A47"/>
@@ -274,58 +275,58 @@
     <DockPanel>
     <Menu DockPanel.Dock="Top" Background="{StaticResource Panel}" Foreground="{StaticResource Text}"
           Padding="6,0" FontSize="11" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1">
-        <MenuItem Header="Arquivo">
-            <MenuItem Header="Novo projeto" Click="NewProjectBtn_Click"/>
-            <MenuItem Header="Abrir projeto..." Click="OpenProjectBtn_Click"/>
+        <MenuItem Header="Arquivo" ToolTip="Projeto: novo, abrir, salvar, reverter">
+            <MenuItem Header="Novo projeto" Click="NewProjectBtn_Click" ToolTip="Cria um novo projeto vazio"/>
+            <MenuItem Header="Abrir projeto..." Click="OpenProjectBtn_Click" ToolTip="Abre um projeto .vjs0le.json do disco"/>
             <Separator/>
-            <MenuItem Header="Salvar" Click="SaveProjectBtn_Click"/>
-            <MenuItem Header="Salvar como..." Click="SaveProjectAsBtn_Click"/>
-            <MenuItem Header="Reverter (voltar ao salvo em disco)" Click="ReopenProjectBtn_Click"/>
+            <MenuItem Header="Salvar" Click="SaveProjectBtn_Click" ToolTip="Salva o projeto atual (Ctrl+S)"/>
+            <MenuItem Header="Salvar como..." Click="SaveProjectAsBtn_Click" ToolTip="Salva o projeto com outro nome/caminho"/>
+            <MenuItem Header="Reverter (voltar ao salvo em disco)" Click="ReopenProjectBtn_Click" ToolTip="Descarta alterações e recarrega o último save do disco"/>
             <Separator/>
-            <MenuItem Header="Sair" Click="ExitMenu_Click"/>
+            <MenuItem Header="Sair" Click="ExitMenu_Click" ToolTip="Fecha o Vj_S0le_0"/>
         </MenuItem>
         <MenuItem x:Name="OptionsMenuRoot" Header="Opcoes" SubmenuOpened="OptionsMenu_SubmenuOpened">
-            <MenuItem Header="REC - Gravar saida (Ctrl+R)" IsCheckable="True" Tag="out:record" Click="OptRecord_Click"/>
-            <MenuItem Header="Tela cheia na saida (F11)" Click="OptFullscreen_Click"/>
-            <MenuItem Header="Carta de teste / test card (T)" IsCheckable="True" Tag="out:testcard" Click="OptTestCard_Click"/>
+            <MenuItem Header="REC - Gravar saida (Ctrl+R)" IsCheckable="True" Tag="out:record" Click="OptRecord_Click" ToolTip="Inicia/para gravação da saída (FFmpeg). Atalho: Ctrl+R"/>
+            <MenuItem Header="Tela cheia na saida (F11)" Click="OptFullscreen_Click" ToolTip="Alterna tela cheia na saída de programa (F11)"/>
+            <MenuItem Header="Carta de teste / test card (T)" IsCheckable="True" Tag="out:testcard" Click="OptTestCard_Click" ToolTip="Mostra carta de teste na saída (T) para calibrar projetor"/>
             <MenuItem x:Name="FxWallItem" Header="Video Wall (varias telas)" IsCheckable="True" Tag="wall" Click="FxToggle_Click"/>
             <Separator/>
-            <MenuItem Header="Qualidade de render" SubmenuOpened="OptionsMenu_SubmenuOpened">
-                <MenuItem Header="Supersampling 1x (nativo)" IsCheckable="True" Tag="scale:1" Click="OptScale_Click"/>
-                <MenuItem Header="Supersampling 1.5x" IsCheckable="True" Tag="scale:1.5" Click="OptScale_Click"/>
-                <MenuItem Header="Supersampling 2x" IsCheckable="True" Tag="scale:2" Click="OptScale_Click"/>
-                <MenuItem Header="Supersampling 4x (max)" IsCheckable="True" Tag="scale:4" Click="OptScale_Click"/>
+            <MenuItem Header="Qualidade de render" SubmenuOpened="OptionsMenu_SubmenuOpened" ToolTip="Supersampling do render (1x = nativo, maior = mais nítido e mais GPU)">
+                <MenuItem Header="Supersampling 1x (nativo)" IsCheckable="True" Tag="scale:1" Click="OptScale_Click" ToolTip="Render em resolução nativa (menor custo de GPU)"/>
+                <MenuItem Header="Supersampling 1.5x" IsCheckable="True" Tag="scale:1.5" Click="OptScale_Click" ToolTip="Render 1.5x (mais nítido, custo moderado de GPU)"/>
+                <MenuItem Header="Supersampling 2x" IsCheckable="True" Tag="scale:2" Click="OptScale_Click" ToolTip="Render 2x (nítido, maior custo de GPU)"/>
+                <MenuItem Header="Supersampling 4x (max)" IsCheckable="True" Tag="scale:4" Click="OptScale_Click" ToolTip="Render 4x (máxima nitidez, alto custo de GPU)"/>
             </MenuItem>
-            <MenuItem Header="Midia (ajuste no quadro)" SubmenuOpened="OptionsMenu_SubmenuOpened">
-                <MenuItem Header="Preencher tela (Fill, corta bordas)" IsCheckable="True" Tag="media:fill" Click="OptMediaMode_Click"/>
-                <MenuItem Header="Ajustar inteiro (Fit, sem cortar)" IsCheckable="True" Tag="media:fit" Click="OptMediaMode_Click"/>
+            <MenuItem Header="Midia (ajuste no quadro)" SubmenuOpened="OptionsMenu_SubmenuOpened" ToolTip="Como a mídia se ajusta ao quadro (fill/fit/...)">
+                <MenuItem Header="Preencher tela (Fill, corta bordas)" IsCheckable="True" Tag="media:fill" Click="OptMediaMode_Click" ToolTip="Fill: preenche a tela cortando bordas se necessário"/>
+                <MenuItem Header="Ajustar inteiro (Fit, sem cortar)" IsCheckable="True" Tag="media:fit" Click="OptMediaMode_Click" ToolTip="Fit: mostra a mídia inteira sem cortar (pode sobrar borda)"/>
             </MenuItem>
         </MenuItem>
-        <MenuItem Header="Configuracoes" SubmenuOpened="OptionsMenu_SubmenuOpened">
-            <MenuItem Header="Drivers e hardware (audio / video / MIDI / NDI)..." Click="DevicesMenu_Click"/>
+        <MenuItem Header="Configuracoes" SubmenuOpened="OptionsMenu_SubmenuOpened" ToolTip="Abre painéis de drivers, hardware e protocolos">
+            <MenuItem Header="Drivers e hardware (audio / video / MIDI / NDI)..." Click="DevicesMenu_Click" ToolTip="Resumo/status de drivers e hardware detectados"/>
             <Separator/>
-            <MenuItem Header="Audio e captura (abrir painel)" Click="CfgAudio_Click"/>
-            <MenuItem Header="Camera / sensores (abrir painel)" Click="CfgCamera_Click"/>
-            <MenuItem Header="Kinect (abrir painel)" Click="CfgKinect_Click"/>
+            <MenuItem Header="Audio e captura (abrir painel)" Click="CfgAudio_Click" ToolTip="Abre painel de áudio/captura"/>
+            <MenuItem Header="Camera / sensores (abrir painel)" Click="CfgCamera_Click" ToolTip="Foca o painel de câmera/sensores"/>
+            <MenuItem Header="Kinect (abrir painel)" Click="CfgKinect_Click" ToolTip="Foca o painel do Kinect"/>
             <Separator/>
-            <MenuItem Header="Protocolos e controle">
-                <MenuItem Header="MIDI / learn (Ctrl+M / mapa)" Click="CfgMidi_Click"/>
-                <MenuItem Header="OSC (abrir painel)" Click="CfgOsc_Click"/>
-                <MenuItem Header="DMX / Iluminacao (SL3000, Lumikit Pro2 RDM, QLC/GrandMA...)..." Click="CfgLight_Click"/>
-                <MenuItem Header="NDI output (rede)" Click="DevNdiOut_Click"/>
+            <MenuItem Header="Protocolos e controle" ToolTip="MIDI, OSC, DMX e NDI">
+                <MenuItem Header="MIDI / learn (Ctrl+M / mapa)" Click="CfgMidi_Click" ToolTip="Abre mapeamento MIDI/learn (Ctrl+M)"/>
+                <MenuItem Header="OSC (abrir painel)" Click="CfgOsc_Click" ToolTip="Foca o painel OSC"/>
+                <MenuItem Header="DMX / Iluminacao (SL3000, Lumikit Pro2 RDM, QLC/GrandMA...)..." Click="CfgLight_Click" ToolTip="Abre configuração DMX/iluminação"/>
+                <MenuItem Header="NDI output (rede)" Click="DevNdiOut_Click" ToolTip="Configura saída NDI pela rede"/>
             </MenuItem>
             <Separator/>
-            <MenuItem Header="Program Out / projetor (abrir painel)" Click="CfgProgramOut_Click"/>
+            <MenuItem Header="Program Out / projetor (abrir painel)" Click="CfgProgramOut_Click" ToolTip="Foca painel da saída de programa/projetor"/>
         </MenuItem>
-        <MenuItem Header="Efeitos" SubmenuOpened="EffectsMenu_SubmenuOpened">
+        <MenuItem Header="Efeitos" SubmenuOpened="EffectsMenu_SubmenuOpened" ToolTip="Shader/FX e generativo">
             <MenuItem x:Name="FxShaderItem" Header="Shader (arquivo GLSL/ISF)" IsCheckable="True" Tag="shader" Click="FxToggle_Click"/>
             <MenuItem x:Name="FxGenItem" Header="Generativo (visual reativo)" IsCheckable="True" Tag="generative" Click="FxToggle_Click"/>
         </MenuItem>
-        <MenuItem Header="Ajuda">
-            <MenuItem Header="Como funciona (guia rapido)" Click="HelpMenu_Click"/>
-            <MenuItem Header="Iluminacao DMX (guia)" Click="DmxHelpMenu_Click"/>
-            <MenuItem Header="Atalhos de teclado" Click="ShortcutsMenu_Click"/>
-            <MenuItem Header="Sobre o Vj_S0le_0" Click="AboutMenu_Click"/>
+        <MenuItem Header="Ajuda" ToolTip="Guia rápido, atalhos e sobre">
+            <MenuItem Header="Como funciona (guia rapido)" Click="HelpMenu_Click" ToolTip="Guia rápido de uso do Vj_S0le_0"/>
+            <MenuItem Header="Iluminacao DMX (guia)" Click="DmxHelpMenu_Click" ToolTip="Guia de iluminação DMX (endereços, perfis, dicas)"/>
+            <MenuItem Header="Atalhos de teclado" Click="ShortcutsMenu_Click" ToolTip="Lista de atalhos de teclado"/>
+            <MenuItem Header="Sobre o Vj_S0le_0" Click="AboutMenu_Click" ToolTip="Versão e informações do projeto"/>
         </MenuItem>
     </Menu>
     <Grid>
@@ -430,13 +431,13 @@
                 </Button>
 
                 <Button x:Name="GoLiveBtn" Grid.Column="7" Style="{StaticResource SegBtnOn}" Margin="0,0,6,0"
-                        Click="GoLiveBtn_Click" ToolTip="Enviar programa para a tela de saida (fullscreen) [F11 alterna]">
+                        Click="GoLiveBtn_Click" ToolTip="GO LIVE envia a COMPOSITION ao projetor (tela 2 se existir; senão tela 1). O PREVIEW fica no console. Clique de novo para voltar. [F11 alterna]">
                     <TextBlock x:Name="GoLiveText" Text="GO LIVE" FontFamily="Consolas" FontSize="9" FontWeight="Bold"/>
                 </Button>
 
                 <Button x:Name="PanicBtn" Grid.Column="8" Click="PanicBtn_Click"
                         Background="{StaticResource Red}" Foreground="White" BorderThickness="0"
-                        Padding="18,0" Margin="0,0,10,0" Cursor="Hand" ToolTip="PANIC: saída preta na hora + desliga FX/piano e pausa o cinema. Clique de novo: a imagem volta (FX seguem desligados até G/S).">
+                        Padding="18,0" Margin="0,0,10,0" Cursor="Hand" ToolTip="PANIC: saída preta na hora + desliga FX/piano e pausa o cinema. Clique de novo: a imagem volta (FX seguem desligados até G/S). Não apaga a iluminação — use BLACKOUT em // LIGHT.">
                     <StackPanel Orientation="Horizontal">
                         <Ellipse Width="5" Height="5" Fill="White" Margin="0,0,6,0"/>
                         <TextBlock Text="PANIC" FontWeight="Bold" FontSize="11"/>
@@ -464,7 +465,8 @@
                     </Grid.RowDefinitions>
                     <Border Padding="12,9" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1">
                         <DockPanel>
-                            <TextBlock Text="// SCENES / COLUMNS" Style="{StaticResource Lbl}" VerticalAlignment="Center"/>
+                            <TextBlock Text="// CENAS / MONITORES" Style="{StaticResource Lbl}" VerticalAlignment="Center"
+                                       ToolTip="Banco de cenas (clique para ativar) e os dois monitores do operador. As colunas de cena ficam na MATRIX, no inspector."/>
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                                 <Button x:Name="AddSceneBtn" Content="+" Style="{StaticResource PanelBtn}"
                                         Padding="6,1" FontSize="10" Margin="0,0,6,0"
@@ -494,17 +496,18 @@
                             <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
                         <Border x:Name="PreviewMonitorCard" Grid.Row="0" Background="#C90E1218"
-                                BorderBrush="{StaticResource Hairline}" BorderThickness="1" CornerRadius="3" Padding="6">
+                                BorderBrush="{StaticResource Hairline}" BorderThickness="1" CornerRadius="3" Padding="6"
+                                ToolTip="Cópia da COMPOSITION no console: serve para conferir o que vai sair. Não é uma cena separada e não altera o projetor.">
                             <Grid>
                                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                                 <DockPanel>
-                                    <TextBlock Text="PREVIEW" Style="{StaticResource Lbl}" Foreground="{StaticResource Acc}"/>
-                                    <TextBlock Text="PRIVATE / EDIT" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}" HorizontalAlignment="Right"/>
+                                    <TextBlock Text="PREVIEW / CONSOLE" Style="{StaticResource Lbl}" Foreground="{StaticResource Acc}"/>
+                                    <TextBlock Text="ESPELHO DA COMPOSITION" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}" HorizontalAlignment="Right"/>
                                 </DockPanel>
                                 <Border Grid.Row="1" Margin="0,5" Background="#331F2B38" BorderBrush="#334455" BorderThickness="1">
                                     <Grid>
                                         <Image x:Name="PreviewMonitorImage" Stretch="UniformToFill" Opacity="0.86" IsHitTestVisible="False"/>
-                                        <TextBlock Text="SOURCE + FX" Style="{StaticResource Mono}" FontSize="9" Foreground="{StaticResource Muted}"
+                                        <TextBlock Text="CÓPIA DA COMPOSITION" Style="{StaticResource Mono}" FontSize="9" Foreground="{StaticResource Muted}"
                                                    HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                         <Border Width="18" Height="18" HorizontalAlignment="Left" VerticalAlignment="Top" BorderBrush="{StaticResource Acc}" BorderThickness="1,0,0,1"/>
                                         <Border Width="18" Height="18" HorizontalAlignment="Right" VerticalAlignment="Bottom" BorderBrush="{StaticResource Acc}" BorderThickness="0,1,1,0"/>
@@ -514,17 +517,18 @@
                             </Grid>
                         </Border>
                         <Border x:Name="CompositionMonitorCard" Grid.Row="2" Background="#C90E1218"
-                                BorderBrush="{StaticResource AccDim}" BorderThickness="1" CornerRadius="3" Padding="6">
+                                BorderBrush="{StaticResource AccDim}" BorderThickness="1" CornerRadius="3" Padding="6"
+                                ToolTip="Resultado final (layers + efeitos + mapeamento). É este frame que vai ao projetor, à gravação e ao NDI.">
                             <Grid>
                                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                                 <DockPanel>
-                                    <TextBlock Text="COMPOSITION" Style="{StaticResource Lbl}" Foreground="{StaticResource Acc}"/>
-                                    <TextBlock Text="MASTER / LIVE" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}" HorizontalAlignment="Right"/>
+                                    <TextBlock Text="COMPOSITION / PROGRAMA" Style="{StaticResource Lbl}" Foreground="{StaticResource Acc}"/>
+                                    <TextBlock Text="O QUE VAI À SAÍDA" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}" HorizontalAlignment="Right"/>
                                 </DockPanel>
                                 <Border Grid.Row="1" Margin="0,5" Background="#33202E29" BorderBrush="#3D625A4A" BorderThickness="1">
                                     <Grid>
                                         <Image x:Name="CompositionMonitorImage" Stretch="UniformToFill" Opacity="0.86" IsHitTestVisible="False"/>
-                                        <TextBlock Text="MAPPING OUTPUT" Style="{StaticResource Mono}" FontSize="9" Foreground="{StaticResource Muted}"
+                                        <TextBlock Text="RESULTADO FINAL (FX + MAPA)" Style="{StaticResource Mono}" FontSize="9" Foreground="{StaticResource Muted}"
                                                    HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                         <Border Width="18" Height="18" HorizontalAlignment="Left" VerticalAlignment="Top" BorderBrush="{StaticResource AccDim}" BorderThickness="1,0,0,1"/>
                                         <Border Width="18" Height="18" HorizontalAlignment="Right" VerticalAlignment="Bottom" BorderBrush="{StaticResource AccDim}" BorderThickness="0,1,1,0"/>
@@ -608,9 +612,9 @@
                         <TextBlock x:Name="VtLabel" Text="L? · MEDIA" Style="{StaticResource Mono}" FontSize="9"
                                    Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="0,0,12,0"/>
                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Button x:Name="VtOnceBtn" Style="{StaticResource SegBtn}" Click="VtModeBtn_Click" Tag="once"><Button.Content><TextBlock Text="ONCE"/></Button.Content></Button>
-                            <Button x:Name="VtLoopBtn" Style="{StaticResource SegBtnOn}" Click="VtModeBtn_Click" Tag="loop"><Button.Content><TextBlock Text="LOOP"/></Button.Content></Button>
-                            <Button x:Name="VtPingBtn" Style="{StaticResource SegBtn}" Click="VtModeBtn_Click" Tag="pingpong"><Button.Content><TextBlock Text="PING-PONG"/></Button.Content></Button>
+                            <Button x:Name="VtOnceBtn" Style="{StaticResource SegBtn}" Click="VtModeBtn_Click" Tag="once" ToolTip="Modo vídeo: toca uma vez e para"><Button.Content><TextBlock Text="ONCE"/></Button.Content></Button>
+                            <Button x:Name="VtLoopBtn" Style="{StaticResource SegBtnOn}" Click="VtModeBtn_Click" Tag="loop" ToolTip="Modo vídeo: repete em loop"><Button.Content><TextBlock Text="LOOP"/></Button.Content></Button>
+                            <Button x:Name="VtPingBtn" Style="{StaticResource SegBtn}" Click="VtModeBtn_Click" Tag="pingpong" ToolTip="Modo vídeo: vai e volta (ping-pong)"><Button.Content><TextBlock Text="PING-PONG"/></Button.Content></Button>
                             <Button x:Name="VtAudioBtn" Style="{StaticResource SegBtn}" Click="VtAudioBtn_Click" Margin="3,0,0,0"
                                     ToolTip="Áudio do clipe: a trilha do arquivo segue o playhead do vídeo (seek/loop/in-out), toca na saída e alimenta os shaders reativos"><Button.Content><TextBlock Text="AUDIO"/></Button.Content></Button>
                         </StackPanel>
@@ -633,7 +637,7 @@
                                            HorizontalAlignment="Right"/>
                             </DockPanel>
                             <Slider x:Name="VtSpeedSlider" Style="{StaticResource ThinSlider}" Minimum="0.25" Maximum="4"
-                                    Value="1" ValueChanged="VtSpeedSlider_ValueChanged"/>
+                                    Value="1" ValueChanged="VtSpeedSlider_ValueChanged" ToolTip="Velocidade de reprodução do vídeo (0.25x a 4x)"/>
                         </StackPanel>
                         <StackPanel Grid.Column="5" VerticalAlignment="Center" Margin="14,0">
                             <DockPanel>
@@ -692,7 +696,7 @@
                                        Margin="6,0,0,0" Width="36"/>
                             <Button x:Name="DeckPanicBtn" Style="{StaticResource SegBtn}" Padding="10,2"
                                     Margin="10,0,0,0" Click="PanicBtn_Click"
-                                    ToolTip="PANIC: saída preta imediata + desliga FX/piano e pausa o cinema. 2º clique: imagem volta (FX seguem off até G/S).">
+                                    ToolTip="PANIC: saída preta imediata + desliga FX/piano e pausa o cinema. 2º clique: imagem volta (FX seguem off até G/S). Não apaga a iluminação — use BLACKOUT em // LIGHT.">
                                 <StackPanel Orientation="Horizontal">
                                     <Ellipse Width="5" Height="5" Fill="{StaticResource Red}" Margin="0,0,5,0"/>
                                     <TextBlock Text="PANIC" FontSize="9" FontWeight="Bold" Foreground="{StaticResource Red}"/>
@@ -861,19 +865,19 @@
                                 </Grid.RowDefinitions>
                                 <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,14,10">
                                     <DockPanel Margin="0,0,0,2"><TextBlock Text="VELOCIDADE (SPEED)" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/><TextBlock x:Name="GenSpeedVal" Text="1.00" Style="{StaticResource Mono}" FontSize="9" HorizontalAlignment="Right"/></DockPanel>
-                                    <Slider x:Name="GenSpeedSlider" Style="{StaticResource ThinSlider}" Minimum="0.05" Maximum="4" Value="1" ValueChanged="GenParamSlider_ValueChanged" Tag="speed"/>
+                                    <Slider x:Name="GenSpeedSlider" Style="{StaticResource ThinSlider}" Minimum="0.05" Maximum="4" Value="1" ValueChanged="GenParamSlider_ValueChanged" Tag="speed" ToolTip="Velocidade da animação do shader generativo"/>
                                 </StackPanel>
                                 <StackPanel Grid.Row="0" Grid.Column="1" Margin="0,0,14,10">
                                     <DockPanel Margin="0,0,0,2"><TextBlock Text="ESCALA (SCALE)" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/><TextBlock x:Name="GenScaleVal" Text="1.00" Style="{StaticResource Mono}" FontSize="9" HorizontalAlignment="Right"/></DockPanel>
-                                    <Slider x:Name="GenScaleSlider" Style="{StaticResource ThinSlider}" Minimum="0.1" Maximum="4" Value="1" ValueChanged="GenParamSlider_ValueChanged" Tag="scale"/>
+                                    <Slider x:Name="GenScaleSlider" Style="{StaticResource ThinSlider}" Minimum="0.1" Maximum="4" Value="1" ValueChanged="GenParamSlider_ValueChanged" Tag="scale" ToolTip="Escala/zoom do padrão do shader generativo"/>
                                 </StackPanel>
                                 <StackPanel Grid.Row="0" Grid.Column="2" Margin="0,0,0,10">
                                     <DockPanel Margin="0,0,0,2"><TextBlock Text="RASTRO (TRAIL)" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/><TextBlock x:Name="GenTrailVal" Text="0.92" Style="{StaticResource Mono}" FontSize="9" HorizontalAlignment="Right"/></DockPanel>
-                                    <Slider x:Name="GenTrailSlider" Style="{StaticResource ThinSlider}" Minimum="0.8" Maximum="0.985" Value="0.92" ValueChanged="GenParamSlider_ValueChanged" Tag="trail"/>
+                                    <Slider x:Name="GenTrailSlider" Style="{StaticResource ThinSlider}" Minimum="0.8" Maximum="0.985" Value="0.92" ValueChanged="GenParamSlider_ValueChanged" Tag="trail" ToolTip="Rastro/persistência do shader generativo (trail)"/>
                                 </StackPanel>
                                 <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,0,14,10">
                                     <DockPanel Margin="0,0,0,2"><TextBlock Text="SEMENTE (SEED)" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/><TextBlock x:Name="GenSeedVal" Text="0" Style="{StaticResource Mono}" FontSize="9" HorizontalAlignment="Right"/></DockPanel>
-                                    <Slider x:Name="GenSeedSlider" Style="{StaticResource ThinSlider}" Minimum="0" Maximum="999" Value="0" ValueChanged="GenParamSlider_ValueChanged" Tag="seed"/>
+                                    <Slider x:Name="GenSeedSlider" Style="{StaticResource ThinSlider}" Minimum="0" Maximum="999" Value="0" ValueChanged="GenParamSlider_ValueChanged" Tag="seed" ToolTip="Semente/variação do padrão do shader generativo"/>
                                 </StackPanel>
                                 <StackPanel Grid.Row="1" Grid.Column="1" Margin="0,0,14,10">
                                     <DockPanel Margin="0,0,0,2"><TextBlock Text="MISTURA (ALPHA)" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/><TextBlock x:Name="GenAlphaVal" Text="1.00" Style="{StaticResource Mono}" FontSize="9" HorizontalAlignment="Right"/></DockPanel>
@@ -1064,7 +1068,7 @@
                                     <StackPanel x:Name="CameraListPanel"/>
                                 </ScrollViewer>
                                 <Button x:Name="CameraRefreshBtn" Content="⟳  procurar cameras" Margin="0,6,0,0"
-                                        Style="{StaticResource PanelBtn}" Padding="6,3" Click="CameraRefresh_Click"/>
+                                        Style="{StaticResource PanelBtn}" Padding="6,3" Click="CameraRefresh_Click" ToolTip="Re-enumera câmeras/dispositivos de vídeo disponíveis"/>
                                 <Button x:Name="CameraOffBtn" Content="⏻  desligar câmera (OFF)" Margin="0,4,0,0"
                                         Style="{StaticResource PanelBtn}" Padding="6,3" Click="CameraOff_Click"
                                         ToolTip="Desliga o aparelho: a imagem some da cena, a câmera é liberada (luz apaga) e o resto da composição fica. Para ligar de novo, clique no nome da câmera na lista."/>
@@ -1505,11 +1509,14 @@
                             <StackPanel x:Name="LayerListPanel" Margin="6,4"/>
                             <Border Padding="12,7" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1">
                                 <DockPanel>
-                                    <TextBlock Text="// MATRIX" Style="{StaticResource Lbl}"/>
+                                    <TextBlock Text="// MATRIX · LINHA=LAYER / COLUNA=CENA" Style="{StaticResource Lbl}"/>
                                     <TextBlock x:Name="MatrixInfoText" Text="0×0" Style="{StaticResource Mono}" FontSize="9"
                                                Foreground="{StaticResource Faint}" HorizontalAlignment="Right"/>
                                 </DockPanel>
                             </Border>
+                            <TextBlock Text="Linha = layer (L01...) · Coluna = cena (01...). Clique no número do topo para ativar a cena; clique na célula para selecionar a layer."
+                                       Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Muted}"
+                                       TextWrapping="Wrap" Margin="10,3,8,0"/>
                             <StackPanel x:Name="LayerMatrixPanel" Margin="8,5,8,6"/>
                             <Border Padding="10,6" Background="#12000000" BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,1">
                                 <TextBlock x:Name="MappingRouteText" Text="Layer → Surface → Slice: --" Style="{StaticResource Mono}"
@@ -1553,7 +1560,7 @@
                                         <TextBlock x:Name="LayerOpacityText" Text="--" Style="{StaticResource Mono}" FontSize="8" HorizontalAlignment="Right"/>
                                     </DockPanel>
                                     <Slider x:Name="LayerOpacitySlider" Style="{StaticResource ThinSlider}" Minimum="0" Maximum="1"
-                                            ValueChanged="MappingInspectorSlider_ValueChanged" Tag="layer-opacity"/>
+                                            ValueChanged="MappingInspectorSlider_ValueChanged" Tag="layer-opacity" ToolTip="Opacidade da camada selecionada (0 = transparente, 1 = opaca)"/>
                                     <DockPanel Margin="0,6,0,2">
                                         <TextBlock Text="LAYER RECT" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/>
                                         <TextBlock x:Name="LayerRectText" Text="--" Style="{StaticResource Mono}" FontSize="8" HorizontalAlignment="Right"/>
@@ -1578,7 +1585,7 @@
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Text="X" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}" VerticalAlignment="Center"/>
                                         <Slider Grid.Column="1" x:Name="LayerRectXSlider" Style="{StaticResource ThinSlider}" Minimum="0" Maximum="1"
-                                                ValueChanged="MappingInspectorSlider_ValueChanged" Tag="layer-rect-x"/>
+                                                ValueChanged="MappingInspectorSlider_ValueChanged" Tag="layer-rect-x" ToolTip="Posição X do recorte/posição da camada na composição"/>
                                     </Grid>
                                     <Grid>
                                         <Grid.ColumnDefinitions>
@@ -1587,7 +1594,7 @@
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Text="Y" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}" VerticalAlignment="Center"/>
                                         <Slider Grid.Column="1" x:Name="LayerRectYSlider" Style="{StaticResource ThinSlider}" Minimum="0" Maximum="1"
-                                                ValueChanged="MappingInspectorSlider_ValueChanged" Tag="layer-rect-y"/>
+                                                ValueChanged="MappingInspectorSlider_ValueChanged" Tag="layer-rect-y" ToolTip="Posição Y do recorte/posição da camada na composição"/>
                                     </Grid>
                                     <Grid>
                                         <Grid.ColumnDefinitions>
@@ -1596,7 +1603,7 @@
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Text="W" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}" VerticalAlignment="Center"/>
                                         <Slider Grid.Column="1" x:Name="LayerRectWSlider" Style="{StaticResource ThinSlider}" Minimum="0.02" Maximum="1"
-                                                ValueChanged="MappingInspectorSlider_ValueChanged" Tag="layer-rect-w"/>
+                                                ValueChanged="MappingInspectorSlider_ValueChanged" Tag="layer-rect-w" ToolTip="Largura do recorte/escala da camada na composição"/>
                                     </Grid>
                                     <Grid>
                                         <Grid.ColumnDefinitions>
@@ -1605,37 +1612,37 @@
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Text="H" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}" VerticalAlignment="Center"/>
                                         <Slider Grid.Column="1" x:Name="LayerRectHSlider" Style="{StaticResource ThinSlider}" Minimum="0.02" Maximum="1"
-                                                ValueChanged="MappingInspectorSlider_ValueChanged" Tag="layer-rect-h"/>
+                                                ValueChanged="MappingInspectorSlider_ValueChanged" Tag="layer-rect-h" ToolTip="Altura do recorte/escala da camada na composição"/>
                                     </Grid>
                                     <DockPanel Margin="0,5,0,2">
                                         <TextBlock Text="SURFACE OPACITY" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/>
                                         <TextBlock x:Name="SurfaceOpacityText" Text="--" Style="{StaticResource Mono}" FontSize="8" HorizontalAlignment="Right"/>
                                     </DockPanel>
                                     <Slider x:Name="SurfaceOpacitySlider" Style="{StaticResource ThinSlider}" Minimum="0" Maximum="1"
-                                            ValueChanged="MappingInspectorSlider_ValueChanged" Tag="surface-opacity"/>
+                                            ValueChanged="MappingInspectorSlider_ValueChanged" Tag="surface-opacity" ToolTip="Opacidade da superfície selecionada no output avançado"/>
                                     <StackPanel Orientation="Horizontal" Margin="0,4,0,5">
                                         <Button x:Name="SurfaceVisibleBtn" Style="{StaticResource SegBtn}" Padding="6,2"
-                                                Click="MappingInspectorBtn_Click" Tag="surface-visible"><TextBlock Text="SURFACE" FontSize="8"/></Button>
+                                                Click="MappingInspectorBtn_Click" Tag="surface-visible" ToolTip="Liga/desliga visibilidade da superfície selecionada"><TextBlock Text="SURFACE" FontSize="8"/></Button>
                                         <Button x:Name="SurfaceMaskBtn" Style="{StaticResource SegBtn}" Padding="6,2"
-                                                Click="MappingInspectorBtn_Click" Tag="surface-mask"><TextBlock Text="MASK" FontSize="8"/></Button>
+                                                Click="MappingInspectorBtn_Click" Tag="surface-mask" ToolTip="Ativa modo de máscara na superfície selecionada (K alterna)"><TextBlock Text="MASK" FontSize="8"/></Button>
                                     </StackPanel>
                                     <DockPanel Margin="0,0,0,2">
                                         <TextBlock Text="SLICE OPACITY" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/>
                                         <TextBlock x:Name="SliceOpacityText" Text="--" Style="{StaticResource Mono}" FontSize="8" HorizontalAlignment="Right"/>
                                     </DockPanel>
                                     <Slider x:Name="SliceOpacitySlider" Style="{StaticResource ThinSlider}" Minimum="0" Maximum="1"
-                                            ValueChanged="MappingInspectorSlider_ValueChanged" Tag="slice-opacity"/>
+                                            ValueChanged="MappingInspectorSlider_ValueChanged" Tag="slice-opacity" ToolTip="Opacidade do slice selecionado no output avançado"/>
                                     <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
                                         <Button x:Name="SliceVisibleBtn" Style="{StaticResource SegBtn}" Padding="6,2"
-                                                Click="MappingInspectorBtn_Click" Tag="slice-visible"><TextBlock Text="SLICE" FontSize="8"/></Button>
+                                                Click="MappingInspectorBtn_Click" Tag="slice-visible" ToolTip="Liga/desliga visibilidade do slice selecionado"><TextBlock Text="SLICE" FontSize="8"/></Button>
                                         <Button x:Name="SliceMaskBtn" Style="{StaticResource SegBtn}" Padding="6,2"
-                                                Click="MappingInspectorBtn_Click" Tag="slice-mask"><TextBlock Text="MASK" FontSize="8"/></Button>
+                                                Click="MappingInspectorBtn_Click" Tag="slice-mask" ToolTip="Ativa modo de máscara no slice selecionado"><TextBlock Text="MASK" FontSize="8"/></Button>
                                         <Button x:Name="InputModeBtn" Style="{StaticResource SegBtn}" Padding="6,2"
-                                                Click="MappingInspectorBtn_Click" Tag="input-mode"><TextBlock Text="INPUT" FontSize="8"/></Button>
+                                                Click="MappingInspectorBtn_Click" Tag="input-mode" ToolTip="Alterna modo de edição de entrada (input/mesh) do slice"><TextBlock Text="INPUT" FontSize="8"/></Button>
                                         <Button x:Name="OutputModeBtn" Style="{StaticResource SegBtn}" Padding="6,2"
-                                                Click="MappingInspectorBtn_Click" Tag="output-mode"><TextBlock Text="OUTPUT" FontSize="8"/></Button>
+                                                Click="MappingInspectorBtn_Click" Tag="output-mode" ToolTip="Alterna modo de edição de saída (output/mesh) do slice"><TextBlock Text="OUTPUT" FontSize="8"/></Button>
                                         <Button x:Name="MeshSmoothBtn" Style="{StaticResource SegBtn}" Padding="6,2"
-                                                Click="MappingInspectorBtn_Click" Tag="mesh-smooth"><TextBlock Text="SMOOTH" FontSize="8"/></Button>
+                                                Click="MappingInspectorBtn_Click" Tag="mesh-smooth" ToolTip="Alterna suavização da malha (mesh smooth) do slice"><TextBlock Text="SMOOTH" FontSize="8"/></Button>
                                         <Button x:Name="MaskAddBtn" Style="{StaticResource SegBtn}" Padding="6,2"
                                                 Click="MappingInspectorBtn_Click" Tag="mask-add" ToolTip="Adiciona vértice no maior lado da máscara"><TextBlock Text="+" FontSize="8"/></Button>
                                         <Button x:Name="MaskDelBtn" Style="{StaticResource SegBtn}" Padding="6,2"
@@ -1647,13 +1654,13 @@
                                                    Foreground="{StaticResource Faint}" HorizontalAlignment="Right"/>
                                     </DockPanel>
                                     <ComboBox x:Name="SliceSourceCombo" FontSize="9" Margin="0,0,0,4"
-                                              SelectionChanged="SliceSourceCombo_SelectionChanged"/>
+                                              SelectionChanged="SliceSourceCombo_SelectionChanged" ToolTip="Fonte de entrada do slice (layer/câmera/vídeo) para este recorte"/>
                                     <DockPanel Margin="0,6,0,2">
                                         <TextBlock Text="MASK FEATHER" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/>
                                         <TextBlock x:Name="MaskFeatherText" Text="--" Style="{StaticResource Mono}" FontSize="8" HorizontalAlignment="Right"/>
                                     </DockPanel>
                                     <Slider x:Name="MaskFeatherSlider" Style="{StaticResource ThinSlider}" Minimum="0" Maximum="0.5"
-                                            ValueChanged="MappingInspectorSlider_ValueChanged" Tag="mask-feather"/>
+                                            ValueChanged="MappingInspectorSlider_ValueChanged" Tag="mask-feather" ToolTip="Suavização da borda da máscara (feather)"/>
                                     <DockPanel Margin="0,6,0,2">
                                         <TextBlock Text="GRID MESH" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/>
                                         <TextBlock x:Name="GridMeshText" Text="-- × --" Style="{StaticResource Mono}" FontSize="8" HorizontalAlignment="Right"/>
@@ -1663,12 +1670,12 @@
                                         <StackPanel Grid.Column="0" Margin="0,0,5,0">
                                             <TextBlock Text="COLS" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/>
                                             <Slider x:Name="GridColumnsSlider" Style="{StaticResource ThinSlider}" Minimum="2" Maximum="16" TickFrequency="1"
-                                                    IsSnapToTickEnabled="True" ValueChanged="MappingInspectorSlider_ValueChanged" Tag="grid-columns"/>
+                                                    IsSnapToTickEnabled="True" ValueChanged="MappingInspectorSlider_ValueChanged" Tag="grid-columns" ToolTip="Número de colunas da grade do mesh/slice"/>
                                         </StackPanel>
                                         <StackPanel Grid.Column="1" Margin="5,0,0,0">
                                             <TextBlock Text="ROWS" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/>
                                             <Slider x:Name="GridRowsSlider" Style="{StaticResource ThinSlider}" Minimum="2" Maximum="16" TickFrequency="1"
-                                                    IsSnapToTickEnabled="True" ValueChanged="MappingInspectorSlider_ValueChanged" Tag="grid-rows"/>
+                                                    IsSnapToTickEnabled="True" ValueChanged="MappingInspectorSlider_ValueChanged" Tag="grid-rows" ToolTip="Número de linhas da grade do mesh/slice"/>
                                         </StackPanel>
                                     </Grid>
                                     <Expander IsExpanded="False" BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,0" Margin="0,6,0,0" Padding="0">
@@ -1682,12 +1689,12 @@
                                                 <StackPanel Grid.Column="0" Margin="0,0,5,0">
                                                     <TextBlock Text="BRIGHT" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/>
                                                     <Slider x:Name="CcBrightnessSlider" Style="{StaticResource ThinSlider}" Minimum="0" Maximum="2"
-                                                            ValueChanged="MappingInspectorSlider_ValueChanged" Tag="cc-brightness"/>
+                                                            ValueChanged="MappingInspectorSlider_ValueChanged" Tag="cc-brightness" ToolTip="Correção de cor: brilho"/>
                                                 </StackPanel>
                                                 <StackPanel Grid.Column="1" Margin="5,0,0,0">
                                                     <TextBlock Text="CONTRAST" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/>
                                                     <Slider x:Name="CcContrastSlider" Style="{StaticResource ThinSlider}" Minimum="0" Maximum="2"
-                                                            ValueChanged="MappingInspectorSlider_ValueChanged" Tag="cc-contrast"/>
+                                                            ValueChanged="MappingInspectorSlider_ValueChanged" Tag="cc-contrast" ToolTip="Correção de cor: contraste"/>
                                                 </StackPanel>
                                             </Grid>
                                             <Grid>
@@ -1697,17 +1704,17 @@
                                                 <StackPanel Grid.Column="0" Margin="0,0,4,0">
                                                     <TextBlock Text="RED" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/>
                                                     <Slider x:Name="CcRedSlider" Style="{StaticResource ThinSlider}" Minimum="0" Maximum="2"
-                                                            ValueChanged="MappingInspectorSlider_ValueChanged" Tag="cc-red"/>
+                                                            ValueChanged="MappingInspectorSlider_ValueChanged" Tag="cc-red" ToolTip="Correção de cor: ganho de vermelho"/>
                                                 </StackPanel>
                                                 <StackPanel Grid.Column="1" Margin="4,0">
                                                     <TextBlock Text="GREEN" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/>
                                                     <Slider x:Name="CcGreenSlider" Style="{StaticResource ThinSlider}" Minimum="0" Maximum="2"
-                                                            ValueChanged="MappingInspectorSlider_ValueChanged" Tag="cc-green"/>
+                                                            ValueChanged="MappingInspectorSlider_ValueChanged" Tag="cc-green" ToolTip="Correção de cor: ganho de verde"/>
                                                 </StackPanel>
                                                 <StackPanel Grid.Column="2" Margin="4,0,0,0">
                                                     <TextBlock Text="BLUE" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/>
                                                     <Slider x:Name="CcBlueSlider" Style="{StaticResource ThinSlider}" Minimum="0" Maximum="2"
-                                                            ValueChanged="MappingInspectorSlider_ValueChanged" Tag="cc-blue"/>
+                                                            ValueChanged="MappingInspectorSlider_ValueChanged" Tag="cc-blue" ToolTip="Correção de cor: ganho de azul"/>
                                                 </StackPanel>
                                             </Grid>
                                         </StackPanel>
@@ -1792,7 +1799,7 @@
                                     <TextBlock x:Name="AudioOutVolText" Text="80%" Style="{StaticResource Mono}" FontSize="9" HorizontalAlignment="Right"/>
                                 </DockPanel>
                                 <Slider x:Name="AudioOutVolSlider" Style="{StaticResource ThinSlider}" Minimum="0" Maximum="125"
-                                        Value="80" ValueChanged="AudioOutVol_ValueChanged"/>
+                                        Value="80" ValueChanged="AudioOutVol_ValueChanged" ToolTip="Volume do monitor de áudio (saída local). Não afeta o áudio do vídeo na saída de programa"/>
                                 <Grid Margin="0,6,0,0">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
@@ -1803,7 +1810,7 @@
                                             <TextBlock x:Name="AudioEqLowText" Text="0dB" Style="{StaticResource Mono}" FontSize="8" HorizontalAlignment="Right"/>
                                         </DockPanel>
                                         <Slider x:Name="AudioEqLowSlider" Style="{StaticResource ThinSlider}" Minimum="-15" Maximum="15"
-                                                TickFrequency="1" IsSnapToTickEnabled="False" Value="0" ValueChanged="AudioEqLow_ValueChanged"/>
+                                                TickFrequency="1" IsSnapToTickEnabled="False" Value="0" ValueChanged="AudioEqLow_ValueChanged" ToolTip="EQ monitor: ganho de graves (Low)"/>
                                     </StackPanel>
                                     <StackPanel Grid.Column="1" Margin="4,0">
                                         <DockPanel>
@@ -1811,7 +1818,7 @@
                                             <TextBlock x:Name="AudioEqMidText" Text="0dB" Style="{StaticResource Mono}" FontSize="8" HorizontalAlignment="Right"/>
                                         </DockPanel>
                                         <Slider x:Name="AudioEqMidSlider" Style="{StaticResource ThinSlider}" Minimum="-15" Maximum="15"
-                                                TickFrequency="1" IsSnapToTickEnabled="False" Value="0" ValueChanged="AudioEqMid_ValueChanged"/>
+                                                TickFrequency="1" IsSnapToTickEnabled="False" Value="0" ValueChanged="AudioEqMid_ValueChanged" ToolTip="EQ monitor: ganho de médios (Mid)"/>
                                     </StackPanel>
                                     <StackPanel Grid.Column="2" Margin="4,0,0,0">
                                         <DockPanel>
@@ -1819,7 +1826,7 @@
                                             <TextBlock x:Name="AudioEqHiText" Text="0dB" Style="{StaticResource Mono}" FontSize="8" HorizontalAlignment="Right"/>
                                         </DockPanel>
                                         <Slider x:Name="AudioEqHiSlider" Style="{StaticResource ThinSlider}" Minimum="-15" Maximum="15"
-                                                TickFrequency="1" IsSnapToTickEnabled="False" Value="0" ValueChanged="AudioEqHi_ValueChanged"/>
+                                                TickFrequency="1" IsSnapToTickEnabled="False" Value="0" ValueChanged="AudioEqHi_ValueChanged" ToolTip="EQ monitor: ganho de agudos (High)"/>
                                     </StackPanel>
                                 </Grid>
                                     </StackPanel>
@@ -1840,30 +1847,30 @@
                                     <TextBlock x:Name="OutScaleText" Text="1.00" Style="{StaticResource Mono}" FontSize="9" HorizontalAlignment="Right"/>
                                 </DockPanel>
                                 <Slider x:Name="OutScaleSlider" Style="{StaticResource ThinSlider}" Minimum="0.25" Maximum="3"
-                                        Value="1" ValueChanged="OutScaleSlider_ValueChanged"/>
+                                        Value="1" ValueChanged="OutScaleSlider_ValueChanged" ToolTip="Escala da saída de programa (zoom no projetor/saída)"/>
                                 <DockPanel Margin="0,6,0,2">
                                     <TextBlock Text="POS X" FontSize="9" FontWeight="SemiBold" Foreground="{StaticResource Muted}"/>
                                     <TextBlock x:Name="OutPosXText" Text="0" Style="{StaticResource Mono}" FontSize="9" HorizontalAlignment="Right"/>
                                 </DockPanel>
                                 <Slider x:Name="OutPosXSlider" Style="{StaticResource ThinSlider}" Minimum="-1" Maximum="1"
-                                        Value="0" ValueChanged="OutPosXSlider_ValueChanged"/>
+                                        Value="0" ValueChanged="OutPosXSlider_ValueChanged" ToolTip="Posição horizontal da saída de programa"/>
                                 <DockPanel Margin="0,6,0,2">
                                     <TextBlock Text="POS Y" FontSize="9" FontWeight="SemiBold" Foreground="{StaticResource Muted}"/>
                                     <TextBlock x:Name="OutPosYText" Text="0" Style="{StaticResource Mono}" FontSize="9" HorizontalAlignment="Right"/>
                                 </DockPanel>
                                 <Slider x:Name="OutPosYSlider" Style="{StaticResource ThinSlider}" Minimum="-1" Maximum="1"
-                                        Value="0" ValueChanged="OutPosYSlider_ValueChanged"/>
+                                        Value="0" ValueChanged="OutPosYSlider_ValueChanged" ToolTip="Posição vertical da saída de programa"/>
                                 <DockPanel Margin="0,6,0,2">
                                     <TextBlock Text="ROT" FontSize="9" FontWeight="SemiBold" Foreground="{StaticResource Muted}"/>
                                     <TextBlock x:Name="OutRotText" Text="0°" Style="{StaticResource Mono}" FontSize="9" HorizontalAlignment="Right"/>
                                 </DockPanel>
                                 <Slider x:Name="OutRotSlider" Style="{StaticResource ThinSlider}" Minimum="-180" Maximum="180"
-                                        Value="0" ValueChanged="OutRotSlider_ValueChanged"/>
+                                        Value="0" ValueChanged="OutRotSlider_ValueChanged" ToolTip="Rotação da saída de programa (graus)"/>
                                 <StackPanel Orientation="Horizontal" Margin="0,6,0,2">
                                     <CheckBox x:Name="OutMirrorXBtn" Content="MIRROR X" FontSize="8" Foreground="{StaticResource Muted}"
-                                              VerticalAlignment="Center" Margin="0,0,10,0" Checked="OutMirror_Changed" Unchecked="OutMirror_Changed"/>
+                                              VerticalAlignment="Center" Margin="0,0,10,0" Checked="OutMirror_Changed" Unchecked="OutMirror_Changed" ToolTip="Espelha a saída de programa no eixo horizontal"/>
                                     <CheckBox x:Name="OutMirrorYBtn" Content="MIRROR Y" FontSize="8" Foreground="{StaticResource Muted}"
-                                              VerticalAlignment="Center" Checked="OutMirror_Changed" Unchecked="OutMirror_Changed"/>
+                                              VerticalAlignment="Center" Checked="OutMirror_Changed" Unchecked="OutMirror_Changed" ToolTip="Espelha a saída de programa no eixo vertical"/>
                                 </StackPanel>
                                 <TextBlock Text="CROP" FontSize="9" FontWeight="SemiBold" Foreground="{StaticResource Muted}" Margin="0,2,0,0"/>
                                 <DockPanel Margin="0,2,0,0">
@@ -1871,17 +1878,17 @@
                                     <TextBlock x:Name="OutCropLText" Text="0%" Style="{StaticResource Mono}" FontSize="8" HorizontalAlignment="Right"/>
                                 </DockPanel>
                                 <Slider x:Name="OutCropLSlider" Style="{StaticResource ThinSlider}" Minimum="0" Maximum="0.45"
-                                        Value="0" ValueChanged="OutCropLSlider_ValueChanged"/>
+                                        Value="0" ValueChanged="OutCropLSlider_ValueChanged" ToolTip="Corte da saída: borda esquerda"/>
                                 <Slider x:Name="OutCropRSlider" Style="{StaticResource ThinSlider}" Minimum="0" Maximum="0.45"
-                                        Value="0" ValueChanged="OutCropRSlider_ValueChanged" Margin="0,-2,0,4"/>
+                                        Value="0" ValueChanged="OutCropRSlider_ValueChanged" Margin="0,-2,0,4" ToolTip="Corte da saída: borda direita"/>
                                 <DockPanel Margin="0,0,0,0">
                                     <TextBlock Text="T / B" FontSize="8" Foreground="{StaticResource Faint}"/>
                                     <TextBlock x:Name="OutCropTText" Text="0%" Style="{StaticResource Mono}" FontSize="8" HorizontalAlignment="Right"/>
                                 </DockPanel>
                                 <Slider x:Name="OutCropTSlider" Style="{StaticResource ThinSlider}" Minimum="0" Maximum="0.45"
-                                        Value="0" ValueChanged="OutCropTSlider_ValueChanged"/>
+                                        Value="0" ValueChanged="OutCropTSlider_ValueChanged" ToolTip="Corte da saída: borda superior"/>
                                 <Slider x:Name="OutCropBSlider" Style="{StaticResource ThinSlider}" Minimum="0" Maximum="0.45"
-                                        Value="0" ValueChanged="OutCropBSlider_ValueChanged" Margin="0,-2,0,4"/>
+                                        Value="0" ValueChanged="OutCropBSlider_ValueChanged" Margin="0,-2,0,4" ToolTip="Corte da saída: borda inferior"/>
                                 <Button Style="{StaticResource PanelBtn}" Margin="0,8,0,0" Click="OutResetBtn_Click"
                                         ToolTip="Volta scale=1 pos=0">
                                     <TextBlock Text="RESET" FontFamily="Consolas" FontSize="9" FontWeight="Bold"
@@ -1920,19 +1927,19 @@
                                 <TextBlock x:Name="PianoDecayText" Text="0.50" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Amber}" HorizontalAlignment="Right"/>
                             </DockPanel>
                             <Slider x:Name="PianoDecaySlider" Style="{StaticResource ThinSlider}" Minimum="0" Maximum="0.95" Value="0.5"
-                                    ValueChanged="PianoParamSlider_ValueChanged" Tag="decay"/>
+                                    ValueChanged="PianoParamSlider_ValueChanged" Tag="decay" ToolTip="Piano Dev: tempo de decaimento da nota"/>
                             <DockPanel Margin="0,2,0,0">
                                 <TextBlock Text="FORCA (VELOCITY)" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}" ToolTip="Força da nota: gesto forte = nota alta (multiplica a velocidade MIDI)"/>
                                 <TextBlock x:Name="PianoVelocityText" Text="20" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Amber}" HorizontalAlignment="Right"/>
                             </DockPanel>
                             <Slider x:Name="PianoVelocitySlider" Style="{StaticResource ThinSlider}" Minimum="1" Maximum="100" Value="20"
-                                    ValueChanged="PianoParamSlider_ValueChanged" Tag="velocity"/>
+                                    ValueChanged="PianoParamSlider_ValueChanged" Tag="velocity" ToolTip="Piano Dev: velocidade (intensidade) da nota"/>
                             <DockPanel Margin="0,2,0,0">
                                 <TextBlock Text="ROOT" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}" ToolTip="Nota base do pad de baixo-esquerda (MIDI 36 = C2, 60 = C4 meio)"/>
                                 <TextBlock x:Name="PianoRootText" Text="36 C2" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Amber}" HorizontalAlignment="Right"/>
                             </DockPanel>
                             <Slider x:Name="PianoRootSlider" Style="{StaticResource ThinSlider}" Minimum="0" Maximum="96" TickFrequency="1" IsSnapToTickEnabled="True" Value="36"
-                                    ValueChanged="PianoParamSlider_ValueChanged" Tag="root"/>
+                                    ValueChanged="PianoParamSlider_ValueChanged" Tag="root" ToolTip="Piano Dev: nota raiz (MIDI note)"/>
                             <DockPanel Margin="0,4,0,0">
                                 <TextBlock Text="GRID" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}" VerticalAlignment="Center"
                                            ToolTip="Tamanho dos quadrados: + = quadrados maiores (menos casas), - = quadrados menores (mais casas)"/>
@@ -2006,7 +2013,7 @@
                     <StackPanel>
                         <TextBlock Text="MAPPING — M ou Esc sai" FontWeight="Bold" Foreground="#FFEB3B"/>
                         <TextBlock x:Name="MappingHintText" Text="" FontFamily="Consolas" TextWrapping="Wrap" MaxWidth="380" Margin="0,4,0,0"/>
-                        <Button Content="Sair (M)" Style="{StaticResource PanelBtn}" Padding="8,2" FontSize="9"
+                        <Button Content="Sair (M)" ToolTip="Fecha a saída de programa e volta ao modo janela (atalho M)" Style="{StaticResource PanelBtn}" Padding="8,2" FontSize="9"
                                 Margin="0,6,0,0" HorizontalAlignment="Right" Click="MappingOverlayExitBtn_Click"/>
                     </StackPanel>
                 </Border>
@@ -2029,7 +2036,7 @@
                     <StackPanel>
                         <TextBlock Text="ADVANCED OUTPUT — Tab alterna | T test card | Esc sai" FontWeight="Bold" Foreground="#FF40E0D0"/>
                         <TextBlock x:Name="AdvancedOutputHintText" Text="" FontFamily="Consolas" TextWrapping="Wrap" MaxWidth="430" Margin="0,4,0,0" Foreground="White"/>
-                        <Button Content="Sair (Esc)" Style="{StaticResource PanelBtn}" Padding="8,2" FontSize="9"
+                        <Button Content="Sair (Esc)" ToolTip="Fecha a saída de programa (atalho Esc)" Style="{StaticResource PanelBtn}" Padding="8,2" FontSize="9"
                                 Margin="0,6,0,0" HorizontalAlignment="Right" Click="AdvancedOutputOverlayExitBtn_Click"/>
                     </StackPanel>
                 </Border>
@@ -2068,15 +2075,15 @@
                     <TextBlock Text="MIDI INPUT" Style="{StaticResource Lbl}" Margin="0,2,0,0"/>
                     <ComboBox x:Name="MidiInCombo" Margin="0,2,0,6"
                               Background="#FF1B1B22" Foreground="{StaticResource Text}"
-                              SelectionChanged="MidiInCombo_SelectionChanged"/>
+                              SelectionChanged="MidiInCombo_SelectionChanged" ToolTip="Dispositivo MIDI de entrada (controlador)"/>
                     <TextBlock Text="MIDI OUTPUT" Style="{StaticResource Lbl}"/>
                     <ComboBox x:Name="MidiOutCombo" Margin="0,2,0,6"
                               Background="#FF1B1B22" Foreground="{StaticResource Text}"
-                              SelectionChanged="MidiOutCombo_SelectionChanged"/>
+                              SelectionChanged="MidiOutCombo_SelectionChanged" ToolTip="Dispositivo MIDI de saída (feedback/clock)"/>
                     <TextBlock Text="AUDIO INPUT (captura / MME)" Style="{StaticResource Lbl}"/>
                     <ComboBox x:Name="AudioInCombo" Margin="0,2,0,6"
                               Background="#FF1B1B22" Foreground="{StaticResource Text}"
-                              SelectionChanged="AudioInCombo_SelectionChanged"/>
+                              SelectionChanged="AudioInCombo_SelectionChanged" ToolTip="Dispositivo de entrada de áudio (captura/análise)"/>
                     <TextBlock Text="NDI OUT (rede)" Style="{StaticResource Lbl}" Margin="0,8,0,0"/>
                     <Button x:Name="DevNdiOutBtn" Style="{StaticResource PanelBtn}" Margin="0,2,0,0"
                             HorizontalContentAlignment="Left" Click="DevNdiOut_Click"
@@ -2085,9 +2092,9 @@
                                Foreground="{StaticResource Muted}" FontSize="9" TextWrapping="Wrap" Margin="0,0,0,8"/>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                         <Button x:Name="DevPianoBtn" Style="{StaticResource PanelBtn}" Margin="0,0,10,0"
-                                Click="DevPiano_Click"><TextBlock Text="PIANO"/></Button>
+                                Click="DevPiano_Click" ToolTip="Abre o Piano Dev (teste de notas/MIDI)"><TextBlock Text="PIANO"/></Button>
                         <Button x:Name="DevAudioBtn" Style="{StaticResource PanelBtn}"
-                                Click="DevAudio_Click"><TextBlock Text="AUDIO"/></Button>
+                                Click="DevAudio_Click" ToolTip="Abre diagnóstico de áudio/dispositivos"><TextBlock Text="AUDIO"/></Button>
                     </StackPanel>
                 </StackPanel>
             </Border>
@@ -2099,7 +2106,7 @@
             <Border Background="{StaticResource Panel}" BorderBrush="{StaticResource Hairline}"
                     BorderThickness="1" CornerRadius="4" Padding="14" Width="600"
                     VerticalAlignment="Center" HorizontalAlignment="Center">
-                <ScrollViewer MaxHeight="580" VerticalScrollBarVisibility="Auto">
+                <ScrollViewer x:Name="HelpScroll" MaxHeight="580" VerticalScrollBarVisibility="Auto">
                     <StackPanel>
                         <DockPanel Margin="0,0,0,8">
                             <TextBlock Text="// COMO FUNCIONA - GUIA RAPIDO" Style="{StaticResource Lbl}" Foreground="{StaticResource Acc}"/>
@@ -2107,63 +2114,77 @@
                                     Click="HelpClose_Click"/>
                         </DockPanel>
 
-                        <TextBlock Text="1. COMECE AQUI (fluxo basico)" Style="{StaticResource Lbl}" Margin="0,4,0,2" Foreground="{StaticResource Acc}"/>
+                        <TextBlock x:Name="HelpSecIntro" Text="1. COMECE AQUI (fluxo do show)" Style="{StaticResource Lbl}" Margin="0,4,0,2" Foreground="{StaticResource Acc}"/>
                         <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="10" Margin="0,0,0,8">
-                            <Run Text="1) Projeto: "/><Run Text="menu Arquivo -> Novo/Abrir. Salve (Ctrl+S) ou 'Salvar como...'. 'Reverter' volta ao ultimo salvo em disco (descarta o que nao salvou)."/><LineBreak/>
-                            <Run Text="2) Conteudo: "/><Run Text="adicione camera/sensores, video local ou Kinect no painel direito (ou Configuracoes -> Camera/Kinect). Cada fonte vira uma LAYER na cena."/><LineBreak/>
-                            <Run Text="3) Compor: "/><Run Text="monte no PREVIEW; quando estiver pronto aperte GO LIVE (ou TAKE) para mandar ao program/projetor."/><LineBreak/>
-                            <Run Text="4) Gravar: "/><Run Text="menu Opcoes -> REC - Gravar saida (Ctrl+R) gera MP4 da saida."/>
+                            <Run Text="1) Projeto: "/><Run Text="Arquivo → Novo/Abrir. Ctrl+S salva; Reverter volta ao último salvo em disco (descarta o que não salvou)."/><LineBreak/>
+                            <Run Text="2) Conteúdo: "/><Run Text="no painel direito (CÂMERA / NDI / VÍDEO / KINECT) cada fonte vira uma LAYER da cena ativa."/><LineBreak/>
+                            <Run Text="3) Compor: "/><Run Text="selecione a layer no inspector e ajuste opacidade, posição e efeitos. O PREVIEW só confirma: edite sempre a cena ativa."/><LineBreak/>
+                            <Run Text="4) Ver no projetor: "/><Run Text="GO LIVE envia a COMPOSITION à tela de saída; clique de novo para voltar ao console. Isso NÃO troca de cena."/><LineBreak/>
+                            <Run Text="5) Trocar o look: "/><Run Text="use o DECK (01-09) ou a MATRIX. CUT/FADE/WIPE definem a transição e o slider, a duração."/><LineBreak/>
+                            <Run Text="6) Gravar: "/><Run Text="Opções → REC (Ctrl+R) grava a COMPOSITION em MP4."/>
                         </TextBlock>
 
-                        <TextBlock Text="2. MENUS (onde fica cada coisa)" Style="{StaticResource Lbl}" Margin="0,4,0,2" Foreground="{StaticResource Acc}"/>
+                        <TextBlock x:Name="HelpSecLayout" Text="2. COMO LER A TELA" Style="{StaticResource Lbl}" Margin="0,4,0,2" Foreground="{StaticResource Acc}"/>
+                        <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="10" Margin="0,0,0,8">
+                            <Run Text="Esquerda  "/><Run Text="banco de CENAS + os dois monitores. PREVIEW é a cópia no console; COMPOSITION é o resultado que sai."/><LineBreak/>
+                            <Run Text="Meio  "/><Run Text="palco OpenGL e DECK: cenas 01-09, transição (CUT/FADE/WIPE) e XFADE/PANIC."/><LineBreak/>
+                            <Run Text="Direita  "/><Run Text="inspector: LAYERS / INSPECTOR (seleção), MATRIX (linha=layer, coluna=cena), MAPPING, SCHEDULE, LUZ e saídas."/><LineBreak/>
+                            <Run Text="Barra superior  "/><Run Text="menus, workspace LIVE/MAPPING e o botão GO LIVE."/>
+                        </TextBlock>
+
+                        <TextBlock x:Name="HelpSecMenus" Text="3. MENUS (onde fica cada coisa)" Style="{StaticResource Lbl}" Margin="0,4,0,2" Foreground="{StaticResource Acc}"/>
                         <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="10" Margin="0,0,0,8">
                             <Run Text="Arquivo  "/><Run Text="Novo, Abrir, Salvar, Salvar como, Reverter (volta ao salvo em disco)."/><LineBreak/>
-                            <Run Text="Opcoes  "/><Run Text="REC/gravar, Tela cheia, Test card, Video Wall e ajustes de render/midia (qualidade e Fill/Fit)."/><LineBreak/>
-                            <Run Text="Configuracoes  "/><Run Text="Tudo de drivers e hardware num lugar so: audio (entrada/monitor/driver de saida WASAPI/MME/ASIO), camera/sensores, Kinect, protocolos (MIDI learn, OSC, DMX/Art-Net/sACN/Serial, NDI output) e Program Out/projetor."/><LineBreak/>
-                            <Run Text="Efeitos  "/><Run Text="Ligar/desligar Shader e Generativo (modulos opcionais; desligado = neutro/pass-through, nao quebra a mixagem)."/>
+                            <Run Text="Opções  "/><Run Text="REC/gravar, Tela cheia, Test card, Vídeo Wall e ajustes de render/mídia (qualidade e Fill/Fit)."/><LineBreak/>
+                            <Run Text="Configurações  "/><Run Text="drivers e hardware num lugar só: áudio (entrada/monitor/driver WASAPI/MME/ASIO), câmera/sensores, Kinect, protocolos (MIDI learn, OSC, DMX/Art-Net/sACN/Serial, NDI) e Program Out/projetor."/><LineBreak/>
+                            <Run Text="Efeitos  "/><Run Text="liga/desliga Shader e Generativo (módulos opcionais; desligados ficam neutros/pass-through)."/><LineBreak/>
+                            <Run Text="Ajuda  "/><Run Text="abre este guia; 'Atalhos' salta para a seção de teclas e 'DMX' salta para a seção de iluminação."/>
                         </TextBlock>
 
-                        <TextBlock Text="3. AUDIO (parametros)" Style="{StaticResource Lbl}" Margin="0,4,0,2" Foreground="{StaticResource Acc}"/>
+                        <TextBlock x:Name="HelpSecAudio" Text="4. ÁUDIO (parâmetros)" Style="{StaticResource Lbl}" Margin="0,4,0,2" Foreground="{StaticResource Acc}"/>
                         <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="10" Margin="0,0,0,8">
-                            <Run Text="VOLUME (monitor)  "/><Run Text="volume da saida de monitor do arquivo local (nao e o ganho de analise)."/><LineBreak/>
-                            <Run Text="GAIN (entrada)  "/><Run Text="ganho do sinal analisado (o que alimenta os shaders/reatividade)."/><LineBreak/>
-                            <Run Text="LOW / MID / HI  "/><Run Text="graves / medios / agudos (EQ do monitor e tambem leitura das bandas). RMS = nivel geral."/><LineBreak/>
-                            <Run Text="Reatividade (R)  "/><Run Text="escala global da resposta ao audio (50-200%). Presets ajustam suavizacao/auto-gain."/>
+                            <Run Text="VOLUME (monitor)  "/><Run Text="volume da saída de monitor do arquivo local (não é o ganho de análise)."/><LineBreak/>
+                            <Run Text="GAIN (entrada)  "/><Run Text="ganho do sinal analisado (alimenta os shaders e a reatividade da luz)."/><LineBreak/>
+                            <Run Text="LOW / MID / HI  "/><Run Text="graves / médios / agudos (EQ do monitor e leitura das bandas). RMS = nível geral."/><LineBreak/>
+                            <Run Text="Reatividade (R)  "/><Run Text="escala global da resposta ao áudio (50-200%). Presets ajustam suavização/auto-gain."/>
                         </TextBlock>
 
-                        <TextBlock Text="4. TELAS E SAIDA" Style="{StaticResource Lbl}" Margin="0,4,0,2" Foreground="{StaticResource Acc}"/>
+                        <TextBlock x:Name="HelpSecTelas" Text="5. PREVIEW × COMPOSITION × PROJETOR" Style="{StaticResource Lbl}" Margin="0,4,0,2" Foreground="{StaticResource Acc}"/>
                         <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="10" Margin="0,0,0,8">
-                            <Run Text="PREVIEW  "/><Run Text="monitor privado (o que voce prepara)."/><LineBreak/>
-                            <Run Text="COMPOSITION / LIVE OUTPUT  "/><Run Text="o que sai no projetor (program). GO LIVE alterna preview->program."/><LineBreak/>
-                            <Run Text="Program Out  "/><Run Text="saida limpa dedicada num display (Configura??es -> Program Out). MASTER escurece a saida (nao afeta preview/gravacao/NDI)."/>
+                            <Run Text="PREVIEW / CONSOLE  "/><Run Text="cópia da COMPOSITION para conferir. Não é uma cena separada: se os dois monitores divergirem, é bug."/><LineBreak/>
+                            <Run Text="COMPOSITION / PROGRAMA  "/><Run Text="layers + efeitos + mapeamento. É este frame que o projetor, a gravação e o NDI recebem."/><LineBreak/>
+                            <Run Text="GO LIVE  "/><Run Text="liga a tela cheia na saída (tela 2 se houver; senão tela 1) e o botão vira VOLTAR. Não troca a cena ativa."/><LineBreak/>
+                            <Run Text="Program Out  "/><Run Text="saída limpa dedicada num display (Configurações → Program Out). Confira sempre no monitor COMPOSITION."/>
                         </TextBlock>
 
-                        <TextBlock Text="5. DECK E CENAS" Style="{StaticResource Lbl}" Margin="0,4,0,2" Foreground="{StaticResource Acc}"/>
+                        <TextBlock x:Name="HelpSecDeck" Text="6. DECK, CENAS E MATRIX" Style="{StaticResource Lbl}" Margin="0,4,0,2" Foreground="{StaticResource Acc}"/>
                         <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="10" Margin="0,0,0,8">
-                            <Run Text="01-09  "/><Run Text="cenas (clique ou teclas 1-9). CUT/FADE/WIPE define a transicao e o slider a duracao (ms)."/><LineBreak/>
-                            <Run Text="XFADE A/B  "/><Run Text="crossfader manual entre duas cenas (nao troca a cena ativa). PANIC = preto/seguro imediato (2o clique devolve imagem; FX seguem desligados)."/>
+                            <Run Text="01-09  "/><Run Text="cenas (clique ou teclas 1-9). CUT/FADE/WIPE define a transição e o slider, a duração (ms)."/><LineBreak/>
+                            <Run Text="MATRIX  "/><Run Text="linha = layer (L01...), coluna = cena (01...). ● = a layer existe na cena; · = vazia. Clique no topo ativa a cena; clique na célula seleciona a layer."/><LineBreak/>
+                            <Run Text="XFADE A/B  "/><Run Text="mescla duas cenas sem trocar a ativa. PANIC = preto/seguro imediato da imagem (2º clique devolve); a luz continua — use BLACKOUT em // LIGHT."/>
                         </TextBlock>
 
-                        <TextBlock Text="6. LAYERS, CAMERA E PROTOCOLOS" Style="{StaticResource Lbl}" Margin="0,4,0,2" Foreground="{StaticResource Acc}"/>
+                        <TextBlock x:Name="HelpSecLayers" Text="7. LAYERS E FONTES" Style="{StaticResource Lbl}" Margin="0,4,0,2" Foreground="{StaticResource Acc}"/>
                         <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="10" Margin="0,0,0,8">
-                            <Run Text="Layers  "/><Run Text="desenham de baixo para cima (a ultima fica na frente). Z-order move frente/tras; opacidade por layer (slider/LYR/MIDI learn)."/><LineBreak/>
-                            <Run Text="Camera / NDI / Kinect  "/><Run Text="viram layers na cena ativa. Kinect: um modo por vez (limite do SDK v1)."/><LineBreak/>
-                            <Run Text="MIDI/OSC/DMX  "/><Run Text="em Configuracoes -> Protocolos. MIDI learn: Ctrl+M (mapa) ou L (opacidade layer 0)."/>
+                            <Run Text="Ordem  "/><Run Text="L01 é o fundo; as layers seguintes são pintadas por cima (a última fica na frente). Z-order move frente/trás."/><LineBreak/>
+                            <Run Text="Escopo  "/><Run Text="opacidade de LAYER não é a mesma de CLIP: o slider da lista controla a layer inteira na cena ativa."/><LineBreak/>
+                            <Run Text="Fontes  "/><Run Text="Câmera / NDI / Kinect viram layers na cena ativa (Kinect: um modo por vez, limite do SDK v1)."/><LineBreak/>
+                            <Run Text="MIDI/OSC  "/><Run Text="em Configurações → Protocolos. MIDI learn: Ctrl+M (mapa) ou L (opacidade da layer 0)."/>
                         </TextBlock>
 
-                        <TextBlock Text="7. ILUMINACAO DMX (luz — modulo separado do video)" Style="{StaticResource Lbl}" Margin="0,4,0,2" Foreground="{StaticResource Acc}"/>
+                        <TextBlock x:Name="HelpSecDmx" Text="8. ILUMINAÇÃO DMX (separada do vídeo)" Style="{StaticResource Lbl}" Margin="0,4,0,2" Foreground="{StaticResource Acc}"/>
                         <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="10" Margin="0,0,0,8">
-                            <Run Text="DMX e' o protocolo que acende lanternas/par LEDs. E' um modulo SEPARADO do video: os shaders nunca sao afetados pela luz, e a luz nunca toca nos shaders (isolamento total)."/><LineBreak/>
-                            <Run Text="Interface  "/><Run Text="Configurações -> DMX / Iluminacao: SL3000 = serial USB (COM, 250k), Lumikit Pro2 RDM = Art-Net pela rede (IP do aparelho), Art-Net/sACN = consoles (QLC+, GrandMA)."/><LineBreak/>
+                            <Run Text="DMX acende lanternas/par LEDs. É um domínio SEPARADO do vídeo: compartilham só as entradas (áudio/sensores); a luz nunca escreve no estado dos shaders nem troca a saída do projetor."/><LineBreak/>
+                            <Run Text="Interface  "/><Run Text="Configurações → DMX / Iluminação: SL3000 = serial USB (COM, 250k), Lumikit Pro2 RDM = Art-Net pela rede (IP do aparelho), Art-Net/sACN = consoles (QLC+, GrandMA)."/><LineBreak/>
                             <Run Text="Fixture  "/><Run Text="cada ParLED tem um ENDERECO DMX inicial (o dip-switch do aparelho). Canais seguintes = funcoes (Dim, R, G, B, W, efeitos)."/><LineBreak/>
                             <Run Text="Patch  "/><Run Text="liga um canal DMX a uma FONTE: audio.low (grave), audio.mid (medio), audio.high (agudo), audio.slow (nivel geral ritmico), const (fixo) etc. Varias fontes no mesmo canal = mistura (combine=add)."/><LineBreak/>
                             <Run Text="Zonas  "/><Run Text="LOW ~20-250 Hz, MID ~250-2000 Hz, HI ~2000-8000 Hz — medidos pelo LightingBandAnalyzer (analise propria da luz, nao mistura com as bandas dos shaders)."/><LineBreak/>
                             <Run Text="Faders // LIGHT  "/><Run Text="MASTER = brilho global; SMOOTH = fade por canal (anti-tremor); SENS = forca da reacao 0-400%."/><LineBreak/>
                             <Run Text="Sonda  "/><Run Text="'Testar endereco' acende um bloco de canais para descobrir qual aparelho fisico responde — use quando um LED nao ligar."/><LineBreak/>
-                            <Run Text="Regra do projeto  "/><Run Text="sem som = sem luz: o dimmer so' abre com audio. BLACKOUT no inspector apaga tudo na hora."/>
+                            <Run Text="Regra do projeto  "/><Run Text="sem som = sem luz: o dimmer só abre com áudio. BLACKOUT no inspector apaga a luz; PANIC apaga só a imagem — são ações separadas por design."/>
                         </TextBlock>
 
-                        <TextBlock Text="ATALHOS ESSENCIAIS" Style="{StaticResource Lbl}" Margin="0,4,0,2" Foreground="{StaticResource Acc}"/>
+                        <TextBlock x:Name="HelpSecShortcuts" Text="ATALHOS ESSENCIAIS" Style="{StaticResource Lbl}" Margin="0,4,0,2" Foreground="{StaticResource Acc}"/>
                         <TextBlock FontFamily="Consolas" FontSize="10" Foreground="{StaticResource Muted}" TextWrapping="Wrap">
                             1-9 cenas | Espaco play/pause | C cinema | N proxima cena | ,/. velocidade | F11 tela cheia | Ctrl+R gravar | G generativo | S shader | P piano | A audio | L learn | Ctrl+M mapa MIDI | ; clock MIDI | Tab paineis | Esc fecha | T test card | W wall | O mapeamento
                         </TextBlock>
