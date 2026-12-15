@@ -69,6 +69,12 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - **2026-12-15 (fatia 2, mesmo dia) — `[IA-devin]`:** SISTEMA subdividida → 5ª aba **SAÍDA** (audio reativo + monitor out/driver + saida/projetor); cabeçalho de abas em 2 linhas (coluna tem 252 px). **Aba contextual por workspace:** `_inspectorTabLive`/`_inspectorTabMapping` lembram a última aba por workspace LIVE/MAP, default MAPA; `WorkspaceModeBtn_Click` → `ApplyWorkspaceInspectorTab`. `CfgAudio_Click` → aba SAÍDA. Build limpo, suíte **179/179** (cópia isolada). Também nesta sessão: fix vídeo de pasta (exts do picker decodificadas no `MediaModule` + `MediaMode=Fit` no `VideoPick_Click` — commit `8337a8d`).
 - **Working tree:** WIP de outras IAs intacto e **não commitado** (`LightingConfigWindow.*`, `DmxInput.cs`, `QlcInterop.cs`, `LightingInteropTests.cs`, `QlcExportTool.cs` — interop DMX schema v21). Este commit staged apenas `MainWindow.xaml`, `MainWindow.xaml.cs`, `UiLabelContractTests.cs` e docs.
 
+### 2026-12-15 — `[IA-devin]` I7 fatia 7: MainWindow.Menus.cs + ReadMainWindowCode
+
+- **Entregue:** menus/devices/ajuda/opções (~178 linhas) → `MainWindow.Menus.cs` + `_devicesPopulating`. Testes de contrato agora leem todos os partials via `ReadMainWindowCode()` (glob `MainWindow*.cs`) — não precisam mais de update manual a cada fatia.
+- **Validação:** suíte **204/204** em `%TEMP%\vjs0le_i4check`.
+- **Próximas fatias I7:** inspector tabs + ApplyProjectToRuntime + fingerprint (~6436→6612 pré-extração), Console UI/deck/layers (cluster grande), smokes (~2500–5560), GL draw.
+
 ### 2026-12-15 — `[IA-devin]` I7 fatia 6: MainWindow.Recording.cs
 
 - **Entregue:** bloco Recording (~227 linhas) → `MainWindow.Recording.cs`. `_recorder`/`_recordArg` ficaram no principal.

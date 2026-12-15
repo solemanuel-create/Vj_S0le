@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using Xunit;
 
 namespace Vj_S0le_0.Tests;
@@ -26,6 +27,14 @@ public class UiLabelContractTests
 
     private static string ReadSource(string relativePath)
         => File.ReadAllText(Path.Combine(RepoRoot(), relativePath));
+
+    // I7: o code-behind virou partial em varios arquivos (MainWindow.*.cs).
+    // Contratos que procuram handlers/metodos devem ler todos juntos.
+    private static string ReadMainWindowCode()
+        => string.Concat(Directory
+            .GetFiles(Path.Combine(RepoRoot(), "Vj_S0le_0"), "MainWindow*.cs")
+            .OrderBy(f => f)
+            .Select(File.ReadAllText));
 
     [Fact]
     public void PreviewAndCompositionUseTheRendererContract()
@@ -92,10 +101,9 @@ public class UiLabelContractTests
     public void UiWorkspaces_AreWired()
     {
         var xaml = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.xaml"));
-        // I7: code-behind virou partial — o domínio workspace mora em
-        // MainWindow.Workspaces.cs; o contrato lê os dois arquivos juntos.
-        var cs = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.xaml.cs")) +
-                 ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.Workspaces.cs"));
+        // I7: code-behind virou partial em MainWindow.*.cs — o contrato
+        // lê todos os partials juntos via ReadMainWindowCode().
+        var cs = ReadMainWindowCode();
         var doc = ReadSource(Path.Combine("Vj_S0le_0", "Project", "ProjectDocument.cs"));
 
         // I5 (schema v24): workspaces de layout — presets embutidos + arranjos
@@ -117,7 +125,7 @@ public class UiLabelContractTests
     public void MatrixColumnHeader_IsTheLookTrigger()
     {
         var xaml = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.xaml"));
-        var cs = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.xaml.cs"));
+        var cs = ReadMainWindowCode();
 
         // I2: a coluna da MATRIX é o trigger do "look" — clique no cabeçalho
         // dispara a cena inteira via SwitchTo (mesmo caminho do TAKE/teclas),
@@ -134,7 +142,7 @@ public class UiLabelContractTests
     public void HelpMenuItemsJumpToTheRequestedSection()
     {
         var xaml = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.xaml"));
-        var cs = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.xaml.cs"));
+        var cs = ReadMainWindowCode();
 
         foreach (var section in new[] { "HelpSecIntro", "HelpSecDmx", "HelpSecShortcuts" })
         {
@@ -162,7 +170,7 @@ public class UiLabelContractTests
     public void InspectorTabsCoverEveryScrollSection()
     {
         var xaml = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.xaml"));
-        var cs = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.xaml.cs"));
+        var cs = ReadMainWindowCode();
 
         // I1 fatias 1-2: abas por visibilidade — todo grupo do scroll precisa
         // estar dentro de um TabPanel*, e o handler precisa cobrir as 5 abas.
@@ -183,7 +191,7 @@ public class UiLabelContractTests
     [Fact]
     public void VideoPickDecodesEveryExtensionItOffersAndKeepsAspect()
     {
-        var xaml = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.xaml.cs"));
+        var xaml = ReadMainWindowCode();
         var media = ReadSource(Path.Combine("Vj_S0le_0", "Media", "MediaModule.cs"));
 
         // O seletor VIDEO LOCAL aceitava .mkv/.wmv/.ts/... mas o MediaModule só
@@ -203,7 +211,7 @@ public class UiLabelContractTests
     public void LayerGenMode_WiredFromPickerToPerLayerFbo()
     {
         var xaml = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.xaml"));
-        var cs = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.xaml.cs"));
+        var cs = ReadMainWindowCode();
         var render = ReadSource(Path.Combine("Vj_S0le_0", "Render", "RenderModule.cs"));
         var doc = ReadSource(Path.Combine("Vj_S0le_0", "Project", "ProjectDocument.cs"));
 
@@ -223,7 +231,7 @@ public class UiLabelContractTests
     public void MonitorLayerBounds_AndFxBadge_AreWired()
     {
         var xaml = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.xaml"));
-        var cs = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.xaml.cs"));
+        var cs = ReadMainWindowCode();
 
         // Separação visual por layer (padrão OBS bounding box / Resolume clip
         // bounds): o PREVIEW precisa do overlay Canvas interativo e dos badges
@@ -243,7 +251,7 @@ public class UiLabelContractTests
     public void LayerFitMode_AndPreviewDrag_AreWired()
     {
         var xaml = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.xaml"));
-        var cs = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.xaml.cs"));
+        var cs = ReadMainWindowCode();
         var scenes = ReadSource(Path.Combine("Vj_S0le_0", "Scenes", "SceneModule.cs"));
         var render = ReadSource(Path.Combine("Vj_S0le_0", "Render", "RenderModule.cs"));
         var doc = ReadSource(Path.Combine("Vj_S0le_0", "Project", "ProjectDocument.cs"));
@@ -267,7 +275,7 @@ public class UiLabelContractTests
     [Fact]
     public void OverlayBoundsTrackVisibleQuad_NotRawRect()
     {
-        var cs = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.xaml.cs"));
+        var cs = ReadMainWindowCode();
 
         // Bug real: em modo "fit" a mídia é letterboxed DENTRO do rect — os
         // handles desenhados no rect ficavam "fora do vídeo". O overlay deve
@@ -283,7 +291,7 @@ public class UiLabelContractTests
     public void LayerChips_AndInspectorGenModes_AreWired()
     {
         var xaml = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.xaml"));
-        var cs = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.xaml.cs"));
+        var cs = ReadMainWindowCode();
 
         // Resolume-style layer deck: chips sobre o preview (select/×/+)
         // e card // GENERATIVE MODE no inspector com os mesmos botões de

@@ -1,0 +1,199 @@
+using System;
+using System.Globalization;
+using System.Windows;
+using System.Windows.Controls;
+using Button = System.Windows.Controls.Button;
+using Brush = System.Windows.Media.Brush;
+using Brushes = System.Windows.Media.Brushes;
+using Vj_S0le_0.Render;
+using Vj_S0le_0.Project;
+
+namespace Vj_S0le_0;
+
+/// <summary>
+/// I7 fatia 7 — chrome de menus: menu bar, devices overlay, ajuda guiada,
+/// menu Opcoes (supersampling/media aspect/fullscreen/record/test card) e
+/// Configuracoes. Extraido de MainWindow.xaml.cs sem mudanca de logica
+/// (partial class). _devicesPopulating migrou junto (uso exclusivo).
+/// </summary>
+public partial class MainWindow
+{
+    // ---- Menu bar + devices panel ----
+
+    private void ExitMenu_Click(object sender, RoutedEventArgs e) => Close();
+
+    private void EffectsMenu_SubmenuOpened(object sender, RoutedEventArgs e)
+    {
+        if (FxShaderItem != null) FxShaderItem.IsChecked = _shader?.Enabled == true;
+        if (FxGenItem != null) FxGenItem.IsChecked = _generative?.Enabled == true;
+        if (FxWallItem != null) FxWallItem.IsChecked = _output?.WallActive == true;
+    }
+
+    private void FxToggle_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not MenuItem item) return;
+        switch (item.Tag as string)
+        {
+            case "shader": _shader?.SetEnabled(_shader.Enabled != true); break;
+            case "generative": _generative?.SetEnabled(_generative.Enabled != true); break;
+            case "piano": _piano?.SetEnabled(_piano.Enabled != true); break;
+            case "audio": _audio?.SetEnabled(_audio.Enabled != true); break;
+            case "wall": ToggleWall(); break;
+        }
+        EffectsMenu_SubmenuOpened(sender, e);
+    }
+
+    private bool _devicesPopulating;
+
+    private void DevicesMenu_Click(object sender, RoutedEventArgs e)
+    {
+        _devicesPopulating = true;
+        try
+        {
+            MidiInCombo.ItemsSource = new[] { "(auto)" }.Concat(_midi?.InputDevices ?? Array.Empty<string>()).ToList();
+            MidiOutCombo.ItemsSource = new[] { "(auto)" }.Concat(_midi?.OutputDevices ?? Array.Empty<string>()).ToList();
+            AudioInCombo.ItemsSource = new[] { "(padrão)" }.Concat(_audio?.InputDeviceNames ?? (IReadOnlyList<string>)Array.Empty<string>()).ToList();
+            MidiInCombo.SelectedItem = string.IsNullOrWhiteSpace(_midi?.Settings.InputDevice) ? "(auto)" : _midi.Settings.InputDevice;
+            MidiOutCombo.SelectedItem = string.IsNullOrWhiteSpace(_midi?.Settings.OutputDevice) ? "(auto)" : _midi.Settings.OutputDevice;
+            AudioInCombo.SelectedItem = string.IsNullOrWhiteSpace(_audio?.Settings.InputDevice) ? "(padrão)" : _audio.Settings.InputDevice;
+        }
+        finally { _devicesPopulating = false; }
+        RefreshDeviceButtons();
+        DevicesOverlay.Visibility = Visibility.Visible;
+        _logger?.Info("[UI] devices panel opened");
+    }
+
+    private void DevicesClose_Click(object sender, RoutedEventArgs e) => DevicesOverlay.Visibility = Visibility.Collapsed;
+
+    private void RefreshDeviceButtons()
+    {
+        DevPianoBtn.Content = $"PIANO {(_piano?.Enabled == true ? "ON" : "OFF")}";
+        DevAudioBtn.Content = $"AUDIO {(_audio?.Enabled == true ? "ON" : "OFF")}";
+        if (DevNdiOutBtn != null)
+            DevNdiOutBtn.Content = new TextBlock
+            {
+                Text = $"NDI OUT {( _ndiSender?.Enabled == true ? "ON" : "OFF")} — '{_ndiSender?.SenderName}'",
+                TextWrapping = TextWrapping.Wrap
+            };
+    }
+
+    private void DevPiano_Click(object sender, RoutedEventArgs e)
+    {
+        _piano?.SetEnabled(_piano.Enabled != true);
+        RefreshDeviceButtons();
+    }
+
+    private void DevAudio_Click(object sender, RoutedEventArgs e)
+    {
+        _audio?.SetEnabled(_audio.Enabled != true);
+        RefreshDeviceButtons();
+    }
+
+    private void MidiInCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_devicesPopulating || MidiInCombo.SelectedItem is not string name) return;
+        _midi?.SetInputDevice(name == "(auto)" ? "" : name);
+    }
+
+    private void MidiOutCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_devicesPopulating || MidiOutCombo.SelectedItem is not string name) return;
+        _midi?.SetOutputDevice(name == "(auto)" ? "" : name);
+    }
+
+    private void AudioInCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_devicesPopulating || AudioInCombo.SelectedItem is not string name) return;
+        _audio?.SetInputDevice(name == "(padrão)" ? "" : name);
+    }
+
+    /// <summary>
+    /// Abre o guia didático e salta para a seção pedida pelo menu. Antes os
+    /// três itens (Ajuda/Atalhos/DMX) abriam o mesmo topo do overlay, então o
+    /// usuário tinha de rolar ~600 px e não encontrava a explicação.
+    /// </summary>
+    private void ShowHelp(FrameworkElement? section = null)
+    {
+        if (HelpOverlay == null) return;
+        HelpOverlay.Visibility = Visibility.Visible;
+        if (section == null) return;
+        HelpOverlay.UpdateLayout();
+        section.BringIntoView();
+    }
+
+    private void ShortcutsMenu_Click(object sender, RoutedEventArgs e) => ShowHelp(HelpSecShortcuts);
+
+    private void HelpMenu_Click(object sender, RoutedEventArgs e) => ShowHelp(HelpSecIntro);
+
+    private void DmxHelpMenu_Click(object sender, RoutedEventArgs e) => ShowHelp(HelpSecDmx);
+
+    // ---- Opções menu: supersampling, media aspect, monitor size, devices ----
+
+    private void OptionsMenu_SubmenuOpened(object sender, RoutedEventArgs e) => SyncOptionsMenu();
+
+    private void SyncOptionsMenu()
+    {
+        if (OptionsMenuRoot == null) return;
+        var scale = _render?.RenderScale ?? 1f;
+        var mode = _render?.MediaMode ?? Vj_S0le_0.Render.MediaFillMode.Fill;
+        foreach (var item in OptionsMenuRoot.Items.OfType<MenuItem>())
+            SyncOptionItem(item, scale, mode);
+    }
+
+    private void SyncOptionItem(MenuItem item, float scale, Vj_S0le_0.Render.MediaFillMode mode)
+    {
+        if (item.Tag is string tag)
+        {
+            if (tag.StartsWith("scale:", StringComparison.Ordinal)
+                && float.TryParse(tag[6..], System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out var s))
+                item.IsChecked = Math.Abs(scale - s) < 0.01f;
+            else if (tag == "media:fill") item.IsChecked = mode == Vj_S0le_0.Render.MediaFillMode.Fill;
+            else if (tag == "media:fit") item.IsChecked = mode == Vj_S0le_0.Render.MediaFillMode.Fit;
+            else if (tag == "out:record") item.IsChecked = _recorder is { IsRecording: true };
+            else if (tag == "out:testcard") item.IsChecked = _advancedOutput?.TestCardEnabled == true;
+            else if (tag == "wall" || tag == "wallcfg") item.IsChecked = _output?.WallActive == true;        }
+        foreach (var sub in item.Items.OfType<MenuItem>()) SyncOptionItem(sub, scale, mode);
+    }
+
+    private void OptScale_Click(object sender, RoutedEventArgs e)
+    {
+        if (_render == null || sender is not MenuItem { Tag: string tag } || !tag.StartsWith("scale:", StringComparison.Ordinal)) return;
+        if (!float.TryParse(tag[6..], System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out var s)) return;
+        _render.RenderScale = Math.Clamp(s, 1f, 4f);
+        SyncOptionsMenu();
+        StatusText.Text = $"Status: supersampling {_render.RenderScale:0.##}x";
+    }
+
+    private void OptMediaMode_Click(object sender, RoutedEventArgs e)
+    {
+        if (_render == null || sender is not MenuItem { Tag: string tag }) return;
+        _render.MediaMode = tag == "media:fit"
+            ? Vj_S0le_0.Render.MediaFillMode.Fit
+            : Vj_S0le_0.Render.MediaFillMode.Fill;
+        SyncOptionsMenu();
+        StatusText.Text = $"Status: mídia {_render.MediaMode}";
+    }
+
+    private void OptFullscreen_Click(object sender, RoutedEventArgs e)
+    {
+        if (_output != null) _output.ToggleFullscreen();
+    }
+
+    private void OptRecord_Click(object sender, RoutedEventArgs e) => ToggleRecording();
+
+    private void ToggleTestCard()
+    {
+        if (_advancedOutput == null) return;
+        _advancedOutput.SetTestCard(!_advancedOutput.TestCardEnabled);
+        StatusText.Text = $"Status: test card {(_advancedOutput.TestCardEnabled ? "on" : "off")}";
+    }
+
+    private void OptTestCard_Click(object sender, RoutedEventArgs e)
+    {
+        if (_advancedOutput != null) ToggleTestCard();
+        SyncOptionsMenu();
+    }
+
+}
