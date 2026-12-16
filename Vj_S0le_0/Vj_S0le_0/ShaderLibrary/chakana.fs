@@ -84,20 +84,34 @@ float sdEllipse(vec2 p, vec2 ab)
 float sdCircle(vec2 p, float r) { return length(p) - r; }
 
 // Pre-Columbian frog, front view (Moche stirrup-spout effigy grammar):
-// plump seated body, two bulging eyes, wide mouth arc, folded haunches with
-// webbed feet, ochre spotted dorsum. Returns vec2(distance, partId):
-// part 0 body, 1 haunch/foot, 2 eye white, 3 pupil, 4 mouth, 5 spot.
-vec2 frogSDF(vec2 p, float breathe, float blink)
+// plump seated body, bulging eyes, wide mouth arc, folded haunches with
+// webbed feet, ochre spotted dorsum, inflating throat sac. Returns
+// vec2(distance, partId): 0 body, 1 haunch/foot, 2 eye white, 3 pupil,
+// 4 mouth, 5 spot, 6 throat.
+// Reatividade interna (pedido do usuario - rana bem mais viva):
+//   croak  (mids)  -> boca abre (o coaxar)
+//   dart   (highs) -> pupilas olham de um lado p/ outro
+//   spotJit/spotOff (mids) -> spots dancam na pele
+//   throat (low+mids) -> saco vocal infla com o grave
+vec2 frogSDF(vec2 p, float breathe, float blink, float croak, float throat,
+              float dart, float spotJit, vec2 spotOff)
 {
     vec2 best = vec2(1e9, 0.0);
 
-    // Body — tall plump ellipse, breathes with the bass.
+    // Body - tall plump ellipse, breathes with the bass.
     vec2 pb = p - vec2(0.0, -0.02);
     pb.y /= breathe;
     float dBody = sdEllipse(pb, vec2(0.40, 0.46));
     best = dBody < best.x ? vec2(dBody, 0.0) : best;
 
-    // Folded hind legs — two haunch ellipses flaring at the base.
+    // Throat sac - the frog's song: inflates with bass, pulses on mids.
+    float throatS = throat * (0.75 + 0.25 * sin(p.y * 4.0));
+    vec2 pt = p - vec2(0.0, -0.30);
+    pt.y /= max(breathe * (1.0 + throat * 0.35), 0.2);
+    float dThroat = sdEllipse(pt, vec2(0.17 + throatS * 0.06, 0.14 + throatS * 0.07));
+    best = dThroat < best.x ? vec2(dThroat, 6.0) : best;
+
+    // Folded hind legs - two haunch ellipses flaring at the base.
     vec2 pl1 = p - vec2(-0.34, -0.52);
     pl1.y /= breathe;
     float dLeg1 = sdEllipse(pl1, vec2(0.20, 0.16));
@@ -107,13 +121,13 @@ vec2 frogSDF(vec2 p, float breathe, float blink)
     float dLeg2 = sdEllipse(pl2, vec2(0.20, 0.16));
     best = dLeg2 < best.x ? vec2(dLeg2, 1.0) : best;
 
-    // Webbed feet — splayed tips at the bottom corners.
+    // Webbed feet - splayed tips at the bottom corners.
     float dFoot1 = sdCircle(p - vec2(-0.46, -0.66), 0.11);
     best = dFoot1 < best.x ? vec2(dFoot1, 1.0) : best;
     float dFoot2 = sdCircle(p - vec2(0.46, -0.66), 0.11);
     best = dFoot2 < best.x ? vec2(dFoot2, 1.0) : best;
 
-    // Eyes — bulging circles up top; blink squashes them vertically.
+    // Eyes - bulging circles up top; blink squashes them vertically.
     vec2 pe1 = p - vec2(-0.155, 0.30);
     pe1.y /= max(blink, 0.08);
     float dEye1 = sdCircle(pe1, 0.135);
@@ -123,29 +137,35 @@ vec2 frogSDF(vec2 p, float breathe, float blink)
     float dEye2 = sdCircle(pe2, 0.135);
     best = dEye2 < best.x ? vec2(dEye2, 2.0) : best;
 
-    // Pupils — dark cores inside the eyes.
-    vec2 pp1 = p - vec2(-0.155, 0.30);
+    // Pupils - dart with the highs (the frog "listens" to the treble).
+    vec2 dartOff = vec2(dart * 0.045, dart * 0.025);
+    vec2 pp1 = p - vec2(-0.155, 0.30) - dartOff;
     pp1.y /= max(blink, 0.08);
     float dPup1 = sdCircle(pp1, 0.055);
     best = dPup1 < best.x ? vec2(dPup1, 3.0) : best;
-    vec2 pp2 = p - vec2(0.155, 0.30);
+    vec2 pp2 = p - vec2(0.155, 0.30) + dartOff;
     pp2.y /= max(blink, 0.08);
     float dPup2 = sdCircle(pp2, 0.055);
     best = dPup2 < best.x ? vec2(dPup2, 3.0) : best;
 
-    // Mouth — wide gentle arc (thin ellipse ring) across the face.
-    float dMouth = sdEllipse(p - vec2(0.0, -0.02), vec2(0.30, 0.11));
-    if (abs(dMouth) < 0.025 && p.y < 0.12)
+    // Mouth - wide arc that OPENS on the mids (the croak).
+    float mouthOpen = 0.11 + croak * 0.09;
+    float mouthY = -0.02 - croak * 0.03;
+    float dMouth = sdEllipse(p - vec2(0.0, mouthY), vec2(0.30, mouthOpen));
+    if (abs(dMouth) < 0.025 + croak * 0.015 && p.y < 0.12)
         best = vec2(min(best.x, abs(dMouth) - 0.012), 4.0);
 
-    // Spots — Moche dotted dorsum: grid of ochre dots clipped to the body.
+    // Spots - Moche dotted dorsum: grid of ochre dots clipped to the body.
     // They recolor the body interior (keep body distance) rather than
     // competing in the SDF min, so the silhouette stays the frog's.
+    // spotOff/spotJit: mids make the spots dance across the skin.
     if (best.y < 0.5 && dBody < 0.02)
     {
-        vec2 cell = floor((p + 0.5) * 9.0);
-        vec2 cf = fract((p + 0.5) * 9.0) - 0.5;
-        float spotOn = step(0.62, hash21(cell)) * step(length(cf), 0.16);
+        vec2 ps = p + spotOff;
+        vec2 cell = floor((ps + 0.5) * (9.0 - spotJit * 2.0));
+        vec2 cf = fract((ps + 0.5) * (9.0 - spotJit * 2.0)) - 0.5;
+        float onThresh = 0.62 - spotJit * 0.22;
+        float spotOn = step(onThresh, hash21(cell)) * step(length(cf), 0.16);
         if (spotOn > 0.5 && length(cf) < 0.05)
             best.y = 5.0;
     }
@@ -246,15 +266,28 @@ void main()
     vec2 pSym = rr > 1e-4 ? vec2(cos(angFold), sin(angFold)) * rr : p;
 
     // Frog extras: bass breathing + blink (every ~14 s, 0.18 s close).
-    float breathe = 1.0 + u_audio_low * 0.10 + u_audio_low_n * 0.12
+    // LOW = respiração + hop no kick; throat = grave+médios (o coaxar).
+    float breathe = 1.0 + u_audio_low * 0.14 + u_audio_low_n * 0.16
+                  + beatEnv * 0.05
                   + 0.02 * sin(u_time * (1.2 + u_audio_mid * 3.0) * speedMul);
     float blinkPh = fract(u_time * 0.071);
     float blink = 1.0 - 0.85 * smoothstep(0.965, 0.975, blinkPh)
                       * (1.0 - smoothstep(0.985, 0.995, blinkPh));
 
-    // Frog SDF in its own space (slightly lower, wider stance).
-    vec2 pf = pSym * vec2(1.0, 1.0) - vec2(0.0, 0.02);
-    vec2 frog = frogSDF(pf, breathe, blink);
+    // Drivers internos da rana (contrato de banda estendido):
+    float croak = clamp(u_audio_mid * 0.85 + u_audio_mid_n * 1.1, 0.0, 1.0);
+    float throat = clamp(u_audio_low * 0.9 + u_audio_low_n * 1.2 + croak * 0.5, 0.0, 1.4);
+    float dart = sin(u_time * 2.3) * 0.5 + sin(u_time * 3.7 + 1.7) * 0.5;
+    dart *= clamp(u_audio_high * 0.9 + u_audio_high_n * 1.2, 0.0, 1.2);
+    float spotJit = croak;
+    vec2 spotOff = vec2(sin(u_time * 5.0), cos(u_time * 4.3)) * spotJit * 0.10;
+
+    // Frog SDF in its OWN unfolded space — the radial symmetry fold that
+    // multiplies the chakana was shredding the frog's bilateral silhouette
+    // (eyes/mouth/spots became a mandala). The frog stays readable.
+    vec2 pf = (p - vec2(0.0, 0.02)) * 1.14;
+    pf.y -= beatEnv * 0.05; // hop sutil no kick
+    vec2 frog = frogSDF(pf, breathe, blink, croak, throat, dart, spotJit, spotOff);
     float dFrog = frog.x;
 
     // Chakana SDF: rotates with bass kick + beat, scales with mid.
@@ -286,6 +319,7 @@ void main()
     frogCol = mix(frogCol, vec3(0.10, 0.06, 0.05), step(2.5, frog.y));          // pupils
     frogCol = mix(frogCol, vec3(0.25, 0.10, 0.06), step(3.5, frog.y));          // mouth
     frogCol = mix(frogCol, vec3(0.62, 0.34, 0.10), step(4.5, frog.y));          // spots ochre
+    frogCol = mix(frogCol, vec3(0.98, 0.88, 0.66), step(5.5, frog.y));          // throat sac pale
 
     // Eye glint follows the high band — "the frog hears the treble".
     float glint = step(1.5, frog.y) * step(2.5, frog.y) * u_audio_high_n;
@@ -320,8 +354,9 @@ void main()
                    iconCol.r * hsn + iconCol.g * hcs,
                    iconCol.b);
 
-    col = mix(col, iconCol * 0.75, fill * 0.55);
-    col = mix(col, iconCol * (1.1 + u_audio_amp * 0.4), outline);
+    // fill mais presente — a rana precisa ler de longe na parede
+    col = mix(col, iconCol * 0.85, fill * 0.72);
+    col = mix(col, iconCol * (1.15 + u_audio_amp * 0.4), outline);
 
     // Chakana-only details (fade in with mS): orbiting beat ticks + core glow.
     float tickAng = u_beat_phase * 6.28318 - 1.5707;

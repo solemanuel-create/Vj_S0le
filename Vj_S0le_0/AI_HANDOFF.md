@@ -19,6 +19,13 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - **Vídeo local:** corrigido vazamento de `MediaMode` global. Arquivo adicionado recebe `FitMode="fit"` na layer e o import não toca nas layers existentes. WPF `NaturalVideoWidth` é pixel width; PAR/DAR não quadrado permanece hipótese até receber o arquivo que distorce. Preservar fronteiras: vídeo/shaders não fazem I/O DMX; `Lighting-DMX` continua com snapshot imutável e thread própria.
 - **Validação UI:** conferir primeiro-uso em `PERFORMANCE/CLIP GRID`, textos longos, muitas colunas, navegação LISTA↔GRID e sizing em 768p/125% DPI; validar visualmente o vídeo local com o arquivo original do usuário (PAR/DAR ainda pendente). Fontes e decisões em ADR-013/014/015 e `REFERENCES.md`.
 
+### 2026-12-16 — `[IA-devin]` chakana.fs v3: rana legível + reativa
+
+- **Bug visual reportado:** "ainda não dá para ver a rana". Causa: `pSym` (fold radial de simetria até 8×) alimentava o SDF da rana junto com o da chakana — a silhueta bilateral virava mandala. Fix: rana em coords próprias (`pf` sem fold), fold só na chakana.
+- **Legibilidade:** escala 1.14×, `fill*0.72` (era 0.55), outline ×1.15.
+- **Reatividade nova:** `frogSDF` ganhou params `croak/throat/dart/spotJit/spotOff` — garganta infla com LOW+MID (partId 6, creme), boca abre com MID, pupilas olham com HI, spots dançam com MID, hop no beat. Assinatura da função mudou — se outra IA tocar frogSDF, atualizar a chamada no main.
+- Verificado: compile ok no hardware; copiado p/ bin/Debug e bin/Release shaders/.
+
 ### 2026-12-16 — `[IA-devin]` tunnel.fs: mergulho dark/sóbrio reativo ao grave
 
 - **Pedido do usuário:** shader extra no ciclo do S — túnel psicodélico em loop, dark e sóbrio, reação FORTE aos baixos, sensação de ir para dentro.
