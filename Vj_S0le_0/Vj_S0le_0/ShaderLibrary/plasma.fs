@@ -210,9 +210,11 @@ void main()
         col += vc * 0.03;
         // FUSAO REAL (mascara, estilo Resolume mask/track matte):
         // a silhueta/movimento/luz da camera aparece DENTRO do visual.
-        float camMask = clamp(camE * 1.8 + camM * 1.8
-                            + smoothstep(0.16, 0.55, camL) * 0.9, 0.0, 1.0);
-        col = mix(col, cam * (0.55 + 0.80 * camL), camMask * 0.48);
+                // presenca base: a camera aparece suavemente no frame inteiro
+        col = mix(col, cam * (0.50 + 0.70 * camL), 0.12);
+        float camMask = clamp(camE * 2.0 + camM * 2.0
+                            + smoothstep(0.12, 0.50, camL) * 0.9, 0.0, 1.0);
+        col = mix(col, cam * (0.55 + 0.80 * camL), camMask * 0.55);
         // outline glow: o contorno da pessoa vira luz fria
         col += vec3(0.45, 0.70, 1.00) * camE * 0.18;
 

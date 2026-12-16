@@ -19,6 +19,13 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - **Vídeo local:** corrigido vazamento de `MediaMode` global. Arquivo adicionado recebe `FitMode="fit"` na layer e o import não toca nas layers existentes. WPF `NaturalVideoWidth` é pixel width; PAR/DAR não quadrado permanece hipótese até receber o arquivo que distorce. Preservar fronteiras: vídeo/shaders não fazem I/O DMX; `Lighting-DMX` continua com snapshot imutável e thread própria.
 - **Validação UI:** conferir primeiro-uso em `PERFORMANCE/CLIP GRID`, textos longos, muitas colunas, navegação LISTA↔GRID e sizing em 768p/125% DPI; validar visualmente o vídeo local com o arquivo original do usuário (PAR/DAR ainda pendente). Fontes e decisões em ADR-013/014/015 e `REFERENCES.md`.
 
+### 2026-12-16 — `[IA-devin]` camera presence base + mask reforcada
+
+- **Feedback:** "alguns nao misturam" — pesos 0.32-0.48 + camMask~0 em cena estatica/escura.
+- **Fix:** duas camadas por shader — `mix(col, cam*grade, 0.12)` base (camera visivel no frame todo) + mascara reforcada (camE/camM *2.0, luma smoothstep(0.12,0.50), peso 0.42-0.55). Todo shader agora mostra a camera.
+- **Pegadinha:** tunnel.fs e isf-gradient.isf tem line-endings diferentes — regex python com \n nao casa; usar edit tool direto.
+- Verificado: compile ok x9; copiado p/ Debug+Release shaders/.
+
 ### 2026-12-16 — `[IA-devin]` camera mask: fusao real (silhueta dentro do visual)
 
 - **Feedback:** features por-pixel ainda sutis — "so' um parece glitch de VHS". Causa: tint/warp nao mostra a IMAGEM da camera.
