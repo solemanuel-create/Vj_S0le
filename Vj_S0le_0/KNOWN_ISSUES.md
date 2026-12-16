@@ -61,6 +61,40 @@ thread GL (a thread de decode continua dona de `_yPlane`/`_uvPlane`).
 
 ## Hardware — Kinect v1 / áudio do sistema
 
+### [CONHECIDO] MME não expõe a taxa nativa do device — resample do driver derruba a sincronia
+
+**Problema:**
+O MME (`waveIn`) publica em `WAVEINCAPS.dwFormats` **quais** formatos o
+device suporta, mas **não** em qual taxa ele está *agora*. O Studio 24c
+(`Linha (Studio 24c)`) anuncia `48k/44.1k` e `caps_channels=2`, e a taxa
+segue a DAW/Universal Control.
+
+**Impacto:**
+Se a DAW estiver a 48 kHz e o app abre a 48 kHz → nativo, sem resample.
+Se a DAW estiver a 44,1 kHz e o app abre a 48 kHz → o **driver do Windows
+resampleia**: aparece um atraso extra e os onsets ficam borrados — o visual
+"atrasa" em relação ao som. Como a capability bits agora é negociada
+(2026-12-16), o app abre na taxa que o device anuncia, mas **não consegue
+saber qual é a taxa nativa**.
+
+**Workaround (o que já funciona):**
+Alinhar a **DAW e a interface em 48 kHz** e rodar o app com o log conferindo
+`Input open '...' rate=48000`. O log em `Debug` avisa quando o device
+anuncia mais de uma taxa.
+
+**Próximos passos:**
+- Migrar a captura para **WASAPI shared** (o projeto já usa NAudio 3.3.0
+  para a saída): o `IAudioClient` expõe o mix format nativo do endpoint, o
+  que permite abrir na taxa real e ainda ler o nome amigável do device.
+  Trade-off: mais uma dependência do caminho de captura e risco de regressão
+  no audio que hoje está validado com o Studio 24c.
+- Alternativa mais leve: ler a taxa nativa por **ASIO** (já há `NAudio.Asio`
+  no projeto) só para *diagnóstico*, mantendo o MME como captura.
+
+**Status:** ABERTO — requer decisão do artista (migração de backend de captura).
+
+---
+
 ### [ABERTO] Audiosrv (Windows Audio) em crash-loop — mata toda captura de áudio
 
 **Problema:**  

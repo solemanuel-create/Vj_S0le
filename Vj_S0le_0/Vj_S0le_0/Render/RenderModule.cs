@@ -1930,6 +1930,15 @@ void main()
             SetShaderUniform(gl, "u_audio_rms", Math.Clamp(_audio.RawRms * react, 0f, 1f));
             SetShaderUniform(gl, "u_pitch_hz", _audio.PitchHz);
             SetShaderUniform(gl, "u_pitch_conf", _audio.PitchConfidence);
+            // Sinais novos (aditivos): bandas normalizadas no auto-range
+            // (independentes do nivel absoluto da mesa) e fase de compasso
+            // (so com lock de BPM confiavel). As bandas brutas acima ficam
+            // intactas — shaders ja calibrados nao mudam de comportamento.
+            SetShaderUniform(gl, "u_audio_low_n", Math.Clamp(_audio.NormLow * react, 0f, 1f));
+            SetShaderUniform(gl, "u_audio_mid_n", Math.Clamp(_audio.NormMid * react, 0f, 1f));
+            SetShaderUniform(gl, "u_audio_high_n", Math.Clamp(_audio.NormHigh * react, 0f, 1f));
+            SetShaderUniform(gl, "u_beat_phase", _audio.BeatPhase);
+            SetShaderUniform(gl, "u_bpm", (float)_audio.Bpm);
         }
         var ks = CurrentKinectStats();
         SetShaderUniform(gl, "u_kinect_level", ks.Level);
@@ -2084,6 +2093,7 @@ void main()
             "u_audio_burst", "u_audio_amp", "u_audio_hue",
             "u_audio_level", "u_audio_peak", "u_audio_centroid", "u_onset", "u_beat",
             "u_audio_rms", "u_pitch_hz", "u_pitch_conf",
+            "u_audio_low_n", "u_audio_mid_n", "u_audio_high_n", "u_beat_phase", "u_bpm",
             "u_kinect_level", "u_kinect_motion", "u_kinect_presence", "u_kinect_peak",
             "u_kinect_cx", "u_kinect_cy",
             "u_tracking_presence", "u_tracking_motion", "u_tracking_cx", "u_tracking_cy",
@@ -2525,6 +2535,12 @@ void main()
             SetU("u_audio_rms", Math.Clamp(_audio.RawRms * react, 0f, 1f));
             SetU("u_pitch_hz", _audio.PitchHz);
             SetU("u_pitch_conf", _audio.PitchConfidence);
+            // Sinais novos (aditivos) — ver DrawShader.
+            SetU("u_audio_low_n", Math.Clamp(_audio.NormLow * react, 0f, 1f));
+            SetU("u_audio_mid_n", Math.Clamp(_audio.NormMid * react, 0f, 1f));
+            SetU("u_audio_high_n", Math.Clamp(_audio.NormHigh * react, 0f, 1f));
+            SetU("u_beat_phase", _audio.BeatPhase);
+            SetU("u_bpm", (float)_audio.Bpm);
         }
         var logBands = _audio?.LogBands;
         for (var i = 0; i < AudioModule.LogBandCount; i++)
@@ -2664,6 +2680,7 @@ void main()
                 "u_audio_burst", "u_audio_amp", "u_audio_hue", "u_beat",
                 "u_audio_level", "u_audio_peak", "u_audio_centroid", "u_onset",
                 "u_audio_rms", "u_pitch_hz", "u_pitch_conf",
+                "u_audio_low_n", "u_audio_mid_n", "u_audio_high_n", "u_beat_phase", "u_bpm",
                 "u_kinect_level", "u_kinect_motion", "u_kinect_presence", "u_kinect_peak",
                 "u_kinect_cx", "u_kinect_cy",
                 "u_tracking_presence", "u_tracking_motion", "u_tracking_cx", "u_tracking_cy",

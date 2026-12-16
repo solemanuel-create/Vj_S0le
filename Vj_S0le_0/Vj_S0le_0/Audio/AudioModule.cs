@@ -14,8 +14,19 @@ namespace Vj_S0le_0.Audio;
 public sealed class AudioModule : IModule
 {
     public const int DefaultSampleRate = 48000;
-    public const int BufferSamples = 1024;
-    private const int BufferCount = 3;
+
+    /// <summary>
+    /// Amostras por buffer de captura. 256 @48 kHz = 5,3 ms de granularidade
+    /// (antes 1024 = 21,3 ms): o sinal mais recente chega ~16 ms antes na
+    /// analise, sem mexer na janela do FFT (2048) — ou seja, a calibracao de
+    /// bandas do artista continua valendo. A comunidade pede >= 3 buffers
+    /// (um em captura, um em processamento, um livre).
+    /// </summary>
+    public const int BufferSamples = 256;
+
+    /// <summary>Buffers em ring (>= 3 conforme pratica comum de audio).</summary>
+    private const int BufferCount = 4;
+
     private const int MaxPending = 32768;
     private const int MinFftSize = 512;
     private const int MaxFftSize = 8192;
@@ -28,7 +39,14 @@ public sealed class AudioModule : IModule
     private readonly object _sync = new();
     private readonly float[] _pending = new float[MaxPending];
     private int _pendingCount;
-    private readonly short[] _scratch = new short[BufferSamples];
+    // Scratch de 16 bits: mono usa 1 amostra/quadro, stereo usa 2 (L,R).
+    private readonly short[] _scratch = new short[BufferSamples * 2];
+
+    /// <summary>Canais realmente abertos (1 = mono, 2 = stereo com downmix).</summary>
+    private volatile int _captureChannels = 1;
+
+    /// <summary>Taxas que o device anuncia (diagnostico para comparar com a DAW).</summary>
+    private uint _deviceFormats;
 
     private volatile bool _closing;
     private int _inCallback;
@@ -54,6 +72,20 @@ public sealed class AudioModule : IModule
 
     private readonly float[] _bands = new float[3];
     private readonly float[] _rawBands = new float[3];
+
+    // Auto-range por banda: piso (ruido/quieto) e teto (pico) acompanhados
+    // lentamente. Serve para shaders que nao devem depender do nivel
+    // absoluto da mesa (o sinal do Studio 24c muda de ganho entre setups).
+    // NAO altera as bandas brutas (`u_audio_low/mid/high`) — sao sinais novos.
+    private readonly float[] _bandLo = new float[3];
+    private readonly float[] _bandHi = new float[3];
+    private bool _bandRangeReady;
+
+    // Batida com fase: so vale quando o BPM estimado esta estavel (baixa
+    // dispersao dos intervalos entre onsets). Enquanto nao trava, a fase
+    // fica em 0 e o shader nao recebe lock (evita pulsar fora do compasso).
+    private double _bpmConfidence;
+    private float _beatPhase;
     // Log-spaced bands 30 Hz..20 kHz for full-range sources (guitar, mic).
     public const int LogBandCount = 12;
     private readonly float[] _logBands = new float[LogBandCount];
@@ -125,6 +157,36 @@ public sealed class AudioModule : IModule
     public float LowBand => _bands[0];
     public float MidBand => _bands[1];
     public float HighBand => _bands[2];
+
+    /// <summary>
+    /// LOW normalizado no auto-range da banda (0..1). 0 = no piso medido
+    /// (silencio/rumor), 1 = no teto medido. Complementar (e nao
+    /// substituto) das bandas brutas — para shaders que precisam reagir de
+    /// forma estavel a qualquer nivel de mesa.
+    /// </summary>
+    public float NormLow => NormalizeBand(0);
+
+    /// <summary>MID normalizado no auto-range da banda (0..1).</summary>
+    public float NormMid => NormalizeBand(1);
+
+    /// <summary>HIGH normalizado no auto-range da banda (0..1).</summary>
+    public float NormHigh => NormalizeBand(2);
+
+    /// <summary>
+    /// Fase dentro do compasso (0..1) quando o BPM travou; 0 enquanto nao
+    /// ha lock confiavel. `u_beat` (pulso de onset) continua sendo o
+    /// transiente — esta e' a metrica de compasso.
+    /// </summary>
+    public float BeatPhase => _beatPhase;
+
+    /// <summary>Confianca do lock de BPM (0..1). Acima de 0.6 a fase vale.</summary>
+    public float BpmConfidence => (float)_bpmConfidence;
+
+    /// <summary>Canais realmente abertos (1 = mono, 2 = stereo com downmix).</summary>
+    public int CaptureChannels => _captureChannels;
+
+    /// <summary>Taxas que o device anuncia ("48k/44.1k" ou "n/d").</summary>
+    public string SupportedRatesText => AudioCaptureFormat.DescribeRates(_deviceFormats);
     /// <summary>Log-spaced band energies 30 Hz..20 kHz, smoothed like Low/Mid/High.</summary>
     public float[] LogBands => _logBands;
     public long OnsetCount { get; private set; }
@@ -233,6 +295,11 @@ public sealed class AudioModule : IModule
             var g = Math.Clamp((_envelope - gate * 0.7f) / (gate * 0.6f), 0f, 1f);
             for (var i = 0; i < _bands.Length; i++) _bands[i] *= g;
         }
+
+        // Auto-range das bandas (depois do gate: e' o valor que o shader ve)
+        // e fase de compasso (so com BPM confiavel).
+        UpdateBandRanges();
+        UpdateBeatPhase();
 
         // Diagnostico de nivel a cada ~5s (Debug): rms/bandas/onsets ajudam a
         // distinguir "sem sinal" de "sinal fraco" sem abrir o overlay.
@@ -393,55 +460,42 @@ public sealed class AudioModule : IModule
             }
 
             var caps = devices.Find(d => d.Index == index);
-            _sampleRate = (caps.Formats & AudioInterop.Format48M16) != 0
-                ? 48000
-                : (caps.Formats & AudioInterop.Format44M16) != 0 ? 44100 : 48000;
             DeviceName = caps.Name;
-            _ltc.Reset(_sampleRate);
+            _deviceFormats = caps.Formats;
             _proc ??= OnWaveIn;
 
-            var format = new AudioInterop.WaveFormatEx
+            // Negociacao de formato. As capability bits do MME finally make
+            // sentido (ver AudioCaptureFormat): a taxa vem do que o device
+            // anuncia, nao de um 48000 fixo. Ordem: 48 kHz (padrao) e depois
+            // 44,1 kHz; mono primeiro (o sinal do artista entra pelo canal 1)
+            // e stereo como rede de seguranca (driver que so aceita stereo ->
+            // abre stereo e faz downmix (L+R)/2, nunca fica sem audio).
+            var rates = AudioCaptureFormat.NegotiateRates(caps.Formats);
+            var openError = AudioInterop.MmsyserrNoError;
+            var opened = false;
+            foreach (var rate in rates)
             {
-                WFormatTag = AudioInterop.WaveFormatPcm,
-                NChannels = 1,
-                NSamplesPerSec = (uint)_sampleRate,
-                NAvgBytesPerSec = (uint)(_sampleRate * 2),
-                NBlockAlign = 2,
-                WBitsPerSample = 16,
-                CbSize = 0
-            };
+                foreach (var channels in new[] { 1, 2 })
+                {
+                    if (opened) break;
+                    opened = TryOpenFormat(index, rate, channels, out openError);
+                }
+                if (opened) break;
+            }
 
-            var result = AudioInterop.waveInOpen(out var handle, (uint)index, ref format, _proc, IntPtr.Zero, AudioInterop.CallbackFunction);
-            if (result != AudioInterop.MmsyserrNoError)
+            if (!opened)
             {
                 Health = ModuleHealth.Degraded;
-                LastError = $"waveInOpen 0x{result:X}";
-                _logger.Warn($"[Audio] waveInOpen failed 0x{result:X} for '{DeviceName}'");
+                LastError = $"waveInOpen 0x{openError:X}";
+                _logger.Warn($"[Audio] waveInOpen failed 0x{openError:X} for '{DeviceName}' (rates={string.Join(",", rates)})");
                 return;
             }
 
-            _handle = handle;
-            var headerSize = (uint)Marshal.SizeOf<AudioInterop.WaveHdr>();
-            _dataPointers = new IntPtr[BufferCount];
-            _headerPointers = new IntPtr[BufferCount];
-            for (var i = 0; i < BufferCount; i++)
-            {
-                _dataPointers[i] = Marshal.AllocHGlobal(BufferSamples * 2);
-                _headerPointers[i] = Marshal.AllocHGlobal((int)headerSize);
-                var header = new AudioInterop.WaveHdr
-                {
-                    LpData = _dataPointers[i],
-                    DwBufferLength = BufferSamples * 2
-                };
-                Marshal.StructureToPtr(header, _headerPointers[i], false);
-                AudioInterop.waveInPrepareHeader(_handle, _headerPointers[i], headerSize);
-                AudioInterop.waveInAddBuffer(_handle, _headerPointers[i], headerSize);
-            }
-
-            AudioInterop.waveInStart(_handle);
             Health = ModuleHealth.Healthy;
             LastError = null;
-            _logger.Info($"[Audio] Input open '{DeviceName}' rate={_sampleRate} buffers={BufferCount}x{BufferSamples}");
+            _logger.Info($"[Audio] Input open '{DeviceName}' rate={_sampleRate} ch={_captureChannels} buffers={BufferCount}x{BufferSamples} device_rates={SupportedRatesText} caps_channels={caps.Channels}");
+            if (rates.Count > 1)
+                _logger.Debug($"[Audio] Device anuncia {SupportedRatesText} — aberto em {_sampleRate} Hz. Se a DAW estiver em outra taxa, o driver resampleia (atraso extra + onsets borrados): alinhe a DAW em {_sampleRate} Hz.");
         }
         catch (Exception ex)
         {
@@ -449,6 +503,59 @@ public sealed class AudioModule : IModule
             LastError = ex.Message;
             _logger.Error("[Audio] Open failed", ex);
         }
+    }
+
+    /// <summary>
+    /// Abre o device no formato pedido (taxa + canais) e prepara o ring de
+    /// buffers. Devolve false com o codigo MME quando o driver recusa —
+    /// quem chama tenta a proxima combinacao (taxa / canais).
+    /// </summary>
+    private bool TryOpenFormat(int index, int rate, int channels, out uint error)
+    {
+        error = AudioInterop.MmsyserrNoError;
+        var format = new AudioInterop.WaveFormatEx
+        {
+            WFormatTag = AudioInterop.WaveFormatPcm,
+            NChannels = (ushort)channels,
+            NSamplesPerSec = (uint)rate,
+            NAvgBytesPerSec = (uint)(rate * 2 * channels),
+            NBlockAlign = (ushort)(2 * channels),
+            WBitsPerSample = 16,
+            CbSize = 0
+        };
+
+        var result = AudioInterop.waveInOpen(out var handle, (uint)index, ref format, _proc!, IntPtr.Zero, AudioInterop.CallbackFunction);
+        if (result != AudioInterop.MmsyserrNoError)
+        {
+            error = result;
+            return false;
+        }
+
+        _handle = handle;
+        _sampleRate = rate;
+        _captureChannels = channels;
+        _ltc.Reset(rate);
+
+        var headerSize = (uint)Marshal.SizeOf<AudioInterop.WaveHdr>();
+        var dataBytes = BufferSamples * 2 * channels;
+        _dataPointers = new IntPtr[BufferCount];
+        _headerPointers = new IntPtr[BufferCount];
+        for (var i = 0; i < BufferCount; i++)
+        {
+            _dataPointers[i] = Marshal.AllocHGlobal(dataBytes);
+            _headerPointers[i] = Marshal.AllocHGlobal((int)headerSize);
+            var header = new AudioInterop.WaveHdr
+            {
+                LpData = _dataPointers[i],
+                DwBufferLength = (uint)dataBytes
+            };
+            Marshal.StructureToPtr(header, _headerPointers[i], false);
+            AudioInterop.waveInPrepareHeader(_handle, _headerPointers[i], headerSize);
+            AudioInterop.waveInAddBuffer(_handle, _headerPointers[i], headerSize);
+        }
+
+        AudioInterop.waveInStart(_handle);
+        return true;
     }
 
     private void CloseDevice()
@@ -481,6 +588,7 @@ public sealed class AudioModule : IModule
             }
             AudioInterop.waveInClose(_handle);
             _handle = IntPtr.Zero;
+            _captureChannels = 1;
             lock (_sync) { _pendingCount = 0; }
             _logger.Info("[Audio] Input closed");
         }
@@ -502,17 +610,30 @@ public sealed class AudioModule : IModule
         {
             if (_closing) return;
             var header = Marshal.PtrToStructure<AudioInterop.WaveHdr>(dwParam1);
-            var samples = (int)(header.DwBytesRecorded / 2);
-            if (samples > 0)
+            var channels = _captureChannels;
+            // Quadros (frames) por canal — no stereo cada quadro traz L e R.
+            var frames = (int)(header.DwBytesRecorded / (uint)(2 * channels));
+            if (frames > 0)
             {
-                var take = Math.Min(samples, _scratch.Length);
-                Marshal.Copy(header.LpData, _scratch, 0, take);
+                var take = Math.Min(frames, _scratch.Length / channels);
+                Marshal.Copy(header.LpData, _scratch, 0, take * channels);
                 lock (_sync)
                 {
                     var space = MaxPending - _pendingCount;
                     var copy = Math.Min(take, space);
-                    for (var i = 0; i < copy; i++)
-                        _pending[_pendingCount + i] = _scratch[i] / 32768f;
+                    if (channels == 1)
+                    {
+                        for (var i = 0; i < copy; i++)
+                            _pending[_pendingCount + i] = _scratch[i] / 32768f;
+                    }
+                    else
+                    {
+                        // Downmix (L+R)/2 — o sinal do artista vem do canal 1;
+                        // a media mantem o nivel quando so um canal tem conteudo.
+                        for (var i = 0; i < copy; i++)
+                            _pending[_pendingCount + i] =
+                                AudioCaptureFormat.DownMixStereo(_scratch[i * 2], _scratch[i * 2 + 1]);
+                    }
                     _pendingCount += copy;
                 }
                 if (System.Threading.Interlocked.Increment(ref _blocksReceived) == 1)
@@ -672,6 +793,19 @@ public sealed class AudioModule : IModule
                 var median = sorted[sorted.Length / 2];
                 if (median > 100 && median < 2000)
                     _bpm = 60000.0 / median;
+
+                // Confianca do lock: dispersao relativa dos intervalos
+                // (desvio medio absoluto sobre a mediana). Com >= 4 onsets e
+                // ritmo estavel a fase de compasso passa a valer; com
+                // instrumento solto o valor cai e a fase fica desligada.
+                if (sorted.Length >= 4)
+                {
+                    double mad = 0;
+                    foreach (var v in sorted) mad += Math.Abs(v - median);
+                    mad /= sorted.Length;
+                    _bpmConfidence = Math.Clamp(1.0 - mad / median, 0.0, 1.0);
+                }
+                else _bpmConfidence = 0;
             }
             _lastOnsetMs = _clockMs;
             OnsetCount++;
@@ -793,5 +927,61 @@ public sealed class AudioModule : IModule
         var sum = 0f;
         for (var k = first; k <= last; k++) sum += _spectrum[k] * _spectrum[k];
         return MathF.Sqrt(sum);
+    }
+
+    /// <summary>
+    /// Auto-range por banda. Teto: ataque instantaneo, decaimento lento
+    /// (~0,5 %/bloco). Piso: queda instantanea, subida lenta — assim o piso
+    /// segue o rumor/quieto e o teto segue o pico, sem "cair" no silencio.
+    /// </summary>
+    private void UpdateBandRanges()
+    {
+        if (!_bandRangeReady)
+        {
+            for (var i = 0; i < _bands.Length; i++) { _bandLo[i] = _bands[i]; _bandHi[i] = _bands[i]; }
+            _bandRangeReady = true;
+            return;
+        }
+        const float Track = 0.005f;
+        for (var i = 0; i < _bands.Length; i++)
+        {
+            var x = _bands[i];
+            _bandHi[i] = x > _bandHi[i] ? x : _bandHi[i] + (x - _bandHi[i]) * Track;
+            _bandLo[i] = x < _bandLo[i] ? x : _bandLo[i] + (x - _bandLo[i]) * Track;
+        }
+    }
+
+    /// <summary>
+    /// Normaliza a banda no auto-range. Faixa muito estreita (< 2 %) nao tem
+    /// informacao util -> 0 (o shader trata como "sem sinal").
+    /// </summary>
+    private float NormalizeBand(int index)
+    {
+        if (!_bandRangeReady) return 0f;
+        var lo = _bandLo[index];
+        var hi = _bandHi[index];
+        var span = hi - lo;
+        if (span < 0.02f) return 0f;
+        return Math.Clamp((_bands[index] - lo) / span, 0f, 1f);
+    }
+
+    /// <summary>
+    /// Fase de compasso a partir do BPM estimado. So publica quando o lock e'
+    /// confiavel (>= 4 onsets e dispersao baixa) — com instrumento solto o
+    /// BPM oscila (100 -> 50 -> 88 -> 66 nos ensaios) e uma fase nesse cenario
+    /// faria o visual pulsar fora do compasso. Sem lock -> fase 0.
+    /// </summary>
+    private void UpdateBeatPhase()
+    {
+        if (_bpmConfidence < 0.6 || _bpm <= 0 || _lastOnsetMs < 0)
+        {
+            _beatPhase = 0f;
+            return;
+        }
+        var period = 60000.0 / _bpm;
+        if (period <= 1) { _beatPhase = 0f; return; }
+        var phase = ((_clockMs - _lastOnsetMs) / period) % 1.0;
+        if (phase < 0) phase += 1.0;
+        _beatPhase = (float)Math.Clamp(phase, 0.0, 1.0);
     }
 }

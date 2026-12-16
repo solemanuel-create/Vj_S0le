@@ -161,9 +161,12 @@ public partial class MainWindow
                     else
                     {
                         var bpmText = a.Bpm > 0 ? $"{a.Bpm:F0} BPM" : "-- BPM";
-                        AudioText.Text = $"AUDIO: on {a.SampleRate} Hz fft {a.FftSize} | {a.DeviceState}"
+                        // "lock" = fase de compasso travada (BPM confiavel):
+                        // o numero e a posicao dentro do compasso (0..1).
+                        var lockText = a.BpmConfidence >= 0.6f ? $" lock{a.BeatPhase:F2}" : "";
+                        AudioText.Text = $"AUDIO: on {a.SampleRate} Hz fft {a.FftSize} ch{a.CaptureChannels} | {a.DeviceState}"
                             + $" | rms {a.Rms:F3} low {a.LowBand:F2} mid {a.MidBand:F2} high {a.HighBand:F2}"
-                            + $" | onsets {a.OnsetCount} {bpmText}";
+                            + $" | onsets {a.OnsetCount} {bpmText}{lockText}";
                     }
                 }
                 if (ShaderText != null)

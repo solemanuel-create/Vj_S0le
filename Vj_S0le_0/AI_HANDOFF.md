@@ -59,6 +59,16 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - **Tentativa revertida (honestidade):** o split de `MainWindow.xaml.cs` em 10 partial classes por dominio foi tentado com parser home-made - **nao compilou (2 erros) e foi revertido**; o repo ficou verde. Refazer so com parser de C# real + build/suite a cada fatia.
 - **Docs:** CHANGELOG (Added/Fixed), DECISIONS (ADR de arquitetura de UI), REFERENCES (secao 2026-12-15-ui-arquitetura).
 
+### 2026-12-16 - `[IA-opencode]` captura de audio fiel (Studio 24c) + sinais reativos normalizados
+
+- **Pedido do usuário:** aprimorar os shaders para o efeito reativo e a sincronia com o som que entra do **Studio 24c**, preservando as últimas melhorias e sem misturar iluminação e video.
+- **Bug real encontrado e corrigido:** as capability bits do MME estavam erradas (`0x02000000`/`0x00200000` = `WAVE_FORMAT_16S16`/`WAVE_FORMAT_1S16`, flags **estéreo**) → a taxa de captura **nunca era negociada** (fallback fixo de 48 kHz). Ver ADR de 2026-12-16 em `DECISIONS.md` e `Audio/AudioCaptureFormat.cs`.
+- **Confirmado com o artista:** todo o sinal entra pelo **canal 1** → a captura segue mono (o device anuncia 2 canais). Stereo só como fallback (downmix (L+R)/2).
+- **Entregue:** (a) taxa negociada com o device + fallback de taxa/canais na abertura; (b) buffers 4×256 (latência −16 ms, FFT 2048 intacto → calibração preservada); (c) uniforms **novos e opcionais** `u_audio_low_n/mid_n/high_n` (auto-range por banda) e `u_beat_phase`/`u_bpm` (batida com fase, com lock só quando o BPM é estável); (d) HUD da faixa AUDIO com canais e `lock`; (e) `--list-audio` com canais/taxas por device.
+- **Guardrails respeitados:** nenhum arquivo de Lighting/DMX tocado; `AudioReactiveUniforms` intacto; schema do projeto sem campos novos; `audio-trio-reactive.fs` (do artista) intacto; o WIP de DMX da outra IA já havia sido commitado (`66f3bc2`) e não foi tocado.
+- **Validação:** build Debug 0 avisos/0 erros; suíte **240/240**; `--smoke-audio` e `--smoke-shader` ok **no hardware real** (`Linha (Studio 24c)`, `rate=48000 ch=1 buffers=4x256 device_rates=48k/44.1k`, `persist=ok`, shutdown clean).
+- **Pendente do artista:** confirmar a taxa da DAW (se ≠ 48 kHz, o driver resamplea — MME não expõe a taxa nativa) e decidir a migração para WASAPI. Detalhes em `💡 Sugestões`.
+
 ### 2026-12-16 - `[IA-opencode]` reatividade DMX 5 ParLEDs (Lumikit Pro2 RDM) - APROVADO pelo usuario
 
 - **Aprovado (nao estragar):** Art-Net ON `192.168.0.30` (universo 0), COM3 OFF, 5 fixtures @1/@17/@33/@49(16ch)/@65; audio `Linha (Studio 24c)` (3 instrumentos: guitarra/baixo/piano). Zonas: P3/P5 = LOW vermelho (baixo); P1/P2 = MID+HI (guitarra/ataque, dissolve por ganho); P4 (@49-64 RGBW mapa desconhecido) = DIFERENCIADO fullrange LOW+MID+HI.
@@ -674,6 +684,17 @@ Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
 - Adicionar uma amostra visual de teste com linhas horizontais/verticais para detectar pitch incorreto na saída do render em CI/smoke.
 - Considerar arraste vertical direto na lista para reordenar quando a lista de layers crescer; manter botões FRENTE/FUNDO como alternativa acessível.
 - Adicionar presets de escala por shader após o artista calibrar valores em projeção real.
+
+### Áudio → shader: captura fiel, latência e sinais normalizados — 2026-12-16
+- **Pedido:** aprimorar os shaders para o efeito reativo e a sincronia com o som que entra do **Studio 24c**, sem estragar as últimas melhorias e sem misturar iluminação e video.
+- **Diagnóstico (medido, com fonte):** as capability bits do MME no projeto estavam erradas — `0x02000000`/`0x00200000` são, no header do Windows SDK, `WAVE_FORMAT_16S16` e `WAVE_FORMAT_1S16` (flags **estéreo**). A checagem de capacidade **nunca casava** e a taxa vivia num fallback fixo de 48 kHz: o app pedia 48 kHz para qualquer interface. Constantes corretas em `Audio/AudioCaptureFormat.cs`; agora a taxa vem do que o device anuncia.
+- **Confirmado pelo artista:** "todo entra por um só canal o canal 1" → a captura segue **mono** (o device anuncia 2 canais: `caps_channels=2`, mas o sinal chega no 1). Stereo ficou apenas como rede de segurança (se o driver recusar mono, abre stereo e faz downmix (L+R)/2).
+- **Latência:** buffers de waveIn 3×1024 → **4×256** (21,3 ms → 5,3 ms). O FFT (2048) **não** mudou, então a calibração de bandas do artista continua valendo. Medido no hardware: 1447 blocos em 8 s (antes ~375).
+- **Sinais novos (aditivos, opcionais):** `u_audio_low_n/mid_n/high_n` (bandas no auto-range: piso=ruído, teto=pico — o shader deixa de depender do nível absoluto da mesa) e `u_beat_phase`/`u_bpm` (batida com fase; `u_beat` continua sendo o transiente). `SetShaderUniform` ignora uniform não declarado → nenhum shader antigo quebra; contrato congelado por teste.
+- **Isolamento mantido:** nenhum arquivo de Lighting/DMX tocado; `AudioReactiveUniforms` (contrato v2) intacto; schema do projeto sem campos novos; `audio-trio-reactive.fs` (calibrado pelo artista) intacto.
+- **Validação:** build Debug 0/0; suíte **240/240**; `--smoke-audio` ok no hardware real (`Input open 'Linha (Studio 24c)' rate=48000 ch=1 buffers=4x256 device_rates=48k/44.1k`, `persist=ok`, shutdown clean); `--smoke-shader` ok (`compile ok` nos dois shaders). ADR em `DECISIONS.md`; fontes em `REFERENCES.md`.
+- **Pendente do artista:** (1) confirmar a **taxa da DAW** — se estiver em 44,1 kHz, o driver ainda resampleia (MME não expõe a taxa nativa; ver `KNOWN_ISSUES.md`); (2) decidir se quer migrar a captura para **WASAPI** (dá para ler a taxa nativa do endpoint e cortar o resample); (3) calibrar os limiares do shader usando `u_audio_*_n` (auto-range) em vez de valores absolutos, para o shader não quebrar quando o ganho da mesa mudar.
+- **Achado colateral (pré-existente, NÃO é desta fatia):** o smoke `--smoke-scenes` termina em `scenes timeout:active=1:phase=Crossfade` mesmo com 15 s. Confirmado por `git stash` que o mesmo timeout ocorre **sem** as mudanças desta fatia (HEAD `bb8b179`). O switch de cena é pedido (`switch requested 0->1`) mas a fase fica em `Crossfade` — ou o smoke espera um estado que a cena não sinaliza, ou a crossfade não conclui. Não mexi em cenas/crossfade; fica como backlog de investigação.
 
 ### Composição por layer — 2026-12-15
 - Novo pedido: escala de shader individual, descobrir seleção de shader, compor sobre vídeo local/HD User Facing e escolher frente/fundo como em Photoshop/Resolume.

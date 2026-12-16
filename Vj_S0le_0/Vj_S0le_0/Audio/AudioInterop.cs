@@ -13,9 +13,12 @@ internal static class AudioInterop
     internal const uint WimData = 0x3C0;
     internal const uint WhdrDone = 0x1;
 
-    // WAVEINCAPS.dwFormats bits: 48 kHz 16-bit mono and 44.1 kHz 16-bit mono.
-    internal const uint Format48M16 = 0x02000000;
-    internal const uint Format44M16 = 0x00200000;
+    // WAVEINCAPS.dwFormats: as flags de formato vivem em AudioCaptureFormat
+    // (publico + testado), que e' a fonte unica da verdade. As duas flags
+    // que o projeto usava aqui antes estavam erradas — 0x02000000 e'
+    // WAVE_FORMAT_16S16 (stereo 44.1k) e 0x00200000 e' WAVE_FORMAT_1S16
+    // (stereo 11k) —, entao a checagem de capacidade nunca casava com
+    // nenhum device e a taxa vivia num fallback fixo de 48000 Hz.
 
     internal delegate void WaveInProc(IntPtr hwi, uint uMsg, IntPtr dwInstance, IntPtr dwParam1, IntPtr dwParam2);
 
@@ -144,21 +147,27 @@ internal static class AudioInterop
         finally { CloseServiceHandle(scm); }
     }
 
-    internal static List<(int Index, string Name, uint Formats)> ListDevices()
+    /// <summary>
+    /// Lista os devices de captura MME. <paramref name="Channels"/> e' o
+    /// wChannels do WAVEINCAPS (canais que o device anuncia) e
+    /// <paramref name="Formats"/> o dwFormats (bits de formato suportados).
+    /// </summary>
+    internal static List<(int Index, string Name, uint Formats, ushort Channels)> ListDevices()
     {
         var count = (int)waveInGetNumDevs();
-        var devices = new List<(int, string, uint)>(count);
+        var devices = new List<(int, string, uint, ushort)>(count);
         for (var i = 0; i < count; i++)
         {
             var caps = new WaveInCaps();
             var result = waveInGetDevCaps((UIntPtr)(uint)i, ref caps, (uint)Marshal.SizeOf<WaveInCaps>());
             devices.Add((i, result == MmsyserrNoError ? caps.SzPname : $"in:{i}",
-                result == MmsyserrNoError ? caps.DwFormats : 0u));
+                result == MmsyserrNoError ? caps.DwFormats : 0u,
+                result == MmsyserrNoError ? caps.WChannels : (ushort)0));
         }
         return devices;
     }
 
-    internal static int FindDeviceIndex(List<(int Index, string Name, uint Formats)> devices, string? match)
+    internal static int FindDeviceIndex(List<(int Index, string Name, uint Formats, ushort Channels)> devices, string? match)
     {
         if (devices.Count == 0) return -1;
         if (string.IsNullOrWhiteSpace(match)) return devices[0].Index;

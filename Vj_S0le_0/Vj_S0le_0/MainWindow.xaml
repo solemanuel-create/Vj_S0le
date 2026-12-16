@@ -794,7 +794,8 @@
                 <Border x:Name="AudioStrip" Grid.Row="4" Background="{StaticResource Panel}"
                         BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,0">
                     <DockPanel Margin="10,3">
-                        <TextBlock Text="// AUDIO" Style="{StaticResource Lbl}" VerticalAlignment="Center" Foreground="{StaticResource Acc}"/>
+                        <TextBlock Text="// AUDIO" Style="{StaticResource Lbl}" VerticalAlignment="Center" Foreground="{StaticResource Acc}"
+                                   ToolTip="Áudio da interface (ex.: Studio 24c) — alimenta os shaders reativos. A linha AUDIO no transporte mostra taxa, canais, rms, bandas e onsets; 'lock' = fase de compasso travada. Para escrever shader: u_audio_low/mid/high (bruto), u_audio_low_n/mid_n/high_n (normalizado no auto-range), u_beat (transiente), u_beat_phase (compasso) e u_bpm."/>
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                             <StackPanel Orientation="Horizontal" Margin="0,0,10,0">
                                 <Button Style="{StaticResource SegBtn}" Padding="6,2" Margin="0,0,4,0"

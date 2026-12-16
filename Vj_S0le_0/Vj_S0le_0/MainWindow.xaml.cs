@@ -2246,7 +2246,14 @@ public partial class MainWindow : System.Windows.Window
         if (_listAudio)
         {
             var devices = AudioInterop.ListDevices();
-            _logger.Info($"[Audio] Input devices ({devices.Count}): {(devices.Count == 0 ? "none" : string.Join(", ", devices.Select(d => $"{d.Index}:{d.Name}")))}");
+            // Taxas + canais anunciados pelo device: e' o que permite
+            // conferir se o app vai abrir na taxa nativa da interface (sem
+            // resample do driver) — o ponto de sincronia do audio do Studio 24.
+            var detail = devices.Count == 0
+                ? "none"
+                : string.Join(", ", devices.Select(d =>
+                    $"{d.Index}:{d.Name} [ch{d.Channels} {Audio.AudioCaptureFormat.DescribeRates(d.Formats)}]"));
+            _logger.Info($"[Audio] Input devices ({devices.Count}): {detail}");
         }
 
         _smokeTimer.Tick += SmokeTimer_Tick;
