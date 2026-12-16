@@ -1,4 +1,10 @@
 // Video datamosh — deeply reactive ([IA-minimax]).
+// Papéis de banda (contrato visual do projeto):
+//   LOW  -> COR        (matiz: o grave gira o fringe RGB/direção do glitch)
+//   MID  -> FRAGMENTA  (blocos 4x4 deslocam mais — o frame se estilhaça)
+//   HI   -> DISTORCE   (shear + RGB split + tears ficam mais agressivos)
+//   beat/phase         -> acentos (tear band varrendo + flash)
+//   u_audio_*_n        -> drives normalizados (imunes a ganho da mesa)
 // Slice-displacement glitch with onset-triggered BLOCK displacement: when an
 // onset fires, the image is broken into 4x4 blocks and each block is
 // displaced by a per-block random offset — visible as a frame "skip" on every
@@ -69,9 +75,11 @@ void main()
     float mirror = step(0.5, u_audio_symmetry);
     float xMirror = mirror > 0.5 ? abs(uv.x * 2.0 - 1.0) : uv.x;
 
-    // Block displacement on burst — image breaks into 4x4 cells and each
+    // Block displacement on burst + MID band (fragmentação: médios
+    // estilhaçam o frame em blocos) — image breaks into 4x4 cells and each
     // shifts by a per-block hash; visible as "frame skip" on transients.
-    float burstBlocks = u_audio_burst;
+    float midFrag = clamp(u_audio_mid * 0.7 + u_audio_mid_n * 0.9, 0.0, 1.0);
+    float burstBlocks = u_audio_burst + midFrag * 0.8;
     if (burstBlocks > 0.05)
     {
         float bx = floor(uv.x * 4.0);
@@ -82,17 +90,20 @@ void main()
         row = floor((uv.y + blockShift.y * burstBlocks * 0.25) * slices);
     }
 
-    float tear = step(0.82, r2) * drive * 2.2;
-    float shear = (r1 - 0.5) * (0.02 + drive * 0.22) + (r2 - 0.5) * tear;
+    // HI -> DISTORÇÃO: agudos aumentam tear/shear e o split RGB.
+    float hiDist = clamp(u_audio_high * 0.9 + u_audio_high_n, 0.0, 1.2);
+    float tear = step(0.82 - hiDist * 0.08, r2) * drive * (2.2 + hiDist * 1.6);
+    float shear = (r1 - 0.5) * (0.02 + drive * (0.22 + hiDist * 0.20)) + (r2 - 0.5) * tear;
 
     float vjump = step(0.965, hash1(row * 3.7 + floor(u_time * 5.0 * speedMul))) * drive * 0.35;
     float vuv = clamp(uv.y + (hash1(row * 9.1) - 0.5) * vjump, 0.0, 1.0);
 
     // RGB split scales with drive + hue rotation (centroid shifts the fringe).
+    // LOW -> COR: o grave gira o matiz do fringe RGB.
     float ab = 0.0015 + drive * 0.012;
     vec2 dir = vec2(u_kinect_cx - 0.5 + u_tracking_cx - 0.5, u_kinect_cy - 0.5 + u_tracking_cy - 0.5);
     dir = normalize(dir + vec2(0.0001));
-    float hueShift = u_audio_hue * 6.28318;
+    float hueShift = u_audio_hue * 6.28318 + u_audio_low * 1.7 + u_audio_low_n * 1.9;
     float cs = cos(hueShift), sn = sin(hueShift);
     vec2 dirRot = vec2(dir.x * cs - dir.y * sn, dir.x * sn + dir.y * cs);
 

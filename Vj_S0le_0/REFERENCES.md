@@ -1738,3 +1738,11 @@ de contraste viraram a linha de base dos itens I1–I9.
 - **Glowtrope shader guide** (https://docs.glowtrope.com/guide/shaders): `GLOW_BEAT_PHASE` previsto + `GLOW_BEAT_PULSE` envelope — mesmo par fase/envelope adotado (`u_beat_phase` + `beatEnv`).
 - **IKANDY shader import** (https://ikandy.app/guide/shader-import.html): `u_bassS/u_midS/u_trebleS` envelope-smoothed para parametros que devem planar — equivalente ao nosso `Norm*` + uso de `max()` unico (anti-padrao Hypercolor ja registrado).
 - **Tecnica de morph SDF** (comunidade Shadertoy/iq): misturar campos de distancia `mix(dA, dB, t)` derrete silhuetas quando as topologias diferem — base da transicao psicodelica rana→chakana, com fator de caos `sin(pi*m)` para domain warp + rotacao de matiz no pico do morph.
+
+## 2026-12-16 — Papéis de banda LOW=cor / MID=fragmentação / HI=distorção
+
+- **MasterAllArts — Audio-Reactive From Zero, ep.04 Frequency Bands** (https://masterallarts.com/learn/audio-reactive-from-zero/04-frequency-bands/): "Picking which band drives which parameter is the whole art" — cada banda com um trabalho visual distinto e consistente. Aplicado: LOW/MID/HI com papeis fixos em toda a biblioteca.
+- **BeamTracer — Audio Modulation matrix** (https://beamtracer.com/docs/viz/modulation-matrix): bass→pulse/force/glow, mid→rotation/morph/motion, high→detail/particle/shimmer — confirma a pratica de "uma banda = um parametro" em vez de todas moverem tudo.
+- **IKANDY shader import** (https://ikandy.app/guide/shader-import.html): "Bands are for light and color" — knobs de cor seguem bandas; knobs de movimento NAO seguem banda (so' punch de batida). Coerente com nosso mapeamento: LOW→matiz (cor), MID/HI→deslocamento/warp (geometria, nao knob manual).
+- **TravisBreaks — The Frequency Is the Form** (https://travisbreaks.org/transmissions/051-the-frequency-is-the-form/): mids dirigem variacao individual por elemento (fragmentacao), treble dirige flutter/detalhe (distorcao fina) — mesma separacao adotada.
+- **Decisao do produto (usuario):** o mapeamento LOW=COR / MID=FRAGMENTACAO / HI=DISTORCAO foi pedido explicitamente — difere do padrao comum (bass→scale/pulse) por escolha de legibilidade para a plateia: o grave literalmente "pinta", o medio "quebra", o agudo "distorce". Documentado no cabecalho de cada .fs como contrato visual.

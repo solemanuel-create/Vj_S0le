@@ -25,6 +25,14 @@
 //   estimado), Deus (clock energetico), VibroMusic (AGC rolling = nosso
 //   Norm*). Nada copiado — so' tecnico ja catalogada em REFERENCES.md.
 //
+// Papéis de banda (contrato visual do projeto — alem da calibracao por
+// instrumento, cada banda tem um "oficio" legivel na plateia):
+//   LOW  -> COR        (grade quente/frio sutil + paleta do baixo)
+//   MID  -> FRAGMENTA  (lamelas da guitarra se quebram em gomos)
+//   HI   -> DISTORCE   (wobble radial dos anéis/grelha de faíscas)
+//   beat/phase         -> acentos (braco de varredura + envelope)
+//   u_audio_*_n        -> drives normalizados (imunes a ganho da mesa)
+//
 // Referencias consultadas (regra de ouro AGENTS.md): Shadertoy/ISF (radial
 // spectrum + domain warp com bands por oitava), Resolume/TouchDesigner
 // (banda->parametro com limiar por instrumento, onset->punch). Websearch
@@ -86,6 +94,11 @@ void main()
     float r = length(q);
     float ang = atan(q.y, q.x);
 
+    // HI -> DISTORÇÃO: agudos ondulam o raio das estruturas (wobble sutil).
+    float hiDist = clamp(u_audio_high_n * 1.1, 0.0, 1.0);
+    float rD = r + sin(ang * 9.0 + u_time * 6.0) * hiDist * 0.02
+                   + cos(ang * 14.0 - u_time * 5.0) * hiDist * 0.012;
+
     // --- Calibracao por instrumento (range real da sonda) -------------------
     // LOW: chao 0.11; baixo tocado 0.27..1.02. MID: chao 0.04; guitarra 0.74+.
     // HI: chao 0.02; guitarra/piano 0.13..0.29 (piano ataca mais agudo).
@@ -118,6 +131,9 @@ void main()
     float spokes = mix(8.0, 48.0, sat(u_audio_scale));
     float lam = 0.5 + 0.5 * cos(aFold * spokes + u_time * (0.4 + mid * 1.2));
     lam = pow(lam, 3.0);
+    // MID -> FRAGMENTAÇÃO: médios quebram as lamelas em gomos alternados.
+    float midFrag = sat(u_audio_mid_n * 1.2);
+    lam *= mix(1.0, step(0.5, fract(aFold * spokes * 0.159 + r * 3.0)), midFrag * 0.7);
 
     // Velocidade (MID): o pulso respiratorio acompanha o corpo da guitarra.
     float speed = mix(0.6, 3.2, sat(u_audio_speed));
@@ -125,30 +141,30 @@ void main()
 
     // Ondas radiais do baixo: 3 frentes sincronicas + expandido no ataque.
     float kickR = 0.22 + low * 0.62 + punch * 0.18;
-    float waves = ring(r, kickR, 0.025 + low * 0.05)
-                + 0.65 * ring(r, kickR * 0.62, 0.02 + low * 0.035)
-                + 0.45 * ring(r, kickR * 1.45, 0.02 + low * 0.03);
+    float waves = ring(rD, kickR, 0.025 + low * 0.05)
+                + 0.65 * ring(rD, kickR * 0.62, 0.02 + low * 0.035)
+                + 0.45 * ring(rD, kickR * 1.45, 0.02 + low * 0.03);
 
     // Espectro por oitava: 12 setores, cada um com sua banda (referencia Shadertoy).
     float sector = mod(floor((ang + 3.14159) / 6.28318 * 12.0), 12.0);
     float spec = 0.0;
     for (int i = 0; i < 12; i++)
         if (abs(float(i) - sector) < 0.5) spec = u_audio_bands[i];
-    float bars = spec * (0.6 + 0.4 * cos(r * (22.0 + high * 30.0) - u_time * speed));
-    bars *= smoothstep(1.4, 0.2, r);
+    float bars = spec * (0.6 + 0.4 * cos(rD * (22.0 + high * 30.0) - u_time * speed));
+    bars *= smoothstep(1.4, 0.2, rD);
 
     // Faiscas de piano/ataque:grelha angulo-radial, so acende com HI + onset.
-    vec2 cell = vec2(floor((ang + 3.14159) / 6.28318 * 36.0), floor(r * 14.0));
+    vec2 cell = vec2(floor((ang + 3.14159) / 6.28318 * 36.0), floor(rD * 14.0));
     float spark = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
     spark = step(0.86, spark) * high * (0.35 + punch)
-          * (1.0 - smoothstep(0.25, 1.05, r));
+          * (1.0 - smoothstep(0.25, 1.05, rD));
 
     // Braco de varredura do compasso: angulo = fase*2pi. Com lock gira uma
     // vez por batida; sem lock (fase=0) fica parado no topo — sutil, nunca
     // pisca. Intensidade segue o drive normalizado + envelope de batida.
     float sweepAng = u_beat_phase * 6.28318 - 1.5707;
     float arm = pow(max(0.0, cos(ang - sweepAng)), 24.0)
-              * smoothstep(1.05, 0.15, r)
+              * smoothstep(1.05, 0.15, rD)
               * (0.12 + driveN * 0.55 + beatEnv * 0.33);
 
     // --- Cores separadas por banda (contraste, nao soma branca) -------------
@@ -160,9 +176,13 @@ void main()
     col += vec3(0.62, 0.80, 1.00) * arm * 0.85;                      // COMPASSO (azul-gelo)
 
     // Halo central pulsa com o grave; flash de ataque e' curto, nao lava a cena.
-    col += vec3(1.0, 0.35, 0.15) * (1.0 - smoothstep(0.0, 0.28, r)) * low * 0.8;
+    col += vec3(1.0, 0.35, 0.15) * (1.0 - smoothstep(0.0, 0.28, rD)) * low * 0.8;
     col += vec3(0.75, 0.95, 1.0) * punch * 0.18;
     col *= 0.55 + energy * 0.75 + u_audio_amp * 0.20;
+
+    // LOW -> COR: grade sutil quente no grave (sem quebrar a identidade
+    // por instrumento — so' uma camada de temperatura).
+    col = mix(col, col * vec3(1.15, 0.95, 0.80), sat(u_audio_low_n * 0.5));
 
     // Sem som: energy ~= 0.02 -> quase preto, mas com respiracao minima.
     col += vec3(0.02, 0.03, 0.05) * idle * 12.0;

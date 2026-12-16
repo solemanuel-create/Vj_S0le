@@ -1,4 +1,10 @@
 // Fractal warp — deeply reactive ([IA-minimax]).
+// Papéis de banda (contrato visual do projeto):
+//   LOW  -> COR        (matiz: o grave gira a paleta do fractal)
+//   MID  -> FRAGMENTA  (deslocamento por célula — o padrão se estilhaça)
+//   HI   -> DISTORCE   (wobble de coordenadas + warp de detalhe)
+//   beat/phase         -> acentos (anel de batida + flash)
+//   u_audio_*_n        -> drives normalizados (imunes a ganho da mesa)
 // Three levels of domain warp (IFS-style): each pass displaces the input
 // coordinates by a per-octave-band-seeded vector field, the result feeds the
 // next pass. The pattern fractalizes under amp/burst and reads as Mandelbrot-
@@ -63,6 +69,19 @@ void main()
 
     vec2 p = uv * k - pull * 0.4;
 
+    // MID -> FRAGMENTAÇÃO: médios deslocam blocos do campo (estilhaços).
+    float midFrag = clamp(u_audio_mid * 0.7 + u_audio_mid_n * 0.9, 0.0, 1.0);
+    if (midFrag > 0.02)
+    {
+        float cellN = mix(6.0, 20.0, midFrag);
+        vec2 cellId = floor(p * cellN);
+        vec2 jit = vec2(
+            h1(dot(cellId, vec2(12.9898, 78.233)) + 5.1),
+            h1(dot(cellId, vec2(26.651, 41.772)) + 8.4)
+        ) - 0.5;
+        p += jit * midFrag * 0.5;
+    }
+
     // Per-octave spectral seed.
     float seed = 0.0;
     for (int i = 0; i < 12; i++)
@@ -92,6 +111,13 @@ void main()
     ) * w3;
     p += w3v;
 
+    // HI -> DISTORÇÃO: agudos tremem as coordenadas (wobble fino final).
+    float hiDist = clamp(u_audio_high * 0.9 + u_audio_high_n, 0.0, 1.2);
+    p += vec2(
+        sin(p.y * 10.0 + t * 7.0),
+        cos(p.x * 10.0 - t * 6.0)
+    ) * hiDist * 0.05;
+
     // Symmetry (Low): polar fold 1..8.
     float symCount = mix(1.0, 8.0, clamp(u_audio_symmetry, 0.0, 1.0));
     float ang = atan(p.y, p.x);
@@ -104,8 +130,8 @@ void main()
             + sin((pSym.x + pSym.y) * 2.5 + t * 0.7)
             + sin(length(pSym) * 5.0 - t * 2.0 + u_audio_centroid * 6.0);
 
-    // Hue rotation by centroid.
-    float hueShift = u_audio_hue * 6.28318;
+    // Hue rotation by centroid + LOW band steers the palette (grave = cor).
+    float hueShift = u_audio_hue * 6.28318 + u_audio_low * 1.8 + u_audio_low_n * 2.0;
     float cs = cos(hueShift), sn = sin(hueShift);
     vec3 base = 0.5 + 0.5 * cos(vec3(0.0, 2.1, 4.2) + v + hueShift);
     base = vec3(base.r * cs - base.g * sn, base.r * sn + base.g * cs, base.b);

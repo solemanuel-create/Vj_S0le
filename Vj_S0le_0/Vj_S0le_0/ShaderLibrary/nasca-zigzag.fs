@@ -1,4 +1,10 @@
 // Nasca zigzag — Andean-style spiraling zig-zag lines, deeply reactive.
+// Papéis de banda (contrato visual do projeto):
+//   LOW  -> COR        (matiz: o grave gira a paleta dos traços)
+//   MID  -> FRAGMENTA  (as linhas se quebram em tracejados)
+//   HI   -> DISTORCE   (wobble de fase — os geoglifos tremem)
+//   beat/phase         -> acentos (frente de batida + flash)
+//   u_audio_*_n        -> drives normalizados (imunes a ganho da mesa)
 // Inspired by Nasca geoglyphs (spirals, zig-zags). Lines are drawn as polar
 // zig-zag (sin of angle) modulated by radius and per-octave band energy.
 // The whole pattern rotates with bass, scales with mid, accelerates with
@@ -86,9 +92,19 @@ void main()
         micro += u_audio_bands[i] * sin(float(i) * 0.7 + angFold * float(i + 1) + r * (float(i) + 1.0) * 0.5);
     phase += micro * 2.0;
 
+    // HI -> DISTORÇÃO: agudos ondulam a fase dos traços (wobble radial).
+    float hiDist = clamp(u_audio_high * 0.9 + u_audio_high_n, 0.0, 1.2);
+    phase += sin(r * 12.0 + angFold * 3.0 + u_time * 6.0) * hiDist * 2.5;
+
     // Zig-zag: triangle wave shape (more Andean than sine).
     float tri = abs(fract(phase * 0.15915494) * 2.0 - 1.0);
     float line = smoothstep(0.04, 0.0, abs(tri - 0.5) - 0.42);
+
+    // MID -> FRAGMENTAÇÃO: médios quebram os traços em tracejados — um dash
+    // gate por segmento angular some com fatias das linhas.
+    float midFrag = clamp(u_audio_mid * 0.7 + u_audio_mid_n * 0.9, 0.0, 1.0);
+    float dashGate = mix(1.0, step(0.45, fract(angFold * 18.0 + r * 7.0)), midFrag);
+    line *= dashGate;
 
     // Spiral overlay: arms emerge at 8 cardinal angles.
     float spiralArm = abs(sin(angFold * 4.0 + t * 0.5 + u_audio_low * 4.0 + beatEnv * 2.0));
@@ -101,8 +117,8 @@ void main()
     float beatRing = smoothstep(0.09, 0.02, abs(r - beatR)) * (0.15 + beatEnv * 0.85);
     float beatFlare = beatRing * (0.4 + u_audio_high_n * 0.8);
 
-    // Hue rotation by centroid.
-    float hueShift = u_audio_hue * 6.28318;
+    // Hue rotation by centroid + LOW band steers the palette (grave = cor).
+    float hueShift = u_audio_hue * 6.28318 + u_audio_low * 1.7 + u_audio_low_n * 1.9;
     float cs = cos(hueShift), sn = sin(hueShift);
 
     // Per-octave tint: warmer at low octaves, cooler at high.

@@ -19,6 +19,14 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - **Vídeo local:** corrigido vazamento de `MediaMode` global. Arquivo adicionado recebe `FitMode="fit"` na layer e o import não toca nas layers existentes. WPF `NaturalVideoWidth` é pixel width; PAR/DAR não quadrado permanece hipótese até receber o arquivo que distorce. Preservar fronteiras: vídeo/shaders não fazem I/O DMX; `Lighting-DMX` continua com snapshot imutável e thread própria.
 - **Validação UI:** conferir primeiro-uso em `PERFORMANCE/CLIP GRID`, textos longos, muitas colunas, navegação LISTA↔GRID e sizing em 768p/125% DPI; validar visualmente o vídeo local com o arquivo original do usuário (PAR/DAR ainda pendente). Fontes e decisões em ADR-013/014/015 e `REFERENCES.md`.
 
+### 2026-12-16 — `[IA-devin]` ShaderLibrary: papéis LOW=cor/MID=fragmentação/HI=distorção
+
+- **Contrato visual do usuário aplicado nos 9 .fs:** LOW→matiz (grave gira paleta), MID→fragmentação (arcos/células/blocos/tracejados/chaos do morph), HI→distorção (wobble coordenadas/SDF/radius/parallax/shear/RGB split). Blend `*_n + cru` em `midFrag`/`hiDist`/low-hue por shader; cabeçalho de cada arquivo documenta o papel.
+- Chakana: LOW→matiz dos ícones + settle da rana; MID→`chaosAmt` ×(1+mid·0.9+mid_n·1.4); HI→wobble SDF `p += sin/cos(p*9±t)*hiWob`.
+- Trio: `rD = r + wobble(hi_n)` alimenta waves/bars/spark/arm/halo; lamelas ganham dash gate por `midFrag`; grade quente `low_n` por último (identidade por instrumento preservada).
+- Verificado: compile ok ×10 hardware (corrigidos `low_n`→`u_audio_low_n` e `fragBlock` float→vec2); suíte 244/244 Debug.
+- **Pendente:** shaders copiados manualmente p/ `bin/*/shaders/`; Release exe rebuild aguarda usuário fechar app.
+
 ### 2026-12-16 — `[IA-devin]` ShaderLibrary v2: sync LOW/MID/HI + morph rana→chakana
 
 - **chakana.fs reescrito** — morph psicodélico entre dois ícones andinos: **rana** (Moche/Nazca: corpo elíptico, olhos salientes+pupilas, boca em arco, coxas/pés, spots ocre; respira com LOW, pisca ~14 s, glint HIGH nos olhos) e **cruz chakana** (3 níveis; HIGH/beat/burst puxam o morph, LOW assenta a rana). Driver: deriva triangular ~26 s escalada por `u_audio_speed` + pull de `u_audio_high_n`/`beatEnv`/`burst`; no pico do morph `sin(pi*m)` dispara chaos (domain warp, smear, mandala arco-íris, spin de matiz). SDFs `mix(dFrog,dChakana,m)` derretem silhuetas. Ticks orbitais por `u_beat_phase` + glow no estado cruz.

@@ -1,4 +1,10 @@
 // Video point cloud — deeply reactive ([IA-minimax]).
+// Papéis de banda (contrato visual do projeto):
+//   LOW  -> COR        (matiz: o grave gira a cor da nuvem)
+//   MID  -> FRAGMENTA  (células/pontos se desligam em blocos)
+//   HI   -> DISTORCE   (parallax/jitter de profundidade treme)
+//   beat/phase         -> acentos (anéis de batida + flash)
+//   u_audio_*_n        -> drives normalizados (imunes a ganho da mesa)
 // Same grid-of-cells-as-points technique, but now amp drives a simulated Z-axis
 // depth (parallax scales with amplitude so loud music "lifts" the cloud off
 // the plane), burst drives a sudden swirl, and hue rotates by centroid.
@@ -89,9 +95,15 @@ void main()
 
     // Simulated Z-depth parallax: amp drives "lift" so loud music pushes the
     // cloud off the plane. Per-cell jitter amplified by burst.
+    // HI -> DISTORÇÃO: agudos fazem a profundidade tremer (jitter de parallax).
+    float hiDist = clamp(u_audio_high * 0.9 + u_audio_high_n, 0.0, 1.2);
     float depth = 0.5 + u_audio_amp * 1.5 + u_audio_burst * 2.0;
     vec2 parallax = (vec2(u_kinect_cx, u_kinect_cy) - 0.5) * 0.10 * depth * speedMul
-                  + (vec2(u_tracking_cx, u_tracking_cy) - 0.5) * 0.10 * depth * speedMul;
+                  + (vec2(u_tracking_cx, u_tracking_cy) - 0.5) * 0.10 * depth * speedMul
+                  + vec2(
+                      sin(u_time * 8.0 + h1 * 6.2831),
+                      cos(u_time * 7.0 + h2 * 6.2831)
+                    ) * hiDist * 0.03;
 
     // Burst swirl: per-frame rotation centered on body position.
     float burstSwirl = u_audio_burst * 0.6;
@@ -116,9 +128,16 @@ void main()
                     + 0.2 * u_audio_amp;
     fb = clamp(fb, 0.0, 1.0);
 
+    // MID -> FRAGMENTAÇÃO: médios apagam pontos em blocos — a nuvem se
+    // estilhaça em regiões vivas/mortas conforme a melodia anda.
+    float midFrag = clamp(u_audio_mid * 0.7 + u_audio_mid_n * 0.9, 0.0, 1.0);
+    vec2 fragBlock = floor(cell / vec2(3.0, 2.0));
+    float fragOn = step(0.35, hash1(fragBlock + vec2(7.7, 3.1)));
+    float fragMask = mix(1.0, fragOn, midFrag);
+
     float rad = pow(fb, 0.75) * 0.46 * (0.55 + drive * 0.55 + u_beat * 0.25 + u_audio_burst * 0.5);
     float d = length(f * vec2(1.0, cells.y / cells.x));
-    float point = smoothstep(rad, rad * 0.55, d);
+    float point = smoothstep(rad, rad * 0.55, d) * fragMask;
 
     vec3 col;
     if (u_video_on > 0.5)
@@ -130,10 +149,10 @@ void main()
                 + min(u_tracking_blobs, 8.0) * 0.05 * h2;
     col += vec3(1.0, 0.95, 0.8) * spark * point * fb;
 
-    // Per-octave band tint + hue rotation.
+    // Per-octave band tint + hue rotation + LOW band steers palette (cor).
     col *= 0.8 + vec3(u_audio_low, u_audio_mid, u_audio_high) * 0.5
          + vec3(u_audio_low_n, u_audio_mid_n, u_audio_high_n) * 0.3;
-    float hueShift = u_audio_hue * 6.28318;
+    float hueShift = u_audio_hue * 6.28318 + u_audio_low * 1.6 + u_audio_low_n * 1.9;
     float cs2 = cos(hueShift), sn2 = sin(hueShift);
     col = vec3(col.r * cs2 - col.g * sn2, col.r * sn2 + col.g * cs2, col.b);
     col *= point * 1.8;

@@ -1,4 +1,10 @@
 // Plasma generator — deeply reactive (Fase 22+, [IA-minimax]).
+// Papéis de banda (contrato visual do projeto):
+//   LOW  -> COR        (matiz: o grave gira a paleta do plasma)
+//   MID  -> FRAGMENTA  (deslocamento por célula — o campo se estilhaça)
+//   HI   -> DISTORCE   (wobble fino de coordenadas + warp de detalhe)
+//   beat/phase         -> acentos (spoke de varredura + flash de batida)
+//   u_audio_*_n        -> drives normalizados (imunes a ganho da mesa)
 // Multi-octave domain warp driven by audio bands + onset burst + hue rotation.
 //   audio bands drive:   u_audio_symmetry (fold count), u_audio_scale (freq),
 //                        u_audio_speed (time), u_audio_low/mid/high (warp seed)
@@ -79,6 +85,19 @@ void main()
     float k = mix(0.5, 4.0, clamp(u_audio_scale, 0.0, 1.0));
     vec2 p1 = (p0 - pull * spread * 0.35) * k;
 
+    // MID -> FRAGMENTAÇÃO: médios deslocam blocos do campo (estilhaços).
+    float midFrag = clamp(u_audio_mid * 0.7 + u_audio_mid_n * 0.9, 0.0, 1.0);
+    if (midFrag > 0.02)
+    {
+        float cellN = mix(6.0, 22.0, midFrag);
+        vec2 cellId = floor(p1 * cellN);
+        vec2 jit = vec2(
+            h1(dot(cellId, vec2(12.9898, 78.233)) + 3.7),
+            h1(dot(cellId, vec2(39.346, 11.135)) + 9.2)
+        ) - 0.5;
+        p1 += jit * midFrag * 0.55;
+    }
+
     // Speed (High band): time multiplier 0.5x..3x — hi-hats speed up the warp.
     float speedMul = mix(0.5, 3.0, clamp(u_audio_speed, 0.0, 1.0));
     float t = u_time * speedMul;
@@ -108,6 +127,13 @@ void main()
     ) * w2Amount;
     vec2 p3 = p2 + warp2;
 
+    // HI -> DISTORÇÃO: agudos tremem as coordenadas finais (wobble fino).
+    float hiDist = clamp(u_audio_high * 0.9 + u_audio_high_n, 0.0, 1.2);
+    p3 += vec2(
+        sin(p3.y * 11.0 + t * 8.0),
+        cos(p3.x * 11.0 - t * 6.0)
+    ) * hiDist * 0.05;
+
     // Burst: explosive deformation on transients. Multiplies the warp amount
     // for ~50ms after an onset so kicks/palms "explode" the geometry.
     float burstBoost = 1.0 + u_audio_burst * 4.0;
@@ -129,8 +155,8 @@ void main()
     float arm = pow(max(0.0, cos(dSweep)), 32.0)
               * smoothstep(1.4, 0.3, length(uv)) * (0.08 + driveN * 0.5 + beatEnv * 0.4);
 
-    // Hue rotation by centroid (0..1 -> 0..2π).
-    float hue = u_audio_hue * 6.28318;
+    // Hue rotation by centroid + LOW band steers the palette (grave = cor).
+    float hue = u_audio_hue * 6.28318 + u_audio_low * 1.8 + u_audio_low_n * 2.0;
     vec3 col = 0.5 + 0.5 * cos(vec3(0.0, 2.1, 4.2) + v + hue);
     col *= 0.65 + flash * 0.6 + u_audio_amp * 0.4;
     col += vec3(0.62, 0.80, 1.00) * arm * 0.8;

@@ -8,9 +8,14 @@
 // The transition is a slow triangle drift (~26 s) pushed/pulled by audio;
 // mid-morph a chaos factor (sin(pi*m)) domain-warps coordinates, spins hue
 // and speckles the dissolve — the "psicodelica" moment.
-//   u_audio_low/mid/high  -> frog body breath / eye glint / morph pull
-//   u_audio_*_n            -> normalized auto-range drives (gain-proof)
-//   u_audio_symmetry       -> chakana sector fold count / frog spot density
+// Papéis de banda (contrato visual do projeto — plateia aprende de ouvido):
+//   LOW  -> COR        (matiz/paleta: o grave esquenta/esfria os ícones)
+//   MID  -> FRAGMENTA  (caos do morph: médios estilhaçam a transição)
+//   HI   -> DISTORCE   (wobble de coordenadas/SDF: agudos tremem o desenho)
+//   beat/phase         -> acentos (ticks orbitais, snap de transição)
+//   u_audio_*_n        -> drives normalizados (imunes a ganho da mesa)
+//   u_audio_low/mid/high -> frog breath / eye glint / morph pull + papéis
+//   u_audio_symmetry   -> chakana sector fold count / frog spot density
 //   u_audio_scale          -> overall size
 //   u_audio_speed          -> morph period + idle animation rate
 //   u_audio_burst/onset    -> transition snap + white flash
@@ -208,8 +213,10 @@ void main()
     float mS = smoothstep(0.08, 0.92, morph);
 
     // Chaos factor — peaks mid-transition (the psychedelic moment).
+    // MID band fragments harder: mids literally shatter the morph.
     float chaos = sin(morph * 3.14159);
-    float chaosAmt = chaos * (0.10 + u_audio_amp * 0.25 + u_audio_burst * 0.35);
+    float chaosAmt = chaos * (0.10 + u_audio_amp * 0.25 + u_audio_burst * 0.35)
+                   * (1.0 + u_audio_mid * 0.9 + u_audio_mid_n * 1.4);
 
     // Domain warp before the SDF blend: coordinates melt while morphing.
     vec2 p = uv - body;
@@ -220,6 +227,15 @@ void main()
     // Rotational smear during transition.
     float smear = chaos * 0.35 * sin(uv.y * 4.0 + u_time);
     p.x += smear * p.y;
+
+    // HI -> DISTORÇÃO: agudos fazem o desenho tremer (wobble de coordenadas
+    // antes do SDF). Baixo custo, lê instantâneo na plateia.
+    float hiWob = u_audio_high * 0.10 + u_audio_high_n * 0.14;
+    if (hiWob > 0.01)
+        p += vec2(
+            sin(p.y * 9.0 + u_time * 7.0),
+            cos(p.x * 9.0 - u_time * 5.0)
+        ) * hiWob;
 
     // Symmetry fold (Low band): mirrors the field for the frog's bilateral
     // iconography and multiplies chakana's stepped arms.
@@ -294,8 +310,10 @@ void main()
     vec3 rainbow = 0.5 + 0.5 * cos(6.28318 * (fract(u_time * 0.05) + vec3(0.0, 0.33, 0.67)));
     col += rainbow * spoke * chaos * 0.22 * (0.4 + u_audio_amp);
 
-    // Hue rotation applies to the whole icon during transition.
-    float hueShift = u_audio_hue * 6.28318 + chaos * u_time * 0.35;
+    // Hue rotation applies to the whole icon during transition — and LOW
+    // band literally steers the palette (grave = cor): warm on bass hits.
+    float hueShift = u_audio_hue * 6.28318 + chaos * u_time * 0.35
+                   + (u_audio_low * 0.9 + u_audio_low_n * 1.6);
     float hcs = cos(hueShift), hsn = sin(hueShift);
     vec3 iconCol = mix(frogCol, chakraCol, mS);
     iconCol = vec3(iconCol.r * hcs - iconCol.g * hsn,

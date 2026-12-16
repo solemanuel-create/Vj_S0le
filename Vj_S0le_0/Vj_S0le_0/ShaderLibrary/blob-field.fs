@@ -1,4 +1,10 @@
 // Blob field — deeply reactive ([IA-minimax]).
+// Papéis de banda (contrato visual do projeto):
+//   LOW  -> COR        (matiz: o grave gira a paleta das células)
+//   MID  -> FRAGMENTA  (jitter/deslocamento por célula — o grid se estilhaça)
+//   HI   -> DISTORCE   (warp de domínio extra — o campo ondula)
+//   beat/phase         -> acentos (onda de batida + flash)
+//   u_audio_*_n        -> drives normalizados (imunes a ganho da mesa)
 // Iterative domain warp on top of the cell grid (IFS-flavored): each warp pass
 // pulls cells toward audio-driven seeds, and burst triggers a sudden re-seed.
 //   u_audio_bands[] drives per-octave cell jitter; u_audio_burst triggers a
@@ -66,12 +72,25 @@ void main()
     float warpAmt = 0.18 + u_audio_amp * 0.45;
     vec2 uvW = mix(uvS, fract(uvS * 2.0 + seed1 + u_time * 0.05), warpAmt);
 
-    // Iteration 2: per-cell hash jitter amplified by burst.
-    float burstJitter = u_audio_burst * 0.6;
+    // Iteration 2: per-cell hash jitter amplified by burst + MID band
+    // (fragmentação: médios embaralham as células).
+    float midFrag = clamp(u_audio_mid * 0.7 + u_audio_mid_n * 0.9, 0.0, 1.0);
+    float burstJitter = u_audio_burst * 0.6 + midFrag * 0.9;
     vec2 uvW2 = mix(uvW, fract(uvW * 3.5 + seed1.yx * 1.3), warpAmt * 0.7 + burstJitter);
 
     vec2 cell = floor(uvW2 * grid);
     vec2 f = fract(uvW2 * grid) - 0.5;
+
+    // HI -> DISTORÇÃO: agudos ondulam a amostragem do grid (warp extra).
+    float hiDist = clamp(u_audio_high * 0.9 + u_audio_high_n, 0.0, 1.2);
+    if (hiDist > 0.02)
+    {
+        vec2 wob = vec2(
+            sin(uvW2.y * 14.0 + u_time * 6.0),
+            cos(uvW2.x * 14.0 - u_time * 5.0)
+        ) * hiDist * 0.03;
+        f += wob;
+    }
 
     vec2 focus = vec2(0.5, 0.5);
     float body = max(u_kinect_presence, u_tracking_presence);
@@ -112,8 +131,8 @@ void main()
     vec3 tint = (lowTint + midTint + highTint) / 3.0;
     vec3 col = mix(tint, vec3(1.0, 0.95, 0.8), near * 0.6);
 
-    // Hue rotation.
-    float hueShift = u_audio_hue * 6.28318;
+    // Hue rotation + LOW band steers the palette (grave = cor).
+    float hueShift = u_audio_hue * 6.28318 + u_audio_low * 1.6 + u_audio_low_n * 1.9;
     float cs = cos(hueShift), sn = sin(hueShift);
     col = vec3(col.r * cs - col.g * sn, col.r * sn + col.g * cs, col.b);
 

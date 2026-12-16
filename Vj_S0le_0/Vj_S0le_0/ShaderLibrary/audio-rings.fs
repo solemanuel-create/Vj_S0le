@@ -1,4 +1,10 @@
 // Audio rings — deeply reactive ([IA-minimax]).
+// Papéis de banda (contrato visual do projeto):
+//   LOW  -> COR        (matiz: o grave gira a paleta dos anéis)
+//   MID  -> FRAGMENTA  (os anéis se quebram em arcos/dashes)
+//   HI   -> DISTORCE   (os anéis tremem radialmente — wobble)
+//   beat/phase         -> acentos (spoke de varredura + flash de batida)
+//   u_audio_*_n        -> drives normalizados (imunes a ganho da mesa)
 // Three concentric ring layers (low/mid/high) modulate radius by per-octave
 // log bands; onset burst pushes a flash outward; hue rotates with centroid.
 //   u_audio_bands[0..11] drives each ring's radius individually so a guitar
@@ -69,6 +75,11 @@ void main()
     vec2 qSym = length(q) > 1e-4 ? vec2(cos(angFold), sin(angFold)) * length(q) : q;
     float r = length(qSym);
 
+    // HI -> DISTORÇÃO: agudos deformam o raio dos anéis (wobble angular).
+    float hiDist = clamp(u_audio_high * 0.8 + u_audio_high_n, 0.0, 1.2);
+    r += (sin(ang * 6.0 + u_time * 5.0) * 0.6 + cos(ang * 11.0 - u_time * 4.0) * 0.4)
+       * hiDist * 0.05;
+
     float audio = max(u_audio_level, 0.10);
 
     // Normalized auto-range drive — keeps rings alive if the desk gain moves.
@@ -84,6 +95,12 @@ void main()
     float speedMul = mix(0.5, 3.0, clamp(u_audio_speed, 0.0, 1.0));
     float wave = abs(sin(r * spacing - u_time * (2.0 + audio * 4.0 + driveN * 3.0) * speedMul));
     float ring = smoothstep(0.75, 0.95, wave);
+
+    // MID -> FRAGMENTAÇÃO: médios quebram os anéis em arcos alternados.
+    float midFrag = clamp(u_audio_mid * 0.7 + u_audio_mid_n * 0.9, 0.0, 1.0);
+    float dashSegs = mix(4.0, 26.0, midFrag);
+    float dash = mix(1.0, 0.45 + 0.55 * (0.5 + 0.5 * sin(ang * dashSegs)), midFrag);
+    ring *= dash;
 
     // Per-octave band coloring: each ring radius = base + (band energy / 12).
     // Bands 0..3 = low/mid-low (outer red), 4..7 = mid (green), 8..11 = high (blue).
@@ -116,8 +133,8 @@ void main()
     // Body ring (kinect/tracking) — same as before.
     float bodyRing = body * smoothstep(0.9, 0.2, abs(r - (0.3 + u_kinect_motion * 0.5)));
 
-    // Hue rotation by centroid.
-    float hueShift = u_audio_hue * 6.28318;
+    // Hue rotation by centroid + LOW band steers the palette (grave = cor).
+    float hueShift = u_audio_hue * 6.28318 + u_audio_low * 1.5 + u_audio_low_n * 1.8;
     vec3 col = hueRot(bandColor * ring, hueShift) * (0.6 + audio + u_audio_amp * 0.6 + driveN * 0.4);
     col += vec3(0.62, 0.80, 1.00) * arm * 0.9;
     // Burst flash — hot white push outward on transients.
