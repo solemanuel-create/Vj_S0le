@@ -197,24 +197,41 @@ void main()
     col = max(col, vec3(0.004, 0.005, 0.012));
     col *= 0.8 + 0.3 * clamp(u_audio_amp, 0.0, 1.0);
 
-        // Camera fusion — HD User Facing / webcam / Kinect feed: so' ativa
-    // quando ha video vivo (u_video_on). Cada shader usa os pixels do
-    // seu jeito (multiply-tint preserva o fundo dark do visual).
+    // ---- CAMERA DENTRO DO TUNEL -------------------------------------------
+    // A imagem da HD User Facing ENTRA no tunel: as coordenadas sao
+    // pinçadas em direcao ao ponto de fuga (mesma linguagem polar dos
+    // aneis) — parece que o video e' sugado para dentro junto com o
+    // mergulho. LOW abraca o pinch; movimento da cena aumenta a presenca.
     if (u_cam_on > 0.5)
     {
-        vec3 vc = texture2D(u_video, gl_FragCoord.xy / u_resolution).rgb;
-        // camera: as paredes do tunel tomam a cor do palco
-        col *= mix(vec3(1.0), vec3(0.72) + vc * 0.75, 0.30);
-        col += vc * 0.03;
-        // FUSAO REAL (mascara, estilo Resolume mask/track matte):
-        // a silhueta/movimento/luz da camera aparece DENTRO do tunel.
-        // presenca base: a camera aparece suavemente no frame inteiro
-        col = mix(col, cam * (0.50 + 0.70 * camL), 0.12);
+        // pinch radial: centro (fuga) comprime menos que as bordas — o
+        // frame da camera "escorrega" para dentro do tunel.
+        float pinch = 0.42 + 0.22 * sin(u_time * 0.55) + bass * 0.12
+                    + camM * 0.25;
+        vec2 pinUv = clamp(0.5 + (cuv - 0.5) * (1.0 - pinch * smoothstep(1.35, 0.10, r)),
+                           vec2(0.002), vec2(0.998));
+        vec3 vc = texture2D(u_video, pinUv).rgb;
+
+        // presenca da camera no tunel: mais forte no centro/fuga e onde ha
+        // luz ou movimento — o palco aparece "no fundo" do tunel.
+        float tunnelPres = clamp(smoothstep(1.30, 0.15, r)
+                               * (0.30 + 0.55 * camL + camM * 0.9), 0.0, 0.72);
+        col = mix(col, vc * (0.62 + 0.75 * camL), tunnelPres);
+
+        // os aneis passam POR CIMA da camera — leitura de "atravessando"
+        col += ringCol * grid * tunnelPres * (0.9 + bass * 0.8);
+
+        // presenca base sutil no frame inteiro (camera nunca some)
+        col = mix(col, cam * (0.50 + 0.70 * camL), 0.10);
+
+        // silhueta/movimento: mascara + outline (padrao Resolume mask)
         float camMask = clamp(camE * 2.0 + camM * 2.0
                             + smoothstep(0.12, 0.50, camL) * 0.9, 0.0, 1.0);
-        col = mix(col, cam * (0.55 + 0.80 * camL), camMask * 0.55);
-        // outline glow: o contorno da pessoa vira luz fria
+        col = mix(col, cam * (0.55 + 0.80 * camL), camMask * 0.45);
         col += vec3(0.45, 0.70, 1.00) * camE * 0.18;
+
+        // as paredes do tunel tomam a cor do palco (tint multiplicativo)
+        col *= mix(vec3(1.0), vec3(0.72) + cam * 0.75, 0.22);
     }
 gl_FragColor = vec4(clamp(col, 0.0, 1.0), u_alpha);
 }

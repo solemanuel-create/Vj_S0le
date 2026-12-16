@@ -19,6 +19,12 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - **Vídeo local:** corrigido vazamento de `MediaMode` global. Arquivo adicionado recebe `FitMode="fit"` na layer e o import não toca nas layers existentes. WPF `NaturalVideoWidth` é pixel width; PAR/DAR não quadrado permanece hipótese até receber o arquivo que distorce. Preservar fronteiras: vídeo/shaders não fazem I/O DMX; `Lighting-DMX` continua com snapshot imutável e thread própria.
 - **Validação UI:** conferir primeiro-uso em `PERFORMANCE/CLIP GRID`, textos longos, muitas colunas, navegação LISTA↔GRID e sizing em 768p/125% DPI; validar visualmente o vídeo local com o arquivo original do usuário (PAR/DAR ainda pendente). Fontes e decisões em ADR-013/014/015 e `REFERENCES.md`.
 
+### 2026-12-16 — `[IA-devin]` tunnel.fs: camera viaja pelo tunel
+
+- Pedido: fusao especifica tunnel — "sensacao que a imagem da camera se fusiona com o shader indo pelo tunel".
+- Implementado no bloco `u_cam_on` do tunnel.fs: `pinUv = 0.5 + (cuv-0.5)*(1 - pinch*smoothstep(1.35,0.10,r))` — pinch radial p/ ponto de fuga (respira c/ tempo+bass+camM); `tunnelPres` revela camera no fundo; `ringCol*grid*tunnelPres` = aneis por cima da camera; mask/outline/tint mantidos.
+- Verificado: compile ok hardware; probe webcam+tunnel avg~26-45 estavel.
+
 ### 2026-12-16 — `[IA-devin]` camera presence base + mask reforcada
 
 - **Feedback:** "alguns nao misturam" — pesos 0.32-0.48 + camMask~0 em cena estatica/escura.
