@@ -1763,6 +1763,13 @@ de contraste viraram a linha de base dos itens I1–I9.
 - **Zeltor Labs — Vortex Tunnel** (https://zeltorlabs.com/effects/vortex-tunnel): raymarch cylinder deformado com twist **quantizado na grade do beat**, morph de seção reta (cilindro→polígono) em drops — validou acoplar twist/estrutura ao `u_beat_phase`.
 - **Decisao do produto (usuario):** túnel em loop "com sensacao de estar indo dentro", dark e sóbrio, reacao FORTE aos baixos — o LOW virou motor de velocidade (excecao consciente ao papel LOW=cor da biblioteca, pois aqui cor E velocidade respondem ao grave).
 
+## 2026-12-16 — Camera dirige shaders: camL/camE/camM (frame-diff + features)
+
+- **TouchDesigner — frame differencing (cache -1):** subtrair frame atual do anterior gera a máscara de movimento — abordagem barata padrão para "camera control" sem depth/ML (https://www.youtube.com/watch?v=ZVHfVBCpDcs e tutoriais TD de webcam piano). Nosso equivalente: `u_video_prev` snapshot no `RenderModule` + `camM = length(cur - prev)` no shader.
+- **TouchDesigner — Optical Flow TOP:** converte movimento em vetores/cor — overkill para nosso caso (sem direção, só magnitude); frame-diff cobre o "corpo se moveu" que os shaders precisam. Referência: https://interactiveimmersive.io/blog/touchdesigner-lessons/touchdesigner-gpu-particles/
+- **Derivada community (TD motion tracking):** threshold no diff elimina ruído de sensor estático — nosso `camM` usa `*2.5` + clamp para ganho, e `camE` (gradiente de luminância 4 taps) extrai a silhueta sem OpenCV.
+- **Decisão:** features por-pixel (não uniforms globais) — cada região da tela reage ao que a câmera vê ali: a silhueta recorta o padrão, o movimento o agita, a luz o acende. Coerente com a linguagem LOW/MID/HI do projeto: a câmera é um quarto "instrumento".
+
 ## 2026-12-16 — Camera fusion: shaders reagem aos pixels do video
 
 - **Resolume/AV pro-tools:** camera como layer de midia + shader layer acima com blend — o video continua visivel atraves do efeito. Nosso equivalente: `u_video` (frame letterboxed da ultima midia desenhada) + `u_video_on`, com multiply-tint por shader para nao lavar o fundo dark.

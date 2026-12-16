@@ -49,11 +49,32 @@ uniform float u_tracking_blobs;
 float h1(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 
 uniform sampler2D u_video;
+uniform sampler2D u_video_prev;
 uniform float u_video_on;
 uniform float u_cam_on;
 
 void main()
 {
+
+    // Camera features (HD User Facing / webcam / Kinect): luminancia,
+    // bordas da silhueta e movimento (frame-diff vs u_video_prev) — a
+    // camera dirige o visual, nao so' tinta no final.
+    vec2 cuv = gl_FragCoord.xy / u_resolution;
+    vec3 cam = vec3(0.0);
+    float camL = 0.0, camE = 0.0, camM = 0.0;
+    if (u_cam_on > 0.5)
+    {
+        cam = texture2D(u_video, cuv).rgb;
+        camL = dot(cam, vec3(0.299, 0.587, 0.114));
+        vec2 tp = 1.5 / u_resolution;
+        float l0 = dot(texture2D(u_video, cuv + vec2(tp.x, 0.0)).rgb, vec3(0.299, 0.587, 0.114));
+        float l1 = dot(texture2D(u_video, cuv - vec2(tp.x, 0.0)).rgb, vec3(0.299, 0.587, 0.114));
+        float l2 = dot(texture2D(u_video, cuv + vec2(0.0, tp.y)).rgb, vec3(0.299, 0.587, 0.114));
+        float l3 = dot(texture2D(u_video, cuv - vec2(0.0, tp.y)).rgb, vec3(0.299, 0.587, 0.114));
+        camE = clamp(abs(l0 - l1) + abs(l2 - l3), 0.0, 1.0);
+        camM = clamp(length(cam - texture2D(u_video_prev, cuv).rgb) * 2.5, 0.0, 1.0);
+    }
+
     // Scale (Mid): grid density 0.5x..1.7x.
     float gridScale = mix(0.5, 1.7, clamp(u_audio_scale, 0.0, 1.0));
     vec2 grid = vec2(24.0, 14.0) * gridScale;
@@ -79,7 +100,8 @@ void main()
     // Iteration 2: per-cell hash jitter amplified by burst + MID band
     // (fragmentação: médios embaralham as células).
     float midFrag = clamp(u_audio_mid * 0.7 + u_audio_mid_n * 0.9, 0.0, 1.0);
-    float burstJitter = u_audio_burst * 0.6 + midFrag * 0.9;
+    // Camera: movimento embaralha as celulas (frame-diff vs frame anterior).
+    float burstJitter = u_audio_burst * 0.6 + midFrag * 0.9 + camM * 0.8;
     vec2 uvW2 = mix(uvW, fract(uvW * 3.5 + seed1.yx * 1.3), warpAmt * 0.7 + burstJitter);
 
     vec2 cell = floor(uvW2 * grid);
@@ -126,8 +148,12 @@ void main()
                  + breathe * 0.15 * max(u_audio_low + driveN * 0.5, 0.1);
     energy += (u_audio_burst + beatEnv * 0.6) * near * 1.4;
     energy += (u_tracking_hand_l + u_tracking_hand_r) * near * 0.5;
+    // Camera: areas claras do palco acendem os blobs.
+    energy += camL * near * 0.9;
 
     float dot_ = smoothstep(0.32, 0.05, length(f));
+    // Camera: o contorno da silhueta "apaga" os blobs — a pessoa recorta o campo.
+    dot_ *= 1.0 - camE * 0.7;
     // Per-octave band tint plus hue rotation.
     vec3 lowTint = vec3(u_audio_low, u_audio_bands[2], u_audio_bands[1]);
     vec3 midTint = vec3(u_audio_bands[5], u_audio_mid, u_audio_bands[7]);

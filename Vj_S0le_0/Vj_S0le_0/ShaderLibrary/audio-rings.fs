@@ -57,11 +57,32 @@ vec3 hueRot(vec3 c, float h) {
 }
 
 uniform sampler2D u_video;
+uniform sampler2D u_video_prev;
 uniform float u_video_on;
 uniform float u_cam_on;
 
 void main()
 {
+
+    // Camera features (HD User Facing / webcam / Kinect): luminancia,
+    // bordas da silhueta e movimento (frame-diff vs u_video_prev) — a
+    // camera dirige o visual, nao so' tinta no final.
+    vec2 cuv = gl_FragCoord.xy / u_resolution;
+    vec3 cam = vec3(0.0);
+    float camL = 0.0, camE = 0.0, camM = 0.0;
+    if (u_cam_on > 0.5)
+    {
+        cam = texture2D(u_video, cuv).rgb;
+        camL = dot(cam, vec3(0.299, 0.587, 0.114));
+        vec2 tp = 1.5 / u_resolution;
+        float l0 = dot(texture2D(u_video, cuv + vec2(tp.x, 0.0)).rgb, vec3(0.299, 0.587, 0.114));
+        float l1 = dot(texture2D(u_video, cuv - vec2(tp.x, 0.0)).rgb, vec3(0.299, 0.587, 0.114));
+        float l2 = dot(texture2D(u_video, cuv + vec2(0.0, tp.y)).rgb, vec3(0.299, 0.587, 0.114));
+        float l3 = dot(texture2D(u_video, cuv - vec2(0.0, tp.y)).rgb, vec3(0.299, 0.587, 0.114));
+        camE = clamp(abs(l0 - l1) + abs(l2 - l3), 0.0, 1.0);
+        camM = clamp(length(cam - texture2D(u_video_prev, cuv).rgb) * 2.5, 0.0, 1.0);
+    }
+
     // Body position pulls the field off-center.
     vec2 center = vec2(0.0);
     float body = max(u_kinect_presence, u_tracking_presence);
@@ -97,8 +118,11 @@ void main()
 
     // Speed (High band): wave phase rate 0.5x..3x.
     float speedMul = mix(0.5, 3.0, clamp(u_audio_speed, 0.0, 1.0));
-    float wave = abs(sin(r * spacing - u_time * (2.0 + audio * 4.0 + driveN * 3.0) * speedMul));
+    // Camera: movimento ondula a fase dos aneis (corpo "empurra" o padrao).
+    float wave = abs(sin(r * spacing - u_time * (2.0 + audio * 4.0 + driveN * 3.0) * speedMul + camM * 5.0));
     float ring = smoothstep(0.75, 0.95, wave);
+    // Camera: bordas da silhueta escavam os aneis onde a pessoa esta.
+    ring *= 1.0 - camE * 0.55;
 
     // MID -> FRAGMENTAÇÃO: médios quebram os anéis em arcos alternados.
     float midFrag = clamp(u_audio_mid * 0.7 + u_audio_mid_n * 0.9, 0.0, 1.0);
@@ -140,6 +164,8 @@ void main()
     // Hue rotation by centroid + LOW band steers the palette (grave = cor).
     float hueShift = u_audio_hue * 6.28318 + u_audio_low * 1.5 + u_audio_low_n * 1.8;
     vec3 col = hueRot(bandColor * ring, hueShift) * (0.6 + audio + u_audio_amp * 0.6 + driveN * 0.4);
+    // Camera: luminancia local realca os aneis onde a pessoa esta.
+    col += cam * camL * 0.18;
     col += vec3(0.62, 0.80, 1.00) * arm * 0.9;
     // Burst flash — hot white push outward on transients.
     col += vec3(1.0, 0.95, 0.85) * burstRing * (u_audio_burst * 1.5 + beatEnv * 0.3);

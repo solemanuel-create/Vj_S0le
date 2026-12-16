@@ -46,11 +46,32 @@ uniform float u_tracking_hand_r;
 uniform float u_tracking_blobs;
 
 uniform sampler2D u_video;
+uniform sampler2D u_video_prev;
 uniform float u_video_on;
 uniform float u_cam_on;
 
 void main()
 {
+
+    // Camera features (HD User Facing / webcam / Kinect): luminancia,
+    // bordas da silhueta e movimento (frame-diff vs u_video_prev) — a
+    // camera dirige o visual, nao so' tinta no final.
+    vec2 cuv = gl_FragCoord.xy / u_resolution;
+    vec3 cam = vec3(0.0);
+    float camL = 0.0, camE = 0.0, camM = 0.0;
+    if (u_cam_on > 0.5)
+    {
+        cam = texture2D(u_video, cuv).rgb;
+        camL = dot(cam, vec3(0.299, 0.587, 0.114));
+        vec2 tp = 1.5 / u_resolution;
+        float l0 = dot(texture2D(u_video, cuv + vec2(tp.x, 0.0)).rgb, vec3(0.299, 0.587, 0.114));
+        float l1 = dot(texture2D(u_video, cuv - vec2(tp.x, 0.0)).rgb, vec3(0.299, 0.587, 0.114));
+        float l2 = dot(texture2D(u_video, cuv + vec2(0.0, tp.y)).rgb, vec3(0.299, 0.587, 0.114));
+        float l3 = dot(texture2D(u_video, cuv - vec2(0.0, tp.y)).rgb, vec3(0.299, 0.587, 0.114));
+        camE = clamp(abs(l0 - l1) + abs(l2 - l3), 0.0, 1.0);
+        camM = clamp(length(cam - texture2D(u_video_prev, cuv).rgb) * 2.5, 0.0, 1.0);
+    }
+
     vec2 uv = gl_FragCoord.xy / u_resolution;
     vec2 aspect = vec2(u_resolution.x / u_resolution.y, 1.0);
     vec2 p = (uv - 0.5) * 2.0;
@@ -95,6 +116,8 @@ void main()
     for (int i = 0; i < 12; i++)
         micro += u_audio_bands[i] * sin(float(i) * 0.7 + angFold * float(i + 1) + r * (float(i) + 1.0) * 0.5);
     phase += micro * 2.0;
+    // Camera: movimento encurva os tracos onde a pessoa se move.
+    phase += camM * sin(angFold * 4.0 + r * 3.0 + u_time * 2.0) * 3.5;
 
     // HI -> DISTORÇÃO: agudos ondulam a fase dos traços (wobble radial).
     float hiDist = clamp(u_audio_high * 0.9 + u_audio_high_n, 0.0, 1.2);
@@ -109,6 +132,8 @@ void main()
     float midFrag = clamp(u_audio_mid * 0.7 + u_audio_mid_n * 0.9, 0.0, 1.0);
     float dashGate = mix(1.0, step(0.45, fract(angFold * 18.0 + r * 7.0)), midFrag);
     line *= dashGate;
+    // Camera: o contorno da silhueta apaga os tracos (recorte do corpo).
+    line *= 1.0 - camE * 0.65;
 
     // Spiral overlay: arms emerge at 8 cardinal angles.
     float spiralArm = abs(sin(angFold * 4.0 + t * 0.5 + u_audio_low * 4.0 + beatEnv * 2.0));
@@ -135,6 +160,8 @@ void main()
     vec3 bg = vec3(0.04, 0.05, 0.10) + vec3(0.05, 0.04, 0.06) * (u_audio_amp + driveN * 0.5);
     vec3 col = bg + tint * (line * 0.8 + spiral * 0.6 + beatFlare);
     col += vec3(0.75, 0.90, 1.00) * beatRing * 0.5;
+    // Camera: luz do palco acende os tracos localmente.
+    col += cam * camL * 0.16 * (line + spiral);
 
     // Burst/beat flash — brightens the whole pattern.
     col += vec3(1.0, 0.85, 0.6) * (u_audio_burst * 0.4 + beatEnv * 0.15);

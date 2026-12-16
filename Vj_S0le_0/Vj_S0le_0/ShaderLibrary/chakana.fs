@@ -203,11 +203,32 @@ vec2 chakanaSDF(vec2 p, float scale, float burstPunch)
 }
 
 uniform sampler2D u_video;
+uniform sampler2D u_video_prev;
 uniform float u_video_on;
 uniform float u_cam_on;
 
 void main()
 {
+
+    // Camera features (HD User Facing / webcam / Kinect): luminancia,
+    // bordas da silhueta e movimento (frame-diff vs u_video_prev) — a
+    // camera dirige o visual, nao so' tinta no final.
+    vec2 cuv = gl_FragCoord.xy / u_resolution;
+    vec3 cam = vec3(0.0);
+    float camL = 0.0, camE = 0.0, camM = 0.0;
+    if (u_cam_on > 0.5)
+    {
+        cam = texture2D(u_video, cuv).rgb;
+        camL = dot(cam, vec3(0.299, 0.587, 0.114));
+        vec2 tp = 1.5 / u_resolution;
+        float l0 = dot(texture2D(u_video, cuv + vec2(tp.x, 0.0)).rgb, vec3(0.299, 0.587, 0.114));
+        float l1 = dot(texture2D(u_video, cuv - vec2(tp.x, 0.0)).rgb, vec3(0.299, 0.587, 0.114));
+        float l2 = dot(texture2D(u_video, cuv + vec2(0.0, tp.y)).rgb, vec3(0.299, 0.587, 0.114));
+        float l3 = dot(texture2D(u_video, cuv - vec2(0.0, tp.y)).rgb, vec3(0.299, 0.587, 0.114));
+        camE = clamp(abs(l0 - l1) + abs(l2 - l3), 0.0, 1.0);
+        camM = clamp(length(cam - texture2D(u_video_prev, cuv).rgb) * 2.5, 0.0, 1.0);
+    }
+
     vec2 frag = gl_FragCoord.xy / u_resolution;
     vec2 uv = frag * 2.0 - 1.0;
     uv.x *= u_resolution.x / u_resolution.y;
@@ -230,8 +251,9 @@ void main()
     float ph = fract(u_time / period);
     float drift = ph < 0.5 ? ph * 2.0 : (1.0 - ph) * 2.0;
     float beatEnv = u_beat_phase > 0.001 ? (1.0 - u_beat_phase) : u_beat;
+    // Camera: quem se move na frente puxa a transicao rana -> chakana.
     float pull = u_audio_high_n * 0.55 + beatEnv * 0.30 + u_audio_burst * 0.45
-               + u_audio_high * 0.20;
+               + u_audio_high * 0.20 + camM * 0.55;
     float settle = u_audio_low_n * 0.22 + u_audio_low * 0.10;
     float morph = clamp(drift * 0.85 + pull - settle, 0.0, 1.0);
     float mS = smoothstep(0.08, 0.92, morph);
@@ -240,7 +262,8 @@ void main()
     // MID band fragments harder: mids literally shatter the morph.
     float chaos = sin(morph * 3.14159);
     float chaosAmt = chaos * (0.10 + u_audio_amp * 0.25 + u_audio_burst * 0.35)
-                   * (1.0 + u_audio_mid * 0.9 + u_audio_mid_n * 1.4);
+                   * (1.0 + u_audio_mid * 0.9 + u_audio_mid_n * 1.4
+                      + camM * 1.1 + camE * 0.9);
 
     // Domain warp before the SDF blend: coordinates melt while morphing.
     vec2 p = uv - body;
@@ -397,6 +420,8 @@ void main()
         // para nao quebrar a paleta Moche/Andina
         col *= mix(vec3(1.0), vec3(0.72) + vc * 0.75, 0.20);
         col += vc * 0.03;
+        // camera: a luz do palco acende a iconografia localmente
+        col += cam * camL * 0.10 * smoothstep(0.45, 0.0, abs(d));
     }
 gl_FragColor = vec4(col, u_alpha);
 }

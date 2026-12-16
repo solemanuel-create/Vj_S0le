@@ -19,6 +19,15 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - **Vídeo local:** corrigido vazamento de `MediaMode` global. Arquivo adicionado recebe `FitMode="fit"` na layer e o import não toca nas layers existentes. WPF `NaturalVideoWidth` é pixel width; PAR/DAR não quadrado permanece hipótese até receber o arquivo que distorce. Preservar fronteiras: vídeo/shaders não fazem I/O DMX; `Lighting-DMX` continua com snapshot imutável e thread própria.
 - **Validação UI:** conferir primeiro-uso em `PERFORMANCE/CLIP GRID`, textos longos, muitas colunas, navegação LISTA↔GRID e sizing em 768p/125% DPI; validar visualmente o vídeo local com o arquivo original do usuário (PAR/DAR ainda pendente). Fontes e decisões em ADR-013/014/015 e `REFERENCES.md`.
 
+### 2026-12-16 — `[IA-devin]` camera drives shaders: camL/camE/camM por pixel
+
+- **Pedido:** "aproveitar toda a informação visual do HD User Facing" — não só tint, a câmera deve DIRIGIR os shaders.
+- **Pipeline novo (RenderModule):** `_genVideoPrevTex` + `_genVideoTick`/`_renderTick` — `EnsureGenVideoFrame` copia o frame atual p/ prev via `CopyTexSubImage2D` **antes** do clear+redraw (frame-diff estilo TouchDesigner `cache -1`), cacheia por (tick, src) para não re-blitar em passes múltiplos, e liga `u_video_prev` na textura 2 quando o shader declara. `u_cam_on` continua gateando tudo (só câmera).
+- **Features GLSL (bloco padrão no topo do main dos 8 .fs + isf):** `cam` = cor, `camL` = luminância, `camE` = bordas da silhueta (gradiente 4 taps), `camM` = movimento (`length(cam - u_video_prev) * 2.5`). Tudo zero quando `u_cam_on=0` — sem custo/câmera = sem efeito.
+- **Fiação por identidade:** rings→fase dos anéis+escavação por borda; plasma/fractal/isf→warp extra por movimento + shimmer nas bordas; tunnel→speed ∝ camM (corpo "puxa" o mergulho) + dash por borda; blob-field→jitter de célula por movimento + dots apagados na silhueta; nasca→fase dos traços encurvada + apagamento na silhueta; trio→fase das lamelas + apagamento; chakana→camM puxa o morph rana→chakana + chaos por borda/movimento.
+- **Pegadinha SharpGL:** `CopyTexSubImage2D` tem 8 args (target, level, xoff, yoff, x, y, w, h) — a textura vai por `BindTexture` antes, não por arg. E a cópia tem que ser ANTES do `gl.Clear` do FBO.
+- **Verificado:** compile ok ×11 hardware; probe webcam+tunnel avg~27 estável; suite 244/244.
+
 ### 2026-12-16 — `[IA-devin]` camera fusion: todos os shaders reagem aos pixels do video
 
 - **Pedido:** misturar TODOS os shaders com a imagem da HD User Facing quando a camera esta ativa; cada shader usa os pixels do seu jeito; so' shaders reativos; teste so' com HD User Facing por ora.

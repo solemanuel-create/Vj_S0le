@@ -56,11 +56,32 @@ uniform float u_tracking_blobs;
 float h1(float n) { return fract(sin(n) * 43758.5453); }
 
 uniform sampler2D u_video;
+uniform sampler2D u_video_prev;
 uniform float u_video_on;
 uniform float u_cam_on;
 
 void main()
 {
+
+    // Camera features (HD User Facing / webcam / Kinect): luminancia,
+    // bordas da silhueta e movimento (frame-diff vs u_video_prev) — a
+    // camera dirige o visual, nao so' tinta no final.
+    vec2 cuv = gl_FragCoord.xy / u_resolution;
+    vec3 cam = vec3(0.0);
+    float camL = 0.0, camE = 0.0, camM = 0.0;
+    if (u_cam_on > 0.5)
+    {
+        cam = texture2D(u_video, cuv).rgb;
+        camL = dot(cam, vec3(0.299, 0.587, 0.114));
+        vec2 tp = 1.5 / u_resolution;
+        float l0 = dot(texture2D(u_video, cuv + vec2(tp.x, 0.0)).rgb, vec3(0.299, 0.587, 0.114));
+        float l1 = dot(texture2D(u_video, cuv - vec2(tp.x, 0.0)).rgb, vec3(0.299, 0.587, 0.114));
+        float l2 = dot(texture2D(u_video, cuv + vec2(0.0, tp.y)).rgb, vec3(0.299, 0.587, 0.114));
+        float l3 = dot(texture2D(u_video, cuv - vec2(0.0, tp.y)).rgb, vec3(0.299, 0.587, 0.114));
+        camE = clamp(abs(l0 - l1) + abs(l2 - l3), 0.0, 1.0);
+        camM = clamp(length(cam - texture2D(u_video_prev, cuv).rgb) * 2.5, 0.0, 1.0);
+    }
+
     vec2 uv = (gl_FragCoord.xy / u_resolution) * 2.0 - 1.0;
     uv.x *= u_resolution.x / u_resolution.y;
 
@@ -138,6 +159,12 @@ void main()
         cos(p3.x * 11.0 - t * 6.0)
     ) * hiDist * 0.05;
 
+    // Camera: movimento da cena distorce o campo onde a pessoa se move.
+    p3 += vec2(
+        sin(cuv.y * 18.0 + u_time * 6.0),
+        cos(cuv.x * 18.0 - u_time * 5.0)
+    ) * camM * 0.35;
+
     // Burst: explosive deformation on transients. Multiplies the warp amount
     // for ~50ms after an onset so kicks/palms "explode" the geometry.
     float burstBoost = 1.0 + u_audio_burst * 4.0;
@@ -149,6 +176,8 @@ void main()
             + sin((p.x + p.y) * 2.5 + t * 0.7)
             + sin(length(p) * 5.0 - t * 2.0 + u_audio_centroid * 6.0);
     v += drive * 1.6 * sin(p.y * 6.0 + t * 2.0);
+    // Camera: bordas da silhueta faiscam no campo (contorno vira luz).
+    v += camE * 2.4 * sin(p.x * 9.0 + t * 3.0 + camL * 4.0);
 
     // Onset/beat flash: brief brightening on transients + beat sweep arm.
     float flash = u_onset * 0.8 + u_beat * 0.4 + u_audio_burst * 0.6 + beatEnv * 0.5
@@ -163,6 +192,8 @@ void main()
     float hue = u_audio_hue * 6.28318 + u_audio_low * 1.8 + u_audio_low_n * 2.0;
     vec3 col = 0.5 + 0.5 * cos(vec3(0.0, 2.1, 4.2) + v + hue);
     col *= 0.65 + flash * 0.6 + u_audio_amp * 0.4;
+    // Camera: a luminancia do palco colore o plasma localmente.
+    col += cam * camL * 0.16;
     col += vec3(0.62, 0.80, 1.00) * arm * 0.8;
     // Burst white-out: kick pushes toward white briefly.
     col += vec3(1.0, 0.95, 0.9) * (u_audio_burst * 0.4 + beatEnv * 0.12);

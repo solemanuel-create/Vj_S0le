@@ -80,11 +80,32 @@ float band(float x, float lo, float hi) { return sat((x - lo) / max(hi - lo, 1e-
 float ring(float d, float radius, float width) { return 1.0 - smoothstep(width, width + 0.045, abs(d - radius)); }
 
 uniform sampler2D u_video;
+uniform sampler2D u_video_prev;
 uniform float u_video_on;
 uniform float u_cam_on;
 
 void main()
 {
+
+    // Camera features (HD User Facing / webcam / Kinect): luminancia,
+    // bordas da silhueta e movimento (frame-diff vs u_video_prev) — a
+    // camera dirige o visual, nao so' tinta no final.
+    vec2 cuv = gl_FragCoord.xy / u_resolution;
+    vec3 cam = vec3(0.0);
+    float camL = 0.0, camE = 0.0, camM = 0.0;
+    if (u_cam_on > 0.5)
+    {
+        cam = texture2D(u_video, cuv).rgb;
+        camL = dot(cam, vec3(0.299, 0.587, 0.114));
+        vec2 tp = 1.5 / u_resolution;
+        float l0 = dot(texture2D(u_video, cuv + vec2(tp.x, 0.0)).rgb, vec3(0.299, 0.587, 0.114));
+        float l1 = dot(texture2D(u_video, cuv - vec2(tp.x, 0.0)).rgb, vec3(0.299, 0.587, 0.114));
+        float l2 = dot(texture2D(u_video, cuv + vec2(0.0, tp.y)).rgb, vec3(0.299, 0.587, 0.114));
+        float l3 = dot(texture2D(u_video, cuv - vec2(0.0, tp.y)).rgb, vec3(0.299, 0.587, 0.114));
+        camE = clamp(abs(l0 - l1) + abs(l2 - l3), 0.0, 1.0);
+        camM = clamp(length(cam - texture2D(u_video_prev, cuv).rgb) * 2.5, 0.0, 1.0);
+    }
+
     vec2 uv = (gl_FragCoord.xy / u_resolution) * 2.0 - 1.0;
     uv.x *= u_resolution.x / u_resolution.y;
 
@@ -138,10 +159,13 @@ void main()
     // MID -> FRAGMENTAÇÃO: médios quebram as lamelas em gomos alternados.
     float midFrag = sat(u_audio_mid_n * 1.2);
     lam *= mix(1.0, step(0.5, fract(aFold * spokes * 0.159 + r * 3.0)), midFrag * 0.7);
+    // Camera: o contorno da silhueta apaga lamelas (recorte do corpo).
+    lam *= 1.0 - camE * 0.5;
 
     // Velocidade (MID): o pulso respiratorio acompanha o corpo da guitarra.
     float speed = mix(0.6, 3.2, sat(u_audio_speed));
-    float breath = 0.55 + 0.45 * sin(u_time * speed - r * (8.0 + low * 14.0));
+    // Camera: movimento desloca a fase das lamelas (o corpo "toca" o campo).
+    float breath = 0.55 + 0.45 * sin(u_time * speed - r * (8.0 + low * 14.0) + camM * 3.0);
 
     // Ondas radiais do baixo: 3 frentes sincronicas + expandido no ataque.
     float kickR = 0.22 + low * 0.62 + punch * 0.18;
@@ -183,6 +207,8 @@ void main()
     col += vec3(1.0, 0.35, 0.15) * (1.0 - smoothstep(0.0, 0.28, rD)) * low * 0.8;
     col += vec3(0.75, 0.95, 1.0) * punch * 0.18;
     col *= 0.55 + energy * 0.75 + u_audio_amp * 0.20;
+    // Camera: a luz do palco acende as lamelas onde a pessoa esta.
+    col += cam * camL * 0.12 * lam;
 
     // LOW -> COR: grade sutil quente no grave (sem quebrar a identidade
     // por instrumento — so' uma camada de temperatura).

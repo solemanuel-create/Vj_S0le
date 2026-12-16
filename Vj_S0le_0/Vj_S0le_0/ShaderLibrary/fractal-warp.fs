@@ -49,11 +49,32 @@ uniform float u_tracking_blobs;
 float h1(float n) { return fract(sin(n * 91.345) * 47453.5453); }
 
 uniform sampler2D u_video;
+uniform sampler2D u_video_prev;
 uniform float u_video_on;
 uniform float u_cam_on;
 
 void main()
 {
+
+    // Camera features (HD User Facing / webcam / Kinect): luminancia,
+    // bordas da silhueta e movimento (frame-diff vs u_video_prev) — a
+    // camera dirige o visual, nao so' tinta no final.
+    vec2 cuv = gl_FragCoord.xy / u_resolution;
+    vec3 cam = vec3(0.0);
+    float camL = 0.0, camE = 0.0, camM = 0.0;
+    if (u_cam_on > 0.5)
+    {
+        cam = texture2D(u_video, cuv).rgb;
+        camL = dot(cam, vec3(0.299, 0.587, 0.114));
+        vec2 tp = 1.5 / u_resolution;
+        float l0 = dot(texture2D(u_video, cuv + vec2(tp.x, 0.0)).rgb, vec3(0.299, 0.587, 0.114));
+        float l1 = dot(texture2D(u_video, cuv - vec2(tp.x, 0.0)).rgb, vec3(0.299, 0.587, 0.114));
+        float l2 = dot(texture2D(u_video, cuv + vec2(0.0, tp.y)).rgb, vec3(0.299, 0.587, 0.114));
+        float l3 = dot(texture2D(u_video, cuv - vec2(0.0, tp.y)).rgb, vec3(0.299, 0.587, 0.114));
+        camE = clamp(abs(l0 - l1) + abs(l2 - l3), 0.0, 1.0);
+        camM = clamp(length(cam - texture2D(u_video_prev, cuv).rgb) * 2.5, 0.0, 1.0);
+    }
+
     vec2 uv = (gl_FragCoord.xy / u_resolution) * 2.0 - 1.0;
     uv.x *= u_resolution.x / u_resolution.y;
 
@@ -108,7 +129,8 @@ void main()
     p += w2v;
 
     // Warp level 3 — high-frequency grain driven by burst + high bands.
-    float w3 = 0.08 + 0.45 * u_audio_amp + u_audio_burst * 1.2;
+    // Camera: movimento adiciona um nivel extra de warp (corpo agita o fractal).
+    float w3 = 0.08 + 0.45 * u_audio_amp + u_audio_burst * 1.2 + camM * 0.9;
     vec2 w3v = vec2(
         sin(p.y * 3.5 - t * 1.7 + u_audio_high * 10.0 + seed * 2.0),
         cos(p.x * 3.5 + t * 1.5 - u_audio_centroid * 10.0 - seed * 2.0)
@@ -133,6 +155,8 @@ void main()
             + sin(pSym.y * 4.0 - t * 1.3)
             + sin((pSym.x + pSym.y) * 2.5 + t * 0.7)
             + sin(length(pSym) * 5.0 - t * 2.0 + u_audio_centroid * 6.0);
+    // Camera: bordas da silhueta cintilam no campo.
+    v += camE * 2.2 * sin(pSym.x * 8.0 + t * 4.0 + camL * 5.0);
 
     // Hue rotation by centroid + LOW band steers the palette (grave = cor).
     float hueShift = u_audio_hue * 6.28318 + u_audio_low * 1.8 + u_audio_low_n * 2.0;
@@ -143,6 +167,8 @@ void main()
     // Intensity: amp + body presence + normalized drive (gain-proof).
     float intensity = 0.5 + u_audio_amp * 0.8 + body * 0.5 + u_audio_burst * 0.8 + driveN * 0.5;
     vec3 col = base * intensity;
+    // Camera: a cor/luz do palco sangra no fractal.
+    col += cam * camL * 0.15;
 
     // Beat front: expanding ring once per beat when BPM locks.
     float beatR = u_beat_phase * 1.6;

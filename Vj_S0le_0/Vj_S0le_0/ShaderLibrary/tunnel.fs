@@ -62,11 +62,32 @@ float vnoise(vec2 p) {
 }
 
 uniform sampler2D u_video;
+uniform sampler2D u_video_prev;
 uniform float u_video_on;
 uniform float u_cam_on;
 
 void main()
 {
+
+    // Camera features (HD User Facing / webcam / Kinect): luminancia,
+    // bordas da silhueta e movimento (frame-diff vs u_video_prev) — a
+    // camera dirige o visual, nao so' tinta no final.
+    vec2 cuv = gl_FragCoord.xy / u_resolution;
+    vec3 cam = vec3(0.0);
+    float camL = 0.0, camE = 0.0, camM = 0.0;
+    if (u_cam_on > 0.5)
+    {
+        cam = texture2D(u_video, cuv).rgb;
+        camL = dot(cam, vec3(0.299, 0.587, 0.114));
+        vec2 tp = 1.5 / u_resolution;
+        float l0 = dot(texture2D(u_video, cuv + vec2(tp.x, 0.0)).rgb, vec3(0.299, 0.587, 0.114));
+        float l1 = dot(texture2D(u_video, cuv - vec2(tp.x, 0.0)).rgb, vec3(0.299, 0.587, 0.114));
+        float l2 = dot(texture2D(u_video, cuv + vec2(0.0, tp.y)).rgb, vec3(0.299, 0.587, 0.114));
+        float l3 = dot(texture2D(u_video, cuv - vec2(0.0, tp.y)).rgb, vec3(0.299, 0.587, 0.114));
+        camE = clamp(abs(l0 - l1) + abs(l2 - l3), 0.0, 1.0);
+        camM = clamp(length(cam - texture2D(u_video_prev, cuv).rgb) * 2.5, 0.0, 1.0);
+    }
+
     vec2 uv = gl_FragCoord.xy / u_resolution;
     vec2 q = (uv * 2.0 - 1.0) * vec2(u_resolution.x / u_resolution.y, 1.0);
 
@@ -90,8 +111,10 @@ void main()
     // ---- VELOCIDADE DO MERGULHO (LOW = motor) ----------------------------
     // O grave acelera o túnel e abre o campo de visão; kick (u_beat) dá
     // um tranco extra de velocidade — sensação de ser "puxado" p/ dentro.
+    // Camera: quem se move na frente da camera "puxa" o mergulho — o
+    // tunel acelera onde ha movimento (frame-diff vs u_video_prev).
     float speed = (0.30 + u_audio_speed * 0.30)
-                * (1.0 + bass * 1.7 + u_beat * 0.9)
+                * (1.0 + bass * 1.7 + u_beat * 0.9 + camM * 1.6)
                 * (0.65 + 0.45 * clamp(u_audio_scale, 0.0, 1.0));
     float fovOpen = 1.0 - clamp(bass * 0.10 + u_beat * 0.08, 0.0, 0.30);
     float z = r * 5.5 / max(fovOpen, 0.6);          // profundidade -> fase
@@ -111,7 +134,8 @@ void main()
     // MID -> FRAGMENTAÇÃO: cada anel se quebra em gomos conforme médios sobem
     float segN = 10.0;
     float segPhase = fract(ang / 6.28318 * segN + phase * 2.0 + u_time * 0.10);
-    float dash = step(segPhase, 1.0 - midF * 0.60);
+    // Camera: bordas da silhueta fragmentam os aneis localmente.
+    float dash = step(segPhase, 1.0 - max(midF, camE * 0.85) * 0.60);
     // twist das paredes com médios (o túnel "gira" de lado)
     float twist = midF * sin(phase * 12.566 - u_time * 1.5) * 0.22;
     float angT = ang + twist;
@@ -137,7 +161,7 @@ void main()
     // brilho dos anéis: perto do centro (longe) mais tênue, perto do
     // observador mais presente — leitura de profundidade.
     float depthFade = smoothstep(0.0, 0.25, r) * (0.35 + 0.65 * smoothstep(1.6, 0.3, r));
-    float glow = grid * (0.35 + 0.9 * bass) * depthFade;
+    float glow = grid * (0.35 + 0.9 * bass) * depthFade * (1.0 + camL * 0.7);
 
     // ponto de fuga: brilho suave no centro que pulsa com o compasso
     float vanishing = exp(-r * r * 6.0);

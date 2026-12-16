@@ -459,10 +459,16 @@ void main()
     // a feedback loop on the render target.
     private readonly uint[] _genVideoFbo = new uint[1];
     private readonly uint[] _genVideoTex = new uint[1];
+    private readonly uint[] _genVideoPrevTex = new uint[1];
     private int _genVideoW;
     private int _genVideoH;
     private bool _genVideoFailed;
     private IMediaSource? _genVideoSrc;
+    // Frame-diff (estilo TouchDesigner cache -1): _genVideoPrevTex guarda o
+    // frame anterior para u_video_prev — shaders medem movimento real.
+    private int _genVideoTick = -1;
+    private IMediaSource? _genVideoTickSrc;
+    private int _renderTick;
 
     // Per-layer generative clips (schema v22): a layer with LayerData.GenMode
     // renders its mode GLSL into a private FBO sized to the layer rect, then
@@ -1085,6 +1091,7 @@ void main()
     {
         try
         {
+            _renderTick++;
             var gl = _control.OpenGL;
             if (MeasureLatency) _latencyWatch.Restart();
             // GL works in physical pixels; WPF lays out in DIPs. Multiply by
@@ -1981,6 +1988,15 @@ void main()
             // isto o quad do shader desenhava com o programa errado (tela
             // branca com camera/video ativo — regressao do u_video).
             gl.UseProgram(_shaderProgram);
+            // u_video_prev: frame anterior da mesma fonte — frame-diff p/
+            // movimento real (estilo TouchDesigner cache -1).
+            if (_shaderUniforms.TryGetValue("u_video_prev", out var vpLoc) && vpLoc >= 0)
+            {
+                gl.ActiveTexture(OpenGL.GL_TEXTURE2);
+                gl.BindTexture(OpenGL.GL_TEXTURE_2D, _genVideoPrevTex[0]);
+                gl.Uniform1(vpLoc, _genVideoPrevTex[0] != 0 ? 2 : 0);
+                gl.ActiveTexture(OpenGL.GL_TEXTURE0);
+            }
         }
         SetShaderUniform(gl, "u_video_on", videoTex != 0 ? 1f : 0f);
         // u_cam_on: só fontes de câmera (webcam/NDI/Kinect) — a fusão
@@ -2860,14 +2876,28 @@ void main()
         if (_genVideoFailed || ViewportWidth <= 0 || ViewportHeight <= 0) return 0u;
         var src = _genVideoSrc;
         if (src == null) return 0u;
+        // Mesmo frame + mesma fonte: o snapshot ja' foi renderizado neste
+        // Render() — reusa sem redraw (varios passes/passes de shader por
+        // frame chamam isto; antes cada um re-blitava a midia).
+        if (_renderTick == _genVideoTick && ReferenceEquals(src, _genVideoTickSrc)
+            && _genVideoTex[0] != 0)
+            return _genVideoTex[0];
         try
         {
             if (_genVideoFbo[0] == 0 || _genVideoW != ViewportWidth || _genVideoH != ViewportHeight)
             {
                 DeleteGenVideoTarget(gl);
                 gl.GenTextures(1, _genVideoTex);
+                gl.GenTextures(1, _genVideoPrevTex);
                 gl.GenFramebuffersEXT(1, _genVideoFbo);
                 gl.BindTexture(OpenGL.GL_TEXTURE_2D, _genVideoTex[0]);
+                gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_MIN_FILTER, OpenGL.GL_LINEAR);
+                gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_MAG_FILTER, OpenGL.GL_LINEAR);
+                gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_WRAP_S, OpenGL.GL_CLAMP_TO_EDGE);
+                gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_WRAP_T, OpenGL.GL_CLAMP_TO_EDGE);
+                gl.TexImage2D(OpenGL.GL_TEXTURE_2D, 0, OpenGL.GL_RGBA8,
+                    ViewportWidth, ViewportHeight, 0, OpenGL.GL_RGBA, OpenGL.GL_UNSIGNED_BYTE, IntPtr.Zero);
+                gl.BindTexture(OpenGL.GL_TEXTURE_2D, _genVideoPrevTex[0]);
                 gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_MIN_FILTER, OpenGL.GL_LINEAR);
                 gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_MAG_FILTER, OpenGL.GL_LINEAR);
                 gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_WRAP_S, OpenGL.GL_CLAMP_TO_EDGE);
@@ -2901,6 +2931,16 @@ void main()
                 gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, _genVideoFbo[0]);
                 gl.Viewport(0, 0, _genVideoW, _genVideoH);
                 if (scissorOn) gl.Disable(OpenGL.GL_SCISSOR_TEST);
+                // Frame-diff: copia o frame anterior p/ prev ANTES do clear —
+                // u_video_prev = camera de ~1 frame atras (movimento real).
+                if (_genVideoPrevTex[0] != 0)
+                {
+                    gl.ActiveTexture(OpenGL.GL_TEXTURE2);
+                    gl.BindTexture(OpenGL.GL_TEXTURE_2D, _genVideoPrevTex[0]);
+                    gl.CopyTexSubImage2D(OpenGL.GL_TEXTURE_2D, 0, 0, 0, 0, 0, _genVideoW, _genVideoH);
+                    gl.BindTexture(OpenGL.GL_TEXTURE_2D, 0);
+                    gl.ActiveTexture(OpenGL.GL_TEXTURE0);
+                }
                 gl.ClearColor(0f, 0f, 0f, 0f);
                 gl.Clear(OpenGL.GL_COLOR_BUFFER_BIT);
                 gl.MatrixMode(OpenGL.GL_PROJECTION);
@@ -2919,6 +2959,8 @@ void main()
                 gl.MatrixMode(OpenGL.GL_MODELVIEW);
                 gl.LoadIdentity();
             }
+            _genVideoTick = _renderTick;
+            _genVideoTickSrc = src;
             return _genVideoTex[0];
         }
         catch (Exception ex)
@@ -2942,8 +2984,15 @@ void main()
             gl.DeleteTextures(1, _genVideoTex);
             _genVideoTex[0] = 0;
         }
+        if (_genVideoPrevTex[0] != 0)
+        {
+            gl.DeleteTextures(1, _genVideoPrevTex);
+            _genVideoPrevTex[0] = 0;
+        }
         _genVideoW = 0;
         _genVideoH = 0;
+        _genVideoTick = -1;
+        _genVideoTickSrc = null;
     }
 
     private void ProbeGenerative(OpenGL gl)
