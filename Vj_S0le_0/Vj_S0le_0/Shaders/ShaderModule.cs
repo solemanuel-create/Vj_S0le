@@ -384,43 +384,46 @@ public sealed class ShaderModule : IModule
             TrySelectByFile(Settings.File, activateOnly: true);
     }
 
-    /// <summary>Cycles off -> entry 1..N -> off. Returns a short status text.</summary>
+    /// <summary>Cycles entry 1..N -> off -> entry 1..N (rodada completa).
+    /// Off/sem ativo recomeça do primeiro shader válido — NÃO de
+    /// Settings.File: preferir o arquivo persistido prendia o ciclo no
+    /// último item da lista quando ele era o ativo (bug "S só alterna
+    /// video-pointcloud"). Entries com ParseError são pulados.</summary>
     public string Cycle()
     {
         if (_entries.Count == 0)
             return $"sem shaders em {Directory}";
 
-        if (!Enabled || _active == null)
+        var index = _active != null ? _entries.IndexOf(_active) : -1;
+
+        if (!Enabled || index < 0)
         {
-            var target = _entries.FirstOrDefault(e =>
-                e.FileName.Equals(Settings.File, StringComparison.OrdinalIgnoreCase))
-                ?? _entries.FirstOrDefault(e => e.ParseError == null);
-            if (target == null) return "nenhum shader válido na biblioteca";
-            Activate(target, persist: true);
-            return $"shader on {target.FileName} ({_entries.Count} na lib)";
+            var first = _entries.FirstOrDefault(e => e.ParseError == null);
+            if (first == null)
+            {
+                Settings.Enabled = false;
+                _project.MarkDirty("shader");
+                Revision++;
+                _logger.Info("[Shader] off (nenhum shader válido na biblioteca)");
+                return "shader off (nenhum válido na biblioteca)";
+            }
+            Activate(first, persist: true);
+            return $"shader on {first.FileName} ({_entries.Count} na lib)";
         }
 
-        var index = _entries.IndexOf(_active);
-        var next = index + 1;
-        if (next >= _entries.Count || index < 0)
+        for (var i = index + 1; i < _entries.Count; i++)
         {
-            Settings.Enabled = false;
-            _project.MarkDirty("shader");
-            Revision++;
-            _logger.Info("[Shader] off");
-            return "shader off";
+            var entry = _entries[i];
+            if (entry.ParseError != null) continue;
+            Activate(entry, persist: true);
+            return $"shader {entry.FileName}";
         }
 
-        var entry = _entries[next];
-        if (entry.ParseError != null)
-        {
-            Settings.Enabled = false;
-            _project.MarkDirty("shader");
-            Revision++;
-            return $"shader off ({entry.FileName}: {entry.ParseError})";
-        }
-        Activate(entry, persist: true);
-        return $"shader {entry.FileName}";
+        Settings.Enabled = false;
+        _project.MarkDirty("shader");
+        Revision++;
+        _logger.Info("[Shader] off");
+        return "shader off";
     }
 
     /// <summary>Called from Render after compiling the active source.</summary>

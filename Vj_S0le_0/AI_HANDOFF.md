@@ -19,6 +19,13 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - **Vídeo local:** corrigido vazamento de `MediaMode` global. Arquivo adicionado recebe `FitMode="fit"` na layer e o import não toca nas layers existentes. WPF `NaturalVideoWidth` é pixel width; PAR/DAR não quadrado permanece hipótese até receber o arquivo que distorce. Preservar fronteiras: vídeo/shaders não fazem I/O DMX; `Lighting-DMX` continua com snapshot imutável e thread própria.
 - **Validação UI:** conferir primeiro-uso em `PERFORMANCE/CLIP GRID`, textos longos, muitas colunas, navegação LISTA↔GRID e sizing em 768p/125% DPI; validar visualmente o vídeo local com o arquivo original do usuário (PAR/DAR ainda pendente). Fontes e decisões em ADR-013/014/015 e `REFERENCES.md`.
 
+### 2026-12-16 — `[IA-devin]` tecla S: ciclo de shaders completo
+
+- **Sintoma:** S oscilava `video-pointcloud.fs on/off` — os outros 9 shaders inalcançáveis.
+- **Causa:** `Cycle()` reativava `Settings.File` saindo do off; o arquivo persistido era o último alfabético → loop. Agravante: `ParseError` no próximo entry desligava o shader em vez de pular.
+- **Fix:** rodada `1..N → off → 1`, recomeço no primeiro válido; ParseError pulado. Varredura real: **10/10 `compile ok`** (inclui `isf-gradient.isf`). Testes `ShaderModuleCycleTests` (+2). Suíte **244/244** Debug.
+- **Pendente:** rebuild Release quando o usuário fechar o app de teste (apphost travado por PID durante a sessão).
+
 ### 2026-12-16 — `[IA-devin]` bug "tela branca" (cena vazia → sample.png)
 
 - **Sintoma:** usuário desligava os shaders e via "tela toda branca" (congelada) em todas as saídas — esperado preto.
