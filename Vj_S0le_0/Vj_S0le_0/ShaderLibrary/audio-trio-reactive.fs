@@ -11,6 +11,20 @@
 //   PIANO/ATAQUE (onset/beat/burst + HI) -> faiscas, flash curto, chroma frio.
 //   SILENCIO -> floor muito baixo (0.02) + leve respiracao: nunca congela.
 //
+// v2 (2026-12-16, [IA-devin]) — sinais normalizados + fase de compasso:
+//   u_audio_*_n = bandas no auto-range (piso=ruido, teto=pico medido): o
+//     shader ganha um "drive" robusto a mudanca de ganho da mesa, sem
+//     abandonar a calibracao absoluta por instrumento (continua primaria).
+//   u_beat_phase (0..1 no compasso, 0 sem lock) -> braco de varredura que
+//     gira uma vez por batida quando o BPM trava; sem lock fica parado.
+//   u_bpm = estimativa de tempo (contexto; nao usada p/ gate — a fase ja
+//     e' 0 sem lock confiavel).
+//   Referencias (regra de ouro): Ghost Arcade ISF (beatPhase/BPM — "drive
+//   com bandas continuas, beat so' p/ acentos"), vgalizer (grid de batida
+//   so' com lock), Hypercolor (beatPulse decai; nao depender de tempo
+//   estimado), Deus (clock energetico), VibroMusic (AGC rolling = nosso
+//   Norm*). Nada copiado — so' tecnico ja catalogada em REFERENCES.md.
+//
 // Referencias consultadas (regra de ouro AGENTS.md): Shadertoy/ISF (radial
 // spectrum + domain warp com bands por oitava), Resolume/TouchDesigner
 // (banda->parametro com limiar por instrumento, onset->punch). Websearch
@@ -34,6 +48,11 @@ uniform float u_audio_rms;
 uniform float u_audio_peak;
 uniform float u_onset;
 uniform float u_beat;
+uniform float u_audio_low_n;
+uniform float u_audio_mid_n;
+uniform float u_audio_high_n;
+uniform float u_beat_phase;
+uniform float u_bpm;
 uniform float u_audio_bands[12];
 uniform float u_kinect_level;
 uniform float u_kinect_motion;
@@ -76,8 +95,20 @@ void main()
     float punch = sat(u_audio_burst * 0.9 + u_onset * 0.6 + u_beat * 0.35);
     float idle = 0.02 + 0.03 * sin(u_time * 0.7) * sin(u_time * 0.31);
 
+    // --- Camada normalizada (auto-range) — robustez a ganho da mesa -------
+    // max() unico como "drive" (anti-padrao Hypercolor: nao acender as 3
+    // bandas juntas). Secundaria: a calibracao absoluta acima continua
+    // mandando na identidade dos instrumentos.
+    float driveN = max(u_audio_low_n, max(u_audio_mid_n * 0.8, u_audio_high_n * 0.6));
+
+    // Envelope de batida: com lock de BPM, decai 1->0 dentro do compasso
+    // (u_beat_phase); sem lock (fase=0) cai no transiente u_beat — o acento
+    // nunca fica constante nem pisca por onset isolado.
+    float beatEnv = u_beat_phase > 0.001 ? (1.0 - u_beat_phase) : u_beat;
+
     // Energia de fundo: LOW manda; MID/HI nao estouram tudo de uma vez.
-    float energy = sat(idle + low * 0.72 + mid * 0.30 + high * 0.18 + punch * 0.25);
+    // driveN entra com peso pequeno — retem a calibracao, ganha estabilidade.
+    float energy = sat(idle + low * 0.72 + mid * 0.30 + high * 0.18 + punch * 0.25 + driveN * 0.15);
 
     // Simetria (LOW): dobra o campo em 2..8 setores quando o baixo sobe.
     float symCount = mix(2.0, 8.0, sat(u_audio_symmetry));
@@ -112,12 +143,21 @@ void main()
     spark = step(0.86, spark) * high * (0.35 + punch)
           * (1.0 - smoothstep(0.25, 1.05, r));
 
+    // Braco de varredura do compasso: angulo = fase*2pi. Com lock gira uma
+    // vez por batida; sem lock (fase=0) fica parado no topo — sutil, nunca
+    // pisca. Intensidade segue o drive normalizado + envelope de batida.
+    float sweepAng = u_beat_phase * 6.28318 - 1.5707;
+    float arm = pow(max(0.0, cos(ang - sweepAng)), 24.0)
+              * smoothstep(1.05, 0.15, r)
+              * (0.12 + driveN * 0.55 + beatEnv * 0.33);
+
     // --- Cores separadas por banda (contraste, nao soma branca) -------------
     vec3 col = vec3(0.0);
     col += vec3(1.00, 0.22, 0.10) * waves * (0.35 + low * 1.35);   // BAIXO quente
     col += vec3(0.10, 1.00, 0.45) * lam * breath * (0.18 + mid * 1.05); // GUITARRA verde
     col += vec3(0.10, 0.55, 1.00) * bars * (0.15 + high * 1.20);  // PIANO/AGUDO azul
     col += vec3(0.85, 1.00, 0.95) * spark * 1.30;                   // FAISCA curta
+    col += vec3(0.62, 0.80, 1.00) * arm * 0.85;                      // COMPASSO (azul-gelo)
 
     // Halo central pulsa com o grave; flash de ataque e' curto, nao lava a cena.
     col += vec3(1.0, 0.35, 0.15) * (1.0 - smoothstep(0.0, 0.28, r)) * low * 0.8;
