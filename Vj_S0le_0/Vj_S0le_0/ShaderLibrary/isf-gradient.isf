@@ -35,6 +35,7 @@ uniform float u_tracking_blobs;
 
 uniform sampler2D u_video;
 uniform float u_video_on;
+uniform float u_cam_on;
 
 void main()
 {
@@ -89,10 +90,11 @@ void main()
     // Burst white-out.
     col += vec3(1.0, 0.95, 0.9) * u_audio_burst * 0.4;
         // Camera fusion — video vivo tinge o gradiente
-    if (u_video_on > 0.5)
+    if (u_cam_on > 0.5)
     {
         vec3 vc = texture2D(u_video, gl_FragCoord.xy / RENDERSIZE).rgb;
-        col = mix(col, col * (0.60 + vc * 1.20) + vc * 0.05, 0.30);
+        col *= mix(vec3(1.0), vec3(0.72) + vc * 0.75, 0.28);
+        col += vc * 0.03;
     }
 gl_FragColor = vec4(col, u_alpha);
 }

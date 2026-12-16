@@ -1979,6 +1979,10 @@ void main()
             gl.ActiveTexture(OpenGL.GL_TEXTURE0);
         }
         SetShaderUniform(gl, "u_video_on", videoTex != 0 ? 1f : 0f);
+        // u_cam_on: só fontes de câmera (webcam/NDI/Kinect) — a fusão
+        // câmera↔shader dos .fs usa este sinal, não o feed de arquivo.
+        var camOn = _genVideoSrc is WebcamMediaSource or KinectMediaSource or NdiMediaSource ? 1f : 0f;
+        SetShaderUniform(gl, "u_cam_on", camOn);
         SetShaderUniform(gl, "TIME", time);
         SetShaderIntUniform(gl, "PASSINDEX", 0);
         SetShaderUniform(gl, "iTime", time);

@@ -57,6 +57,7 @@ float h1(float n) { return fract(sin(n) * 43758.5453); }
 
 uniform sampler2D u_video;
 uniform float u_video_on;
+uniform float u_cam_on;
 
 void main()
 {
@@ -170,11 +171,12 @@ void main()
         // Camera fusion — HD User Facing / webcam / Kinect feed: so' ativa
     // quando ha video vivo (u_video_on). Cada shader usa os pixels do
     // seu jeito (multiply-tint preserva o fundo dark do visual).
-    if (u_video_on > 0.5)
+    if (u_cam_on > 0.5)
     {
         vec3 vc = texture2D(u_video, gl_FragCoord.xy / u_resolution).rgb;
         // camera: o campo de plasma reflete o video (screen suave)
-        col = mix(col, col * (0.52 + vc * 1.35) + vc * 0.06, 0.38);
+        col *= mix(vec3(1.0), vec3(0.72) + vc * 0.75, 0.34);
+        col += vc * 0.03;
     }
 gl_FragColor = vec4(col, u_alpha);
 }
