@@ -19,6 +19,14 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - **Vídeo local:** corrigido vazamento de `MediaMode` global. Arquivo adicionado recebe `FitMode="fit"` na layer e o import não toca nas layers existentes. WPF `NaturalVideoWidth` é pixel width; PAR/DAR não quadrado permanece hipótese até receber o arquivo que distorce. Preservar fronteiras: vídeo/shaders não fazem I/O DMX; `Lighting-DMX` continua com snapshot imutável e thread própria.
 - **Validação UI:** conferir primeiro-uso em `PERFORMANCE/CLIP GRID`, textos longos, muitas colunas, navegação LISTA↔GRID e sizing em 768p/125% DPI; validar visualmente o vídeo local com o arquivo original do usuário (PAR/DAR ainda pendente). Fontes e decisões em ADR-013/014/015 e `REFERENCES.md`.
 
+### 2026-12-16 — `[IA-devin]` tunnel.fs: mergulho dark/sóbrio reativo ao grave
+
+- **Pedido do usuário:** shader extra no ciclo do S — túnel psicodélico em loop, dark e sóbrio, reação FORTE aos baixos, sensação de ir para dentro.
+- **Implementação:** `ShaderLibrary/tunnel.fs` (11ª entrada). Polar coords: `z = r*5.5/fovOpen`, `phase = fract(z*0.16 - t*speed)` → anéis viajam p/ câmera; `speed ∝ bass+low_n` + kick; LOW→matiz+FOV, MID→gomos+twist, HI→wobble, `beat_phase`→setor de varredura, `u_audio_burst`→engasgo. Paleta dessaturada/escura + vinheta.
+- **Pegadinha real:** marshal GLSL→driver é ANSI — `→` (U+2192) e `∝` (U+221D) em comentários .fs causam `Cannot marshal: unmappable character` no compile (o erro parece de shader mas é de encoding). cp1252-ok; manter .fs livre de chars fora do cp1252.
+- **Verificado:** `compile ok tunnel.fs` hardware; suíte 244/244; copiado p/ bin/Debug e bin/Release shaders/.
+- **Pendente:** Release exe rebuild continua aguardando o usuário fechar o app (PID 28032) — mas o .fs já está na pasta do Release, então basta o app recarregar a biblioteca (reiniciar app basta, sem rebuild do exe, pois shaders são arquivos externos).
+
 ### 2026-12-16 — `[IA-devin]` modos generativos GEOMETRY/FEEDBACK/ROTOSCOPIA v2
 
 - **Escopo:** só `Generative/GenerativeModule.cs` — strings GLSL embutidas; zero C#/RenderModule/lighting/DMX. `CommonUniforms` ganhou `u_audio_low_n/mid_n/high_n`, `u_beat_phase`, `u_bpm` (o renderer já publicava via `SetGenerativeUniforms`; uniform inativo é otimizado fora — seguro p/ os outros 6 modos).

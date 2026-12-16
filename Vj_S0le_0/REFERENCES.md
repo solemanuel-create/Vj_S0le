@@ -1755,3 +1755,10 @@ de contraste viraram a linha de base dos itens I1–I9.
 - **Bousseau real-time watercolor** (https://texelatlas.vercel.app/t/watercolor-bousseau-realtime/): edge-darkening por magnitude do gradiente + pigment granulation + paper grain com coerencia temporal — e exatamente o que o Sobel 8-tap + tinta local + granulo do ROTOSCOPIA v2 aproxima.
 - **Shadertoy/Bousseau — tinta tingida pela cor local:** em rotoscopio painterly a linha herda a paleta do sujeito (nao preto fixo) — implementado via media das 9 amostras do Sobel (`localPaint`) tingindo `inkCol` e o fill posterizado.
 - **Decisao do produto (usuario):** "mudancas contundentes e perceptivas" + mesmo contrato LOW=cor/MID=fragmentacao/HI=distorcao da ShaderLibrary, estendido aos modos generativos embutidos via `u_audio_*_n` + `u_beat_phase`.
+
+## 2026-12-16 — tunnel.fs (mergulho dark/sóbrio)
+
+- **Vortexia — Bass Tunnel** (https://vortexia.live/visuals/bass-tunnel-visualizer-infinite): "tunnel engine" polar flat — velocidade do voo ∝ energia do baixo (breakdown = deriva, grave = arremesso), anéis acendem no hit, mids ondulam paredes, highs mudam cor. Beat detector até 240 BPM. Base direta do nosso `speed ∝ bass`.
+- **Deus — Acid Tunnel preset** (https://deus-soft.com/presets/acid-tunnel/): túnel de anéis concêntricos em 8 camadas de profundidade com dobras kaleidoscopicas; bass abre o túnel (zoom in no hit) e empurra anéis para fora; cada camada de profundidade = uma faixa do espectro. Inspirou `fovOpen` + `depthFade`.
+- **Zeltor Labs — Vortex Tunnel** (https://zeltorlabs.com/effects/vortex-tunnel): raymarch cylinder deformado com twist **quantizado na grade do beat**, morph de seção reta (cilindro→polígono) em drops — validou acoplar twist/estrutura ao `u_beat_phase`.
+- **Decisao do produto (usuario):** túnel em loop "com sensacao de estar indo dentro", dark e sóbrio, reacao FORTE aos baixos — o LOW virou motor de velocidade (excecao consciente ao papel LOW=cor da biblioteca, pois aqui cor E velocidade respondem ao grave).
