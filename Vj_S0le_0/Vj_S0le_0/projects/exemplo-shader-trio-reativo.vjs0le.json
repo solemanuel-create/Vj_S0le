@@ -76,7 +76,7 @@
     "alpha": 1.0
   },
   "generative": {
-    "enabled": true,
+    "enabled": false,
     "mode": "precolombian",
     "speed": 4,
     "scale": 4,
@@ -131,7 +131,7 @@
     "items": []
   },
   "lighting": {
-    "enabled": true,
+    "enabled": false,
     "master": 1,
     "smoothing": 0.82,
     "sensitivity": 3,
@@ -1326,6 +1326,6 @@
   },
   "media_bank": [],
   "metadata": {
-    "note": "EXEMPLO ISOLADO DE SHADER (2026-12-16). Shader=audio-trio-reactive.fs calibrado para baixo/guitarra/piano (Studio 24c) com limiares da sonda: LOW 0.11->0.62, MID 0.10->0.62, HI 0.025->0.26; baixo = pulso/ondas/quente, guitarra = lamelas verdes, piano/ataque = faiscas/azul; silencio = floor 0.02. Video/shader separado de DMX/Lighting: nenhuma mudanca em codigo de render/audio/DMX nem nos patches de luz do exemplo aprovado. Abra com --shader audio-trio-reactive.fs ou use este projeto; S alterna shaders."
+    "note": "EXEMPLO ISOLADO DE SHADER (2026-12-16): shader=audio-trio-reactive.fs ligado; generative.desligado e lighting.desligado neste projeto so para teste visual isolado. O exemplo DMX aprovado (exemplo-guitarra-reativo-p4-baixo-dissolve.vjs0le.json) permanece intacto e e o uso para show com Lumikit. Limiares da sonda: LOW 0.11->0.62, MID 0.10->0.62, HI 0.025->0.26; baixo=pulso/ondas/quente, guitarra=lamelas verdes, piano/onset=faiscas/frio; silencio=floor 0.02."
   }
 }

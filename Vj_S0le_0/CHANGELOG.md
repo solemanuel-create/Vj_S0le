@@ -750,5 +750,5 @@ Historico de mudancas no formato Keep a Changelog.
 
 ## [IA-opencode] 2026-12-16 - Shader reativo isolado (bass/guitar/piano)
 - Adicionado `Vj_S0le_0/ShaderLibrary/audio-trio-reactive.fs`: contrato audio completo, limiares calibrados pela sonda real (LOW 0.11->0.62 baixo; MID 0.10->0.62 guitarra; HI 0.025->0.26 ataque/piano), baixo = pulso/ondas/quente, guitarra = lamelas verdes, piano/onset = faiscas/azul, silencio = floor 0.02.
-- Adicionado projeto exemplo `exemplo-shader-trio-reativo.vjs0le.json` com `shader.enabled=true`; lighting intacto do exemplo aprovado (nenhuma mudanca em DMX/Lumikit, render C#, audio C#).
+- Adicionado projeto exemplo `exemplo-shader-trio-reativo.vjs0le.json` com `shader.enabled=true`, generativo e lighting desligados para teste isolado; exemplo DMX aprovado intacto (nenhuma mudanca em DMX/Lumikit, render C#, audio C#).
 - Documentado em README.md, AI_HANDOFF.md, DECISIONS.md, REFERENCES.md. Validacao: dotnet test Release 228/228; --smoke-shader ok; compile real `compile ok audio-trio-reactive.fs`.
