@@ -1,21 +1,32 @@
-// Chakana — Andean stepped cross, deeply reactive ([IA-minimax]).
-// Three-level stepped cross (N/S/E/W arms + center square) drawn as SDF so it
-// stays crisp at any size; each level breathes with a different log band; the
-// whole cross rotates with bass, scales with mid, accelerates with high,
-// flashes on bursts, and hue rotates with centroid.
-//   u_audio_symmetry  -> rotation rate (Low band)
-//   u_audio_scale     -> size 0.6x..1.6x (Mid band)
-//   u_audio_speed     -> rotation speed multiplier (High band)
-//   u_audio_burst     -> scale punch on transients
-//   u_audio_amp       -> glow intensity
-//   u_audio_hue       -> color rotation
-//   u_audio_bands[0..11] -> per-octave color tint per level
+// Chakana / Rana — Pre-Columbian morph, deeply reactive ([IA-devin] v2).
+// Two Andean icons share one silhouette field:
+//   FROG  (Moche/Nazca effigy: plump body, bulging eyes, wide mouth, folded
+//         haunches, spotted ochre back) — the frog "sings" the low end:
+//         bass breathes its body, blinks slow, spots flicker with mids.
+//   CHAKANA (3-level stepped cross) — the cross answers the highs: treble
+//         and beat phase pull the morph toward it, beat ticks orbit it.
+// The transition is a slow triangle drift (~26 s) pushed/pulled by audio;
+// mid-morph a chaos factor (sin(pi*m)) domain-warps coordinates, spins hue
+// and speckles the dissolve — the "psicodelica" moment.
+//   u_audio_low/mid/high  -> frog body breath / eye glint / morph pull
+//   u_audio_*_n            -> normalized auto-range drives (gain-proof)
+//   u_audio_symmetry       -> chakana sector fold count / frog spot density
+//   u_audio_scale          -> overall size
+//   u_audio_speed          -> morph period + idle animation rate
+//   u_audio_burst/onset    -> transition snap + white flash
+//   u_beat_phase + u_beat  -> morph snap accent + orbiting tick ring
+//   u_audio_hue            -> palette rotation
 uniform float u_time;
 uniform vec2 u_resolution;
 uniform float u_alpha;
 uniform float u_audio_low;
 uniform float u_audio_mid;
 uniform float u_audio_high;
+uniform float u_audio_low_n;
+uniform float u_audio_mid_n;
+uniform float u_audio_high_n;
+uniform float u_beat_phase;
+uniform float u_bpm;
 uniform float u_audio_symmetry;
 uniform float u_audio_scale;
 uniform float u_audio_speed;
@@ -41,110 +52,283 @@ uniform float u_tracking_hand_l;
 uniform float u_tracking_hand_r;
 uniform float u_tracking_blobs;
 
-// Stepped cross SDF: 3 levels of decreasing-size squares + 4 arms.
-// Each level is a square ring (rect outline). Returns [distance, levelIndex].
-vec3 chakanaSDF(vec2 p, float scale, float burstPunch)
-{
-    // 3 levels — outer to inner. Step = 0.16 in NDC.
-    float levels[3];
-    levels[0] = 0.65 * scale + burstPunch * 0.1;
-    levels[1] = 0.46 * scale + burstPunch * 0.06;
-    levels[2] = 0.27 * scale + burstPunch * 0.04;
+float hash21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float hash1n(float n) { return fract(sin(n) * 43758.5453); }
 
+float vnoise(vec2 p)
+{
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    float a = hash21(i);
+    float b = hash21(i + vec2(1.0, 0.0));
+    float c = hash21(i + vec2(0.0, 1.0));
+    float d = hash21(i + vec2(1.0, 1.0));
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
+// Signed distance to an ellipse (approx, iq).
+float sdEllipse(vec2 p, vec2 ab)
+{
+    p = abs(p);
+    float k0 = length(p / max(ab, vec2(1e-4)));
+    float k1 = length(p / max(ab * ab, vec2(1e-4)));
+    return k0 * (k0 - 1.0) / max(k1, 1e-4);
+}
+
+float sdCircle(vec2 p, float r) { return length(p) - r; }
+
+// Pre-Columbian frog, front view (Moche stirrup-spout effigy grammar):
+// plump seated body, two bulging eyes, wide mouth arc, folded haunches with
+// webbed feet, ochre spotted dorsum. Returns vec2(distance, partId):
+// part 0 body, 1 haunch/foot, 2 eye white, 3 pupil, 4 mouth, 5 spot.
+vec2 frogSDF(vec2 p, float breathe, float blink)
+{
+    vec2 best = vec2(1e9, 0.0);
+
+    // Body — tall plump ellipse, breathes with the bass.
+    vec2 pb = p - vec2(0.0, -0.02);
+    pb.y /= breathe;
+    float dBody = sdEllipse(pb, vec2(0.40, 0.46));
+    best = dBody < best.x ? vec2(dBody, 0.0) : best;
+
+    // Folded hind legs — two haunch ellipses flaring at the base.
+    vec2 pl1 = p - vec2(-0.34, -0.52);
+    pl1.y /= breathe;
+    float dLeg1 = sdEllipse(pl1, vec2(0.20, 0.16));
+    best = dLeg1 < best.x ? vec2(dLeg1, 1.0) : best;
+    vec2 pl2 = p - vec2(0.34, -0.52);
+    pl2.y /= breathe;
+    float dLeg2 = sdEllipse(pl2, vec2(0.20, 0.16));
+    best = dLeg2 < best.x ? vec2(dLeg2, 1.0) : best;
+
+    // Webbed feet — splayed tips at the bottom corners.
+    float dFoot1 = sdCircle(p - vec2(-0.46, -0.66), 0.11);
+    best = dFoot1 < best.x ? vec2(dFoot1, 1.0) : best;
+    float dFoot2 = sdCircle(p - vec2(0.46, -0.66), 0.11);
+    best = dFoot2 < best.x ? vec2(dFoot2, 1.0) : best;
+
+    // Eyes — bulging circles up top; blink squashes them vertically.
+    vec2 pe1 = p - vec2(-0.155, 0.30);
+    pe1.y /= max(blink, 0.08);
+    float dEye1 = sdCircle(pe1, 0.135);
+    best = dEye1 < best.x ? vec2(dEye1, 2.0) : best;
+    vec2 pe2 = p - vec2(0.155, 0.30);
+    pe2.y /= max(blink, 0.08);
+    float dEye2 = sdCircle(pe2, 0.135);
+    best = dEye2 < best.x ? vec2(dEye2, 2.0) : best;
+
+    // Pupils — dark cores inside the eyes.
+    vec2 pp1 = p - vec2(-0.155, 0.30);
+    pp1.y /= max(blink, 0.08);
+    float dPup1 = sdCircle(pp1, 0.055);
+    best = dPup1 < best.x ? vec2(dPup1, 3.0) : best;
+    vec2 pp2 = p - vec2(0.155, 0.30);
+    pp2.y /= max(blink, 0.08);
+    float dPup2 = sdCircle(pp2, 0.055);
+    best = dPup2 < best.x ? vec2(dPup2, 3.0) : best;
+
+    // Mouth — wide gentle arc (thin ellipse ring) across the face.
+    float dMouth = sdEllipse(p - vec2(0.0, -0.02), vec2(0.30, 0.11));
+    if (abs(dMouth) < 0.025 && p.y < 0.12)
+        best = vec2(min(best.x, abs(dMouth) - 0.012), 4.0);
+
+    // Spots — Moche dotted dorsum: grid of ochre dots clipped to the body.
+    // They recolor the body interior (keep body distance) rather than
+    // competing in the SDF min, so the silhouette stays the frog's.
+    if (best.y < 0.5 && dBody < 0.02)
+    {
+        vec2 cell = floor((p + 0.5) * 9.0);
+        vec2 cf = fract((p + 0.5) * 9.0) - 0.5;
+        float spotOn = step(0.62, hash21(cell)) * step(length(cf), 0.16);
+        if (spotOn > 0.5 && length(cf) < 0.05)
+            best.y = 5.0;
+    }
+
+    return best;
+}
+
+// Stepped cross SDF (3 levels: outer/mid/inner square rings + arm widths).
+// Returns vec2(distance, levelIndex 0..2).
+vec2 chakanaSDF(vec2 p, float scale, float burstPunch)
+{
+    float sizes[3];
+    sizes[0] = 0.62 * scale + burstPunch * 0.10;
+    sizes[1] = 0.44 * scale + burstPunch * 0.06;
+    sizes[2] = 0.26 * scale + burstPunch * 0.04;
     float armWidths[3];
-    armWidths[0] = 0.16;
-    armWidths[1] = 0.13;
-    armWidths[2] = 0.10;
+    armWidths[0] = 0.15;
+    armWidths[1] = 0.12;
+    armWidths[2] = 0.09;
 
     float bestDist = 1e9;
     float bestLevel = 0.0;
-
     for (int i = 0; i < 3; i++)
     {
-        float halfSize = levels[i] * 0.5;
+        float halfSize = sizes[i] * 0.5;
         float arm = armWidths[i] * 0.5;
-
-        // Outer outline distance (square ring = outer rect minus inner rect).
         vec2 qOuter = abs(p) - vec2(halfSize);
         float dOuter = length(max(qOuter, 0.0)) + min(max(qOuter.x, qOuter.y), 0.0);
         vec2 qInner = abs(p) - vec2(halfSize - arm);
         float dInner = length(max(qInner, 0.0)) + min(max(qInner.x, qInner.y), 0.0);
         float d = max(dOuter, -dInner);
-
-        if (d < bestDist)
-        {
-            bestDist = d;
-            bestLevel = float(i);
-        }
+        if (d < bestDist) { bestDist = d; bestLevel = float(i); }
     }
-
-    return vec3(bestDist, bestLevel, 0.0);
+    return vec2(bestDist, bestLevel);
 }
 
 void main()
 {
-    vec2 uv = (gl_FragCoord.xy / u_resolution) * 2.0 - 1.0;
+    vec2 frag = gl_FragCoord.xy / u_resolution;
+    vec2 uv = frag * 2.0 - 1.0;
     uv.x *= u_resolution.x / u_resolution.y;
 
-    // Body position offset (kinect/tracking).
+    // Body offset (kinect/tracking) — pulls both icons together.
     vec2 body = vec2(0.0);
     float bodyW = max(u_kinect_presence, u_tracking_presence);
     if (bodyW > 0.02)
         body = (vec2(u_kinect_cx, u_kinect_cy) - 0.5) * 0.4
              + (vec2(u_tracking_cx, u_tracking_cy) - 0.5) * 0.4;
 
-    // Scale (Mid): overall size 0.6..1.6.
+    float speedMul = mix(0.5, 3.0, clamp(u_audio_speed, 0.0, 1.0));
     float s = mix(0.6, 1.6, clamp(u_audio_scale, 0.0, 1.0));
-    // Burst punch: extra scale on transients.
     float burstPunch = u_audio_burst * 0.25;
 
-    // Symmetry (Low): rotation rate — bass kicks add a small angular kick.
-    float bassRot = u_audio_symmetry * 0.3;
-    // Speed (High): rotation speed 0.5x..3x.
-    float speedMul = mix(0.5, 3.0, clamp(u_audio_speed, 0.0, 1.0));
-    float ang = u_time * 0.35 * speedMul + bassRot + u_audio_burst * 0.6;
-    float ca = cos(ang), sa = sin(ang);
-    vec2 p = vec2(uv.x * ca - uv.y * sa, uv.x * sa + uv.y * ca) - body;
+    // --- MORPH DRIVER -------------------------------------------------------
+    // Triangle drift over ~26 s (scaled by speed); highs/beat pull to chakana,
+    // lows settle on the frog. Phase = 0 => pure frog, 1 => pure chakana.
+    float period = 26.0 / max(speedMul, 0.35);
+    float ph = fract(u_time / period);
+    float drift = ph < 0.5 ? ph * 2.0 : (1.0 - ph) * 2.0;
+    float beatEnv = u_beat_phase > 0.001 ? (1.0 - u_beat_phase) : u_beat;
+    float pull = u_audio_high_n * 0.55 + beatEnv * 0.30 + u_audio_burst * 0.45
+               + u_audio_high * 0.20;
+    float settle = u_audio_low_n * 0.22 + u_audio_low * 0.10;
+    float morph = clamp(drift * 0.85 + pull - settle, 0.0, 1.0);
+    float mS = smoothstep(0.08, 0.92, morph);
 
-    vec3 sdf = chakanaSDF(p, s, burstPunch);
-    float dist = sdf.x;
-    float level = sdf.y;
+    // Chaos factor — peaks mid-transition (the psychedelic moment).
+    float chaos = sin(morph * 3.14159);
+    float chaosAmt = chaos * (0.10 + u_audio_amp * 0.25 + u_audio_burst * 0.35);
 
-    // Outline: anti-alias the SDF (sharp but smooth).
+    // Domain warp before the SDF blend: coordinates melt while morphing.
+    vec2 p = uv - body;
+    p += (vec2(
+        vnoise(p * 3.0 + vec2(u_time * 0.7, -u_time * 0.5)),
+        vnoise(p * 3.0 + vec2(-u_time * 0.4, u_time * 0.6))
+    ) - 0.5) * chaosAmt * 6.0;
+    // Rotational smear during transition.
+    float smear = chaos * 0.35 * sin(uv.y * 4.0 + u_time);
+    p.x += smear * p.y;
+
+    // Symmetry fold (Low band): mirrors the field for the frog's bilateral
+    // iconography and multiplies chakana's stepped arms.
+    float symCount = mix(2.0, 8.0, clamp(u_audio_symmetry, 0.0, 1.0));
+    float ang = atan(p.y, p.x);
+    float angFold = mod(ang + 3.14159 / symCount, 6.28318 / symCount) - 3.14159 / symCount;
+    float rr = length(p);
+    vec2 pSym = rr > 1e-4 ? vec2(cos(angFold), sin(angFold)) * rr : p;
+
+    // Frog extras: bass breathing + blink (every ~14 s, 0.18 s close).
+    float breathe = 1.0 + u_audio_low * 0.10 + u_audio_low_n * 0.12
+                  + 0.02 * sin(u_time * (1.2 + u_audio_mid * 3.0) * speedMul);
+    float blinkPh = fract(u_time * 0.071);
+    float blink = 1.0 - 0.85 * smoothstep(0.965, 0.975, blinkPh)
+                      * (1.0 - smoothstep(0.985, 0.995, blinkPh));
+
+    // Frog SDF in its own space (slightly lower, wider stance).
+    vec2 pf = pSym * vec2(1.0, 1.0) - vec2(0.0, 0.02);
+    vec2 frog = frogSDF(pf, breathe, blink);
+    float dFrog = frog.x;
+
+    // Chakana SDF: rotates with bass kick + beat, scales with mid.
+    float bassRot = u_audio_symmetry * 0.3 + beatEnv * 0.25;
+    float angCh = u_time * 0.30 * speedMul + bassRot + u_audio_burst * 0.6;
+    float ca = cos(angCh), sa = sin(angCh);
+    vec2 pc = vec2(pSym.x * ca - pSym.y * sa, pSym.x * sa + pSym.y * ca);
+    vec2 chak = chakanaSDF(pc, s, burstPunch);
+    float dChakana = chak.x;
+
+    // THE MORPH: blend distance fields — silhouettes melt into each other.
+    float d = mix(dFrog, dChakana, mS)
+            + (vnoise(uv * 8.0 + u_time * 2.0) - 0.5) * chaosAmt * 3.0;
+
     float aa = 1.5 / u_resolution.y;
-    float outline = 1.0 - smoothstep(0.0, aa, abs(dist));
-    float fill = 1.0 - smoothstep(-aa, aa, dist);
+    float outline = 1.0 - smoothstep(0.0, aa * 3.0, abs(d));
+    float fill = 1.0 - smoothstep(-aa * 3.0, aa * 3.0, d);
 
-    // Per-level tint from per-octave bands: level 0 = lows, level 1 = mids, level 2 = highs.
+    // --- PALETTES -----------------------------------------------------------
+    // Frog: Moche slip — ochre body, cream belly, red haunches, dark mouth,
+    // gold-rimmed eyes, ochre spots. Chakana: gold/white Andean with
+    // per-level spectral tints.
+    vec3 frogBody = mix(vec3(0.55, 0.22, 0.10), vec3(0.85, 0.55, 0.18),
+                        clamp(-pf.y * 0.8 + 0.5, 0.0, 1.0));
+    frogBody = mix(frogBody, vec3(0.92, 0.82, 0.60), smoothstep(0.15, -0.35, pf.y) * 0.6);
+    vec3 frogCol = frogBody;
+    frogCol = mix(frogCol, vec3(0.45, 0.12, 0.08), step(0.5, frog.y) * 0.7);      // haunches/feet redder
+    frogCol = mix(frogCol, vec3(0.95, 0.90, 0.75), step(1.5, frog.y));          // eye white
+    frogCol = mix(frogCol, vec3(0.10, 0.06, 0.05), step(2.5, frog.y));          // pupils
+    frogCol = mix(frogCol, vec3(0.25, 0.10, 0.06), step(3.5, frog.y));          // mouth
+    frogCol = mix(frogCol, vec3(0.62, 0.34, 0.10), step(4.5, frog.y));          // spots ochre
+
+    // Eye glint follows the high band — "the frog hears the treble".
+    float glint = step(1.5, frog.y) * step(2.5, frog.y) * u_audio_high_n;
+    frogCol += vec3(1.0, 0.9, 0.6) * glint * 1.2;
+
+    // Chakana per-level tints from octave bands (low->outer, high->inner).
     vec3 col0 = vec3(u_audio_bands[1], u_audio_bands[2], u_audio_bands[3]) * 1.5;
     vec3 col1 = vec3(u_audio_bands[5], u_audio_bands[6], u_audio_bands[7]) * 1.5;
     vec3 col2 = vec3(u_audio_bands[9], u_audio_bands[10], u_audio_bands[11]) * 1.5;
-    vec3 levelTint = level < 0.5 ? col0 : (level < 1.5 ? col1 : col2);
+    vec3 levelTint = chak.y < 0.5 ? col0 : (chak.y < 1.5 ? col1 : col2);
     levelTint = clamp(levelTint, 0.0, 1.5);
+    vec3 gold = vec3(1.0, 0.82, 0.45);
+    vec3 chakraCol = mix(gold * 0.85, levelTint + gold * 0.35, 0.45);
 
-    // Hue rotation.
-    float hueShift = u_audio_hue * 6.28318;
-    float cs = cos(hueShift), sn = sin(hueShift);
-    vec3 base = vec3(levelTint.r * cs - levelTint.g * sn,
-                     levelTint.r * sn + levelTint.g * cs,
-                     levelTint.b);
-    base = mix(base, vec3(1.0, 0.95, 0.85), u_audio_amp * 0.3);
+    // --- BACKGROUND: calm earth wash + transition mandala -------------------
+    float bg = 0.045 + 0.07 * u_audio_low + 0.04 * u_audio_amp;
+    vec3 col = vec3(bg * 0.30, bg * 0.45, bg * 0.75);
 
-    // Background gradient — calm wash so the chakana reads against it.
-    float bg = 0.05 + 0.08 * u_audio_low + 0.04 * u_audio_amp;
-    vec3 col = vec3(bg * 0.3, bg * 0.5, bg * 0.8);
+    // Psychedelic mandala bloom behind the morph — rotating rainbow spokes
+    // appear only while chaos > 0 (mid-transition).
+    float spoke = pow(0.5 + 0.5 * cos(ang * 12.0 - u_time * 1.5 * speedMul), 6.0);
+    vec3 rainbow = 0.5 + 0.5 * cos(6.28318 * (fract(u_time * 0.05) + vec3(0.0, 0.33, 0.67)));
+    col += rainbow * spoke * chaos * 0.22 * (0.4 + u_audio_amp);
 
-    // Outline + fill of the chakana.
-    col = mix(col, base * 0.7, fill * 0.6);
-    col = mix(col, base, outline);
+    // Hue rotation applies to the whole icon during transition.
+    float hueShift = u_audio_hue * 6.28318 + chaos * u_time * 0.35;
+    float hcs = cos(hueShift), hsn = sin(hueShift);
+    vec3 iconCol = mix(frogCol, chakraCol, mS);
+    iconCol = vec3(iconCol.r * hcs - iconCol.g * hsn,
+                   iconCol.r * hsn + iconCol.g * hcs,
+                   iconCol.b);
 
-    // Sparkle layer: high band injects additive glints near the cross.
-    float spark = u_audio_high * (0.5 + 0.5 * sin(uv.x * 40.0 + u_time * 6.0))
-                * smoothstep(0.4, 0.0, abs(dist));
-    col += vec3(1.0, 0.95, 0.85) * spark * 0.6;
+    col = mix(col, iconCol * 0.75, fill * 0.55);
+    col = mix(col, iconCol * (1.1 + u_audio_amp * 0.4), outline);
 
-    // Burst white-out.
-    col += vec3(1.0, 0.9, 0.8) * u_audio_burst * 0.4;
+    // Chakana-only details (fade in with mS): orbiting beat ticks + core glow.
+    float tickAng = u_beat_phase * 6.28318 - 1.5707;
+    float tickD = abs(ang - tickAng);
+    tickD = min(tickD, 6.28318 - tickD);
+    float ticks = smoothstep(0.10, 0.02, tickD) * smoothstep(1.25, 0.9, rr)
+                * smoothstep(0.75, 0.95, rr);
+    col += gold * ticks * (0.25 + beatEnv * 0.9 + u_audio_burst * 0.8) * mS;
+    col += gold * (1.0 - smoothstep(0.0, 0.16, abs(dChakana))) * 0.35 * mS
+         * (0.4 + u_audio_amp);
+
+    // Onset/beat sparkle on the icon.
+    col += vec3(1.0, 0.95, 0.85) * (u_onset * 0.5 + u_beat * 0.3)
+         * smoothstep(0.12, 0.0, abs(d)) * 0.8;
+
+    // Burst white-out — the morph "pops" on kicks.
+    col += vec3(1.0, 0.9, 0.75) * u_audio_burst * (0.25 + chaos * 0.45);
+
+    // Tracking hands add sparkle near the icon.
+    float spark = (u_tracking_hand_l + u_tracking_hand_r) * 0.4
+                + min(u_tracking_blobs, 8.0) * 0.05 * hash1n(floor(u_time * 8.0));
+    col += vec3(1.0, 0.95, 0.8) * spark * smoothstep(0.3, 0.0, abs(d)) * 0.6;
+
+    // Gentle vignette keeps the icon readable on bright walls.
+    col *= 1.0 - 0.22 * smoothstep(0.6, 1.5, length(uv));
 
     gl_FragColor = vec4(col, u_alpha);
 }

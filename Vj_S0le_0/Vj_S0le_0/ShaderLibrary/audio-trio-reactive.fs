@@ -166,5 +166,7 @@ void main()
 
     // Sem som: energy ~= 0.02 -> quase preto, mas com respiracao minima.
     col += vec3(0.02, 0.03, 0.05) * idle * 12.0;
+    // Vinheta sutil — mantem o foco no centro mesmo com resposta forte.
+    col *= 1.0 - 0.18 * smoothstep(0.7, 1.7, r);
     gl_FragColor = vec4(col, u_alpha);
 }

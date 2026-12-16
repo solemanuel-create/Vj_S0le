@@ -21,6 +21,11 @@ uniform float u_audio_rms;
 uniform float u_audio_peak;
 uniform float u_onset;
 uniform float u_beat;
+uniform float u_audio_low_n;
+uniform float u_audio_mid_n;
+uniform float u_audio_high_n;
+uniform float u_beat_phase;
+uniform float u_bpm;
 uniform float u_audio_bands[12];
 uniform float u_kinect_presence;
 uniform float u_kinect_motion;
@@ -52,6 +57,10 @@ void main()
     float r = length(p);
     float ang = atan(p.y, p.x);
 
+    // Normalized auto-range drive + beat envelope (phase decay w/ lock).
+    float driveN = max(u_audio_low_n, max(u_audio_mid_n * 0.8, u_audio_high_n * 0.6));
+    float beatEnv = u_beat_phase > 0.001 ? (1.0 - u_beat_phase) : u_beat;
+
     // Symmetry (Low): 1..8 fold of the angle.
     float symCount = mix(1.0, 8.0, clamp(u_audio_symmetry, 0.0, 1.0));
     float angFold = mod(ang + 3.14159 / symCount, 6.28318 / symCount) - 3.14159 / symCount;
@@ -82,9 +91,15 @@ void main()
     float line = smoothstep(0.04, 0.0, abs(tri - 0.5) - 0.42);
 
     // Spiral overlay: arms emerge at 8 cardinal angles.
-    float spiralArm = abs(sin(angFold * 4.0 + t * 0.5 + u_audio_low * 4.0));
+    float spiralArm = abs(sin(angFold * 4.0 + t * 0.5 + u_audio_low * 4.0 + beatEnv * 2.0));
     spiralArm = smoothstep(0.85, 0.99, spiralArm);
     float spiral = spiralArm * smoothstep(1.2, 0.0, r);
+
+    // Beat front: a ring expands once per beat when BPM locks; the zig-zag
+    // lines it crosses flare up — reads as the geoglyph "answering" the kick.
+    float beatR = u_beat_phase * 1.5;
+    float beatRing = smoothstep(0.09, 0.02, abs(r - beatR)) * (0.15 + beatEnv * 0.85);
+    float beatFlare = beatRing * (0.4 + u_audio_high_n * 0.8);
 
     // Hue rotation by centroid.
     float hueShift = u_audio_hue * 6.28318;
@@ -97,10 +112,13 @@ void main()
     vec3 tint = (lowTint + midTint + hiTint);
     tint = vec3(tint.r * cs - tint.g * sn, tint.r * sn + tint.g * cs, tint.b);
 
-    vec3 bg = vec3(0.04, 0.05, 0.10) + vec3(0.05, 0.04, 0.06) * u_audio_amp;
-    vec3 col = bg + tint * (line * 0.8 + spiral * 0.6);
+    vec3 bg = vec3(0.04, 0.05, 0.10) + vec3(0.05, 0.04, 0.06) * (u_audio_amp + driveN * 0.5);
+    vec3 col = bg + tint * (line * 0.8 + spiral * 0.6 + beatFlare);
+    col += vec3(0.75, 0.90, 1.00) * beatRing * 0.5;
 
-    // Burst flash — brightens the whole pattern.
-    col += vec3(1.0, 0.85, 0.6) * u_audio_burst * 0.4;
+    // Burst/beat flash — brightens the whole pattern.
+    col += vec3(1.0, 0.85, 0.6) * (u_audio_burst * 0.4 + beatEnv * 0.15);
+    // Vignette.
+    col *= 1.0 - 0.20 * smoothstep(0.7, 1.6, r);
     gl_FragColor = vec4(col, u_alpha);
 }

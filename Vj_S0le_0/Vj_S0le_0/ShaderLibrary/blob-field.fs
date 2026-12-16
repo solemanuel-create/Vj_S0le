@@ -21,6 +21,11 @@ uniform float u_audio_rms;
 uniform float u_audio_peak;
 uniform float u_onset;
 uniform float u_beat;
+uniform float u_audio_low_n;
+uniform float u_audio_mid_n;
+uniform float u_audio_high_n;
+uniform float u_beat_phase;
+uniform float u_bpm;
 uniform float u_audio_bands[12];
 uniform float u_kinect_level;
 uniform float u_kinect_motion;
@@ -84,14 +89,19 @@ void main()
     float speedMul = mix(0.5, 3.0, clamp(u_audio_speed, 0.0, 1.0));
     float breathe = 0.5 + 0.5 * sin(u_time * (1.5 + h * 2.0) * speedMul + spectral * 6.28);
 
+    // Normalized auto-range drive + beat envelope (phase decay w/ lock).
+    float driveN = max(u_audio_low_n, max(u_audio_mid_n * 0.8, u_audio_high_n * 0.6));
+    float beatEnv = u_beat_phase > 0.001 ? (1.0 - u_beat_phase) : u_beat;
+
     // Energy: closer cells to the focus glow more; blobs add sparkle.
+    // driveN keeps the field alive through desk-gain changes.
     vec2 cellCenter = (cell + 0.5) / grid;
     float d = length(cellCenter - focus);
     float near = smoothstep(0.55, 0.05, d);
     float blobs = min(u_tracking_blobs, 8.0) / 8.0;
-    float energy = near * (0.35 + body * 0.9 + blobs * 0.8 + u_audio_amp * 1.0)
-                 + breathe * 0.15 * max(u_audio_low, 0.1);
-    energy += u_audio_burst * near * 1.4;
+    float energy = near * (0.35 + body * 0.9 + blobs * 0.8 + u_audio_amp * 1.0 + driveN * 0.7)
+                 + breathe * 0.15 * max(u_audio_low + driveN * 0.5, 0.1);
+    energy += (u_audio_burst + beatEnv * 0.6) * near * 1.4;
     energy += (u_tracking_hand_l + u_tracking_hand_r) * near * 0.5;
 
     float dot_ = smoothstep(0.32, 0.05, length(f));
@@ -108,7 +118,14 @@ void main()
     col = vec3(col.r * cs - col.g * sn, col.r * sn + col.g * cs, col.b);
 
     col *= energy * dot_ * 2.2;
-    // Burst white-out.
-    col += vec3(1.0, 0.95, 0.9) * u_audio_burst * 0.35 * near;
+    // Beat front: a bright wave sweeps outward once per beat (locked BPM);
+    // without lock it collapses to a soft pulse at the focus.
+    float beatR = u_beat_phase * 1.4;
+    float beatRing = smoothstep(0.10, 0.02, abs(d - beatR)) * (0.15 + beatEnv * 0.85);
+    col += vec3(0.75, 0.90, 1.00) * beatRing * near * 0.9;
+    // Burst/beat white-out.
+    col += vec3(1.0, 0.95, 0.9) * (u_audio_burst * 0.35 + beatEnv * 0.10) * near;
+    // Vignette.
+    col *= 1.0 - 0.20 * smoothstep(0.7, 1.6, length(uv - vec2(0.5)) * 2.0);
     gl_FragColor = vec4(col, u_alpha);
 }

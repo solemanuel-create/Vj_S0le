@@ -22,6 +22,11 @@ uniform float u_audio_rms;
 uniform float u_audio_peak;
 uniform float u_onset;
 uniform float u_beat;
+uniform float u_audio_low_n;
+uniform float u_audio_mid_n;
+uniform float u_audio_high_n;
+uniform float u_beat_phase;
+uniform float u_bpm;
 uniform float u_audio_bands[12];
 uniform float u_kinect_level;
 uniform float u_kinect_motion;
@@ -66,13 +71,18 @@ void main()
 
     float audio = max(u_audio_level, 0.10);
 
+    // Normalized auto-range drive — keeps rings alive if the desk gain moves.
+    float driveN = max(u_audio_low_n, max(u_audio_mid_n * 0.8, u_audio_high_n * 0.6));
+    // Beat envelope: phase decay with lock, transient fallback without.
+    float beatEnv = u_beat_phase > 0.001 ? (1.0 - u_beat_phase) : u_beat;
+
     // Scale (Mid band): ring spacing 0.5x..2.5x.
     float spacing = (14.0 + u_audio_centroid * 10.0 - u_audio_rms * 4.0)
                   * mix(0.5, 2.5, clamp(u_audio_scale, 0.0, 1.0));
 
     // Speed (High band): wave phase rate 0.5x..3x.
     float speedMul = mix(0.5, 3.0, clamp(u_audio_speed, 0.0, 1.0));
-    float wave = abs(sin(r * spacing - u_time * (2.0 + audio * 4.0) * speedMul));
+    float wave = abs(sin(r * spacing - u_time * (2.0 + audio * 4.0 + driveN * 3.0) * speedMul));
     float ring = smoothstep(0.75, 0.95, wave);
 
     // Per-octave band coloring: each ring radius = base + (band energy / 12).
@@ -92,6 +102,14 @@ void main()
     float midRing   = smoothstep(0.74, 0.95, 1.0 - abs(r - midR));
     float innerRing = smoothstep(0.74, 0.95, 1.0 - abs(r - innerR));
 
+    // Beat sweep arm — one bright spoke per beat when BPM is locked; the
+    // arm parks at top without lock (phase=0) instead of strobing.
+    float sweepAng = u_beat_phase * 6.28318 - 1.5707;
+    float dAng = abs(atan(qSym.y, qSym.x) - sweepAng);
+    dAng = min(dAng, 6.28318 - dAng);
+    float arm = pow(max(0.0, cos(dAng)), 24.0)
+              * smoothstep(1.1, 0.2, r) * (0.10 + driveN * 0.6 + beatEnv * 0.35);
+
     // Burst: outward flash (single ring at variable radius).
     float burstRing = smoothstep(0.85, 1.0, 1.0 - abs(r - (0.4 + u_audio_burst * 0.6)));
 
@@ -100,10 +118,13 @@ void main()
 
     // Hue rotation by centroid.
     float hueShift = u_audio_hue * 6.28318;
-    vec3 col = hueRot(bandColor * ring, hueShift) * (0.6 + audio + u_audio_amp * 0.6);
+    vec3 col = hueRot(bandColor * ring, hueShift) * (0.6 + audio + u_audio_amp * 0.6 + driveN * 0.4);
+    col += vec3(0.62, 0.80, 1.00) * arm * 0.9;
     // Burst flash — hot white push outward on transients.
-    col += vec3(1.0, 0.95, 0.85) * burstRing * u_audio_burst * 1.5;
+    col += vec3(1.0, 0.95, 0.85) * burstRing * (u_audio_burst * 1.5 + beatEnv * 0.3);
     col += vec3(1.0, 0.9, 0.7) * (u_onset * 0.9 + u_beat * 0.5 + u_tracking_hand_l * 0.3 + u_tracking_hand_r * 0.3) * (ring * 0.5 + bodyRing);
     col += vec3(u_kinect_cx, u_kinect_cy, 0.5) * u_kinect_motion * ring * 0.4;
+    // Vignette — keeps rings readable on bright walls.
+    col *= 1.0 - 0.20 * smoothstep(0.7, 1.6, r);
     gl_FragColor = vec4(col, u_alpha);
 }

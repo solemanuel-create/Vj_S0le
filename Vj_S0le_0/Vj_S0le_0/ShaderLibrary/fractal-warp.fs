@@ -22,6 +22,11 @@ uniform float u_audio_rms;
 uniform float u_audio_peak;
 uniform float u_onset;
 uniform float u_beat;
+uniform float u_audio_low_n;
+uniform float u_audio_mid_n;
+uniform float u_audio_high_n;
+uniform float u_beat_phase;
+uniform float u_bpm;
 uniform float u_audio_bands[12];
 uniform float u_kinect_presence;
 uniform float u_kinect_motion;
@@ -51,6 +56,10 @@ void main()
     // Body pull.
     vec2 pull = vec2(u_kinect_cx, u_kinect_cy) - 0.5 + (vec2(u_tracking_cx, u_tracking_cy) - 0.5);
     float body = max(u_kinect_presence, u_tracking_presence);
+
+    // Normalized auto-range drive + beat envelope (phase decay w/ lock).
+    float driveN = max(u_audio_low_n, max(u_audio_mid_n * 0.8, u_audio_high_n * 0.6));
+    float beatEnv = u_beat_phase > 0.001 ? (1.0 - u_beat_phase) : u_beat;
 
     vec2 p = uv * k - pull * 0.4;
 
@@ -101,12 +110,18 @@ void main()
     vec3 base = 0.5 + 0.5 * cos(vec3(0.0, 2.1, 4.2) + v + hueShift);
     base = vec3(base.r * cs - base.g * sn, base.r * sn + base.g * cs, base.b);
 
-    // Intensity: amp + body presence.
-    float intensity = 0.5 + u_audio_amp * 0.8 + body * 0.5 + u_audio_burst * 0.8;
+    // Intensity: amp + body presence + normalized drive (gain-proof).
+    float intensity = 0.5 + u_audio_amp * 0.8 + body * 0.5 + u_audio_burst * 0.8 + driveN * 0.5;
     vec3 col = base * intensity;
 
+    // Beat front: expanding ring once per beat when BPM locks.
+    float beatR = u_beat_phase * 1.6;
+    float beatRing = smoothstep(0.08, 0.02, abs(length(uv) - beatR))
+                   * (0.15 + beatEnv * 0.85);
+    col += vec3(0.75, 0.90, 1.00) * beatRing * 0.8;
+
     // Burst flash — radial.
-    float radFlash = u_audio_burst * (1.0 - smoothstep(0.0, 0.6, length(uv)));
+    float radFlash = (u_audio_burst + beatEnv * 0.4) * (1.0 - smoothstep(0.0, 0.6, length(uv)));
     col += vec3(1.0, 0.95, 0.85) * radFlash * 0.6;
 
     // Onset flash.
@@ -116,5 +131,7 @@ void main()
     float handFlash = u_tracking_hand_l * 0.3 + u_tracking_hand_r * 0.3;
     col += vec3(1.0, 0.85, 0.6) * handFlash;
 
+    // Vignette.
+    col *= 1.0 - 0.22 * smoothstep(0.7, 1.6, length(uv));
     gl_FragColor = vec4(col, u_alpha);
 }

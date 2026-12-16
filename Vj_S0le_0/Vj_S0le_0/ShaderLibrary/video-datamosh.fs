@@ -23,6 +23,11 @@ uniform float u_audio_rms;
 uniform float u_audio_centroid;
 uniform float u_onset;
 uniform float u_beat;
+uniform float u_audio_low_n;
+uniform float u_audio_mid_n;
+uniform float u_audio_high_n;
+uniform float u_beat_phase;
+uniform float u_bpm;
 uniform float u_audio_bands[12];
 uniform float u_kinect_motion;
 uniform float u_kinect_presence;
@@ -40,11 +45,15 @@ void main()
 {
     vec2 uv = gl_FragCoord.xy / u_resolution;
 
+    // Normalized auto-range drive + beat envelope (phase decay w/ lock).
+    float driveN = max(u_audio_low_n, max(u_audio_mid_n * 0.8, u_audio_high_n * 0.6));
+    float beatEnv = u_beat_phase > 0.001 ? (1.0 - u_beat_phase) : u_beat;
+
     // Persistent drive from bands + amp; transient drive from onset/beat/burst.
     float drive = u_audio_level * 0.6 + u_audio_peak * 0.5 + u_onset * 1.6
                 + u_beat * 0.8 + u_kinect_motion + u_tracking_motion
                 + u_tracking_presence * 0.3 + u_audio_amp * 1.0
-                + u_audio_burst * 2.0;
+                + u_audio_burst * 2.0 + driveN * 0.9 + beatEnv * 0.5;
 
     // Scale (Mid): slice count 0.6x..2x — vocals change glitch frequency.
     float slices = 42.0 * mix(0.6, 2.0, clamp(u_audio_scale, 0.0, 1.0));
@@ -108,7 +117,14 @@ void main()
     }
 
     col *= 1.0 + u_kinect_presence * 0.15 + u_tracking_presence * 0.15;
+    // Beat accent: a thin tear band sweeps top->bottom once per beat when
+    // BPM locks (phase=0 without lock parks it at the top edge, nearly off).
+    float beatD = abs(fract(uv.y - u_beat_phase + 0.5) - 0.5);
+    float beatBand = smoothstep(0.07, 0.015, beatD) * (0.10 + beatEnv * 0.9);
+    col += vec3(0.75, 0.90, 1.00) * beatBand * 0.8;
     // Burst overlay — warm flash on transients.
-    col += vec3(1.0, 0.85, 0.5) * u_audio_burst * 0.35;
+    col += vec3(1.0, 0.85, 0.5) * (u_audio_burst * 0.35 + beatEnv * 0.12);
+    // Vignette.
+    col *= 1.0 - 0.18 * smoothstep(0.7, 1.6, length(uv - vec2(0.5)) * 2.0);
     gl_FragColor = vec4(col, u_alpha);
 }

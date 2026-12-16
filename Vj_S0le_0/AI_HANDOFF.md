@@ -19,6 +19,14 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - **Vídeo local:** corrigido vazamento de `MediaMode` global. Arquivo adicionado recebe `FitMode="fit"` na layer e o import não toca nas layers existentes. WPF `NaturalVideoWidth` é pixel width; PAR/DAR não quadrado permanece hipótese até receber o arquivo que distorce. Preservar fronteiras: vídeo/shaders não fazem I/O DMX; `Lighting-DMX` continua com snapshot imutável e thread própria.
 - **Validação UI:** conferir primeiro-uso em `PERFORMANCE/CLIP GRID`, textos longos, muitas colunas, navegação LISTA↔GRID e sizing em 768p/125% DPI; validar visualmente o vídeo local com o arquivo original do usuário (PAR/DAR ainda pendente). Fontes e decisões em ADR-013/014/015 e `REFERENCES.md`.
 
+### 2026-12-16 — `[IA-devin]` ShaderLibrary v2: sync LOW/MID/HI + morph rana→chakana
+
+- **chakana.fs reescrito** — morph psicodélico entre dois ícones andinos: **rana** (Moche/Nazca: corpo elíptico, olhos salientes+pupilas, boca em arco, coxas/pés, spots ocre; respira com LOW, pisca ~14 s, glint HIGH nos olhos) e **cruz chakana** (3 níveis; HIGH/beat/burst puxam o morph, LOW assenta a rana). Driver: deriva triangular ~26 s escalada por `u_audio_speed` + pull de `u_audio_high_n`/`beatEnv`/`burst`; no pico do morph `sin(pi*m)` dispara chaos (domain warp, smear, mandala arco-íris, spin de matiz). SDFs `mix(dFrog,dChakana,m)` derretem silhuetas. Ticks orbitais por `u_beat_phase` + glow no estado cruz.
+- **Todos os .fs** ganharam `u_audio_*_n` + `u_beat_phase`/`u_bpm`: `driveN=max(...)` único + `beatEnv=1-phase` (fallback `u_beat`) + frente de batida expansiva (só com lock) + vinheta. `isf-gradient.isf` intocado (contrato ISF externo).
+- **Verificado:** suíte **244/244** Debug; **compile ok ×10** no hardware real (loop `--shader` por arquivo); probe chakana avg=54,6 nonblack=100%, ~29,5 fps.
+- **Pendente:** rebuild Release do exe quando o usuário fechar o app (PID em teste trava apphost); shaders novos estão no Debug e serão copiados no próximo build Release.
+- **Fontes:** Moche frog vessel (precolumbian.com, Met 1992.60.8), Nazca frog vessel, Ghost Arcade/Deus/Pururut/Glowtrope/IKANDY (seção REFERENCES 2026-12-16 "Upgrade da ShaderLibrary").
+
 ### 2026-12-16 — `[IA-devin]` tecla S: ciclo de shaders completo
 
 - **Sintoma:** S oscilava `video-pointcloud.fs on/off` — os outros 9 shaders inalcançáveis.

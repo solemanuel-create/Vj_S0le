@@ -22,6 +22,11 @@ uniform float u_audio_rms;
 uniform float u_audio_centroid;
 uniform float u_onset;
 uniform float u_beat;
+uniform float u_audio_low_n;
+uniform float u_audio_mid_n;
+uniform float u_audio_high_n;
+uniform float u_beat_phase;
+uniform float u_bpm;
 uniform float u_audio_bands[12];
 uniform float u_kinect_level;
 uniform float u_kinect_motion;
@@ -67,12 +72,17 @@ void main()
     for (int i = 0; i < 12; i++)
         spectral += u_audio_bands[i] * hash1(cell + vec2(float(i) * 3.7, float(i) * 1.9));
 
+    // Normalized auto-range drive + beat envelope (phase decay w/ lock).
+    float driveN = max(u_audio_low_n, max(u_audio_mid_n * 0.8, u_audio_high_n * 0.6));
+    float beatEnv = u_beat_phase > 0.001 ? (1.0 - u_beat_phase) : u_beat;
+
     // Body and audio drive.
     float body = max(u_kinect_presence, u_tracking_presence);
     float drive = u_audio_level * 0.8 + u_onset * 1.4 + u_beat * 0.9
                 + u_kinect_motion * 1.2 + u_tracking_motion * 1.2
                 + body * 0.5 + min(u_tracking_blobs, 8.0) * 0.08
-                + u_audio_amp * 1.0 + u_audio_burst * 1.6;
+                + u_audio_amp * 1.0 + u_audio_burst * 1.6 + driveN * 0.9
+                + beatEnv * 0.5;
 
     // Speed (High): ambient swirl 0.5x..3x.
     float speedMul = mix(0.5, 3.0, clamp(u_audio_speed, 0.0, 1.0));
@@ -121,10 +131,17 @@ void main()
     col += vec3(1.0, 0.95, 0.8) * spark * point * fb;
 
     // Per-octave band tint + hue rotation.
-    col *= 0.8 + vec3(u_audio_low, u_audio_mid, u_audio_high) * 0.5;
+    col *= 0.8 + vec3(u_audio_low, u_audio_mid, u_audio_high) * 0.5
+         + vec3(u_audio_low_n, u_audio_mid_n, u_audio_high_n) * 0.3;
     float hueShift = u_audio_hue * 6.28318;
     float cs2 = cos(hueShift), sn2 = sin(hueShift);
     col = vec3(col.r * cs2 - col.g * sn2, col.r * sn2 + col.g * cs2, col.b);
     col *= point * 1.8;
+    // Beat front: expanding ring of boosted points once per beat (locked BPM).
+    float beatR = u_beat_phase * 1.4;
+    float beatRing = smoothstep(0.10, 0.03, abs(d - beatR)) * (0.15 + beatEnv * 0.85);
+    col += vec3(0.75, 0.90, 1.00) * beatRing * point * fb * 1.4;
+    // Vignette.
+    col *= 1.0 - 0.20 * smoothstep(0.6, 1.4, length(uv - vec2(0.5)) * 2.0);
     gl_FragColor = vec4(col, u_alpha);
 }

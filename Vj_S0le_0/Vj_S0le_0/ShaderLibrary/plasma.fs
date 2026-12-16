@@ -27,6 +27,11 @@ uniform float u_audio_rms;
 uniform float u_audio_peak;
 uniform float u_onset;
 uniform float u_beat;
+uniform float u_audio_low_n;
+uniform float u_audio_mid_n;
+uniform float u_audio_high_n;
+uniform float u_beat_phase;
+uniform float u_bpm;
 uniform float u_audio_bands[12];
 uniform float u_kinect_level;
 uniform float u_kinect_motion;
@@ -51,7 +56,11 @@ void main()
 
     // Idle floor: shader never freezes when every source is silent.
     float audio = max(u_audio_level, 0.12);
-    float drive = audio + u_kinect_motion * 0.8 + u_tracking_motion * 0.8;
+    // Normalized auto-range drive — robust to desk gain changes.
+    float driveN = max(u_audio_low_n, max(u_audio_mid_n * 0.8, u_audio_high_n * 0.6));
+    // Beat envelope: phase decay with BPM lock, transient fallback without.
+    float beatEnv = u_beat_phase > 0.001 ? (1.0 - u_beat_phase) : u_beat;
+    float drive = audio + u_kinect_motion * 0.8 + u_tracking_motion * 0.8 + driveN * 0.5;
 
     // Body position pulls the warp center; hands and bass amplify the pull.
     vec2 pull = vec2(u_kinect_cx, u_kinect_cy) - 0.5 + (vec2(u_tracking_cx, u_tracking_cy) - 0.5);
@@ -111,15 +120,23 @@ void main()
             + sin(length(p) * 5.0 - t * 2.0 + u_audio_centroid * 6.0);
     v += drive * 1.6 * sin(p.y * 6.0 + t * 2.0);
 
-    // Onset/beat flash: brief brightening on transients.
-    float flash = u_onset * 0.8 + u_beat * 0.4 + u_audio_burst * 0.6
+    // Onset/beat flash: brief brightening on transients + beat sweep arm.
+    float flash = u_onset * 0.8 + u_beat * 0.4 + u_audio_burst * 0.6 + beatEnv * 0.5
                 + u_tracking_hand_l * 0.25 + u_tracking_hand_r * 0.25;
+    float sweepAng = u_beat_phase * 6.28318 - 1.5707;
+    float dSweep = abs(atan(uv.y, uv.x) - sweepAng);
+    dSweep = min(dSweep, 6.28318 - dSweep);
+    float arm = pow(max(0.0, cos(dSweep)), 32.0)
+              * smoothstep(1.4, 0.3, length(uv)) * (0.08 + driveN * 0.5 + beatEnv * 0.4);
 
     // Hue rotation by centroid (0..1 -> 0..2π).
     float hue = u_audio_hue * 6.28318;
     vec3 col = 0.5 + 0.5 * cos(vec3(0.0, 2.1, 4.2) + v + hue);
     col *= 0.65 + flash * 0.6 + u_audio_amp * 0.4;
+    col += vec3(0.62, 0.80, 1.00) * arm * 0.8;
     // Burst white-out: kick pushes toward white briefly.
-    col += vec3(1.0, 0.95, 0.9) * u_audio_burst * 0.4;
+    col += vec3(1.0, 0.95, 0.9) * (u_audio_burst * 0.4 + beatEnv * 0.12);
+    // Vignette — plasma reads better with the edges falling off.
+    col *= 1.0 - 0.25 * smoothstep(0.7, 1.7, length(uv));
     gl_FragColor = vec4(col, u_alpha);
 }
