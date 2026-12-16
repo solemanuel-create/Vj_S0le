@@ -64,6 +64,12 @@ audio; `BLACKOUT` apaga tudo na hora. A **sonda de endereco** na subjanela
 DMX acende um bloco de canais para descobrir fisicamente qual LED responde
 quando um aparelho nao liga.
 
+**Perfil aprovado (2026-12-16, Lumikit Pro2 RDM / Art-Net 192.168.0.30, 5 ParLEDs @1/17/33/49/65):**
+- Sonda real (Studio 24c, 3 instrumentos mesa): silencio `LO 0.11 MID 0.04 HI 0.02`; baixo `LO 0.31-0.43 MID 0.10-0.15 HI 0.01`; guitarra `LO 0.17-0.40 MID 0.74-0.89 HI 0.13-0.29`. Mapeamento blackout->100% sobre esse range.
+- Zonas (separacao baixo x guitarra): **P3/P5 = LOW (baixo, vermelho)**; **P1/P2 = MID+HI (guitarra/ataque)** com dimmer MID+HI (nao `audio.slow`, para nao abrir com baixo) e dissolucao de cor por ganho do MID (azul base entra cedo, vermelho entra com ganho; HI soma branco/amarelo).
+- **P4 (49-64, RGBW mapa desconhecido) = DIFERENCIADO:** capta LOW+MID+HI (todas as frequencias) com dissolucao por energia/frequencia (HI ataque entra primeiro 0.02-0.20, MID corpo 0.05-0.48, LOW grave 0.11-0.35 -> 0-255, `combine=max`, sem clipar). Aplicado uniforme no bloco 49-64 (workaround seguro ate descobrir mapa real por sonda).
+- Globais reativos: `sensitivity 3.0`, `smoothing 0.82` (3 instrumentos, punch sem saturar). Projetos de referencia (nao quebrar baseline): `Vj_S0le_0/projects/guitarra-reativo-v7-p4-diferenciado-dissolve.vjs0le.json` (atual) e `default.vjs0le.json` (baseline aprovado). Regra de ouro: video/shaders e DMX separados; so compartilham audio/sensores; PANIC nao apaga luz (BLACKOUT apaga).
+
 ## Regra de ouro — persona permanente
 
 Você atua SEMPRE como um **Engenheiro de Software Sênior (20+ anos de
