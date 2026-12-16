@@ -447,4 +447,23 @@ public class UiLabelContractTests
         Assert.Contains("RedockFloatPanel", cs);
         Assert.Contains("_floatElements", cs);
     }
+
+    [Fact]
+    public void EmptyScene_RendersBlack_NotPrimaryFallback()
+    {
+        var render = ReadSource(Path.Combine("Vj_S0le_0", "Render", "RenderModule.cs"));
+
+        // Bug "tela branca": cena sem layers caía no fallback PrimarySource
+        // (sample.png carregado no boot) e a tela mostrava a imagem de
+        // exemplo em vez de preto. Todo call site com contexto de cena
+        // (programa, preview de audição, wall, thumbnail, feed de remap)
+        // deve passar allowPrimaryFallback:false — o fallback só sobrevive
+        // no caminho legado sem SceneModule (DrawMedia com _scenes == null).
+        Assert.Contains("DrawMediaFor(gl, _scenes?.Layers, _scenes == null)", render);
+        Assert.Contains("DrawMediaFor(gl, scenes.LayersForScene(index), false)", render);
+        Assert.Contains("DrawMediaFor(gl, layers, false)", render);
+        Assert.Contains("DrawMediaFor(gl, scenes.EditingLayers, false)", render);
+        Assert.Contains("DrawMediaFor(gl, sceneLayers, false)", render);
+        Assert.Contains("DrawMediaFor(gl, null, false)", render);
+    }
 }

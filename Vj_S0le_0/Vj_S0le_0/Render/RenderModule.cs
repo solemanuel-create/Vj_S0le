@@ -912,7 +912,7 @@ void main()
             gl.MatrixMode(OpenGL.GL_MODELVIEW);
             gl.LoadIdentity();
             gl.Clear(OpenGL.GL_COLOR_BUFFER_BIT | OpenGL.GL_DEPTH_BUFFER_BIT | OpenGL.GL_STENCIL_BUFFER_BIT);
-            DrawMediaFor(gl, scenes.LayersForScene(index));
+            DrawMediaFor(gl, scenes.LayersForScene(index), false);
             gl.ReadPixels(0, 0, ThumbW, ThumbH, OpenGL.GL_BGRA, OpenGL.GL_UNSIGNED_BYTE, pixels);
             FlipRowsBgra(pixels, ThumbW, ThumbH);
             SceneThumbnailReady?.Invoke(index, pixels, ThumbW, ThumbH);
@@ -1822,7 +1822,7 @@ void main()
 
             var sceneIndex = mirrorScene >= 0 ? mirrorScene : cell.SceneIndex;
             var layers = _scenes?.LayersForScene(sceneIndex);
-            DrawMediaFor(gl, layers);
+            DrawMediaFor(gl, layers, false);
 
             // Per-cell generative seed: same program, distinct pattern per
             // screen. Feedback mode shares one ping-pong FBO pair globally,
@@ -1861,7 +1861,10 @@ void main()
             return;
         }
 
-        DrawMediaFor(gl, _scenes?.Layers);
+        // Scene-aware paths (empty scene = black, Arena semantics) pass
+        // allowPrimaryFallback:false; the primary-source fallback only
+        // remains for the no-scene-module legacy path.
+        DrawMediaFor(gl, _scenes?.Layers, _scenes == null);
     }
 
     private void DrawMediaFor(OpenGL gl, IReadOnlyList<SceneLayer>? layers, bool allowPrimaryFallback = true)
@@ -3558,7 +3561,7 @@ void main()
             gl.MatrixMode(OpenGL.GL_MODELVIEW);
             gl.LoadIdentity();
             var editIndex = scenes.EditingSceneIndex;
-            DrawMediaFor(gl, scenes.EditingLayers);
+            DrawMediaFor(gl, scenes.EditingLayers, false);
             if (_generative is { Enabled: true } genAudition)
             {
                 var seedOffset = genAudition.RequiresFeedback ? 0 : 97;
@@ -3696,7 +3699,7 @@ void main()
             var sceneLayers = _scenes?.Layers;
             if (sceneLayers is { Count: > 0 })
             {
-                DrawMediaFor(gl, sceneLayers);
+                DrawMediaFor(gl, sceneLayers, false);
             }
             else
             {
@@ -3707,7 +3710,7 @@ void main()
                     DrawLayer(gl, layer.Source, (float)layer.Data.Opacity);
                     drewFeed = true;
                 }
-                if (!drewFeed) DrawMediaFor(gl, null);
+                if (!drewFeed) DrawMediaFor(gl, null, false);
             }
             if (_generative is { Enabled: true } genMaster) DrawGenerative(gl, genMaster);
             if (_shader is { Enabled: true } shaderMaster) DrawShader(gl, shaderMaster);

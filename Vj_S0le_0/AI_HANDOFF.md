@@ -19,6 +19,15 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - **Vídeo local:** corrigido vazamento de `MediaMode` global. Arquivo adicionado recebe `FitMode="fit"` na layer e o import não toca nas layers existentes. WPF `NaturalVideoWidth` é pixel width; PAR/DAR não quadrado permanece hipótese até receber o arquivo que distorce. Preservar fronteiras: vídeo/shaders não fazem I/O DMX; `Lighting-DMX` continua com snapshot imutável e thread própria.
 - **Validação UI:** conferir primeiro-uso em `PERFORMANCE/CLIP GRID`, textos longos, muitas colunas, navegação LISTA↔GRID e sizing em 768p/125% DPI; validar visualmente o vídeo local com o arquivo original do usuário (PAR/DAR ainda pendente). Fontes e decisões em ADR-013/014/015 e `REFERENCES.md`.
 
+### 2026-12-16 — `[IA-devin]` bug "tela branca" (cena vazia → sample.png)
+
+- **Sintoma:** usuário desligava os shaders e via "tela toda branca" (congelada) em todas as saídas — esperado preto.
+- **Diagnóstico:** `--probe` + `--project` + `--data-dir` permitiram medir a composition FBO sem tocar a sessão do usuário: com generativo **e** shader OFF, `avg=102 nonblack=100%` — conteúdo claro congelado, não render novo.
+- **Causa raiz:** `TryLoadDefaultMedia` (boot) carrega `media/sample.png` como `PrimarySource`; `DrawMediaFor` caía nesse fallback sempre que a cena não tinha layers — o sample (imagem clara) aparecia em tela cheia. Com shader ON ficava coberto (alpha=1), por isso o bug só aparecia "ao desligar".
+- **Fix:** todo call site com contexto de cena passa `allowPrimaryFallback:false` — programa, preview de audição, wall por célula, thumbnail de cena e feed do remap UV. Fallback só no caminho legado sem `SceneModule`. Semântica Arena: deck vazio = preto.
+- **Verificação:** probe pós-fix `avg=0 nonblack=0%`; contrato `EmptyScene_RendersBlack_NotPrimaryFallback`; suíte **242/242** Release. Build Release publicado no exe que o usuário testa (`bin\Release\...\Vj_S0le_0.exe`).
+- **Nota p/ próximas IAs:** `--probe` loga `[PROBE] avg=X:nonblack=Y%` a cada 2 s — ferramenta ideal p/ bugs visuais "o que a composition contém". `sample.png` continua sendo carregado como Primary (alimenta `u_video`/mapping legado), só não é mais desenhado como fallback de cena vazia.
+
 ### 2026-12-15 — `[IA-devin]` modelo Arena completo + layout Live Deck
 
 - **Ciclo Arena (3 fatias):** cena em audição (`SetEditingScene`/`EditingLayers`/`PreviewDiverges` — clique = preview/edição, TAKE = ativação), LAYER SHADER por layer (schema v22, FBO privado por layer), `fit_mode` por layer (schema v23) e draft descartável por layer (clone privado, TAKE confirma / DESCARTAR cancela — modelo OBS Studio Mode).
