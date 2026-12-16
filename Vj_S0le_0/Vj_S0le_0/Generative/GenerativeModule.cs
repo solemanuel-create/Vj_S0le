@@ -224,6 +224,14 @@ uniform float u_tracking_cy;
 uniform float u_tracking_hand_l;
 uniform float u_tracking_hand_r;
 uniform float u_tracking_blobs;
+// Sinais v2 (2026-12-16): bandas normalizadas + fase de compasso — os
+// modos generativos tambem recebem; papéis LOW=cor / MID=fragmentação /
+// HI=distorção onde aplicável (contrato visual do projeto).
+uniform float u_audio_low_n;
+uniform float u_audio_mid_n;
+uniform float u_audio_high_n;
+uniform float u_beat_phase;
+uniform float u_bpm;
 // Fase 21 — barramento de sinais da silhueta (Ctrl-v-0): envelopes prontos.
 uniform float u_sig_energy;
 uniform float u_sig_density;
@@ -302,61 +310,156 @@ void main(){
   gl_FragColor = vec4(clamp(col,0.0,1.0), u_alpha);
 }";
 
+    // GEOMETRY v2 (2026-12-16, [IA-devin]) — perspectivas pedidas pelo
+    // usuário: grade retrô em perspectiva real (linhas de mundo convergem
+    // no horizonte e viajam em direção à câmera), sol synthwave com faixas
+    // que respira com o grave, e wireframes 3D (cubo + octaedro) projetados
+    // com divisão em z — rotação, escala e wobble reagentes ao áudio.
+    // Papéis de banda (contrato visual): LOW=cor/pulso, MID=fragmentação
+    // (arestas do wireframe morrem em gomos) + velocidade de rotação,
+    // HI=distorção (wobble na projeção) + detalhe do grid.
     private const string GeometrySource = @"#version 120
 " + CommonUniforms + @"
-float sdBox(vec2 p, vec2 b){ vec2 d=abs(p)-b; return length(max(d,0.0))+min(max(d.x,d.y),0.0); }
-float sdCircle(vec2 p,float r){ return length(p)-r; }
-float sdTri(vec2 p){ const float k=1.7320508; p.x=abs(p.x)-1.0; p.y=p.y+1.0/k; if(p.x+k*p.y>0.0) p=vec2(p.x-k*p.y,-k*p.x-p.y)/2.0; p.x-=clamp(p.x,-2.0,0.0); return -length(p)*sign(p.y); }
+float sdSeg(vec2 p, vec2 a, vec2 b){
+  vec2 pa = p - a, ba = b - a;
+  float h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-4), 0.0, 1.0);
+  return length(pa - ba * h);
+}
+vec3 rotX(vec3 v, float a){ float c=cos(a), s=sin(a); return vec3(v.x, c*v.y - s*v.z, s*v.y + c*v.z); }
+vec3 rotY(vec3 v, float a){ float c=cos(a), s=sin(a); return vec3(c*v.x + s*v.z, v.y, -s*v.x + c*v.z); }
+vec3 rotZ(vec3 v, float a){ float c=cos(a), s=sin(a); return vec3(c*v.x - s*v.y, s*v.x + c*v.y, v.z); }
+// Projeta vértice 3D -> 2D com perspectiva fraca (divisão por z).
+vec2 proj3(vec3 v, float size, float wob, float t){
+  float vz = v.z * 0.85 + 3.6;
+  vec2 pr = v.xy / vz * 1.55 * size;
+  pr += vec2(sin(v.y * 8.0 + t * 9.0), cos(v.x * 8.0 - t * 7.0)) * wob * 0.035;
+  return pr;
+}
 void main(){
   vec2 uv = gl_FragCoord.xy / u_resolution;
   vec2 aspect = vec2(u_resolution.x/u_resolution.y, 1.0);
   vec2 p0 = (uv - 0.5) * aspect * u_scale * 2.0;
   float t = u_time * u_speed * (0.7 + R(u_audio_mid)*0.6) + u_seed * 0.071;
-  float m = 0.0;
-  float layers = clamp(2.0 + u_detail * 3.0, 2.0, 10.0);
-  vec2 p = kaleido(p0, u_symmetry);
-  // fractal recursion: fold/scale iterations driven by detail + audio
-  vec2 q = p;
-  float scaleAcc = 1.0;
-  for(int it=0; it<5; it++){
-    float fi = float(it);
-    float on = step(fi, u_detail * 1.5);
-    q = abs(q) - (0.45 + 0.12*sin(t*0.3 + fi)) * on - q*(1.0-on);
-    q = rot2(q, t*0.08*(fi+1.0) + R(u_audio_low)*0.2);
-    float d = sdBox(q, vec2(0.28, 0.06 + 0.04*sin(t+fi))) / scaleAcc;
-    m = max(m, on * smoothstep(0.02, 0.0, abs(d)) * (0.9 - fi*0.08));
-    q *= 1.35; scaleAcc *= 1.35;
-  }
-  // concentric rings pulsing with bass/beat
-  float pulse = 0.28 + 0.12*sin(t*1.4) + R(u_audio_low)*0.22 + R(u_beat)*0.18 + k_energy()*0.10;
-  for(int j=0;j<6;j++){
-    float fj=float(j);
-    float on = step(fj, layers);
-    float rad = pulse * (0.35 + fj*0.22);
-    float ring = abs(sdCircle(p, rad));
-    m = max(m, on*smoothstep(0.012,0.0,ring)*(0.9-fj*0.08));
-  }
-  // rotating polygon stars
-  for(int k=0;k<6;k++){
-    float fk=float(k);
-    float on = step(fk, layers-1.0);
-    float a = t*(0.12+0.03*fk) + fk*1.0471976;
-    vec2 s = rot2(p - vec2(cos(fk*2.1+t)*0.55, sin(fk*1.7-t)*0.55), a);
-    float d = sdTri(s * (1.2 + 0.2*sin(t*0.7+fk)));
-    m = max(m, on*smoothstep(0.015,0.0,abs(d))*0.8);
-  }
-  // kaleidoscopic grid
-  vec2 gp = rot2(p, t*0.05) * (3.0 + u_detail*2.0);
-  vec2 gd = abs(fract(gp) - 0.5);
-  float grid = min(0.5-gd.x, 0.5-gd.y);
-  m += smoothstep(0.03, 0.0, grid) * (0.15 + R(u_audio_high)*0.25);
 
-  float hue = u_color + m*0.35 + t*0.015 + R(u_audio_high)*0.1;
-  vec3 col = pal(hue, vec3(0.5,0.5,0.5), vec3(0.5,0.5,0.5), vec3(1.0,0.8,0.6), vec3(0.0,0.15,0.20));
-  col = mix(col*0.15, col, clamp(m*1.8, 0.0, 1.0));
-  col += R(u_beat) * 0.25 * vec3(1.0,0.95,0.8) * m;
-  col += R(u_audio_high) * 0.08 * vec3(1.0,0.5,0.9);
-  gl_FragColor = vec4(clamp(col,0.0,1.0), u_alpha);
+  // ---- drivers de banda (papéis do contrato visual) ---------------------
+  float lowC  = clamp(u_audio_low * 0.9 + u_audio_low_n, 0.0, 1.2);   // COR
+  float midF  = clamp(u_audio_mid * 0.7 + u_audio_mid_n * 0.9, 0.0, 1.0);// FRAGMENTA
+  float hiD   = clamp(u_audio_high * 0.9 + u_audio_high_n, 0.0, 1.2); // DISTORCE
+  float beatEnv = u_beat_phase > 0.001 ? (1.0 - u_beat_phase) : u_beat;
+
+  vec3 col = vec3(0.008, 0.012, 0.028); // fundo quase preto azulado
+
+  // ================= PLANO EM PERSPECTIVA (grade retrô) ===================
+  // Linhas de mundo espaçadas convergem no horizonte; o scroll viaja em
+  // direção à câmera e o grave acelanda a viagem (LOW -> movimento do chão).
+  float horizon = 0.10;
+  float below = step(p0.y, horizon);
+  float z = max(horizon - p0.y, 0.0015);
+  float spacing = 0.30 - u_detail * 0.04;
+  float scroll = t * (0.22 + lowC * 0.30 + R(u_audio_low) * 0.15);
+  float lx = abs(fract(p0.x / (z * spacing) + 0.5) - 0.5);
+  float lz = abs(fract((z + scroll) / spacing + 0.5) - 0.5);
+  float gridD = min(lx, lz);
+  float gridI = smoothstep(0.09, 0.0, gridD) * below;
+  // Perspectiva real: linhas mais brilhantes perto do horizonte + fade nas bordas.
+  gridI *= (0.35 + 0.65 * clamp(z * 2.2, 0.0, 1.0)) * smoothstep(1.5, 0.5, length(p0));
+  // HI -> DISTORÇÃO também tremula a grade.
+  gridI *= 0.85 + 0.3 * sin(p0.y * 30.0 + t * 5.0) * hiD;
+
+  // ================= SOL SYNTHWAVE ========================================
+  // Disco no horizonte com faixas horizontais (slats) que abrem/fecham com
+  // o pulso do grave; LOW também gira o matiz do sol.
+  float sunR = 0.30 + lowC * 0.10 + beatEnv * 0.05;
+  vec2 sunP = vec2(p0.x, (p0.y - horizon) * 1.7);
+  float sunD = length(sunP);
+  float sun = smoothstep(sunR, sunR * 0.80, sunD);
+  float stripeZone = smoothstep(0.02, -0.14, sunP.y);           // 0 topo -> 1 base
+  float stripe = step(0.5, fract(-sunP.y * 7.0 + t * 0.15));
+  sun *= 1.0 - stripeZone * (1.0 - stripe) * 0.85;
+  float sunHue = u_color + lowC * 0.35;
+  vec3 sunCol = pal(sunHue, vec3(0.5), vec3(0.5), vec3(1.0, 0.55, 0.25), vec3(0.0, 0.25, 0.30));
+  sunCol = mix(sunCol, vec3(1.0, 0.85, 0.6), smoothstep(sunR, -sunR, sunP.y) * 0.6);
+
+  // ================= WIREFRAMES 3D ========================================
+  // Cubo + octaedro projetados com divisão em z; MID acelera a rotação e
+  // fragmenta as arestas (cada uma pode morrer conforme a melodia).
+  float rs = 0.30 + R(u_audio_mid) * 0.5 + u_audio_mid_n * 0.9;
+  float wob = hiD;
+  float pulse = 1.0 + R(u_beat) * 0.12 + beatEnv * 0.06;
+
+  vec2 pv = kaleido(p0, u_symmetry); // simetria aplica-se aos wireframes
+
+  // --- cubo ---
+  float ra = t * rs, rb = t * rs * 0.71 + 1.3, rc = t * rs * 0.53 + 2.1;
+  vec3 V[8];
+  V[0]=vec3(-1,-1,-1); V[1]=vec3( 1,-1,-1); V[2]=vec3( 1, 1,-1); V[3]=vec3(-1, 1,-1);
+  V[4]=vec3(-1,-1, 1); V[5]=vec3( 1,-1, 1); V[6]=vec3( 1, 1, 1); V[7]=vec3(-1, 1, 1);
+  vec2 C[8];
+  for (int i = 0; i < 8; i++)
+    C[i] = proj3(rotZ(rotY(rotX(V[i], ra), rb), rc) * 0.85, 1.0, wob, t) * pulse;
+  float cubeCov = 0.0;
+  float edgeW = 0.011 + u_detail * 0.004;
+  // arestas: 0-1,1-2,2-3,3-0 (base) 4-5,5-6,6-7,7-4 (topo) 0-4,1-5,2-6,3-7
+  int ea[12]; int eb[12];
+  ea[0]=0; eb[0]=1; ea[1]=1; eb[1]=2; ea[2]=2; eb[2]=3; ea[3]=3; eb[3]=0;
+  ea[4]=4; eb[4]=5; ea[5]=5; eb[5]=6; ea[6]=6; eb[6]=7; ea[7]=7; eb[7]=4;
+  ea[8]=0; eb[8]=4; ea[9]=1; eb[9]=5; ea[10]=2; eb[10]=6; ea[11]=3; eb[11]=7;
+  for (int e = 0; e < 12; e++)
+  {
+    float d = sdSeg(pv, C[ea[e]], C[eb[e]]);
+    // MID -> FRAGMENTAÇÃO: arestas morrem em gomos conforme mids sobem.
+    float edgeOn = step(ghash(vec2(float(e), 3.7)), 1.0 - midF * 0.55);
+    cubeCov = max(cubeCov, (1.0 - smoothstep(edgeW*0.3, edgeW, d)) * edgeOn);
+  }
+
+  // --- octaedro (contra-rotacao) ---
+  float oa = -t * rs * 0.8 + 0.9, ob = t * rs * 0.6 + 4.0, oc = -t * rs * 0.45 + 1.1;
+  vec3 O[6];
+  O[0]=vec3( 1, 0, 0); O[1]=vec3(-1, 0, 0); O[2]=vec3( 0, 1, 0);
+  O[3]=vec3( 0,-1, 0); O[4]=vec3( 0, 0, 1); O[5]=vec3( 0, 0,-1);
+  vec2 OC[6];
+  for (int i = 0; i < 6; i++)
+    OC[i] = proj3(rotZ(rotY(rotX(O[i], oa), ob), oc) * 0.62, 0.8, wob, t + 1.7) * pulse;
+  float octCov = 0.0;
+  // arestas do octaedro: cada vértice de eixo liga nos 4 do plano oposto
+  int oa2[12]; int ob2[12];
+  oa2[0]=0; ob2[0]=2; oa2[1]=0; ob2[1]=3; oa2[2]=0; ob2[2]=4; oa2[3]=0; ob2[3]=5;
+  oa2[4]=1; ob2[4]=2; oa2[5]=1; ob2[5]=3; oa2[6]=1; ob2[6]=4; oa2[7]=1; ob2[7]=5;
+  oa2[8]=2; ob2[8]=4; oa2[9]=2; ob2[9]=5; oa2[10]=3; ob2[10]=4; oa2[11]=3; ob2[11]=5;
+  for (int e = 0; e < 12; e++)
+  {
+    float d = sdSeg(pv, OC[oa2[e]], OC[ob2[e]]);
+    float edgeOn = step(ghash(vec2(float(e) + 20.0, 9.1)), 1.0 - midF * 0.55);
+    octCov = max(octCov, (1.0 - smoothstep(edgeW*0.3, edgeW, d)) * edgeOn);
+  }
+
+  // ---- composição --------------------------------------------------------
+  float hue = u_color + t * 0.012 + lowC * 0.55;
+  vec3 gridCol = pal(hue + 0.45, vec3(0.5), vec3(0.5), vec3(0.35, 0.85, 1.0), vec3(0.05, 0.15, 0.30));
+  vec3 cubeCol = pal(hue, vec3(0.5), vec3(0.5), vec3(1.0, 0.75, 0.45), vec3(0.05, 0.20, 0.28));
+  vec3 octCol  = pal(hue + 0.30, vec3(0.5), vec3(0.5), vec3(0.85, 0.45, 1.0), vec3(0.10, 0.05, 0.25));
+
+  col += gridCol * gridI * (0.55 + 0.45 * R(u_audio_high));
+  col += sunCol * sun * (0.75 + lowC * 0.8 + R(u_beat) * 0.4);
+  col += cubeCol * cubeCov * (0.85 + R(u_audio_high) * 0.35);
+  col += octCol  * octCov  * (0.85 + R(u_audio_high) * 0.35);
+
+  // frente de batida: anel que expande uma vez por compasso (lock).
+  if (u_beat_phase > 0.001)
+  {
+    float beatR = u_beat_phase * 1.3;
+    float br = smoothstep(0.045, 0.0, abs(length(p0) - beatR));
+    col += vec3(0.6, 0.8, 1.0) * br * (0.10 + beatEnv * 0.5);
+  }
+  col += vec3(1.0, 0.95, 0.8) * R(u_beat) * 0.18 * max(cubeCov, octCov);
+  // kinect/tracking: anéis de pulso corporais preservados
+  float pulseRing = smoothstep(0.02, 0.0, abs(length(p0) - (0.3 + k_energy()*0.4))) * k_energy();
+  col += vec3(0.4, 0.7, 1.0) * pulseRing * 0.15;
+
+  // piso de energia para nunca morrer em silêncio + vinheta
+  col *= 0.75 + 0.35 * clamp(A() + k_energy() * 0.4, 0.0, 1.4);
+  col *= 1.0 - smoothstep(0.9, 1.7, length(p0)) * 0.4;
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), u_alpha);
 }";
 
     private const string ParticlesSource = @"#version 120
@@ -408,6 +511,11 @@ void main(){
   gl_FragColor = vec4(clamp(col,0.0,1.4), aout);
 }";
 
+    // FEEDBACK v2 (2026-12-16, [IA-devin]) — trilhas com perspectiva:
+    // deriva rotacional+zoom já existia; agora ganha braço de varredura por
+    // compasso (beat_phase), shear de linhas por MID (fragmentação), split
+    // cromático por HI (distorção), grade quente por LOW (cor) e dithering
+    // final contra banding nas trilhas longas.
     private const string FeedbackSource = @"#version 120
 " + CommonUniforms + @"
 void main(){
@@ -416,27 +524,56 @@ void main(){
   vec2 p = (uv - 0.5) * u_scale * 2.0;
   p = kaleido(p, u_symmetry);
   vec2 dir = uv - 0.5;
-  float ang = 0.03*sin(t*0.7) + R(u_audio_mid)*0.14 + R(u_kinect_motion)*0.10;
-  float zoom = 1.002 + R(u_audio_low)*0.006 + R(u_beat)*0.01;
+
+  // ---- drivers de banda (papéis do contrato visual) ---------------------
+  float lowC  = clamp(u_audio_low * 0.9 + u_audio_low_n, 0.0, 1.2);    // COR
+  float midF  = clamp(u_audio_mid * 0.7 + u_audio_mid_n * 0.9, 0.0, 1.0);// FRAGMENTA
+  float hiD   = clamp(u_audio_high * 0.9 + u_audio_high_n, 0.0, 1.2);  // DISTORCE
+  float beatEnv = u_beat_phase > 0.001 ? (1.0 - u_beat_phase) : u_beat;
+
+  // rotação + zoom da amostra anterior (o olho da trilha)
+  float ang = 0.03*sin(t*0.7) + R(u_audio_mid)*0.14 + R(u_kinect_motion)*0.10
+            + beatEnv * 0.04 * sin(t * 8.0);
+  float zoom = 1.002 + R(u_audio_low)*0.006 + R(u_beat)*0.01 + lowC * 0.004;
   float ca=cos(ang), sa=sin(ang);
   vec2 ruv = 0.5 + vec2(ca*dir.x - sa*dir.y, sa*dir.x + ca*dir.y) * zoom;
-  // chromatic aberration on feedback sample (subtle)
-  float ab = (0.0015 + R(u_audio_high)*0.004) * u_detail;
+
+  // MID -> FRAGMENTAÇÃO: shear senoidal por linha — as trilhas se rasgam
+  // horizontalmente conforme os médios andam.
+  ruv.x += sin(ruv.y * 34.0 + t * 2.6) * midF * 0.020;
+  ruv.y += sin(ruv.x * 26.0 - t * 2.1) * midF * 0.012;
+
+  // HI -> DISTORÇÃO: split cromático mais agressivo nos agudos.
+  float ab = (0.0015 + R(u_audio_high)*0.004 + hiD * 0.006) * u_detail;
   vec3 prev;
   prev.r = texture2D(u_prev, clamp(ruv + vec2(ab,0.0),0.0,1.0)).r;
   prev.g = texture2D(u_prev, clamp(ruv,0.0,1.0)).g;
   prev.b = texture2D(u_prev, clamp(ruv - vec2(ab,0.0),0.0,1.0)).b;
+
+  // LOW -> COR: o grave esquenta as trilhas (grade sutil no buffer).
+  prev.r *= 1.0 + lowC * 0.10;
+  prev.b *= 1.0 - lowC * 0.05;
+
   float n = gfbm(p*2.4 + vec2(t*0.10, -t*0.07));
   float ring = smoothstep(0.02, 0.0, abs(length(p) - (0.35 + 0.2*sin(t*1.3) + R(u_audio_low)*0.15)));
   float sparks = smoothstep(0.82, 1.0, gnoise(p*18.0 + t*2.0)) * R(u_audio_high);
+  // braço de varredura do compasso (só com lock de BPM)
+  float sweepAng = u_beat_phase * 6.28318 - 1.5707;
+  float dA = abs(atan(p.y, p.x) - sweepAng);
+  dA = min(dA, 6.28318 - dA);
+  float arm = pow(max(0.0, cos(dA)), 24.0)
+            * smoothstep(1.2, 0.2, length(p)) * (0.10 + beatEnv * 0.7);
   vec3 inject = pal(u_color + n*0.4 + t*0.01 + R(u_audio_high)*0.1, vec3(0.5), vec3(0.5), vec3(1.0,1.0,1.0), vec3(0.0,0.1,0.2));
   inject += ring * vec3(1.0,0.9,0.7) * (0.6 + R(u_beat));
+  inject += vec3(0.6, 0.8, 1.0) * arm * 0.8;
   inject += R(u_audio_low) * 0.18 * vec3(1.0,0.45,0.25);
   inject += sparks * vec3(0.6,0.8,1.0);
   inject += u_kinect_level * 0.10 * vec3(0.35, 0.65, 1.0) + u_kinect_motion * 0.06 * vec3(1.0, 0.45, 0.25);
   float decay = clamp(u_trail - R(u_beat)*0.04, 0.78, 0.99);
   vec3 col = prev * decay + clamp(inject,0.0,1.0) * (1.0 - decay);
   col = mix(col, col*col*(3.0-2.0*col), 0.25); // gentle contrast
+  // dithering: quebra o banding das trilhas longas (otimização visual)
+  col += (ghash(uv * u_resolution + fract(t) * 91.7) - 0.5) * 0.018;
   gl_FragColor = vec4(clamp(col,0.0,1.0), 1.0);
 }";
 
@@ -526,6 +663,15 @@ void main(){
   gl_FragColor=vec4(clamp(col,0.0,1.0),u_alpha);
 }";
 
+    // ROTOSCOPIA v2 (2026-12-16, [IA-devin]) — rotoscópio de verdade:
+    // Sobel 8-tap (9 amostras) dá contorno limpo do sujeito; a tinta das
+    // linhas passa a ser tingida pela COR LOCAL do frame (média das 9
+    // amostras -> linha carrega a paleta do sujeito, não só preto);
+    // fill posterizado local em vez de global. Papéis de banda:
+    // LOW=calor do pigmento, MID=fragmentação dos traços (tracejado),
+    // HI=distorção (jitter na amostragem + caos da aquarela).
+    // Referência: Bousseau watercolor (edge-darkening + pigment granulation)
+    // e pipeline Visualz edgeDetect+watercolor.
     private const string RotoscopeSource = @"#version 120
 " + CommonUniforms + @"
 uniform sampler2D u_video;
@@ -540,27 +686,51 @@ void main(){
   vec2 p=(uv-0.5)*aspect*u_scale*2.0; p=kaleido(p,u_symmetry);
   float t=u_time*u_speed+u_seed*0.091;
   float paper=fbm(p*7.0 + t*0.018);
-  // organic domain warp (watercolor bleed) ? audio breathes the paper
-  float warpAmt = 0.10 + R(u_audio_low)*0.28 + R(u_kinect_motion)*0.22 + R(u_beat)*0.10;
+
+  // ---- drivers de banda (papéis do contrato visual) ---------------------
+  float lowC  = clamp(u_audio_low * 0.9 + u_audio_low_n, 0.0, 1.2);    // COR
+  float midF  = clamp(u_audio_mid * 0.7 + u_audio_mid_n * 0.9, 0.0, 1.0);// FRAGMENTA
+  float hiD   = clamp(u_audio_high * 0.9 + u_audio_high_n, 0.0, 1.2);  // DISTORCE
+  float beatEnv = u_beat_phase > 0.001 ? (1.0 - u_beat_phase) : u_beat;
+
+  // HI -> DISTORÇÃO: jitter na amostragem do vídeo — o traço treme nos agudos.
+  vec2 jit = vec2(noise(uv*vec2(61.0,47.0)+t*0.7), noise(uv*vec2(53.0,67.0)-t*0.6)) - 0.5;
+  vec2 suv = clamp(uv + jit * hiD * 0.006 * u_detail, 0.001, 0.999);
+
+  // organic domain warp (watercolor bleed) — HI também ondula mais o papel.
+  float warpAmt = 0.10 + R(u_audio_low)*0.28 + R(u_kinect_motion)*0.22 + R(u_beat)*0.10 + hiD*0.12;
   vec2 warp = vec2(fbm(p*1.8+vec2(t*0.05,-t*0.03)), fbm(p*1.8+vec2(3.1,1.7)+t*0.04)) - 0.5;
   vec2 q = p + warp*warpAmt;
 
-  // --- REAL ROTOSCOPY when video/camera is present ---
-  // Sobel edges from the live frame (camera/NDI/video) => ink contour that follows the subject.
-  vec2 texel = 1.0 / u_resolution;
-  vec3 sc = texture2D(u_video, clamp(uv,0.001,0.999)).rgb;
-  float lC=luma(sc);
-  float lL=luma(texture2D(u_video, clamp(uv+vec2(-texel.x,0.0),0.001,0.999)).rgb);
-  float lR=luma(texture2D(u_video, clamp(uv+vec2( texel.x,0.0),0.001,0.999)).rgb);
-  float lU=luma(texture2D(u_video, clamp(uv+vec2(0.0, texel.y),0.001,0.999)).rgb);
-  float lD=luma(texture2D(u_video, clamp(uv+vec2(0.0,-texel.y),0.001,0.999)).rgb);
-  float edge = length(vec2(lR-lL, lU-lD));
-  float edgeInk = smoothstep(0.06, 0.28 + (1.0-u_detail)*0.1, edge) * u_video_on;
-  // posterized paint fill from the source
-  float levels = 3.0 + floor(u_detail*3.0);
-  vec3 poster = floor(sc * levels + 0.5) / levels;
+  // --- REAL ROTOSCOPY: Sobel 8-tap sobre o frame ao vivo -----------------
+  vec2 texel = 1.4 / u_resolution; // leve dilatação = linha mais grossa
+  vec3 acc = vec3(0.0); float lsum = 0.0; float lv[8];
+  // 8 vizinhos: TL,T,TR,L,R,BL,B,BR — acumula cor local p/ tinta + fill
+  vec2 o[8];
+  o[0]=vec2(-1,-1); o[1]=vec2(0,-1); o[2]=vec2(1,-1); o[3]=vec2(-1,0);
+  o[4]=vec2(1,0);  o[5]=vec2(-1,1); o[6]=vec2(0,1);  o[7]=vec2(1,1);
+  for(int i=0;i<8;i++){
+    vec3 s = texture2D(u_video, clamp(suv + o[i]*texel, 0.001, 0.999)).rgb;
+    lv[i] = luma(s); acc += s; lsum += lv[i];
+  }
+  vec3 sc = texture2D(u_video, clamp(suv,0.001,0.999)).rgb;
+  float lC = luma(sc);
+  acc += sc; lsum += lC;
+  vec3 localPaint = acc / 9.0;   // cor média local -> tinta do contorno
+  float lTL=lv[0],lT=lv[1],lTR=lv[2],lL=lv[3],lR=lv[4],lBL=lv[5],lB=lv[6],lBR=lv[7];
+  // Sobel completo (kernels Gx/Gy)
+  float gx = (lTR + 2.0*lR + lBR) - (lTL + 2.0*lL + lBL);
+  float gy = (lBL + 2.0*lB + lBR) - (lTL + 2.0*lT + lTR);
+  float edge = length(vec2(gx, gy));
+  float edgeInk = smoothstep(0.10, 0.34 + (1.0-u_detail)*0.08 + midF*0.06, edge) * u_video_on;
+  // shimmer de traço à mão (detalhe) — evita linha digital dura
+  edgeInk *= 0.88 + 0.24 * gnoise(uv * u_resolution * 0.30 + vec2(t*0.8, -t*0.5));
 
-  // layered procedural contour lines (always present, gives hand-drawn wobble)
+  // fill posterizado LOCAL (a cor da vizinhança, não a global)
+  float levels = 3.0 + floor(u_detail*3.0);
+  vec3 localPoster = floor(localPaint * levels + 0.5) / levels;
+
+  // layered procedural contour lines (sempre presentes — traço de pincel)
   float contour = 0.0;
   for(int i=0;i<6;i++){
     float fi=float(i);
@@ -571,17 +741,22 @@ void main(){
     float ink = smoothstep(0.55, 0.93, c);
     contour = max(contour, ink * on * (1.0-fi*0.1));
   }
-  // fuse: real edges dominate when video is on
+  // fuse: edges reais dominam quando vídeo ativo
   float line = clamp(contour*0.55 + edgeInk*1.4, 0.0, 1.0);
+
+  // MID -> FRAGMENTAÇÃO: o traço vira tracejado conforme médios sobem —
+  // quebra horizontal que respira com a melodia.
+  float dashGate = mix(1.0, step(0.42, fract(q.y * 16.0 + q.x * 2.0 + t * 0.4)), midF * 0.55);
+  line *= mix(1.0, dashGate, 0.65);
 
   // paper fibers + grain
   float fiber = smoothstep(0.45,0.85,noise(p*vec2(38.0,16.0)+t*0.02));
   float grain = (hash(uv*u_resolution + fract(t)*120.0)-0.5)*0.08;
-  // watercolor wash pools
-  float wash = fbm(q*2.2 + vec2(t*0.04, -t*0.02));
+  // watercolor wash pools — HI aumenta o caos da mancha
+  float wash = fbm(q*(2.2 + hiD*0.8) + vec2(t*0.04, -t*0.02));
   float pool = smoothstep(0.32,0.78,wash);
   float beat = R(u_beat)*0.5 + R(u_audio_low)*0.25 + R(u_audio_high)*0.12 + R(u_kinect_motion)*0.55 + R(u_kinect_presence)*0.2;
-  // pigment drops (reactive) ? more drops with detail
+  // pigment drops (reactive) — mais gotas com detalhe
   float drops = 0.0;
   for(int k=0;k<4;k++){
     float fk=float(k);
@@ -590,17 +765,21 @@ void main(){
     float rad = 0.035 + 0.03*sin(t*0.5+fk) + R(u_audio_low)*0.05 + R(u_beat)*0.03;
     drops += on * smoothstep(rad+0.02+beat*0.03, 0.0, abs(length(q-center) - rad));
   }
+  // LOW -> COR: pigmento ganha calor/saturação com o grave.
   vec3 paperColor = vec3(0.94,0.91,0.86) * (0.92 + 0.08*paper) - fiber*0.06;
-  vec3 inkCol = pal(u_color + 0.05, vec3(0.22,0.16,0.18), vec3(0.35,0.25,0.30), vec3(1.0,1.0,0.8), vec3(0.0,0.2,0.25));
-  vec3 washCol = pal(u_color + 0.55 + wash*0.2 + R(u_audio_high)*0.1, vec3(0.55,0.45,0.50), vec3(0.35,0.35,0.30), vec3(1.0,0.9,0.7), vec3(0.2,0.15,0.25));
-  // base: paper or posterized video wash
-  vec3 baseFill = mix(paperColor, mix(paperColor, poster * vec3(0.95,0.92,0.88), 0.75), u_video_on);
+  paperColor = mix(paperColor, paperColor * vec3(1.08, 0.98, 0.88), lowC * 0.5);
+  vec3 inkBase = pal(u_color + 0.05 + lowC*0.15, vec3(0.22,0.16,0.18), vec3(0.35,0.25,0.30), vec3(1.0,1.0,0.8), vec3(0.0,0.2,0.25));
+  vec3 washCol = pal(u_color + 0.55 + wash*0.2 + R(u_audio_high)*0.1 + lowC*0.2, vec3(0.55,0.45,0.50), vec3(0.35,0.35,0.30), vec3(1.0,0.9,0.7), vec3(0.2,0.15,0.25));
+  // base: papel ou wash posterizado LOCAL do vídeo
+  vec3 localFill = mix(localPoster * vec3(0.95,0.92,0.88), paperColor, 0.25);
+  vec3 baseFill = mix(paperColor, mix(paperColor, localFill, 0.80), u_video_on);
   vec3 col = baseFill;
-  col = mix(col, washCol, pool * (0.25 + 0.30*u_detail) * (0.7 + 0.3*(1.0-u_video_on)));
-  // ink lines over
+  col = mix(col, washCol, pool * (0.25 + 0.30*u_detail + hiD*0.15) * (0.7 + 0.3*(1.0-u_video_on)));
+  // tinta: mistura do pigmento base com a cor local do sujeito
+  vec3 inkCol = mix(inkBase, localPaint * 0.55 + vec3(0.06), u_video_on * 0.55);
   col = mix(col, inkCol, line * (0.70 + 0.25*R(u_audio_mid)));
   // pigment drops
-  col += drops * pal(u_color+0.2+R(u_audio_mid)*0.2, vec3(0.6,0.35,0.25), vec3(0.3,0.25,0.2), vec3(1.0,1.0,0.6), vec3(0.0,0.15,0.1)) * 0.35;
+  col += drops * pal(u_color+0.2+R(u_audio_mid)*0.2 + lowC*0.1, vec3(0.6,0.35,0.25), vec3(0.3,0.25,0.2), vec3(1.0,1.0,0.6), vec3(0.0,0.15,0.1)) * 0.35;
   col += grain;
   col *= 0.96 - 0.10*length(p)*0.4;
   gl_FragColor = vec4(clamp(col,0.0,1.0), u_alpha);

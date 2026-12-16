@@ -19,6 +19,17 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - **Vídeo local:** corrigido vazamento de `MediaMode` global. Arquivo adicionado recebe `FitMode="fit"` na layer e o import não toca nas layers existentes. WPF `NaturalVideoWidth` é pixel width; PAR/DAR não quadrado permanece hipótese até receber o arquivo que distorce. Preservar fronteiras: vídeo/shaders não fazem I/O DMX; `Lighting-DMX` continua com snapshot imutável e thread própria.
 - **Validação UI:** conferir primeiro-uso em `PERFORMANCE/CLIP GRID`, textos longos, muitas colunas, navegação LISTA↔GRID e sizing em 768p/125% DPI; validar visualmente o vídeo local com o arquivo original do usuário (PAR/DAR ainda pendente). Fontes e decisões em ADR-013/014/015 e `REFERENCES.md`.
 
+### 2026-12-16 — `[IA-devin]` modos generativos GEOMETRY/FEEDBACK/ROTOSCOPIA v2
+
+- **Escopo:** só `Generative/GenerativeModule.cs` — strings GLSL embutidas; zero C#/RenderModule/lighting/DMX. `CommonUniforms` ganhou `u_audio_low_n/mid_n/high_n`, `u_beat_phase`, `u_bpm` (o renderer já publicava via `SetGenerativeUniforms`; uniform inativo é otimizado fora — seguro p/ os outros 6 modos).
+- **GEOMETRY v2:** cena synthwave — grade de mundo com perspectiva real (`z = horizon - p.y`, linhas convergem, scroll viaja p/ câmera, LOW acelera), sol com slats reagindo ao pulso do grave, wireframes 3D (cubo+octaedro) com projeção `xy/z`, arestas fragmentando por MID (hash por aresta), wobble HI, `u_symmetry` multiplica os wireframes (não a grade).
+- **FEEDBACK v2:** shear senoidal por linha na amostra `u_prev` (MID), chromatic split ampliado (HI), grade quente no buffer (LOW), braço de varredura `beat_phase`, dithering anti-banding.
+- **ROTOSCOPIA v2:** Sobel 8-tap (9 taps, tinta = média local das amostras → contorno tingido pela cor do sujeito), fill posterizado local, jitter HI na amostragem, tracejado MID, pigmento mais quente com LOW.
+- **Pegadinha C#:** `"` dentro de comentário GLSL fecha a verbatim string `@"..."` — 5 aspas em comentários derrubaram o build (CS1010). Comentários dentro de shaders embedded não podem ter aspas.
+- **Verificado:** smoke `--smoke-generative` 45 s ciclou os 9 modos → `compile ok` ×9 no hardware (Intel UHD GL4.6); suíte **244/244** Debug; Release apphost travado pelo app aberto (PID 28032) — rebuild Release pendente de o usuário fechar o app.
+- **Referências novas em REFERENCES.md:** FreeVJ Retro Grid, Visualz effects (feedback/edgeDetect/watercolor), Shadertoy/Bousseau.
+- **Teste manual sugerido:** ciclar modos com G (ou OSC) com música — LOW deve pintar, MID quebrar arestas/traços/trilhas, HI tremer/distorcer; `beat_phase` precisa de BPM estável.
+
 ### 2026-12-16 — `[IA-devin]` ShaderLibrary: papéis LOW=cor/MID=fragmentação/HI=distorção
 
 - **Contrato visual do usuário aplicado nos 9 .fs:** LOW→matiz (grave gira paleta), MID→fragmentação (arcos/células/blocos/tracejados/chaos do morph), HI→distorção (wobble coordenadas/SDF/radius/parallax/shear/RGB split). Blend `*_n + cru` em `midFrag`/`hiDist`/low-hue por shader; cabeçalho de cada arquivo documenta o papel.
