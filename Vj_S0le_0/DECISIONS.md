@@ -2027,3 +2027,11 @@ Cada linha de layer apresenta um combo de largura integral `FX DA LAYER`, com a 
 
 ### Consequências
 A atribuição pode ser conferida e alterada no ponto de origem, sem criar um segundo modelo de layers nem alterar render, composição, mídia ou DMX. A altura das linhas aumenta para dar espaço legível ao seletor; os comandos de opacidade, áudio, ordem e remoção seguem na linha superior.
+
+## ADR 2026-12-16 - Shader trio reativo isolado (bass/guitar/piano)
+
+- **Contexto:** usuario pediu aprimorar shaders reativos usando os mesmos instrumentos sondados, sem tocar DMX/Lumikit nem gerar conflito com a linguagem de video/luz.
+- **Decisao:** criar `Vj_S0le_0/ShaderLibrary/audio-trio-reactive.fs` (novo arquivo) + projeto exemplo com `shader.enabled=true`. Nao alterar `RenderModule.cs`, `AudioReactiveUniforms.cs`, `AudioModule.cs` nem qualquer arquivo de Lighting/DMX. O shader consome os uniforms ja existentes e aplica limiares calibrados da sonda real: LOW 0.11->0.62, MID 0.10->0.62, HI 0.025->0.26, onset/burst para ataque.
+- **Trade-off:** como usa os uniforms atuais (nao uma analise nova), nao muda o contrato nem os testes; a calibracao e' propria do shader (facil de ajustar ou reverter). Cores quente/verde/frio separadas por banda evitam "tudo branco" e deixam a leitura sincronica notoria.
+- **Referentes:** Shadertoy/ISF (visualizacao radial por banda e dominio warp) e Resolume/TouchDesigner (limiar por banda + onset punch) ja catalogados em `REFERENCES.md`. Websearch externo falhou (HTTP 402) e fetch de Shadertoy/ISF/Resolume retornou 403/404; nada externo novo foi copiado.
+- **Validacao:** `dotnet test -c Release` 228/228; `--smoke-shader` ok; compile real via `--shader audio-trio-reactive.fs` => `compile ok audio-trio-reactive.fs`.

@@ -747,3 +747,8 @@ Historico de mudancas no formato Keep a Changelog.
 - `[IA-devin]` Fix distorcao video + resize de layer: ApplyOrientationSlots agora forca FitMode="fit" (letterbox — slot assumia palco 16:9 e cover cortava em outros aspectos); XY pad ganha Shift+drag = resize a partir do centro (funciona p/ shader generativo e midia). Suite 214/214.
 - `[IA-devin]` // PADS estilo Resolume Arena: WrapPanel -> UniformGrid 4 colunas; estados por cor (visivel=borda ciano, oculto=dim, rascunho=ambar, selecionado=acento); clique dispara E seleciona a layer (1 gesto); slot "+" final abre picker de midia p/ nova layer.
 - `[IA-devin]` Drag&drop estilo Sonomika/Arena: arquivos do Explorer caem na grade // PADS (viram layers, dedup incluso) e no MEDIA BANK (viram entradas do banco). SceneModule.IsMediaFile expoe o filtro de extensoes. Suite 214/214.
+
+## [IA-opencode] 2026-12-16 - Shader reativo isolado (bass/guitar/piano)
+- Adicionado `Vj_S0le_0/ShaderLibrary/audio-trio-reactive.fs`: contrato audio completo, limiares calibrados pela sonda real (LOW 0.11->0.62 baixo; MID 0.10->0.62 guitarra; HI 0.025->0.26 ataque/piano), baixo = pulso/ondas/quente, guitarra = lamelas verdes, piano/onset = faiscas/azul, silencio = floor 0.02.
+- Adicionado projeto exemplo `exemplo-shader-trio-reativo.vjs0le.json` com `shader.enabled=true`; lighting intacto do exemplo aprovado (nenhuma mudanca em DMX/Lumikit, render C#, audio C#).
+- Documentado em README.md, AI_HANDOFF.md, DECISIONS.md, REFERENCES.md. Validacao: dotnet test Release 228/228; --smoke-shader ok; compile real `compile ok audio-trio-reactive.fs`.

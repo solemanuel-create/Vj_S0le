@@ -1,0 +1,130 @@
+// Audio Trio Reactive [IA-opencode 2026-12-16].
+// Shader isolado (somente video/shaders; DMX/Lighting intocado) calibrado para
+// os 3 instrumentos sondados na Studio 24c: BAIXO / GUITARRA / PIANO.
+//
+// Objetivo: leitura imediata e sincronica por frequencia, com contraste alto
+// (sem "tudo ligado/branco"):
+//   BAIXO (LOW  ~0.11 silencio, 0.27-1.02 tocado) -> pulso central, ondas radiais,
+//     espelhamento e brilho quente. BASE da energia.
+//   GUITARRA (MID ~0.04 silencio, 0.74-0.89 tocado; HI 0.13-0.29) -> lamas
+//     angulares, cor verde/ciano e rotacao harmonics.
+//   PIANO/ATAQUE (onset/beat/burst + HI) -> faiscas, flash curto, chroma frio.
+//   SILENCIO -> floor muito baixo (0.02) + leve respiracao: nunca congela.
+//
+// Referencias consultadas (regra de ouro AGENTS.md): Shadertoy/ISF (radial
+// spectrum + domain warp com bands por oitava), Resolume/TouchDesigner
+// (banda->parametro com limiar por instrumento, onset->punch). Websearch
+// externo falhou (HTTP 402) nesta sessao; nada new foi copiado - apenas
+// tecnicas ja catalogadas em REFERENCES.md e aplicadas a este pipeline.
+uniform float u_time;
+uniform vec2 u_resolution;
+uniform float u_alpha;
+uniform float u_audio_low;
+uniform float u_audio_mid;
+uniform float u_audio_high;
+uniform float u_audio_symmetry;
+uniform float u_audio_scale;
+uniform float u_audio_speed;
+uniform float u_audio_burst;
+uniform float u_audio_amp;
+uniform float u_audio_hue;
+uniform float u_audio_level;
+uniform float u_audio_centroid;
+uniform float u_audio_rms;
+uniform float u_audio_peak;
+uniform float u_onset;
+uniform float u_beat;
+uniform float u_audio_bands[12];
+uniform float u_kinect_level;
+uniform float u_kinect_motion;
+uniform float u_kinect_presence;
+uniform float u_kinect_cx;
+uniform float u_kinect_cy;
+uniform float u_tracking_presence;
+uniform float u_tracking_motion;
+uniform float u_tracking_cx;
+uniform float u_tracking_cy;
+uniform float u_tracking_hand_l;
+uniform float u_tracking_hand_r;
+uniform float u_tracking_blobs;
+
+float sat(float x) { return clamp(x, 0.0, 1.0); }
+float band(float x, float lo, float hi) { return sat((x - lo) / max(hi - lo, 1e-4)); }
+float ring(float d, float radius, float width) { return 1.0 - smoothstep(width, width + 0.045, abs(d - radius)); }
+
+void main()
+{
+    vec2 uv = (gl_FragCoord.xy / u_resolution) * 2.0 - 1.0;
+    uv.x *= u_resolution.x / u_resolution.y;
+
+    // Centro: body/tracking desloca o pulso (opcional, neutro quando ausente).
+    vec2 center = vec2(0.0);
+    float body = max(u_kinect_presence, u_tracking_presence);
+    if (body > 0.02)
+        center = (vec2(u_kinect_cx, u_kinect_cy) - 0.5) * 0.5
+               + (vec2(u_tracking_cx, u_tracking_cy) - 0.5) * 0.5;
+    vec2 q = uv - center;
+    float r = length(q);
+    float ang = atan(q.y, q.x);
+
+    // --- Calibracao por instrumento (range real da sonda) -------------------
+    // LOW: chao 0.11; baixo tocado 0.27..1.02. MID: chao 0.04; guitarra 0.74+.
+    // HI: chao 0.02; guitarra/piano 0.13..0.29 (piano ataca mais agudo).
+    float low  = band(u_audio_low,  0.11, 0.62);
+    float mid  = band(u_audio_mid,  0.10, 0.62);
+    float high = band(u_audio_high, 0.025, 0.26);
+    float punch = sat(u_audio_burst * 0.9 + u_onset * 0.6 + u_beat * 0.35);
+    float idle = 0.02 + 0.03 * sin(u_time * 0.7) * sin(u_time * 0.31);
+
+    // Energia de fundo: LOW manda; MID/HI nao estouram tudo de uma vez.
+    float energy = sat(idle + low * 0.72 + mid * 0.30 + high * 0.18 + punch * 0.25);
+
+    // Simetria (LOW): dobra o campo em 2..8 setores quando o baixo sobe.
+    float symCount = mix(2.0, 8.0, sat(u_audio_symmetry));
+    float aFold = mod(ang + 3.14159 / symCount, 6.28318 / symCount) - 3.14159 / symCount;
+
+    // Escala (HI/attack): densidade angular;roda de 8 a 48 lamelas.
+    float spokes = mix(8.0, 48.0, sat(u_audio_scale));
+    float lam = 0.5 + 0.5 * cos(aFold * spokes + u_time * (0.4 + mid * 1.2));
+    lam = pow(lam, 3.0);
+
+    // Velocidade (MID): o pulso respiratorio acompanha o corpo da guitarra.
+    float speed = mix(0.6, 3.2, sat(u_audio_speed));
+    float breath = 0.55 + 0.45 * sin(u_time * speed - r * (8.0 + low * 14.0));
+
+    // Ondas radiais do baixo: 3 frentes sincronicas + expandido no ataque.
+    float kickR = 0.22 + low * 0.62 + punch * 0.18;
+    float waves = ring(r, kickR, 0.025 + low * 0.05)
+                + 0.65 * ring(r, kickR * 0.62, 0.02 + low * 0.035)
+                + 0.45 * ring(r, kickR * 1.45, 0.02 + low * 0.03);
+
+    // Espectro por oitava: 12 setores, cada um com sua banda (referencia Shadertoy).
+    float sector = mod(floor((ang + 3.14159) / 6.28318 * 12.0), 12.0);
+    float spec = 0.0;
+    for (int i = 0; i < 12; i++)
+        if (abs(float(i) - sector) < 0.5) spec = u_audio_bands[i];
+    float bars = spec * (0.6 + 0.4 * cos(r * (22.0 + high * 30.0) - u_time * speed));
+    bars *= smoothstep(1.4, 0.2, r);
+
+    // Faiscas de piano/ataque:grelha angulo-radial, so acende com HI + onset.
+    vec2 cell = vec2(floor((ang + 3.14159) / 6.28318 * 36.0), floor(r * 14.0));
+    float spark = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
+    spark = step(0.86, spark) * high * (0.35 + punch)
+          * (1.0 - smoothstep(0.25, 1.05, r));
+
+    // --- Cores separadas por banda (contraste, nao soma branca) -------------
+    vec3 col = vec3(0.0);
+    col += vec3(1.00, 0.22, 0.10) * waves * (0.35 + low * 1.35);   // BAIXO quente
+    col += vec3(0.10, 1.00, 0.45) * lam * breath * (0.18 + mid * 1.05); // GUITARRA verde
+    col += vec3(0.10, 0.55, 1.00) * bars * (0.15 + high * 1.20);  // PIANO/AGUDO azul
+    col += vec3(0.85, 1.00, 0.95) * spark * 1.30;                   // FAISCA curta
+
+    // Halo central pulsa com o grave; flash de ataque e' curto, nao lava a cena.
+    col += vec3(1.0, 0.35, 0.15) * (1.0 - smoothstep(0.0, 0.28, r)) * low * 0.8;
+    col += vec3(0.75, 0.95, 1.0) * punch * 0.18;
+    col *= 0.55 + energy * 0.75 + u_audio_amp * 0.20;
+
+    // Sem som: energy ~= 0.02 -> quase preto, mas com respiracao minima.
+    col += vec3(0.02, 0.03, 0.05) * idle * 12.0;
+    gl_FragColor = vec4(col, u_alpha);
+}
