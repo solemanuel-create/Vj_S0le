@@ -1977,6 +1977,10 @@ void main()
             gl.BindTexture(OpenGL.GL_TEXTURE_2D, videoTex);
             gl.Uniform1(vidLoc, videoTex != 0 ? 1 : 0);
             gl.ActiveTexture(OpenGL.GL_TEXTURE0);
+            // EnsureGenVideoFrame -> DrawLayer troca o program bound; sem
+            // isto o quad do shader desenhava com o programa errado (tela
+            // branca com camera/video ativo — regressao do u_video).
+            gl.UseProgram(_shaderProgram);
         }
         SetShaderUniform(gl, "u_video_on", videoTex != 0 ? 1f : 0f);
         // u_cam_on: só fontes de câmera (webcam/NDI/Kinect) — a fusão
