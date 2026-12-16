@@ -206,6 +206,13 @@ void main()
         // camera: as paredes do tunel tomam a cor do palco
         col *= mix(vec3(1.0), vec3(0.72) + vc * 0.75, 0.30);
         col += vc * 0.03;
+        // FUSAO REAL (mascara, estilo Resolume mask/track matte):
+        // a silhueta/movimento/luz da camera aparece DENTRO do tunel.
+        float camMask = clamp(camE * 1.8 + camM * 1.8
+                            + smoothstep(0.16, 0.55, camL) * 0.9, 0.0, 1.0);
+        col = mix(col, cam * (0.55 + 0.80 * camL), camMask * 0.45);
+        // outline glow: o contorno da pessoa vira luz fria
+        col += vec3(0.45, 0.70, 1.00) * camE * 0.18;
     }
 gl_FragColor = vec4(clamp(col, 0.0, 1.0), u_alpha);
 }

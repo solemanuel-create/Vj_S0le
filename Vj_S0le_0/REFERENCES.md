@@ -1763,6 +1763,12 @@ de contraste viraram a linha de base dos itens I1–I9.
 - **Zeltor Labs — Vortex Tunnel** (https://zeltorlabs.com/effects/vortex-tunnel): raymarch cylinder deformado com twist **quantizado na grade do beat**, morph de seção reta (cilindro→polígono) em drops — validou acoplar twist/estrutura ao `u_beat_phase`.
 - **Decisao do produto (usuario):** túnel em loop "com sensacao de estar indo dentro", dark e sóbrio, reacao FORTE aos baixos — o LOW virou motor de velocidade (excecao consciente ao papel LOW=cor da biblioteca, pois aqui cor E velocidade respondem ao grave).
 
+## 2026-12-16 — Camera mask: fusao real (silhueta dentro do visual)
+
+- **VJ-Link — camera looks:** documenta o padrao profissional de camera em VJ: "Mask positive — on the top layer: the visuals below are only visible inside the person" e "Outline — a glowing line around the person" (https://skyplayser.github.io/VJ-LINK/wiki-camera.html). Silhueta via segmentacao; nosso equivalente barato: `camMask` de bordas+luminancia+frame-diff.
+- **Resolume — track matte / layer router:** video como mascara para video sobreposto (forum t=11766) — mesma ideia: a camera recorta onde o visual aparece.
+- **Decisao:** em vez de tint difuso (invisivel), `camMask` revela os pixels reais da camera dentro do shader + outline glow nas bordas — o performer literalmente aparece dentro dos anéis/tuunel/plasma. Coerente com "misturar, combinar, mesclar" pedido pelo usuario.
+
 ## 2026-12-16 — Camera dirige shaders: camL/camE/camM (frame-diff + features)
 
 - **TouchDesigner — frame differencing (cache -1):** subtrair frame atual do anterior gera a máscara de movimento — abordagem barata padrão para "camera control" sem depth/ML (https://www.youtube.com/watch?v=ZVHfVBCpDcs e tutoriais TD de webcam piano). Nosso equivalente: `u_video_prev` snapshot no `RenderModule` + `camM = length(cur - prev)` no shader.

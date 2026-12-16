@@ -19,6 +19,13 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - **Vídeo local:** corrigido vazamento de `MediaMode` global. Arquivo adicionado recebe `FitMode="fit"` na layer e o import não toca nas layers existentes. WPF `NaturalVideoWidth` é pixel width; PAR/DAR não quadrado permanece hipótese até receber o arquivo que distorce. Preservar fronteiras: vídeo/shaders não fazem I/O DMX; `Lighting-DMX` continua com snapshot imutável e thread própria.
 - **Validação UI:** conferir primeiro-uso em `PERFORMANCE/CLIP GRID`, textos longos, muitas colunas, navegação LISTA↔GRID e sizing em 768p/125% DPI; validar visualmente o vídeo local com o arquivo original do usuário (PAR/DAR ainda pendente). Fontes e decisões em ADR-013/014/015 e `REFERENCES.md`.
 
+### 2026-12-16 — `[IA-devin]` camera mask: fusao real (silhueta dentro do visual)
+
+- **Feedback:** features por-pixel ainda sutis — "so' um parece glitch de VHS". Causa: tint/warp nao mostra a IMAGEM da camera.
+- **Referencia (regra de ouro):** VJ-Link camera looks — "Mask positive: visuals below only visible inside the person" + "Outline: glowing line around the person"; Resolume track matte (layer router). O padrao profissional e' mascara de silhueta, nao blend difuso.
+- **Implementado:** `camMask = clamp(camE*1.8 + camM*1.8 + smoothstep(0.16,0.55,camL)*0.9)` dentro do bloco `u_cam_on` dos 9 shaders c/ camera — `col = mix(col, cam*(0.55+0.8*camL), camMask*w)` (w=0.32 chakana .. 0.48 plasma) + outline glow `camE*0.18` frio. O performer aparece DENTRO de cada shader.
+- **Verificado:** compile ok x9; probe plasma+webcam avg~88 estavel; shaders copiados p/ Release (sem rebuild — so' .fs).
+
 ### 2026-12-16 — `[IA-devin]` camera drives shaders: camL/camE/camM por pixel
 
 - **Pedido:** "aproveitar toda a informação visual do HD User Facing" — não só tint, a câmera deve DIRIGIR os shaders.
