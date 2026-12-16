@@ -48,6 +48,9 @@ uniform float u_tracking_blobs;
 
 float h1(float n) { return fract(sin(n * 91.345) * 47453.5453); }
 
+uniform sampler2D u_video;
+uniform float u_video_on;
+
 void main()
 {
     vec2 uv = (gl_FragCoord.xy / u_resolution) * 2.0 - 1.0;
@@ -159,5 +162,14 @@ void main()
 
     // Vignette.
     col *= 1.0 - 0.22 * smoothstep(0.7, 1.6, length(uv));
-    gl_FragColor = vec4(col, u_alpha);
+        // Camera fusion — HD User Facing / webcam / Kinect feed: so' ativa
+    // quando ha video vivo (u_video_on). Cada shader usa os pixels do
+    // seu jeito (multiply-tint preserva o fundo dark do visual).
+    if (u_video_on > 0.5)
+    {
+        vec3 vc = texture2D(u_video, gl_FragCoord.xy / u_resolution).rgb;
+        // camera: o warp colorido herda a paleta do video
+        col = mix(col, col * (0.55 + vc * 1.30) + vc * 0.05, 0.36);
+    }
+gl_FragColor = vec4(col, u_alpha);
 }

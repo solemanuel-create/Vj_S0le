@@ -61,6 +61,9 @@ float vnoise(vec2 p) {
                mix(hash21(i + vec2(0, 1)), hash21(i + vec2(1, 1)), u.x), u.y);
 }
 
+uniform sampler2D u_video;
+uniform float u_video_on;
+
 void main()
 {
     vec2 uv = gl_FragCoord.xy / u_resolution;
@@ -169,5 +172,14 @@ void main()
     col = max(col, vec3(0.004, 0.005, 0.012));
     col *= 0.8 + 0.3 * clamp(u_audio_amp, 0.0, 1.0);
 
-    gl_FragColor = vec4(clamp(col, 0.0, 1.0), u_alpha);
+        // Camera fusion — HD User Facing / webcam / Kinect feed: so' ativa
+    // quando ha video vivo (u_video_on). Cada shader usa os pixels do
+    // seu jeito (multiply-tint preserva o fundo dark do visual).
+    if (u_video_on > 0.5)
+    {
+        vec3 vc = texture2D(u_video, gl_FragCoord.xy / u_resolution).rgb;
+        // camera: as paredes do tunel tomam a cor do palco
+        col = mix(col, col * (0.55 + vc * 1.20) + vc * 0.05, 0.35);
+    }
+gl_FragColor = vec4(clamp(col, 0.0, 1.0), u_alpha);
 }

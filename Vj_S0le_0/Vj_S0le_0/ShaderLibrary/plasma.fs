@@ -55,6 +55,9 @@ uniform float u_tracking_blobs;
 // Cheap hash for spectral seed (per-octave jitter)
 float h1(float n) { return fract(sin(n) * 43758.5453); }
 
+uniform sampler2D u_video;
+uniform float u_video_on;
+
 void main()
 {
     vec2 uv = (gl_FragCoord.xy / u_resolution) * 2.0 - 1.0;
@@ -164,5 +167,14 @@ void main()
     col += vec3(1.0, 0.95, 0.9) * (u_audio_burst * 0.4 + beatEnv * 0.12);
     // Vignette — plasma reads better with the edges falling off.
     col *= 1.0 - 0.25 * smoothstep(0.7, 1.7, length(uv));
-    gl_FragColor = vec4(col, u_alpha);
+        // Camera fusion — HD User Facing / webcam / Kinect feed: so' ativa
+    // quando ha video vivo (u_video_on). Cada shader usa os pixels do
+    // seu jeito (multiply-tint preserva o fundo dark do visual).
+    if (u_video_on > 0.5)
+    {
+        vec3 vc = texture2D(u_video, gl_FragCoord.xy / u_resolution).rgb;
+        // camera: o campo de plasma reflete o video (screen suave)
+        col = mix(col, col * (0.52 + vc * 1.35) + vc * 0.06, 0.38);
+    }
+gl_FragColor = vec4(col, u_alpha);
 }

@@ -19,6 +19,16 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - **Vídeo local:** corrigido vazamento de `MediaMode` global. Arquivo adicionado recebe `FitMode="fit"` na layer e o import não toca nas layers existentes. WPF `NaturalVideoWidth` é pixel width; PAR/DAR não quadrado permanece hipótese até receber o arquivo que distorce. Preservar fronteiras: vídeo/shaders não fazem I/O DMX; `Lighting-DMX` continua com snapshot imutável e thread própria.
 - **Validação UI:** conferir primeiro-uso em `PERFORMANCE/CLIP GRID`, textos longos, muitas colunas, navegação LISTA↔GRID e sizing em 768p/125% DPI; validar visualmente o vídeo local com o arquivo original do usuário (PAR/DAR ainda pendente). Fontes e decisões em ADR-013/014/015 e `REFERENCES.md`.
 
+### 2026-12-16 — `[IA-devin]` camera fusion: todos os shaders reagem aos pixels do video
+
+- **Pedido:** misturar TODOS os shaders com a imagem da HD User Facing quando a camera esta ativa; cada shader usa os pixels do seu jeito; so' shaders reativos; teste so' com HD User Facing por ora.
+- **Arquitetura (ja existia, zero C#):** `DrawLayer` grava `_genVideoSrc` = ultima midia desenhada; `EnsureGenVideoFrame` renderiza esse frame num FBO viewport-sized; `DrawShader` liga `u_video` (textura 1) + `u_video_on` **somente se o shader declarar** `uniform sampler2D u_video`. Ou seja: bastava declarar+amostrar nos .fs.
+- **Implementado:** bloco `if (u_video_on > 0.5) { vec3 vc = texture2D(u_video, gl_FragCoord.xy / u_resolution).rgb; col = mix(col, col*(k + vc*m) + vc*a, w); }` antes do `gl_FragColor` em 9 arquivos + isf-gradient.isf (este usa `RENDERSIZE`, nao `u_resolution` — pegadinha). Pesos 0.22-0.38 por identidade. video-pointcloud/datamosh ja' usavam u_video (sao os shaders de video).
+- **Como testar:** camada com a webcam HD User Facing na cena + shader ativo via S — o video aparece tingido através do shader. Sem camera/video layer, u_video_on=0 e nada muda.
+- **Verificado:** compile ok x11 no hardware; copiado p/ bin/Debug e bin/Release shaders/ (hot-reload pega sem rebuild do exe).
+- **Kinect:** o mesmo u_video cobre KinectMediaSource quando ele e' a layer desenhada — fusion funciona igual; teste pendente com sensor real.
+- **Proposta (nao feita):** uniforme `u_video_mix` por shader p/ o artista controlar a forca da fusao sem editar GLSL — registrar em Sugestões.
+
 ### 2026-12-16 — `[IA-devin]` chakana.fs v3: rana legível + reativa
 
 - **Bug visual reportado:** "ainda não dá para ver a rana". Causa: `pSym` (fold radial de simetria até 8×) alimentava o SDF da rana junto com o da chakana — a silhueta bilateral virava mandala. Fix: rana em coords próprias (`pf` sem fold), fold só na chakana.

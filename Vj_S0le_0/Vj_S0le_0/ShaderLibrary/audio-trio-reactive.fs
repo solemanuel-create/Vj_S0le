@@ -79,6 +79,9 @@ float sat(float x) { return clamp(x, 0.0, 1.0); }
 float band(float x, float lo, float hi) { return sat((x - lo) / max(hi - lo, 1e-4)); }
 float ring(float d, float radius, float width) { return 1.0 - smoothstep(width, width + 0.045, abs(d - radius)); }
 
+uniform sampler2D u_video;
+uniform float u_video_on;
+
 void main()
 {
     vec2 uv = (gl_FragCoord.xy / u_resolution) * 2.0 - 1.0;
@@ -188,5 +191,15 @@ void main()
     col += vec3(0.02, 0.03, 0.05) * idle * 12.0;
     // Vinheta sutil — mantem o foco no centro mesmo com resposta forte.
     col *= 1.0 - 0.18 * smoothstep(0.7, 1.7, r);
-    gl_FragColor = vec4(col, u_alpha);
+        // Camera fusion — HD User Facing / webcam / Kinect feed: so' ativa
+    // quando ha video vivo (u_video_on). Cada shader usa os pixels do
+    // seu jeito (multiply-tint preserva o fundo dark do visual).
+    if (u_video_on > 0.5)
+    {
+        vec3 vc = texture2D(u_video, gl_FragCoord.xy / u_resolution).rgb;
+        // camera: brilho das lamelas absorve a cor do palco (sutil — a
+        // identidade por instrumento continua mandando)
+        col = mix(col, col * (0.72 + vc * 0.85) + vc * 0.04, 0.24);
+    }
+gl_FragColor = vec4(col, u_alpha);
 }

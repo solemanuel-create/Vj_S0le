@@ -1762,3 +1762,9 @@ de contraste viraram a linha de base dos itens I1–I9.
 - **Deus — Acid Tunnel preset** (https://deus-soft.com/presets/acid-tunnel/): túnel de anéis concêntricos em 8 camadas de profundidade com dobras kaleidoscopicas; bass abre o túnel (zoom in no hit) e empurra anéis para fora; cada camada de profundidade = uma faixa do espectro. Inspirou `fovOpen` + `depthFade`.
 - **Zeltor Labs — Vortex Tunnel** (https://zeltorlabs.com/effects/vortex-tunnel): raymarch cylinder deformado com twist **quantizado na grade do beat**, morph de seção reta (cilindro→polígono) em drops — validou acoplar twist/estrutura ao `u_beat_phase`.
 - **Decisao do produto (usuario):** túnel em loop "com sensacao de estar indo dentro", dark e sóbrio, reacao FORTE aos baixos — o LOW virou motor de velocidade (excecao consciente ao papel LOW=cor da biblioteca, pois aqui cor E velocidade respondem ao grave).
+
+## 2026-12-16 — Camera fusion: shaders reagem aos pixels do video
+
+- **Resolume/AV pro-tools:** camera como layer de midia + shader layer acima com blend — o video continua visivel atraves do efeito. Nosso equivalente: `u_video` (frame letterboxed da ultima midia desenhada) + `u_video_on`, com multiply-tint por shader para nao lavar o fundo dark.
+- **TouchDesigner/Notch camera-input shaders:** shaders que declaram o TOP de camera como input amostram-na-cor certa; rejeitamos depender de input nomeado por shader — o renderer liga `u_video` automaticamente quando declarado, e `u_video_on` so' liga com feed vivo.
+- **Decisao:** fusao por multiply-tint (`col*(k+vc*m)+vc*a`) em vez de screen blend — preserva a identidade dark/sobria dos visuais e deixa a camera "sangrar" nas areas escuras, coerente com a linguagem visual do projeto.

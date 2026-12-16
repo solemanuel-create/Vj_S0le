@@ -202,6 +202,9 @@ vec2 chakanaSDF(vec2 p, float scale, float burstPunch)
     return vec2(bestDist, bestLevel);
 }
 
+uniform sampler2D u_video;
+uniform float u_video_on;
+
 void main()
 {
     vec2 frag = gl_FragCoord.xy / u_resolution;
@@ -383,5 +386,15 @@ void main()
     // Gentle vignette keeps the icon readable on bright walls.
     col *= 1.0 - 0.22 * smoothstep(0.6, 1.5, length(uv));
 
-    gl_FragColor = vec4(col, u_alpha);
+        // Camera fusion — HD User Facing / webcam / Kinect feed: so' ativa
+    // quando ha video vivo (u_video_on). Cada shader usa os pixels do
+    // seu jeito (multiply-tint preserva o fundo dark do visual).
+    if (u_video_on > 0.5)
+    {
+        vec3 vc = texture2D(u_video, gl_FragCoord.xy / u_resolution).rgb;
+        // camera: a piedra/iconografia absorve matizes do palco — sutil
+        // para nao quebrar a paleta Moche/Andina
+        col = mix(col, col * (0.70 + vc * 0.95) + vc * 0.03, 0.22);
+    }
+gl_FragColor = vec4(col, u_alpha);
 }

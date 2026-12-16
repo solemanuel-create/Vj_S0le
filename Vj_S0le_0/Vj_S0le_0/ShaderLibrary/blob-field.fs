@@ -48,6 +48,9 @@ uniform float u_tracking_blobs;
 
 float h1(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 
+uniform sampler2D u_video;
+uniform float u_video_on;
+
 void main()
 {
     // Scale (Mid): grid density 0.5x..1.7x.
@@ -146,5 +149,14 @@ void main()
     col += vec3(1.0, 0.95, 0.9) * (u_audio_burst * 0.35 + beatEnv * 0.10) * near;
     // Vignette.
     col *= 1.0 - 0.20 * smoothstep(0.7, 1.6, length(uv - vec2(0.5)) * 2.0);
-    gl_FragColor = vec4(col, u_alpha);
+        // Camera fusion — HD User Facing / webcam / Kinect feed: so' ativa
+    // quando ha video vivo (u_video_on). Cada shader usa os pixels do
+    // seu jeito (multiply-tint preserva o fundo dark do visual).
+    if (u_video_on > 0.5)
+    {
+        vec3 vc = texture2D(u_video, gl_FragCoord.xy / u_resolution).rgb;
+        // camera: os blobs refletem a cor do video nas celulas
+        col = mix(col, col * (0.58 + vc * 1.20) + vc * 0.05, 0.35);
+    }
+gl_FragColor = vec4(col, u_alpha);
 }
