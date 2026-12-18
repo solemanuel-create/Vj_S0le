@@ -519,6 +519,7 @@ public partial class MainWindow
         var sig = $"{active}|{_scenes.ActiveSceneIndex}|{_selectedLayerIndex}|{_scenes.PendingDraftCount}|" + string.Join(',', _scenes.EditingLayers.Select(l =>
             (l.Data?.Name ?? l.Source.Uri) + ":" + l.Opacity.ToString("F2")
             + (l.Data?.AudioEnabled == true ? ":A" : "")
+            + ":" + (LayerData.NormalizeFitMode(l.Data?.FitMode) ?? "auto")
             + (!string.IsNullOrEmpty(l.Data?.GenMode) ? ":G" + l.Data!.GenMode : "")));
         LayerSceneText.Text = active >= 0 && active < scenes.Count ? $"scene {active + 1:D2}" : "scene --";
         RefreshDeckFaders();
@@ -594,6 +595,45 @@ public partial class MainWindow
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 VerticalAlignment = System.Windows.VerticalAlignment.Center
             };
+            // Chip FIT na linha: ciclo AUTO→FIT→COVER→STRETCH. FIT = letterbox
+            // sem distorcer (recomendado p/ vídeo vertical), COVER = preenche
+            // cortando, STRETCH = deforma, AUTO = herda o modo global. Antes
+            // o controle só existia no inspector de mapping — invisível.
+            var fitMode = LayerData.NormalizeFitMode(data?.FitMode);
+            var fitChip = new TextBlock
+            {
+                Text = fitMode?.ToUpperInvariant() ?? "AUTO",
+                FontFamily = new FontFamily("Consolas"),
+                FontSize = 8,
+                FontWeight = FontWeights.Bold,
+                Foreground = fitMode == null ? (Brush)FindResource("Faint") : (Brush)FindResource("AccDim"),
+                Margin = new Thickness(6, 0, 0, 0),
+                VerticalAlignment = System.Windows.VerticalAlignment.Center,
+                Cursor = System.Windows.Input.Cursors.Hand,
+                ToolTip = "Aspecto da mídia nesta layer — clique cicla: AUTO (herda global) → FIT (letterbox, sem distorcer) → COVER (preenche, corta bordas) → STRETCH (estica)"
+            };
+            var fitLayer = layer;
+            fitChip.MouseLeftButtonDown += (_, e) =>
+            {
+                e.Handled = true;
+                var next = fitMode switch
+                {
+                    null => "fit",
+                    "fit" => "cover",
+                    "cover" => "stretch",
+                    _ => null
+                };
+                if (!_scenes!.SetLayerFitMode(fitLayer, next)) return;
+                _project?.MarkDirty("layer-fit-mode");
+                _layerSig = "";
+                RefreshLayers();
+                StatusText.Text = next == null
+                    ? "Status: layer fit = AUTO (herda o modo global)"
+                    : $"Status: layer fit = {next}";
+            };
+            var namePanel = new StackPanel { Orientation = Orientation.Horizontal };
+            namePanel.Children.Add(nameText);
+            namePanel.Children.Add(fitChip);
             // O FX aparece dentro da própria linha da fonte, sem depender do inspector.
             var shaderPicker = new System.Windows.Controls.ComboBox
             {
@@ -812,8 +852,8 @@ public partial class MainWindow
                 audioPanel.Children.Add(audioToggle);
             }
             Grid.SetColumn(tagBlock, 0);
-            Grid.SetColumn(nameText, 1);
-            Grid.SetRow(nameText, 0);
+            Grid.SetColumn(namePanel, 1);
+            Grid.SetRow(namePanel, 0);
             Grid.SetColumn(shaderPicker, 0);
             Grid.SetRow(shaderPicker, 1);
             Grid.SetColumnSpan(shaderPicker, 6);
@@ -822,7 +862,7 @@ public partial class MainWindow
             Grid.SetColumn(zPanel, 4);
             Grid.SetColumn(rowDel, 5);
             row.Children.Add(tagBlock);
-            row.Children.Add(nameText);
+            row.Children.Add(namePanel);
             row.Children.Add(shaderPicker);
             row.Children.Add(opPanel);
             row.Children.Add(audioPanel);

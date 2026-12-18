@@ -13,6 +13,15 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 | **Branch/Commits locais** | `main`; commits `[IA-devin]` da rodada: `41bc392`, `a48381a`, `cad79f2`, `57527a9`, `54d9b2a` + P1-8 (ver `git log`). Confirme com `git log` antes de continuar. |
 | **Status** | Build Debug 0 avisos/0 erros; suíte **254/254** (Debug — Release app build segue travado pelos `dotnet.exe` elevados 26436/17068). **WIP do usuário preservado:** `Vj_S0le_0/projects/exemplo-shader-trio-reativo.vjs0le.json` (M) e `Vj_S0le_0/projects/backups/` (??) — não commitar. Seções abaixo são histórico por data; o estado vivo é `git status` + `DIAGNOSTICO_2026-12-18.md`. |
 
+### 2026-12-18 — `[IA-devin]` UX coerência: chip FIT na layer + vídeo como layer real
+
+- **Diagnóstico da confusão do usuário:** "vídeo distorcido / shaders sobre o vídeo / como desligar áudio" — três causas de UX, não de decode: (1) `--media-file` só seta `PrimarySource`, que **não é desenhada** quando a cena tem layers (o mp4 do usuário só aparecia através do shader `video-datamosh` = "distorcido" por design); (2) o controle de aspecto (`fit_mode`) só existia no inspector de mapping; (3) FX globais não tinham toggle óbvio.
+- **Correção aplicada:** mp4 injetado como **layer real** na Scene 2 do projeto de runtime (`fit_mode="fit"`, rect retrato centrado, `audio_enabled`) — agora passa pelo caminho normal: transport bar (I/O/in-out/spd/sync), botão **A** de áudio na linha, chip FIT. Decode NV12 `slack=0` confirmado.
+- **Chip FIT** (`MainWindow.Panels.cs` RefreshLayers): `TextBlock` clicável na linha da layer cicla `AUTO→FIT→COVER→STRETCH` via `_scenes.SetLayerFitMode` — visível sem abrir inspector. `_layerSig` agora inclui fit mode.
+- **Toggle V / SO VIDEO** (commit anterior) cobre o "desligar shaders".
+- **Regra prática p/ próximas IAs:** vídeo de show entra como **layer** (Media Bank / AddVideoFilesToScene), nunca depender de `PrimarySource` para visual — primary é fallback legado sem transport/áudio/fit.
+- **Áudio do clipe:** `audio_enabled` por layer (botão "A" na linha + `VtAudioBtn` na transport); `VideoAudioBus` segue `PositionSeconds`+`SyncOffset`. Este mp4 específico não tem trilha de áudio (`[VideoAudio] sem audio`).
+
 ### 2026-12-18 — `[IA-devin]` Toggle "só vídeo" (tecla V) + diagnóstico NV12
 
 - **Sintoma do usuário:** "vídeo não nítido, shaders sobre o vídeo, vídeo distorcido" com `rotroscop-180754.mp4`. Investigação: log `[Media] NV12 layout ... len=1382400 slack=0` prova buffer **packed exato** (720×1280×1.5) — decode pixel-perfect, sem skew. A distorção visível era o **shader `video-datamosh.fs` + generativo `geometry` ativos** no projeto `exemplo-shader-trio-reativo` (datamosh distorce por design).
