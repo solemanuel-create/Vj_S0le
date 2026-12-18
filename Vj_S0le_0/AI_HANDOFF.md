@@ -8,10 +8,21 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 
 | Campo | Valor |
 |-------|-------|
-| **Data/Sessao** | 2026-12-18 (P1-8 WASAPI capture opt-in — schema v28; P0-1 Audiosrv diagnosticado; Fatia 1/2 e P2 do opencode fechadas antes) |
-| **Fase Atual** | Diagnóstico consolidado em `DIAGNOSTICO_2026-12-18.md`. Software com fases 0-22 mapeadas (FX/Shaders por camada = Fase 23, proposta); pendências P0 (gates físicos) e P1/P2 (código/estrutura). P1-5/P1-10/P1-6/P1-4/P1-8 concluídos nesta rodada `[IA-devin]` (ver CHANGELOG). |
-| **Branch/Commits locais** | `main`; commits `[IA-devin]` da rodada: `41bc392`, `a48381a`, `cad79f2`, `57527a9`, `54d9b2a` + P1-8 (ver `git log`). Confirme com `git log` antes de continuar. |
-| **Status** | Build Debug 0 avisos/0 erros; suíte **254/254** (Debug — Release app build segue travado pelos `dotnet.exe` elevados 26436/17068). **WIP do usuário preservado:** `Vj_S0le_0/projects/exemplo-shader-trio-reativo.vjs0le.json` (M) e `Vj_S0le_0/projects/backups/` (??) — não commitar. Seções abaixo são histórico por data; o estado vivo é `git status` + `DIAGNOSTICO_2026-12-18.md`. |
+| **Data/Sessao** | 2026-12-18 (playlist de pasta schema v29 — Fase 22 fechada; antes: P1-8 WASAPI, P0-1, P1-3 NV12 pitch, UX chips) |
+| **Fase Atual** | Diagnóstico consolidado em `DIAGNOSTICO_2026-12-18.md`. Software com fases 0-22 mapeadas (FX/Shaders por camada = Fase 23, proposta); pendências P0 (gates físicos) e P1/P2 (código/estrutura). P1-5/P1-10/P1-6/P1-4/P1-8/P1-3 concluídos; **Fase 22 completa** (audio_enabled + sync_offset + playlist_dir). |
+| **Branch/Commits locais** | `main`; commits `[IA-devin]` da rodada: `db64aed`…`db87da7`, `fb9e9a9`, `643e0e5`, `5e1b9ca` + playlist (ver `git log`). Confirme com `git log` antes de continuar. |
+| **Status** | Build Debug+Release 0 avisos/0 erros; suíte **259/259**. `bin/Release` destravado (dotnet.exe elevados mortos via UAC). **WIP do usuário preservado:** `Vj_S0le_0/projects/exemplo-shader-trio-reativo.vjs0le.json` (M) e `Vj_S0le_0/projects/backups/` (??) — não commitar. Seções abaixo são histórico por data; o estado vivo é `git status` + `DIAGNOSTICO_2026-12-18.md`. |
+
+### 2026-12-18 — `[IA-devin]` PLAYLIST DE PASTA (schema v29) — Fase 22 fechada
+
+- **`LayerData.PlaylistDir` (`playlist_dir`)**: pasta de vídeos que toca em sequência na layer (Auto Pilot Resolume — refs em REFERENCES.md). UI: **▶ playlist de pasta** escolhe a pasta p/ layer selecionada (Layer sem mídia começa no 1º clipe), **×** limpa; tag **PL** na linha + status `PL ▶ nome` na seção VIDEO LOCAL.
+- **`IVideoTransport.EndReached`**: novo membro — as duas sources (`MediaFoundationVideoSource`, `VideoMediaSource`) expõem `_finished` (só liga em modo Once).
+- **`SceneModule`**: `PlaylistVideoFiles`/`NextPlaylistFile` (ordenado, wrap, vídeo-only, recursivo), `SetLayerPlaylist` (valida pasta+vídeos, commit direto), `AdvancePlaylists` no `Update` (varre `_layers` + `_wallLayers`, dedup por LayerData). Com playlist ativa o transporte força **Once** por clipe — a playlist é o loop.
+- **Armadilhas reais achadas no smoke (documentar p/ futuras IAs):**
+  1. `media.Resolve` **cacheia sources por URI** — avançar p/ clipe já finalizado devolvia a source com `EndReached` ainda true → **strobe a cada frame**; fix: `SeekTo(inPoint)` no transport re-resolvido após o rebuild.
+  2. URIs com `/` vs `\` não casavam na ordenação → `NormMediaPath` (`GetFullPath`) antes de comparar.
+- **Smoke real:** projeto c/ `out_point=1.5` + pasta de 2 mp4 → advance a→b→a a cada ~1,5 s, zero strobe. Suíte **259/259** (+5 testes), build Debug+Release 0/0.
+- **Extensões possíveis (registrar como sugestão):** ordem random/backward, playlist via Media Bank em vez de pasta, crossfade entre clipes da playlist.
 
 ### 2026-12-18 — `[IA-devin]` FIX REAL: skew diagonal NV12 = stride visível vs pitch alinhado
 
@@ -774,6 +785,7 @@ Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
 
 ## 💡 Sugestões
 
+- **Playlist de pasta — extensões possíveis (2026-12-18):** (1) ordem `random`/`backward` além da sequencial; (2) playlist montada do MEDIA BANK em vez de pasta no disco; (3) crossfade entre clipes consecutivos da playlist (hoje é corte seco no fim da região); (4) indicador na transport bar de "clip X de N da playlist".
 - **P2 fechado (2026-12-18):** o probe de 1 pixel foi trocado por grade 3×3 na composição, depois do frame inteiro; `pointcloud` agora dá `lit>0`. Sugestões derivadas: (1) revisar o limiar `luma > 8` se algum look religiousmente escuro ainda for classificado como preto — medir antes de mexer, porque o limiar é compartilhado com `ProbeFrame`; (2) considerar incluir o modo generativo ao lado de cada probe no log `SMOKE-SUMMARY` (hoje os probes vêm agregados, sem rótulo); (3) repetir o smoke generativo no `bin/Release` canônico quando os PIDs zumbis liberarem.
 - **Fatia 2 — Release canônico:** recompilar o `bin/Release` original após os PIDs zumbis 26436/17068 liberarem (ou após reinício) e repetir o smoke de webcam uma vez no executável do repositório; a validação 2/2 rodou na árvore isolada com o mesmo código-fonte.
 - **Vídeo local — PAR/DAR:** se um clip do usuário ainda ficar deformado depois do fix por layer, reproduzir com esse arquivo e comparar resolução de pixels com DAR/PAR do stream; WPF `NaturalVideoWidth` fornece pixel width e a doc MF exige PAR ao apresentar pixel não quadrado. Não adicionar um segundo decoder sem medições do arquivo.

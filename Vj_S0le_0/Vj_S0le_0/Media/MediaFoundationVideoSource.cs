@@ -76,8 +76,10 @@ public sealed class MediaFoundationVideoSource : IMediaSource, INv12Source, IVid
     public bool UsesFullRange => _usesFullRange;
 
     public double PositionSeconds => _lastSampleTimestamp == long.MinValue
-        ? 0
-        : _lastSampleTimestamp / 10_000_000.0;
+        ? 0 : _lastSampleTimestamp / 10_000_000.0;
+
+    /// <inheritdoc/>
+    public bool EndReached => _finished;
 
     public void SetTransport(VideoLoopMode mode, double inPoint, double outPoint, double speed)
     {

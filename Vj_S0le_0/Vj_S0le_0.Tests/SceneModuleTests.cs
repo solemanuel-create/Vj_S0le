@@ -457,4 +457,85 @@ public class SceneModuleTests : IDisposable
         Assert.Equal(0, scenes.AddMediaBankEntries(new[] { clip, img }));
         Assert.Equal(2, project.Current.MediaBank.Count);
     }
+
+    // ---- PLAYLIST DE PASTA (schema v29) ----
+
+    [Fact]
+    public void PlaylistVideoFiles_ListsOnlyVideos_Sorted_Recursive()
+    {
+        var dir = Path.Combine(_dir, "pl");
+        Directory.CreateDirectory(Path.Combine(dir, "sub"));
+        File.WriteAllBytes(Path.Combine(dir, "b.mp4"), new byte[] { 1 });
+        File.WriteAllBytes(Path.Combine(dir, "a.mov"), new byte[] { 1 });
+        File.WriteAllBytes(Path.Combine(dir, "still.png"), new byte[] { 1 });
+        File.WriteAllBytes(Path.Combine(dir, "sub", "c.webm"), new byte[] { 1 });
+
+        var files = SceneModule.PlaylistVideoFiles(dir);
+
+        Assert.Equal(3, files.Count);
+        Assert.DoesNotContain(files, f => f.EndsWith(".png", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(Path.Combine(dir, "a.mov"), files[0]);
+        Assert.Equal(Path.Combine(dir, "b.mp4"), files[1]);
+        Assert.Equal(Path.Combine(dir, "sub", "c.webm"), files[2]);
+        Assert.Empty(SceneModule.PlaylistVideoFiles(Path.Combine(_dir, "nope")));
+    }
+
+    [Fact]
+    public void NextPlaylistFile_AdvancesInOrder_AndWraps()
+    {
+        var dir = Path.Combine(_dir, "pl2");
+        Directory.CreateDirectory(dir);
+        var a = Path.Combine(dir, "a.mp4");
+        var b = Path.Combine(dir, "b.mp4");
+        File.WriteAllBytes(a, new byte[] { 1 });
+        File.WriteAllBytes(b, new byte[] { 1 });
+
+        Assert.Equal(b, SceneModule.NextPlaylistFile(dir, a));
+        Assert.Equal(a, SceneModule.NextPlaylistFile(dir, b)); // wrap
+        Assert.Equal(a, SceneModule.NextPlaylistFile(dir, null)); // fora da pasta -> primeiro
+        Assert.Null(SceneModule.NextPlaylistFile(Path.Combine(_dir, "empty"), a));
+    }
+
+    [Fact]
+    public void SetLayerPlaylist_SetsClears_AndValidates()
+    {
+        var (scenes, project) = Create();
+        var dir = Path.Combine(_dir, "pl3");
+        Directory.CreateDirectory(dir);
+        File.WriteAllBytes(Path.Combine(dir, "a.mp4"), new byte[] { 1 });
+        var empty = Path.Combine(_dir, "pl-empty");
+        Directory.CreateDirectory(empty);
+
+        var scene = project.Current.Scenes[scenes.ActiveSceneIndex];
+        scene.Layers.Add(Layer("deck", Path.Combine(dir, "a.mp4")));
+        scenes.Reapply();
+        var layer = scenes.Layers.Single(l => l.Data!.Name == "deck");
+
+        Assert.False(scenes.SetLayerPlaylist(layer, Path.Combine(_dir, "missing"))); // pasta inexistente
+        Assert.False(scenes.SetLayerPlaylist(layer, empty));                          // sem vídeos
+        Assert.True(scenes.SetLayerPlaylist(layer, dir));
+        Assert.Equal(dir, layer.Data!.PlaylistDir);
+
+        Assert.True(scenes.SetLayerPlaylist(layer, null));
+        Assert.Equal("", layer.Data!.PlaylistDir);
+    }
+
+    [Fact]
+    public void SetLayerPlaylist_EmptyLayerStartsOnFirstClip()
+    {
+        var (scenes, project) = Create();
+        var dir = Path.Combine(_dir, "pl4");
+        Directory.CreateDirectory(dir);
+        var first = Path.Combine(dir, "a.mp4");
+        File.WriteAllBytes(first, new byte[] { 1 });
+        File.WriteAllBytes(Path.Combine(dir, "b.mp4"), new byte[] { 1 });
+
+        var added = scenes.AddLayer()!;
+        scenes.Reapply();
+        var layer = scenes.Layers.Single(l => ReferenceEquals(l.Data, added));
+
+        Assert.True(scenes.SetLayerPlaylist(layer, dir));
+        Assert.Equal(first, added.MediaUri);
+        Assert.Equal("a", added.Name);
+    }
 }

@@ -54,6 +54,71 @@ public sealed class SceneModule : IModule
         ".asf", ".m1v", ".mj2"
     };
 
+    // Video-only subset of MediaExts — folder playlists advance on transport
+    // end, which still images never reach.
+    private static readonly HashSet<string> VideoExts = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".mp4", ".mov", ".avi", ".webm", ".mkv", ".m4v", ".wmv", ".wtv",
+        ".ts", ".m2ts", ".mts", ".mpg", ".mpeg", ".mp2", ".vob", ".flv",
+        ".f4v", ".3gp", ".3g2", ".ogv", ".mxf", ".divx", ".rm", ".rmvb",
+        ".asf", ".m1v", ".mj2"
+    };
+
+    /// <summary>True se o path tem extensão de vídeo decodificável (playlist de pasta).</summary>
+    public static bool IsVideoFile(string? path)
+        => !string.IsNullOrEmpty(path) && VideoExts.Contains(Path.GetExtension(path));
+
+    /// <summary>
+    /// Video files under a playlist folder, sorted by full path
+    /// (OrdinalIgnoreCase). Recursive like <see cref="ScanMediaBank"/>.
+    /// Missing/inaccessible directories yield an empty list.
+    /// </summary>
+    public static List<string> PlaylistVideoFiles(string directory)
+    {
+        var files = new List<string>();
+        try
+        {
+            if (Directory.Exists(directory))
+            {
+                foreach (var file in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories))
+                {
+                    if (VideoExts.Contains(Path.GetExtension(file))) files.Add(file);
+                }
+            }
+        }
+        catch { /* pasta inacessível = playlist vazia */ }
+        files.Sort(StringComparer.OrdinalIgnoreCase);
+        return files;
+    }
+
+    /// <summary>
+    /// Full-path normalization for media comparisons: stored URIs may carry
+    /// forward slashes (hand-edited projects, --media-file) while
+    /// <see cref="Directory.EnumerateFiles"/> returns backslashes — without
+    /// this the current file never matches the playlist ordering.
+    /// </summary>
+    private static string NormMediaPath(string path)
+    {
+        try { return Path.GetFullPath(path); }
+        catch { return path; }
+    }
+
+    /// <summary>
+    /// Next clip of a folder playlist: the file after <paramref name="currentUri"/>
+    /// in <see cref="PlaylistVideoFiles"/> order, wrapping to the first. When the
+    /// current file is not in the folder (or the playlist is empty) returns the
+    /// first file — or null when the folder has no videos.
+    /// </summary>
+    public static string? NextPlaylistFile(string directory, string? currentUri)
+    {
+        var files = PlaylistVideoFiles(directory);
+        if (files.Count == 0) return null;
+        var current = NormMediaPath(ProjectStore.ResolveMediaPath(currentUri ?? ""));
+        var index = files.FindIndex(f =>
+            string.Equals(NormMediaPath(ProjectStore.ResolveMediaPath(f)), current, StringComparison.OrdinalIgnoreCase));
+        return files[index < 0 ? 0 : (index + 1) % files.Count];
+    }
+
     private readonly ProjectModule _project;
     private readonly MediaModule _media;
     private readonly ILogger _logger;
@@ -350,6 +415,7 @@ public sealed class SceneModule : IModule
     public void Update(double deltaTime)
     {
         ApplyTransport();
+        AdvancePlaylists();
         lock (_gate)
         {
             if (Phase == TransitionPhase.None)
@@ -1225,10 +1291,141 @@ public sealed class SceneModule : IModule
     {
         var data = layer.Data;
         if (data == null || layer.Source is not IVideoTransport transport) return;
-        var mode = data.Loop.Equals("once", StringComparison.OrdinalIgnoreCase) ? VideoLoopMode.Once
+        // Folder playlist (schema v29): each clip plays once through its
+        // region, then AdvancePlaylists loads the next file — the playlist
+        // itself is the loop, so the per-clip mode is forced to Once.
+        var mode = !string.IsNullOrWhiteSpace(data.PlaylistDir)
+            ? VideoLoopMode.Once
+            : data.Loop.Equals("once", StringComparison.OrdinalIgnoreCase) ? VideoLoopMode.Once
             : data.Loop.Equals("pingpong", StringComparison.OrdinalIgnoreCase) ? VideoLoopMode.PingPong
             : VideoLoopMode.Loop;
         transport.SetTransport(mode, data.InPoint, data.OutPoint, data.Speed);
+    }
+
+    /// <summary>
+    /// Folder playlist (schema v29, Resolume Auto Pilot style): when a layer
+    /// with <see cref="LayerData.PlaylistDir"/> reports
+    /// <see cref="IVideoTransport.EndReached"/>, its MediaUri advances to the
+    /// next video file of the folder (sorted, wraps). Scans the live layers
+    /// and every cached wall/audition resolution; the same LayerData can
+    /// appear in both, so advances are deduped by reference before mutating.
+    /// </summary>
+    private void AdvancePlaylists()
+    {
+        List<(LayerData Data, IVideoTransport Transport, string Next)>? pending = null;
+        var seen = new HashSet<LayerData>();
+        lock (_gate)
+        {
+            foreach (var layer in _layers) QueuePlaylistAdvance(layer, seen, ref pending);
+            foreach (var cell in _wallLayers.Values)
+                foreach (var layer in cell) QueuePlaylistAdvance(layer, seen, ref pending);
+            if (pending == null) return;
+
+            var scenes = _project.Current.Scenes;
+            var affected = new Dictionary<int, List<LayerData>>();
+            var wrapped = false;
+            foreach (var (data, transport, next) in pending)
+            {
+                // Single-file playlist (or current file gone from the folder
+                // ordering): the "next" clip IS the current one — restart the
+                // transport in place instead of a pointless rebuild.
+                var sameFile = string.Equals(
+                    NormMediaPath(ProjectStore.ResolveMediaPath(next)),
+                    NormMediaPath(ProjectStore.ResolveMediaPath(data.MediaUri)),
+                    StringComparison.OrdinalIgnoreCase);
+                if (sameFile)
+                {
+                    transport.SeekTo(data.InPoint);
+                    _logger.Info($"[Scenes] playlist wrap -> {next}");
+                    wrapped = true;
+                    continue;
+                }
+                data.MediaUri = next;
+                data.Name = Path.GetFileNameWithoutExtension(next);
+                _project.MarkDirty("playlist-advance");
+                _logger.Info($"[Scenes] playlist advance -> {next}");
+                for (var i = 0; i < scenes.Count; i++)
+                {
+                    if (!scenes[i].Layers.Contains(data)) continue;
+                    if (!affected.TryGetValue(i, out var list))
+                        affected[i] = list = new List<LayerData>();
+                    list.Add(data);
+                    break;
+                }
+            }
+            if (affected.Count == 0)
+            {
+                if (wrapped) InvalidateWallCache();
+                return;
+            }
+            // RebuildLayers also clears the wall/audition cache; non-active
+            // scenes re-resolve lazily through LayersForScene.
+            if (affected.ContainsKey(ActiveSceneIndex)) RebuildLayers(ActiveSceneIndex);
+            else InvalidateWallCache();
+            // media.Resolve caches sources by URI: advancing back to a clip
+            // that already finished hands the SAME source with EndReached
+            // still set — without this seek it would advance again next
+            // frame (observed: a/b strobe every frame). Restart each
+            // advanced transport at its in-point.
+            foreach (var (sceneIndex, datas) in affected)
+            {
+                IReadOnlyList<SceneLayer> resolved = sceneIndex == ActiveSceneIndex
+                    ? _layers
+                    : LayersForScene(sceneIndex);
+                foreach (var sl in resolved)
+                {
+                    if (sl.Data == null || !datas.Contains(sl.Data)) continue;
+                    if (sl.Source is IVideoTransport t) t.SeekTo(sl.Data.InPoint);
+                }
+            }
+        }
+    }
+
+    private void QueuePlaylistAdvance(SceneLayer layer, HashSet<LayerData> seen,
+        ref List<(LayerData Data, IVideoTransport Transport, string Next)>? pending)
+    {
+        var data = layer.Data;
+        if (data == null || string.IsNullOrWhiteSpace(data.PlaylistDir)) return;
+        if (!seen.Add(data)) return;
+        if (layer.Source is not IVideoTransport transport || !transport.EndReached) return;
+        var next = NextPlaylistFile(data.PlaylistDir, data.MediaUri);
+        if (next == null) return;
+        (pending ??= new List<(LayerData, IVideoTransport, string)>()).Add((data, transport, next));
+    }
+
+    /// <summary>
+    /// Set (or clear, with null/empty) the folder playlist of a layer of the
+    /// audition/edit scene — schema v29. The directory must exist and contain
+    /// at least one video file. When the layer has no media yet it starts on
+    /// the first clip of the folder. Transport-like op: commits directly
+    /// (no audition draft); caller marks dirty. Returns false on invalid
+    /// layer/directory.
+    /// </summary>
+    public bool SetLayerPlaylist(SceneLayer layer, string? directory)
+    {
+        lock (_gate)
+        {
+            var target = FindLayerData(EditingSceneIndex, layer);
+            if (target == null) return false;
+            var dir = string.IsNullOrWhiteSpace(directory) ? "" : Path.GetFullPath(directory.Trim());
+            string? first = null;
+            if (dir.Length > 0)
+            {
+                if (!Directory.Exists(dir)) return false;
+                var files = PlaylistVideoFiles(dir);
+                if (files.Count == 0) return false;
+                first = files[0];
+            }
+            if (string.Equals(target.PlaylistDir, dir, StringComparison.OrdinalIgnoreCase)) return false;
+            target.PlaylistDir = dir;
+            if (first != null && string.IsNullOrWhiteSpace(target.MediaUri))
+            {
+                target.MediaUri = first;
+                target.Name = Path.GetFileNameWithoutExtension(first);
+            }
+            RefreshAfterEdit(EditingSceneIndex);
+            return true;
+        }
     }
 
     private void RebuildLayers(int index)

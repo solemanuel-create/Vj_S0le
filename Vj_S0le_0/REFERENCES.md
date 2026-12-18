@@ -656,6 +656,18 @@ Referências de transporte de vídeo (A-B loop, ping-pong, velocidade) consultad
 - O ping-pong usa seek reverso por frame (o decoder MF não expõe reverse); é funcional mas pesado — ring buffer de frames (como Resolume faz internamente) ficou como pendente de performance.
 - **Bug encontrado e corrigido na varredura:** o crash `0xC0000005` em `UploadNv12` era `GL_UNPACK_ALIGNMENT=4` default vs. plano UV byte-packed — `PixelStore(UNPACK_ALIGNMENT,1)` resolveu (KNOWN_ISSUES).
 
+Referências de playlist/deck por pasta (Auto Pilot) consultadas antes de implementar o `playlist_dir` (schema v29, 2026-12-18 `[IA-devin]`):
+
+| Referência | O que foi observado |
+|------------|---------------------|
+| [Resolume 4 Avenue & Arena Manual — Auto pilot sequencing](https://resolume.com/download/Resolume-4-Manual-English.pdf) | Auto Pilot = "start playing the next clip in the layer when the current clip reaches its end"; ordem forward/backward/random por layer; empty slots skipped. Modelo adotado: `playlist_dir` por layer, avanço sequencial com wrap. |
+| [Resolume Support — Autopilot](https://resolume.com/support/autopilot) | Autopilot por composição/grupo/layer/clip; duração por segundos ou beats; looping ligado por padrão no fim da sequência. |
+| [Resolume Forum — Playlist mode (t=15458)](https://resolume.com/forum/viewtopic.php?t=15458) | Demanda de "playlist" = clips em sequência disparados sem respeitar colunas — confirma que o modelo certo é avanço automático por fim de clipe, não um deck separado. |
+
+**Notas para o Vj_S0le_0:**
+- O app não tem colunas/decks do Resolume — a playlist é por layer sobre uma pasta (mais simples que o modelo de colunas e suficiente para o caso "pasta de clipes toca sozinha"). Ordem = nome do arquivo; modos forward/random ficaram como possível extensão.
+- **Armadilha própria descoberta em smoke:** `media.Resolve` cacheia sources por URI — reentrar num clipe já finalizado devolve a source com `EndReached` ainda true (strobe a cada frame). O advance faz `SeekTo(inPoint)` no transport re-resolvido; documentado em `SceneModule.AdvancePlaylists`.
+
 ---
 
 ## 🎨 Varredura — Modo `precolombian` (arte generativa andina) (2026-12-04)

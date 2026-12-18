@@ -674,9 +674,8 @@ Arquivos de vídeo de pastas locais entram como layers na cena (mesmo modelo do 
 
 **Pendente:**
 - [ ] Validação ao vivo com vídeo real (decode + sync de áudio + reação dos shaders)
-- [ ] Toggle de áudio por layer na lista de layers (hoje só o transport bar controla o primeiro clip de vídeo)
-- [ ] Offset de sincronia manual (parâmetro tipo `syncoffset` do TD) se surgir latência
-- [ ] Deck/playlist de pastas (Resolume-style) — hoje é file picker multiselect
+- [x] Toggle de áudio por layer (botão AUDIO do transport, `:A` na lista — schema v19) e `sync_offset` manual (slider SYNC, schema v26, 2026-12-18)
+- [x] Deck/playlist de pastas Resolume-style (2026-12-18, schema v29): `playlist_dir` por layer + Auto Pilot — clipes da pasta tocam em sequência, wrap; ver CHANGELOG/AI_HANDOFF para as armadilhas do cache de sources
 
 ### Extensão generativa — Rotoscopia/Aquarela
 Implementada como modo `rotoscope` no `GenerativeModule`, com linhas que "respiram", fibras de papel e **gotas reativas ao áudio** (grave = gota grande e calma, agudo = pequena e nervosa). Usa o contrato `u_bands[12]`/`u_beat` já existente.

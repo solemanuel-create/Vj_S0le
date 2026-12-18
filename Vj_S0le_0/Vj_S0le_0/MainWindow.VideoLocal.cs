@@ -40,16 +40,7 @@ public partial class MainWindow
 {
     // ---- VIDEO LOCAL (arquivos de pasta) ----
 
-    private static readonly HashSet<string> VideoExts = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ".mp4", ".mov", ".avi", ".webm", ".mkv", ".m4v", ".wmv", ".wtv",
-        ".ts", ".m2ts", ".mts", ".mpg", ".mpeg", ".mp2", ".vob", ".flv",
-        ".f4v", ".3gp", ".3g2", ".ogv", ".mxf", ".divx", ".rm", ".rmvb",
-        ".asf", ".m1v", ".mj2"
-    };
-
-    private static bool IsVideoFileUri(string? uri) =>
-        uri != null && VideoExts.Contains(Path.GetExtension(uri));
+    private static bool IsVideoFileUri(string? uri) => SceneModule.IsVideoFile(uri);
 
     private void VideoPick_Click(object sender, RoutedEventArgs e)
     {
@@ -73,6 +64,65 @@ public partial class MainWindow
             return;
         }
         VideoHint.Text = $"{added} vídeo(s) na cena — áudio ON (botão AUDIO do transport desliga)";
+    }
+
+    // ---- PLAYLIST DE PASTA (schema v29, Auto Pilot Resolume) ----
+
+    /// <summary>Status da playlist da layer selecionada — chamado por RefreshLayers.</summary>
+    private void RefreshPlaylistStatus()
+    {
+        if (PlaylistStatusText == null) return;
+        var dir = SelectedLayerData()?.PlaylistDir;
+        PlaylistStatusText.Text = string.IsNullOrWhiteSpace(dir)
+            ? ""
+            : $"PL ▶ {Path.GetFileName(dir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))}";
+        PlaylistStatusText.ToolTip = dir;
+    }
+
+    private void PlaylistPick_Click(object sender, RoutedEventArgs e)
+    {
+        if (_project == null || _scenes == null)
+        {
+            VideoHint.Text = "projeto ainda carregando";
+            return;
+        }
+        var layer = SelectedSceneLayer();
+        if (layer == null)
+        {
+            VideoHint.Text = "selecione uma layer na lista // LAYERS primeiro";
+            return;
+        }
+        var dlg = new Forms.FolderBrowserDialog
+        {
+            Description = "Pasta com os clipes da playlist — tocam em sequência, um após o fim do anterior"
+        };
+        if (dlg.ShowDialog() != Forms.DialogResult.OK) return;
+        if (!_scenes.SetLayerPlaylist(layer, dlg.SelectedPath))
+        {
+            VideoHint.Text = "pasta inválida ou sem vídeos — nada mudou";
+            return;
+        }
+        _project.MarkDirty("playlist-set");
+        var count = SceneModule.PlaylistVideoFiles(dlg.SelectedPath).Count;
+        VideoHint.Text = $"playlist '{Path.GetFileName(dlg.SelectedPath)}' — {count} clipe(s) em sequência (× para parar)";
+        RefreshLayers();
+        RefreshPlaylistStatus();
+    }
+
+    private void PlaylistClear_Click(object sender, RoutedEventArgs e)
+    {
+        if (_project == null || _scenes == null) return;
+        var layer = SelectedSceneLayer();
+        if (layer == null) return;
+        if (!_scenes.SetLayerPlaylist(layer, null))
+        {
+            VideoHint.Text = "layer selecionada não tem playlist";
+            return;
+        }
+        _project.MarkDirty("playlist-clear");
+        VideoHint.Text = "playlist removida — layer volta ao clipe atual";
+        RefreshLayers();
+        RefreshPlaylistStatus();
     }
 
     /// <summary>

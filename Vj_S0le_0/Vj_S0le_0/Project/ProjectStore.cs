@@ -275,6 +275,9 @@ public sealed class ProjectStore
             // v27 -> v28: audio.input_driver defaults "mme" through the
             // deserializer (validated waveIn path preserved), so nothing
             // to backfill.
+            // v28 -> v29: layer.playlist_dir defaults "" through the
+            // deserializer (single-clip layers unchanged), so nothing
+            // to backfill.
             doc.SchemaVersion++;
         }
         doc.AppVersion = "0.25.0-floating-panels";

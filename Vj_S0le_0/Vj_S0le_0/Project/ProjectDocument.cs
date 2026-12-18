@@ -10,7 +10,7 @@ namespace Vj_S0le_0.Project;
 
 public sealed class ProjectDocument
 {
-    public const int CurrentSchemaVersion = 28;
+    public const int CurrentSchemaVersion = 29;
 
     [JsonPropertyName("schema_version")]
     public int SchemaVersion { get; set; } = CurrentSchemaVersion;
@@ -531,6 +531,17 @@ public sealed class LayerData
     /// </summary>
     [JsonPropertyName("accent_color")]
     public string? AccentColor { get; set; }
+
+    /// <summary>
+    /// Folder playlist (schema v29) — Resolume Auto Pilot style: absolute
+    /// directory whose video files play sequentially on this layer. When the
+    /// current clip finishes its transport region the layer advances to the
+    /// next file (sorted by name, wraps around). Empty = single-clip layer.
+    /// While set, the transport behaves as "once" per clip regardless of
+    /// <see cref="Loop"/> — the playlist IS the loop.
+    /// </summary>
+    [JsonPropertyName("playlist_dir")]
+    public string PlaylistDir { get; set; } = "";
 
     /// <summary>
     /// Layer rectangle in normalized output space (0..1, origin top-left).

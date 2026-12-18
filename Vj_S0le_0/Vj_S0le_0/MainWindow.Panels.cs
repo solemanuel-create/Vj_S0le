@@ -520,11 +520,13 @@ public partial class MainWindow
             (l.Data?.Name ?? l.Source.Uri) + ":" + l.Opacity.ToString("F2")
             + (l.Data?.AudioEnabled == true ? ":A" : "")
             + ":" + (LayerData.NormalizeFitMode(l.Data?.FitMode) ?? "auto")
+            + (!string.IsNullOrEmpty(l.Data?.PlaylistDir) ? ":PL" : "")
             + (!string.IsNullOrEmpty(l.Data?.GenMode) ? ":G" + l.Data!.GenMode : "")));
         LayerSceneText.Text = active >= 0 && active < scenes.Count ? $"scene {active + 1:D2}" : "scene --";
         RefreshDeckFaders();
         UpdateKinectMicButton();
         RefreshLayerOverlays();
+        RefreshPlaylistStatus();
         // While an opacity-bar drag is captured, rebuilding rows would kill the
         // mouse capture — skip the rebuild; drag-end calls RefreshLayers.
         if (_layerOpDrag != null) return;
@@ -542,6 +544,7 @@ public partial class MainWindow
             var uri = data?.MediaUri ?? layer.Source.Uri;
             var name = data?.Name ?? Path.GetFileName(uri);
             var tag = string.IsNullOrEmpty(uri) ? "VAZIA" : UriPrefix(uri);
+            if (!string.IsNullOrWhiteSpace(data?.PlaylistDir)) tag = "PL";
             var selected = layerIndex == _selectedLayerIndex;
             var row = new Grid
             {

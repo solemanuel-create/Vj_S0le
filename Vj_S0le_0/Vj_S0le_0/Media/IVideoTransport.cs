@@ -25,4 +25,12 @@ public interface IVideoTransport
 
     /// <summary>Seek to an absolute position in seconds. Best effort.</summary>
     bool SeekTo(double seconds);
+
+    /// <summary>
+    /// True once playback has finished the transport region in
+    /// <see cref="VideoLoopMode.Once"/> (last frame held). Loop and
+    /// ping-pong never report it. Folder playlists use it to advance to
+    /// the next clip.
+    /// </summary>
+    bool EndReached { get; }
 }

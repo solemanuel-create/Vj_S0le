@@ -541,8 +541,9 @@ MainWindow.Osc.cs       MainWindow.Output.cs    MainWindow.Help.cs
 ### P1 — código/produto (qualquer IA pode pegar)
 - [x] **P1-5** Fase 13 — in/out points + atalhos de transporte no videoart
       (verificado 2026-12-18: `I`/`O`/`←`/`→`/`Home`/`End` + botões SET IN/OUT)
-- [~] **P1-10** Fase 22 — `audio_enabled` por layer ✅ + `sync_offset` ✅
-      (schema v26, slider SYNC); falta playlist de pasta/deck Resolume-style
+- [x] **P1-10** Fase 22 — `audio_enabled` por layer ✅ + `sync_offset` ✅
+      (schema v26) + playlist de pasta/deck Resolume-style ✅ (schema v29,
+      `playlist_dir` + Auto Pilot por layer) — Fase 22 fechada no software
 - [x] **P1-6** Fase 19 — OSC signals piano/mapping/wall + timetag
       (`/vj/piano|mapping|wall/*` + `osc.timetag` #bundle, schema v27);
       falta só validação com TD/Ableton reais

@@ -50,6 +50,9 @@ public sealed class VideoMediaSource : IMediaSource, IVideoTransport
         get { var p = _player; return p == null ? 0 : p.Position.TotalSeconds; }
     }
 
+    /// <inheritdoc/>
+    public bool EndReached => _finished;
+
     public void SetTransport(VideoLoopMode mode, double inPoint, double outPoint, double speed)
     {
         _loopMode = mode;
