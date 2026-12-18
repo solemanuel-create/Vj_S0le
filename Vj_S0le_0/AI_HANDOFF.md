@@ -832,3 +832,14 @@ Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
 - Verificação: `HEAD=origin/main=99e1595`; build Debug 0/0; testes Release **244/244**.
 - **Sugestão prioritária:** fechar P1-1 validando no Release atual o bug da tela branca (já corrigido em `cfe4f5f` e `07dce4b`) antes de abrir P1-2 (FX/Shaders como camadas).
 - **Conflito documental RESOLVIDO na Fatia 0 (2026-12-18):** FX/Shaders como camadas renumerado para Fase 23 (Iluminação permanece Fase 16); contagem unificada em 244 testes na Fatia 0 (247 após os 3 testes da Fatia 2); `ROADMAP.md` com data 2026-12-18; WIP antigo rotulado como histórico. Ver ADR em `DECISIONS.md` e entrada em `CHANGELOG.md`.
+
+### 2026-12-18 — `[IA-devin]` Fatia 1 executada: validação S/G + câmera no build atual
+- **Suíte:** Debug build 0 erros; testes **250/250** (Debug — o bin Release ficou travado por 2 processos `dotnet.exe` elevados que não pude encerrar; sem app Vj_S0le rodando).
+- **Smokes no exe Debug (bin atual, shaders novos):**
+  - `--smoke-shader`: `compile ok smoke-pass.fs`, px=51,204,102 (não-branco), 27,8 fps.
+  - `--smoke-generative`: `compile ok acid` + `compile ok noise`, probe `avg=96,4 nonblack=100% lit=2304/2304` (probe P2 do opencode funcionando).
+  - `--smoke-webcam --probe`: **EOS Webcam Utility validada** — 1280x720 BGRA, p50=11 ms, gate=pass, probe `avg=32,9 nonblack=100%`. Fecha o pendente "EOS Webcam Utility" da Fase 21 (parcialmente — falta teste com pessoa/projeto real). 1 WARN `frame no bitmap/surface` isolado, recoveries=0, downtime=0.
+  - `--smoke-videoart`: pingpong ok (MF falhou → fallback WPF, consistente com P1-3 ~15 FPS).
+- **P1-1 (tela branca S/G):** validado em software — shader compila, generativo compila, webcam+shader não-branco. Resta só a validação visual do artista no Release.
+- **Bloqueios que NÃO são de código (precisam do artista/hardware):** P0-1 Audiosrv crash-loop, P0-2 Kinect×HD UserFacing, P0-3 wall 2x2, P0-4 mapa P4 RGBW, P0-5 projetor BenQ; P1-2 FX por camada (aguarda decisão do usuário — item 1 do diagnóstico); P1-3/P1-8 (ASIO/WASAPI/decoder) decisão de produto.
+- WIP do usuário preservado: `M exemplo-shader-trio-reativo.vjs0le.json`, `?? projects/backups/` (smokes restauram snapshot automaticamente).
