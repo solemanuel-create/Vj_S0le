@@ -1920,3 +1920,9 @@ Nenhum código externo foi incorporado.
 - [Microsoft — eventos roteados](https://learn.microsoft.com/en-us/dotnet/framework/wpf/advanced/marking-routed-events-as-handled-and-class-handling) explica a marcação de eventos tratados. Os atalhos consumidos são marcados como tratados.
 - [OBS projector hotkeys](https://github.com/DavidKMagnus/projector-hotkeys) mostra atalhos dedicados a projetores. [Discussão do OBS](https://github.com/obsproject/obs-studio/discussions/6294) reúne pedidos de operação por atalhos.
 - [Resolume — saída](https://resolume.com/support/en/6/output-setup) separa a configuração de saída da composição. [Atalhos](https://resolume.com/index.php/support/en/shortcuts) documenta controles de operação. O projeto conserva a saída dedicada existente.
+
+## 2026-12-18 — Ajuda de operação
+
+- [Microsoft — WPF Menu](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/controls/menu-overview) documenta itens de menu e indicações de atalhos. A ajuda usa o menu existente para abrir a seção correspondente.
+- [Resolume — Output Setup](https://resolume.com/support/en/output-setup) descreve a seleção de saída e a identificação de displays. O guia distingue o display do Windows das áreas do splitter.
+- [Comunidade Resolume](https://www.reddit.com/r/resolume/comments/1g5ib84/grandma_2_high_light_question/) discute a identificação de áreas. O guia indica o botão Identificar áreas existente.

@@ -871,3 +871,8 @@ Historico de mudancas no formato Keep a Changelog.
 - W alterna o Wall 2×2, F11 alterna a saída dedicada e a barra mostra os estados atuais.
 - Ajustes mantém a escolha da tela e os controles de shader por área. A saída aceita W, F11 e Esc.
 - Testes cobrem as transições de mosaico e tela cheia.
+
+### 2026-12-18 — [IA-codex] Guia de saída e Video Wall
+
+- Adicionado acesso direto em Ajuda → Tela cheia e Video Wall.
+- README e guia explicam F11, W, seleção de saída, shaders, câmera, solo e splitter.

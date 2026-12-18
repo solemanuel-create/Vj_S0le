@@ -1099,21 +1099,18 @@ O repositorio roda **GitHub Actions** (`.github/workflows/ci.yml`) em todo push 
 - [CHANGELOG.md](./CHANGELOG.md) - historico
 - [docs/archive/](./docs/archive/) - docs de fases/push concluídos (Phase 0, Phase 1 plan, instruções de push/setup)
 
-## Operar o Video Wall 2×2
+## Operar a tela cheia e o Video Wall 2×2
 
-1. Clique em **Video Wall** na barra superior ou pressione **W**.
-2. Em **Saída física do Windows**, escolha o monitor ou projetor conectado ao splitter. Use **Sem saída externa** para testar na prévia.
-3. Clique em **Ativar 2×2**. **Identificar áreas** mostra os números nas quatro posições para conferir a ligação física.
-4. Em cada cartão, escolha a fonte e o shader. Para usar a webcam, selecione o nome dela em **Fonte de vídeo**, por exemplo HD User Facing, e escolha **Sem shader** para ver a imagem direta.
-5. Desmarque **Ligada** para deixar uma área preta ou use **Solo** para mostrar somente aquela área. **Sair do solo** restaura as áreas marcadas.
-6. **Saída única** envia a composição inteira ao display escolhido. **Desligar saída externa** fecha a janela de saída e mantém a prévia disponível.
+Abra **Ajuda → Tela cheia e Video Wall** no aplicativo para consultar o passo a passo.
 
-Um splitter apresenta uma única saída ao Windows. As áreas pretas não desligam a alimentação dos monitores ou do projetor. Para retornar de uma saída na tela principal, clique na saída e pressione Esc. Câmeras USB e Kinect podem disputar o mesmo barramento.
+1. Clique em **Ajustes** na barra superior. Em **Saída física do Windows**, selecione o monitor ou projetor. A escolha fica salva no projeto.
+2. Clique em **Tela cheia** ou pressione **F11** para abrir a saída dedicada. Pressione **F11** ou **Esc** na saída para voltar. Com uma única tela, a saída cobre o console.
+3. Clique em **Wall 2×2** ou pressione **W** para ligar o mosaico. Desligue com o mesmo botão ou tecla para voltar à composição única. A saída aberta permanece ativa.
+4. Com o Wall ligado, abra **Ajustes**. Em cada cartão, escolha a **Fonte de vídeo** e o **Shader**. **Herdar shader global** usa o efeito geral. **Sem shader** mostra a fonte sem esse efeito.
+5. Para usar a câmera, selecione **HD User Facing** em Fonte de vídeo e **Sem shader**. A câmera precisa estar disponível.
+6. Para mostrar uma área, clique em **Solo**. Use **Sair do solo** para restaurar as áreas ligadas. Desmarcar **Ligada** deixa a área preta.
+7. Para usar só o projetor, escolha sua saída em Ajustes, desligue o Wall e abra Tela cheia. Se o projetor estiver no splitter, ligue o Wall e use Solo na área correspondente.
 
-## Operação rápida — tela cheia e Video Wall
+**Identificar áreas** mostra os números do mosaico para conferir a ligação do splitter. O Windows envia uma saída ao splitter. As áreas pretas continuam recebendo sinal e os monitores permanecem ligados. Câmeras USB e Kinect podem disputar o mesmo barramento.
 
-- **Tela cheia** na barra superior ou **F11** abre a saída dedicada na tela selecionada. Pressione F11 ou Esc na saída para voltar. Com uma única tela, a saída ocupa essa tela.
-- **Wall 2×2** na barra ou **W** alterna o mosaico. Com uma tela externa disponível, ativar o Wall envia o mosaico para ela. Desativar o Wall mantém a saída aberta com a composição única.
-- **Ajustes** abre a seleção da tela do Windows e os controles de fonte, shader, ligar/desligar e solo de cada área. Selecione a tela desejada antes de usar F11.
-- O splitter recebe uma saída do Windows. Desligar uma área no Wall deixa essa região preta. Para usar apenas o projetor, escolha sua saída em Ajustes e mantenha o Wall desligado. Para usar apenas uma região do splitter, ative Solo na área desejada.
-- **Shift+F11** alterna a tela cheia da interface. Em uma única tela, F11 ou Esc na saída retorna ao console.
+**Shift+F11** alterna a tela cheia da interface.

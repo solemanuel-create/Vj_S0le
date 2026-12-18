@@ -752,3 +752,5 @@ Nenhuma fase pode iniciar sem aprovação do Gate da fase anterior.
 
 - [x] Alternar Wall com W e saída dedicada com F11. Disponibilizar ajustes separados e preservar a saída ao voltar à composição única.
 - [ ] Confirmar os atalhos no projetor e no splitter durante a próxima validação física.
+
+- [x] Disponibilizar guia de tela cheia e Video Wall no menu Ajuda e no README.

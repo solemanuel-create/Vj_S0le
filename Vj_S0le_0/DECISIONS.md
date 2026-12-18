@@ -2121,3 +2121,7 @@ O painel diferencia displays reconhecidos pelo Windows e áreas do splitter. Cad
 ## 2026-12-18 — Ações diretas de saída
 
 W alterna o mosaico e F11 alterna a janela de saída dedicada. Ajustes abre a configuração de telas e shaders. A saída existente permanece aberta ao desligar o mosaico. Em uma única tela, F11 abre a saída na tela principal e permite voltar por F11 ou Esc. Shift+F11 preserva a tela cheia da interface. Essa separação mantém a operação acessível durante a apresentação.
+
+## 2026-12-18 — Ajuda para operação do Video Wall
+
+A ajuda inclui uma seção acessível diretamente pelo menu Ajuda. O guia e o README usam os nomes dos controles atuais e explicam a diferença entre saída do Windows e áreas do splitter. A operação permanece inalterada.

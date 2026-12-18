@@ -348,6 +348,7 @@
         <MenuItem Header="Ajuda" ToolTip="Guia rápido, atalhos e sobre">
             <MenuItem Header="Como funciona (guia rapido)" Click="HelpMenu_Click" ToolTip="Guia rápido de uso do Vj_S0le_0"/>
             <MenuItem Header="Iluminacao DMX (guia)" Click="DmxHelpMenu_Click" ToolTip="Guia de iluminação DMX (endereços, perfis, dicas)"/>
+            <MenuItem Header="Tela cheia e Video Wall" Click="WallHelpMenu_Click" ToolTip="Passo a passo para o projetor e o splitter"/>
             <MenuItem Header="Atalhos de teclado" Click="ShortcutsMenu_Click" ToolTip="Lista de atalhos de teclado"/>
             <MenuItem Header="Sobre o Vj_S0le_0" Click="AboutMenu_Click" ToolTip="Versão e informações do projeto"/>
         </MenuItem>
@@ -2402,6 +2403,18 @@
                             <Run Text="Program Out  "/><Run Text="saída limpa dedicada num display (Configurações → Program Out). Confira sempre no monitor COMPOSITION."/>
                         </TextBlock>
 
+                        <TextBlock x:Name="HelpSecWall" Text="5A. TELA CHEIA E VIDEO WALL 2×2" Style="{StaticResource Lbl}" Margin="0,4,0,2" Foreground="{StaticResource Acc}"/>
+                        <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="13" Margin="0,0,0,8">
+                            <Run FontWeight="SemiBold" Text="1. Escolher a saída. "/><Run Text="Na barra superior, abra Ajustes. Em Saída física do Windows, selecione o monitor ou projetor. A seleção fica salva no projeto."/><LineBreak/><LineBreak/>
+                            <Run FontWeight="SemiBold" Text="2. Tela cheia. "/><Run Text="Clique em Tela cheia ou pressione F11. A saída dedicada mostra a composição. F11 ou Esc na saída fecha a janela. Com uma só tela, F11 cobre o console até você voltar."/><LineBreak/><LineBreak/>
+                            <Run FontWeight="SemiBold" Text="3. Wall 2×2. "/><Run Text="Clique em Wall 2×2 ou pressione W para ligar o mosaico. Com uma saída externa disponível, ele é enviado à tela escolhida. Pressione W novamente para voltar à composição única."/><LineBreak/><LineBreak/>
+                            <Run FontWeight="SemiBold" Text="4. Trocar shaders. "/><Run Text="Com o Wall ligado, abra Ajustes. Cada cartão indica a posição da área. Escolha o efeito em Shader. Herdar shader global usa o efeito geral. Sem shader mostra a fonte sem esse efeito."/><LineBreak/><LineBreak/>
+                            <Run FontWeight="SemiBold" Text="5. Usar a câmera. "/><Run Text="No cartão desejado, escolha HD User Facing em Fonte de vídeo e Sem shader para ver a câmera diretamente. A câmera precisa estar disponível."/><LineBreak/><LineBreak/>
+                            <Run FontWeight="SemiBold" Text="6. Usar só uma área. "/><Run Text="Em Ajustes, clique em Solo no cartão desejado. Sair do solo restaura as áreas ligadas. Desmarcar Ligada deixa a área preta."/><LineBreak/><LineBreak/>
+                            <Run FontWeight="SemiBold" Text="7. Usar só o projetor. "/><Run Text="Escolha o projetor em Ajustes e desligue o Wall. Abra Tela cheia. Se ele estiver no splitter, ligue o Wall e use Solo na área correspondente para deixar as outras regiões pretas."/><LineBreak/><LineBreak/>
+                            <Run Text="Para conferir a ligação do splitter, use Identificar áreas em Ajustes. O controle do Wall não desliga fisicamente os monitores."/>
+                        </TextBlock>
+
                         <TextBlock x:Name="HelpSecDeck" Text="6. DECK, CENAS E MATRIX" Style="{StaticResource Lbl}" Margin="0,4,0,2" Foreground="{StaticResource Acc}"/>
                         <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="12" Margin="0,0,0,8">
                             <Run Text="01-09  "/><Run Text="cenas (clique ou teclas 1-9). CUT/FADE/WIPE define a transição e o slider, a duração (ms)."/><LineBreak/>
@@ -2431,7 +2444,7 @@
 
                         <TextBlock x:Name="HelpSecShortcuts" Text="ATALHOS ESSENCIAIS" Style="{StaticResource Lbl}" Margin="0,4,0,2" Foreground="{StaticResource Acc}"/>
                         <TextBlock FontFamily="Consolas" FontSize="12" Foreground="{StaticResource Muted}" TextWrapping="Wrap">
-                            1-9 cenas | Espaco play/pause | C cinema | N proxima cena | ,/. velocidade | F11 tela cheia | Ctrl+R gravar | G generativo | S shader | P piano | A audio | L learn | Ctrl+M mapa MIDI | ; clock MIDI | Tab paineis | Esc fecha | T test card | W wall | O mapeamento
+                            1-9 cenas | Espaco play/pause | C cinema | N proxima cena | ,/. velocidade | F11 tela cheia da saída | Shift+F11 tela cheia da interface | Ctrl+R gravar | G generativo | S shader | P piano | A audio | L learn | Ctrl+M mapa MIDI | ; clock MIDI | Tab paineis | Esc fecha | T test card | W liga/desliga Wall 2×2 | O mapeamento
                         </TextBlock>
                         <TextBlock Text="Nota: modulos opcionais (shader/generativo/piano/tracking/Kinect) desligados ficam neutros e nao quebram a mixagem." 
                                    Foreground="{StaticResource Faint}" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0"/>

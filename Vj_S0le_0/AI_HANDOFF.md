@@ -965,3 +965,7 @@ Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
 ## 💡 Sugestões — Controles de saída
 
 - Exibir o nome da tela física junto ao indicador de saída ativa quando houver muitos monitores.
+
+## 💡 Sugestões — Ajuda de saída
+
+- Incluir uma imagem dos cartões de ajustes no guia quando houver uma captura validada da interface.

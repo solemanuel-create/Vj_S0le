@@ -236,7 +236,7 @@ public class UiLabelContractTests
         var xaml = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.xaml"));
         var cs = ReadMainWindowCode();
 
-        foreach (var section in new[] { "HelpSecIntro", "HelpSecDmx", "HelpSecShortcuts" })
+        foreach (var section in new[] { "HelpSecIntro", "HelpSecDmx", "HelpSecShortcuts", "HelpSecWall" })
         {
             Assert.Contains(section, xaml);
             Assert.Contains($"ShowHelp({section})", cs);

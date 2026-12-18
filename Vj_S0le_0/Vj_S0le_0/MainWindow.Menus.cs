@@ -145,6 +145,8 @@ public partial class MainWindow
         section.BringIntoView();
     }
 
+    private void WallHelpMenu_Click(object sender, RoutedEventArgs e) => ShowHelp(HelpSecWall);
+
     private void ShortcutsMenu_Click(object sender, RoutedEventArgs e) => ShowHelp(HelpSecShortcuts);
 
     private void HelpMenu_Click(object sender, RoutedEventArgs e) => ShowHelp(HelpSecIntro);
