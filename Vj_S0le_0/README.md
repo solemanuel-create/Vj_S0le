@@ -549,7 +549,9 @@ MainWindow.Osc.cs       MainWindow.Output.cs    MainWindow.Help.cs
 - [ ] Fase 17/18 — `kinect:player`/`rawdepth`, `kinect:rgbd`, textura `u_depth` (depende hw)
 - [ ] Fase 20 — video wall 3–4 telas + overlays por célula + edge blending
 - [ ] **P1-3** Fallback vídeo local ~15 FPS — medir antes de trocar decoder
-- [ ] **P1-4** PAR/DAR do clipe 732×854 — confirmar pixel-aspect (somente leitura)
+- [x] **P1-4** PAR/DAR do clipe 732×854 — investigado 2026-12-18: `pasp`
+      = 1:1 em todos os mp4 do artista; distorção era aspect do rect da
+      layer (resolvido por `fit_mode`); sem código a mudar
 - [ ] **P1-9** DMX interop na `LightingConfigWindow` — ⚠️ WIP alheio, coordenar
 - [ ] **P1-8** WASAPI shared p/ captura — ⚠️ risco de regressão no caminho validado
 - [ ] Fase 16 Iluminação — fixture editor, MIDI learn, DDP, validação WLED/node — ⚠️ WIP alheio
