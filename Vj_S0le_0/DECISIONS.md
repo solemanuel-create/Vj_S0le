@@ -2105,3 +2105,7 @@ A janela de biblioteca solicita um modo ao renderizador e recebe uma imagem pequ
 ## 2026-12-18 — Preservar a fonte de profundidade
 
 A validação de projetos passa a aceitar `kinect_depth`, já disponível no painel de tracking. Valores desconhecidos continuam usando o fallback existente. Um teste cobre cada fonte suportada. O primeiro upload da textura de profundidade é registrado para facilitar a verificação com o sensor.
+
+## 2026-12-18 — Nuvens de pontos Kinect
+
+Os modos existentes da ponte usam profundidade do sensor para reprojetar pontos em uma imagem 2D. A variante colorida consulta a correspondência de coordenadas do SDK. A validação visual cobre ambos os modos. A saída RGBD com dados de cor e profundidade independentes segue pendente.

@@ -194,3 +194,9 @@ Hardware: +2 monitores/projetores (hoje só 2 telas: DISPLAY1 + DISPLAY5).
 
 - [x] Player Index exibiu silhueta colorida ao vivo na saída do aplicativo. A captura visual e o log confirmaram a textura 640×480.
 - A verificação foi visual. Não foi feita medição de precisão de segmentação.
+
+## 2026-12-18 — Nuvens de pontos Kinect
+
+- [x] Depth Point Cloud exibiu a cena por distância. O log confirmou upload de 640×480.
+- [x] Color Point Cloud exibiu a cena colorida reprojetada. O log confirmou upload de 640×480.
+- A validação foi visual. A ponte produz uma imagem 2D reprojetada.

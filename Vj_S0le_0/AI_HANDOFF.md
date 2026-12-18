@@ -800,6 +800,8 @@ Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
 
 ## 💡 Sugestões
 
+- Depth e Color Point Cloud foram observados com Kinect físico. A ponte reprojeta os pontos em uma imagem 2D. RGBD alinhado como dados independentes permanece pendente.
+
 - Gates rawdepth e Player Index concluídos. A silhueta do Player Index foi observada na saída do aplicativo.
 
 

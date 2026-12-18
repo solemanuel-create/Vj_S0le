@@ -1894,3 +1894,8 @@ Nenhum código externo foi incorporado.
 - [Microsoft — DepthImageStream](https://learn.microsoft.com/en-us/previous-versions/windows/kinect-1.8/hh855242(v=ieb.10)), documentação do SDK 1.8. Descreve o fluxo de imagens de profundidade.
 - [Microsoft — System.Text.Json](https://learn.microsoft.com/dotnet/standard/serialization/system-text-json/deserialization), documentação pública. A desserialização é seguida pela validação própria do projeto, que precisa aceitar todas as fontes oferecidas na interface.
 - [dotnet/runtime — enum strings](https://github.com/dotnet/runtime/issues/57031), discussão pública sobre valores de enum desconhecidos. O projeto mantém sua validação explícita de strings e adiciona teste das fontes aceitas.
+
+## 2026-12-18 — Nuvens de pontos Kinect
+
+- [Microsoft — Kinect Human Interface Guidelines](https://download.microsoft.com/download/B/0/7/B070724E-52B4-4B1A-BD1B-05CC28D07899/Human_Interface_Guidelines_v1.7.0.pdf), documentação pública. Distingue a câmera RGB e a medição de profundidade em milímetros.
+- [getdepth](https://github.com/tokoik/getdepth), projeto aberto. Mostra a transformação de coordenadas de profundidade e a amostragem da cor. Nenhum código foi incorporado.

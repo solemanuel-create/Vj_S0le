@@ -6,6 +6,10 @@ Historico de mudancas no formato Keep a Changelog.
 
 ### Verified
 
+- Nuvens de pontos Kinect por profundidade e cor verificadas ao vivo no aplicativo.
+
+### Verified
+
 - Kinect Player Index exibiu silhueta ao vivo na saída do aplicativo com sensor físico.
 
 ### Verified
