@@ -13,6 +13,13 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 | **Branch/Commits locais** | `main`; commits `[IA-devin]` da rodada: `41bc392`, `a48381a`, `cad79f2`, `57527a9`, `54d9b2a` + P1-8 (ver `git log`). Confirme com `git log` antes de continuar. |
 | **Status** | Build Debug 0 avisos/0 erros; suíte **254/254** (Debug — Release app build segue travado pelos `dotnet.exe` elevados 26436/17068). **WIP do usuário preservado:** `Vj_S0le_0/projects/exemplo-shader-trio-reativo.vjs0le.json` (M) e `Vj_S0le_0/projects/backups/` (??) — não commitar. Seções abaixo são histórico por data; o estado vivo é `git status` + `DIAGNOSTICO_2026-12-18.md`. |
 
+### 2026-12-18 — `[IA-devin]` Toggle "só vídeo" (tecla V) + diagnóstico NV12
+
+- **Sintoma do usuário:** "vídeo não nítido, shaders sobre o vídeo, vídeo distorcido" com `rotroscop-180754.mp4`. Investigação: log `[Media] NV12 layout ... len=1382400 slack=0` prova buffer **packed exato** (720×1280×1.5) — decode pixel-perfect, sem skew. A distorção visível era o **shader `video-datamosh.fs` + generativo `geometry` ativos** no projeto `exemplo-shader-trio-reativo` (datamosh distorce por design).
+- **`ToggleVideoOnly()`** (`MainWindow.ProgramOut.cs`): tecla **`V`** (livre) + botão SO VIDEO viraram toggle — desliga shader+generativo e religa exatamente o que estava ativo (`_videoOnlyShaderWasOn`/`_videoOnlyGenWasOn`; generativo restaura `Settings.Mode`, shader restaura `_active`). Status mostra `vídeo+FX (shader:arq gen:modo)`. Build Release 0/0, suíte 254/254.
+- **`CopyNv12` diagnóstico permanente:** log Debug `[Media] NV12 layout w= h= stride= len= uvOff= uvEnd= slack=` 3× por source — `slack=0` = packed; slack>0 consistente = investigar pitch. `Particles trcking-000.mp4` mostrou `slack=11472` (padding extra no fim do buffer, inócuo — UV termina antes).
+- **Lição:** antes de caçar bug de decode, verificar quais FX globais estão ativos no projeto (`[Shader] active=` / `[Generative] ready mode=` no log de sessão) — "distorcido" pode ser o efeito, não o frame.
+
 ### 2026-12-18 — `[IA-devin]` P1-4 PAR/DAR + P1-3 vídeo ~15 FPS (NV12 sem stride)
 
 - **P1-4 fechado (investigação read-only):** parsei o atom `pasp` dos 5 mp4 do artista — PAR = 1:1 em todos (pixels quadrados). `MediaFoundationVideoSource` já usa dims nativas do media type; a "distorção" era aspect do rect da layer. Sugestão registrada: ler `MF_MT_PIXEL_ASPECT_RATIO` se surgir clipe anamórfico real. Nenhum código alterado.

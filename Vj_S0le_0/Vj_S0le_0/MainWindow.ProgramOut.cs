@@ -623,16 +623,39 @@ public partial class MainWindow
         }
     }
 
-    private void VideoOnlyBtn_Click(object sender, RoutedEventArgs e)
+    // Estado anterior do toggle "só vídeo" (tecla V / botão SO VIDEO):
+    // desligar lembra o que estava ligado; religar restaura exatamente
+    // esses módulos — generativo volta ao Settings.Mode persistido e o
+    // shader ao arquivo/modo que estava ativo.
+    private bool _videoOnlyShaderWasOn;
+    private bool _videoOnlyGenWasOn;
+
+    private void ToggleVideoOnly()
     {
-        // "Só vídeo" = desligar FX globais (shader/generativo) para ver/registrar
-        // apenas a composição de mídia. Coerente com VJ: FX são camadas de cima;
-        // desligar = tira as camadas de cima e sobra o vídeo.
-        _shader?.SetEnabled(false);
-        _generative?.SetEnabled(false);
+        var fxOn = (_shader?.Enabled ?? false) || (_generative?.Enabled ?? false);
+        if (fxOn)
+        {
+            _videoOnlyShaderWasOn = _shader?.Enabled ?? false;
+            _videoOnlyGenWasOn = _generative?.Enabled ?? false;
+            _shader?.SetEnabled(false);
+            _generative?.SetEnabled(false);
+            RefreshGenerativePanel();
+            StatusText.Text = "Status: só vídeo (shader/generativo desligados — V volta)";
+            return;
+        }
+
+        if (_videoOnlyShaderWasOn) _shader?.SetEnabled(true);
+        if (_videoOnlyGenWasOn) _generative?.SetEnabled(true);
         RefreshGenerativePanel();
-        StatusText.Text = "Status: só vídeo (shader/generativo desligados)";
+        var shaderTag = _shader?.Enabled == true ? $"shader:{_shader.ActiveFile ?? "on"}" : null;
+        var genTag = _generative?.Enabled == true ? $"gen:{_generative.Mode}" : null;
+        var joined = string.Join(" ", new[] { shaderTag, genTag }.Where(s => s != null));
+        StatusText.Text = joined.Length > 0
+            ? $"Status: vídeo+FX ({joined})"
+            : "Status: só vídeo";
     }
+
+    private void VideoOnlyBtn_Click(object sender, RoutedEventArgs e) => ToggleVideoOnly();
 
     private void GenParamSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {

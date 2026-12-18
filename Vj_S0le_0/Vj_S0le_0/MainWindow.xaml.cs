@@ -492,6 +492,13 @@ public partial class MainWindow : System.Windows.Window
             return;
         }
 
+        if (!ctrl && e.Key == System.Windows.Input.Key.V && !e.IsRepeat)
+        {
+            ToggleVideoOnly();
+            e.Handled = true;
+            return;
+        }
+
         if (_generative != null && !ctrl && e.Key == System.Windows.Input.Key.G && !e.IsRepeat)
         {
             StatusText.Text = "Status: " + _generative.Cycle();

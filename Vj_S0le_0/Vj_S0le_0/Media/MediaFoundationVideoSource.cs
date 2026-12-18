@@ -648,6 +648,8 @@ public sealed class MediaFoundationVideoSource : IMediaSource, INv12Source, IVid
         }
     }
 
+    private int _diagFrames;
+
     private void CopyNv12(IntPtr source, uint currentLength, int width, int height, int stride)
     {
         if (stride < width || (width & 1) != 0 || (height & 1) != 0) return;
@@ -666,6 +668,15 @@ public sealed class MediaFoundationVideoSource : IMediaSource, INv12Source, IVid
             uvEnd = uvOffset + (long)stride * uvRows;
             if (uvEnd > currentLength)
                 throw new InvalidOperationException($"NV12 buffer too small: {currentLength} < {uvEnd}");
+        }
+
+        // Diagnóstico de layout: se currentLength excede uvEnd de forma
+        // consistente, o pitch real pode ser maior que o stride declarado —
+        // copiar com stride errado produz skew diagonal ("vídeo distorcido").
+        if (_diagFrames < 3)
+        {
+            _diagFrames++;
+            _logger.Debug($"[Media] NV12 layout w={width} h={height} stride={stride} len={currentLength} uvOff={uvOffset} uvEnd={uvEnd} slack={currentLength - uvEnd}");
         }
 
         byte[] yPlane, uvPlane;
