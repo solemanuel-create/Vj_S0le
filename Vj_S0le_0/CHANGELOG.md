@@ -6,6 +6,10 @@ Historico de mudancas no formato Keep a Changelog.
 
 ### Verified
 
+- Ping-pong com MP4 local validado no decoder e renderizador desta máquina, incluindo persistência da região.
+
+### Verified
+
 - Nuvens de pontos Kinect por profundidade e cor verificadas ao vivo no aplicativo.
 
 ### Verified

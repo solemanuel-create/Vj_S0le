@@ -200,3 +200,9 @@ Hardware: +2 monitores/projetores (hoje só 2 telas: DISPLAY1 + DISPLAY5).
 - [x] Depth Point Cloud exibiu a cena por distância. O log confirmou upload de 640×480.
 - [x] Color Point Cloud exibiu a cena colorida reprojetada. O log confirmou upload de 640×480.
 - A validação foi visual. A ponte produz uma imagem 2D reprojetada.
+
+## 2026-12-18 — Vídeo local e ping-pong
+
+- [x] Um MP4 local foi decodificado em NV12 e enviado ao renderizador.
+- [x] O smoke `--smoke-videoart` observou inversão de direção na região 0–2 s, com posições de 0,2 a 1,8 s. A configuração persistiu após recarregar.
+- O teste usou a GPU e o decoder desta máquina. A validação em projetor físico permanece separada.
