@@ -1232,13 +1232,29 @@ void main()
 
     private static bool ProbeNonBlack(string probe)
     {
-        if (!probe.StartsWith("px=", StringComparison.Ordinal)) return false;
-        var parts = probe.Substring(3).Split(',');
-        if (parts.Length < 3) return false;
-        return int.TryParse(parts[0], out var r)
-            && int.TryParse(parts[1], out var g)
-            && int.TryParse(parts[2], out var b)
-            && r + g + b > 15;
+        // Legacy single-pixel probes (kept so old logs/contracts stay readable).
+        if (probe.StartsWith("px=", StringComparison.Ordinal))
+        {
+            var parts = probe.Substring(3).Split(',');
+            if (parts.Length < 3) return false;
+            return int.TryParse(parts[0], out var r)
+                && int.TryParse(parts[1], out var g)
+                && int.TryParse(parts[2], out var b)
+                && r + g + b > 15;
+        }
+
+        // New grid probe: lit is an integer count of non-black samples out of
+        // all samples, so a tiny fraction rounded to "0%" is still a hit.
+        foreach (var field in probe.Split(':'))
+        {
+            if (!field.StartsWith("lit=", StringComparison.Ordinal)) continue;
+            var ratio = field.Substring(4).Split('/');
+            return ratio.Length == 2
+                && int.TryParse(ratio[0], out var lit)
+                && int.TryParse(ratio[1], out var total)
+                && total > 0 && lit > 0;
+        }
+        return false;
     }
 
     private void RunMappingSmoke()

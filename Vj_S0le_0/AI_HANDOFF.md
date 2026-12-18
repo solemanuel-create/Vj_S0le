@@ -8,10 +8,10 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 
 | Campo | Valor |
 |-------|-------|
-| **Data/Sessao** | 2026-12-18 (Fatia 1 validada no Release; Fatia 2 — crash da webcam no shutdown — corrigida e validada) |
-| **Fase Atual** | Diagnóstico consolidado em `DIAGNOSTICO_2026-12-18.md`. Software com fases 0-22 mapeadas (FX/Shaders por camada = Fase 23, proposta); pendências P0 (gates físicos) e P1/P2 (código/estrutura). Fatia 1 (S/G, tela branca e webcam) fechada; Fatia 2 (webcam) fechada. |
-| **Branch/Commits locais** | `main`; `HEAD`/`origin/main` em `4aba17b` no início da Fatia 2. Confirme com `git log` antes de continuar. |
-| **Status** | Build Debug 0 avisos/0 erros; suíte Release **247/247** em 2026-12-18. **WIP do usuário preservado:** `Vj_S0le_0/projects/exemplo-shader-trio-reativo.vjs0le.json` (M) e `Vj_S0le_0/projects/backups/` (??) — não commitar. Seções abaixo são histórico por data; o estado vivo é `git status` + `DIAGNOSTICO_2026-12-18.md`. |
+| **Data/Sessao** | 2026-12-18 (Fatia 1 validada no Release; Fatia 2 — crash da webcam no shutdown — corrigida e validada; P2 — probe generativo — fechada) |
+| **Fase Atual** | Diagnóstico consolidado em `DIAGNOSTICO_2026-12-18.md`. Software com fases 0-22 mapeadas (FX/Shaders por camada = Fase 23, proposta); pendências P0 (gates físicos) e P1/P2 (código/estrutura). Fatia 1 (S/G, tela branca e webcam) fechada; Fatia 2 (webcam) fechada; P2 (probe do smoke generativo) fechada. |
+| **Branch/Commits locais** | `main`; `HEAD`/`origin/main` em `8e359c6` no início da P2. Confirme com `git log` antes de continuar. |
+| **Status** | Build Debug 0 avisos/0 erros; suíte Release **250/250** em 2026-12-18. **WIP do usuário preservado:** `Vj_S0le_0/projects/exemplo-shader-trio-reativo.vjs0le.json` (M) e `Vj_S0le_0/projects/backups/` (??) — não commitar. Seções abaixo são histórico por data; o estado vivo é `git status` + `DIAGNOSTICO_2026-12-18.md`. |
 
 ### 2026-12-18 — `[IA-opencode]` Fatias 1 e 2 (S/G e crash da webcam)
 
@@ -20,6 +20,14 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - **Validação:** build Debug 0/0; build Release e smoke real **2/2** em árvore isolada (`%TEMP%\opencode\vj-fat2-src`) porque PIDs 26436/17068 (zumbis dos smokes que crasharam) bloqueavam o `bin/Release` original com "acesso negado". Resultado: `webcam=ok:1280x720:...:gate=pass:faults=0`, `SMOKE-SUMMARY` `render_health=Healthy`, `shutdown clean`, sem Fatal error. Câmera EOS Webcam Utility em I420 — caminho alterado exercitado.
 - **ADR/referências:** `DECISIONS.md` (ADR 2026-12-18), `REFERENCES.md` (Microsoft Learn `MediaFrameReader`, "Process media frames" e `DataReader`; busca GitHub sem referente idêntico — registrado como "não havia nada melhor").
 - **Pendência operacional:** recompilar o `bin/Release` do repositório original quando os PIDs zumbis liberarem (ou após reinício); o Release validado ficou na árvore isolada. Nada foi escrito no projeto do usuário; WIP preservado.
+
+### 2026-12-18 — `[IA-opencode]` P2: probe generativo por amostragem da composição
+
+- **Sintoma:** `--smoke-generative` reportava `pointcloud` com `px=0,0,0` enquanto `ProbeFrame` media `nonblack=8–100%` na mesma cena — falso negativo do probe de 1 pixel, não tela preta.
+- **Causa dupla (medida):** (1) amostra única no centro; (2) o probe rodava dentro de `DrawGenerative`, antes do shader global compor o frame e antes de `feedback`/`pointcloud` acenderem — com a grade nova ainda falhavam 2/9 modos (`lit=0/2304`), passando a 9/9 após mover o probe para depois do frame inteiro.
+- **Entregue:** `ProbeGenerative` lê grade 3×3 de blocos 16×16 de `_compositionFbo[0]` (bind/restore em `finally`) e grava `avg=...:nonblack=...:lit=N/M`; `ProbeNonBlack` aceita `lit=N/M` mantendo `px=` dos shaders; `GenerativeProbeContractTests` (3 testes) congela formato, amostragem e parser. ADR em `DECISIONS.md`; fontes em `REFERENCES.md`.
+- **Validação:** build Debug 0/0; suíte Release **250/250**; smoke generativo 2/2 (`pointcloud` `lit=283/2304`, `generative=ok`, 9/9 modos); `--smoke-shader` e `--smoke-webcam` sem regressão. Árvore isolada `%TEMP%\opencode\vj-fat2-src` pelo bloqueio dos PIDs zumbis no `bin/Release` original.
+- **Isolamento:** nenhum shader/uniform, DMX/Lighting, áudio de produção, exemplo aprovado ou projeto do usuário tocado; WIP preservado fora do commit.
 
 ### WIP histórico — 2026-12-15 (Codex)
 
@@ -719,7 +727,7 @@ Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
 
 ## 💡 Sugestões
 
-- **Fatia 2 — probe generativo (P2, não implementado):** trocar o probe de 1 pixel (`LastGenerativeProbe` em `RenderModule.cs:3005-3008`) por amostragem média/múltipla da composição, no padrão de `ProbeFrame`/`ProbeNonBlack` já usado nos outros smokes — evita falso negativo em `pointcloud` esparso sem mexer no render. Justificativa local: o mesmo compositor deu `nonblack=8–100%` em vários instantes enquanto o probe central insistia em `px=0,0,0`.
+- **P2 fechado (2026-12-18):** o probe de 1 pixel foi trocado por grade 3×3 na composição, depois do frame inteiro; `pointcloud` agora dá `lit>0`. Sugestões derivadas: (1) revisar o limiar `luma > 8` se algum look religiousmente escuro ainda for classificado como preto — medir antes de mexer, porque o limiar é compartilhado com `ProbeFrame`; (2) considerar incluir o modo generativo ao lado de cada probe no log `SMOKE-SUMMARY` (hoje os probes vêm agregados, sem rótulo); (3) repetir o smoke generativo no `bin/Release` canônico quando os PIDs zumbis liberarem.
 - **Fatia 2 — Release canônico:** recompilar o `bin/Release` original após os PIDs zumbis 26436/17068 liberarem (ou após reinício) e repetir o smoke de webcam uma vez no executável do repositório; a validação 2/2 rodou na árvore isolada com o mesmo código-fonte.
 - **Vídeo local — PAR/DAR:** se um clip do usuário ainda ficar deformado depois do fix por layer, reproduzir com esse arquivo e comparar resolução de pixels com DAR/PAR do stream; WPF `NaturalVideoWidth` fornece pixel width e a doc MF exige PAR ao apresentar pixel não quadrado. Não adicionar um segundo decoder sem medições do arquivo.
 - **Clip Grid / pads:** revisar em 768p e 125% DPI, teclado e shows com mais de 8 cenas; avaliar preview de frame de vídeo nos pads só depois de medir custo de decode/thumbnail para não competir com o render em tempo real.
@@ -817,7 +825,7 @@ Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
 - Relato do artista: a distinção dos layers de shader ainda não estava clara.
 - WIP aplicado: combo `FX DA LAYER` visível em cada linha de fonte; opção sem shader explícita; tag da linha identifica mídia; combo sincroniza a seleção para ajustes do inspector sem reconstruir a linha durante a interação; cabeçalho diz `FRENTE NO TOPO`; texto separa FX local do FX GLOBAL.
 - Regra UX confirmada em Resolume: efeito pode ser atribuído diretamente à layer e efeito de composição opera após a mixagem; fonte em `REFERENCES.md`, decisão em ADR-018.
-- Verificado nesta rodada: build Release sem avisos; suíte Release 228/228 (à época; atual 247/247); app aberto na aba MAPA e seletor `FX DA LAYER` visível junto à linha da mídia em inspeção visual. Atribuição por camada pode ser validada pelo artista escolhendo um modo no combo da linha. Não tocou vídeo/DMX ou renderer.
+- Verificado nesta rodada: build Release sem avisos; suíte Release 228/228 (à época; atual 250/250); app aberto na aba MAPA e seletor `FX DA LAYER` visível junto à linha da mídia em inspeção visual. Atribuição por camada pode ser validada pelo artista escolhendo um modo no combo da linha. Não tocou vídeo/DMX ou renderer.
 
 ### 2026-12-18 — `[IA-opencode]` diagnóstico cirúrgico (somente leitura + documento)
 - Entregável: `DIAGNOSTICO_2026-12-18.md` com mapa das fases 0–22, inventário por tipo/prioridade (P0/P1/P2), causa de S vs G e plano de fatias reversíveis. **Nenhum código/dado de jogo alterado**; WIP do usuário em `exemplo-shader-trio-reativo.vjs0le.json` + `projects/backups/` preservado.

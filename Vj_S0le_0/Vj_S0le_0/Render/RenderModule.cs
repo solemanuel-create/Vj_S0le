@@ -1192,6 +1192,7 @@ void main()
                     gl.Viewport(0, 0, _screenW, _screenH);
                     if (_probeMappingRequested) ProbeMapping(gl);
                     if (_probeFrameRequested) ProbeFrame(gl);
+                    if (_probeGenRequested) ProbeGenerative(gl);
                 }
                 else
                 {
@@ -1278,6 +1279,11 @@ void main()
             // Probe after the whole frame, so both the normal and the remap path
             // are covered by a single call site.
             if (_probeFrameRequested) ProbeFrame(gl);
+            // Generative is probed here too, after the whole frame (shader
+            // included): probing inside DrawGenerative measured only the
+            // generative layer on its first frame, when pointcloud/feedback
+            // are legitimately dark, and produced false negatives.
+            if (_probeGenRequested) ProbeGenerative(gl);
             gl.Flush();
             CaptureMonitorFrames(gl);
             CaptureProgramFrame(gl);
@@ -2235,7 +2241,6 @@ void main()
         if (isFeedback)
         {
             DrawGenerativeFeedback(gl, gen, time, delta, alpha, low, mid, high, seedOffset);
-            ProbeGenerative(gl);
             return;
         }
 
@@ -2247,7 +2252,6 @@ void main()
         DrawFullscreenQuad(gl);
         gl.Enable(OpenGL.GL_TEXTURE_2D);
         gl.UseProgram(0);
-        if (wallEntry == null) ProbeGenerative(gl);
     }
 
     private void DrawGenerativeFeedback(OpenGL gl, GenerativeModule gen,
@@ -3002,10 +3006,53 @@ void main()
         _probeGenRequested = false;
         try
         {
-            var px = new byte[4];
-            gl.ReadPixels(ViewportWidth / 2, ViewportHeight / 2, 1, 1,
-                OpenGL.GL_RGBA, OpenGL.GL_UNSIGNED_BYTE, px);
-            LastGenerativeProbe = $"px={px[0]},{px[1]},{px[2]}";
+            // One center pixel lied about pointcloud: the frame had 8-100%
+            // non-black area while px landed on empty space. Mirror ProbeFrame:
+            // read blocks from the composition (rebinding it first, as the
+            // recorder/NDI paths do) and spread a 3x3 grid over the frame so a
+            // sparse mode cannot hide behind a dark center. lit=N/M is an
+            // integer count - a rounded "0%" must not become a false negative.
+            var useComposition = _compositionFrameActive && _compositionFbo[0] != 0
+                && _compositionW > 0 && _compositionH > 0;
+            var w = useComposition ? _compositionW : ViewportWidth;
+            var h = useComposition ? _compositionH : ViewportHeight;
+            const int N = 16;
+            const int GRID = 3;
+            if (w < N || h < N) { LastGenerativeProbe = "no-frame"; return; }
+
+            var previous = new int[1];
+            if (useComposition) gl.GetInteger(OpenGL.GL_FRAMEBUFFER_BINDING_EXT, previous);
+            try
+            {
+                if (useComposition)
+                    gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, _compositionFbo[0]);
+
+                var samples = GRID * GRID * N * N;
+                var px = new byte[N * N * 4];
+                long sum = 0;
+                var nonBlack = 0;
+                for (var gy = 0; gy < GRID; gy++)
+                {
+                    for (var gx = 0; gx < GRID; gx++)
+                    {
+                        var x = Math.Clamp(w * (gx + 1) / (GRID + 1) - N / 2, 0, w - N);
+                        var y = Math.Clamp(h * (gy + 1) / (GRID + 1) - N / 2, 0, h - N);
+                        gl.ReadPixels(x, y, N, N, OpenGL.GL_RGBA, OpenGL.GL_UNSIGNED_BYTE, px);
+                        for (var i = 0; i < px.Length; i += 4)
+                        {
+                            var luma = (px[i] + px[i + 1] + px[i + 2]) / 3;
+                            sum += luma;
+                            if (luma > 8) nonBlack++;
+                        }
+                    }
+                }
+                LastGenerativeProbe = $"avg={sum / (double)samples:F1}:nonblack={nonBlack / (double)samples:P0}:lit={nonBlack}/{samples}";
+            }
+            finally
+            {
+                if (useComposition)
+                    gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, (uint)previous[0]);
+            }
             _logger.Info($"[SMOKE] generative {LastGenerativeProbe}");
         }
         catch (Exception ex)

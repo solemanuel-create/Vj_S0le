@@ -16,6 +16,12 @@ Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 - [x] Smoke real 2/2: `webcam=ok:1280x720:...:gate=pass:faults=0`, `SMOKE-SUMMARY` com `render_health=Healthy`, `shutdown clean`, sem `Fatal error 0x80131506`.
 - [ ] Recompilar o `bin/Release` original quando os PIDs 26436/17068 liberarem o DLL (build validada na árvore isolada; veja ADR).
 
+### Smoke generativo — amostragem da composição (2026-12-18, P2)
+- [x] `ProbeGenerative` lê grade 3×3 de blocos 16×16 da composição (religa/restaura `_compositionFbo[0]`) e grava `avg=...:nonblack=...:lit=N/M`; o probe sai de dentro de `DrawGenerative` e passa a rodar depois do frame inteiro, nos caminhos normal e remap (ADR 2026-12-18 e fontes em `REFERENCES.md`).
+- [x] `ProbeNonBlack` aceita `lit=N/M` sem quebrar o `px=` legado dos probes de cor; `GenerativeProbeContractTests` (3 testes) congela amostragem, formato e parser. Suíte Release **250/250**, build Debug 0 avisos/0 erros.
+- [x] Smoke generativo real 2/2: 9/9 modos, `pointcloud` com `lit=283/2304` (era `px=0,0,0`), `generative=ok`, sem `WARN`/`ERROR` novos. Regressões `--smoke-shader` e `--smoke-webcam` ok.
+- [ ] Recompilar o `bin/Release` original quando os PIDs 26436/17068 liberarem (mesma pendência da Fatia 2).
+
 ### Composição por layer e escala de shader (2026-12-15)
 - [x] Tornar o seletor `FX DA LAYER` visível em cada linha da fonte e expor a ordem FRENTE/FUNDO; diferenciar do FX GLOBAL.
 - [x] Persistir escala generativa por layer, com draft de Preview/Take, independente do enquadramento da mídia e do FX global.

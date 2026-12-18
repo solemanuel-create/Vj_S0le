@@ -1805,3 +1805,19 @@ de contraste viraram a linha de base dos itens I1–I9.
 **Notas para o Vj_S0le_0 (Fatia 2):**
 - O crash era **fatal de CLR** (`0x80131506`), não exceção gerenciada: o `try/catch` do callback não podia contê-lo. A defesa é não tocar no buffer quando o app já está fechando — não "capturar melhor".
 - A câmera do smoke entregou **I420** (`{30323449-...}`), exatamente o caminho `TryConvertBufferToBgra` alterado: a correção foi exercitada em hardware real, 2/2 smokes com `shutdown clean`.
+
+---
+
+## 🎯 Probe generativo — detecção de frame por amostragem múltipla (P2, 2026-12-18)
+
+| Fonte | Tipo | O que foi observado | Link |
+|---|---|---|---|
+| **Khronos — glReadPixels (OpenGL 4 Reference Pages)** | Documentação oficial | `glReadPixels` lê um **bloco retangular** de pixels do framebuffer atualmente ligado, com origem no canto inferior esquerdo. Aplicado: trocar a leitura de 1×1 no centro por 9 blocos 16×16 em grade 3×3, sempre sobre o FBO da composição. | https://registry.khronos.org/OpenGL-Refpages/gl4/html/glReadPixels.xhtml |
+| **omacom/omareel — PR #47** | PR de comunidade (readback) | Export saía todo preto porque o `readPixels` rodava com o FBO errado; a correção religa o FBO imediatamente antes da leitura e distingue frame vazio `(0,0,0,0)` de preto opaco `(0,0,0,255)`. Aplicado: bind/restaura explícito de `_compositionFbo[0]` em `finally` e evidência com contagem `lit=N/M` em vez de só média. | https://github.com/omacom/omareel/pull/47 |
+| **EdgeFirstAI/hal — issue #372** | Issue de driver | Um `glReadPixels` 1×1 forçava `glClear` em driver PowerVR — sintoma parecido, causa diferente (limpeza por driver, não amostra errada). Consultado e **descartado** como referente deste bug. | https://github.com/EdgeFirstAI/hal/issues/372 |
+| **GitHub API — busca de issues** | Varredura de comunidade | `glReadPixels black frame detection OpenGL` e `repo:obsproject/obs-studio detect black frame pixel sample` → OBS #3600 trata detecção de cena/blackout, não amostragem de readback; nenhum referente idêntico ao `pointcloud` esparso. | https://api.github.com/search/issues?q=glReadPixels+black+frame+detection+OpenGL |
+| **DuckDuckGo HTML / Bing / Khronos wiki** | Varredura (resultado negativo) | Busca por "VJ software detect black frame average luminance": DuckDuckGo devolveu CAPTCHA, `wikis.khronos.org/opengl/Read_Pixels` retornou 403, Bing não trouxe referente aplicável. Registrado como "pesquisei e não havia nada melhor" — a decisão veio da doc oficial somada ao padrão local de `ProbeFrame`. | https://html.duckduckgo.com/html/?q=VJ+software+detect+black+frame+read+pixels+average+luminance |
+
+**Notas para o Vj_S0le_0 (P2):**
+- O falso negativo tinha **duas causas**: espacial (1 pixel no centro) e temporal (probe dentro de `DrawGenerative`, antes do shader global compor e antes de `feedback`/`pointcloud` acenderem). Mudar só a amostragem deixou 2/9 modos vermelhos; mover o probe para depois do frame inteiro fechou 9/9.
+- `lit=N/M` é contagem inteira: uma fração de 1/2304 que arredonda para "0%" ainda é hit. O legado `px=` continua nos probes de cor do shader (`ProbeIs`) e não foi alterado.
