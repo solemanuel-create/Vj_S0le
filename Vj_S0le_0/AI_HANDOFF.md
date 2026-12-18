@@ -8,10 +8,18 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 
 | Campo | Valor |
 |-------|-------|
-| **Data/Sessao** | 2026-12-18 (Fatia 1 validada no Release; Fatia 2 — crash da webcam no shutdown — corrigida e validada; P2 — probe generativo — fechada) |
-| **Fase Atual** | Diagnóstico consolidado em `DIAGNOSTICO_2026-12-18.md`. Software com fases 0-22 mapeadas (FX/Shaders por camada = Fase 23, proposta); pendências P0 (gates físicos) e P1/P2 (código/estrutura). Fatia 1 (S/G, tela branca e webcam) fechada; Fatia 2 (webcam) fechada; P2 (probe do smoke generativo) fechada. |
-| **Branch/Commits locais** | `main`; `HEAD`/`origin/main` em `8e359c6` no início da P2. Confirme com `git log` antes de continuar. |
-| **Status** | Build Debug 0 avisos/0 erros; suíte Release **250/250** em 2026-12-18. **WIP do usuário preservado:** `Vj_S0le_0/projects/exemplo-shader-trio-reativo.vjs0le.json` (M) e `Vj_S0le_0/projects/backups/` (??) — não commitar. Seções abaixo são histórico por data; o estado vivo é `git status` + `DIAGNOSTICO_2026-12-18.md`. |
+| **Data/Sessao** | 2026-12-18 (P1-8 WASAPI capture opt-in — schema v28; P0-1 Audiosrv diagnosticado; Fatia 1/2 e P2 do opencode fechadas antes) |
+| **Fase Atual** | Diagnóstico consolidado em `DIAGNOSTICO_2026-12-18.md`. Software com fases 0-22 mapeadas (FX/Shaders por camada = Fase 23, proposta); pendências P0 (gates físicos) e P1/P2 (código/estrutura). P1-5/P1-10/P1-6/P1-4/P1-8 concluídos nesta rodada `[IA-devin]` (ver CHANGELOG). |
+| **Branch/Commits locais** | `main`; commits `[IA-devin]` da rodada: `41bc392`, `a48381a`, `cad79f2`, `57527a9`, `54d9b2a` + P1-8 (ver `git log`). Confirme com `git log` antes de continuar. |
+| **Status** | Build Debug 0 avisos/0 erros; suíte **254/254** (Debug — Release app build segue travado pelos `dotnet.exe` elevados 26436/17068). **WIP do usuário preservado:** `Vj_S0le_0/projects/exemplo-shader-trio-reativo.vjs0le.json` (M) e `Vj_S0le_0/projects/backups/` (??) — não commitar. Seções abaixo são histórico por data; o estado vivo é `git status` + `DIAGNOSTICO_2026-12-18.md`. |
+
+### 2026-12-18 — `[IA-devin]` P1-8 WASAPI capture (schema v28) + P0-1 diagnóstico
+
+- **P1-8 entregue:** backend WASAPI shared opt-in via `audio.input_driver` (`"mme"` default = caminho validado; `"wasapi"` = NAudio `WasapiRecorder` shared mode, formato nativo do endpoint). `AudioModule.OpenWasapi/CloseDeviceWasapi/OnWasapiData` converte PCM interleaved nativo (float32/int) → mono float no mesmo funil `_pending` — FFT/LTC/análise intactos. Combo **AUDIO INPUT** no painel de dispositivos + `SetInputDriver` reabre na hora; `InputDeviceNames` lista endpoints WASAPI no modo wasapi. Arg `--audio-driver mme|wasapi` aplicado **depois** de `InitializeAll` (ProjectModule só carrega o arquivo do projeto lá — setar antes é sobrescrito pelo `LoadOrCreate`).
+- **Armadilha NAudio 3.3:** `WasapiCapture` está obsoleto (CS0618) — usar `WasapiRecorderBuilder().WithEventSync().WithDevice(dev).Build()`; o evento `DataAvailable` é `CaptureDataAvailableHandler(ReadOnlySpan<byte>, AudioClientBufferFlags, long devicePosition, long qpcPosition)` — **sem** sender/`WaveInEventArgs`.
+- **Validado em hardware:** `--audio --audio-driver wasapi` → `Input open (wasapi) 'Linha (Studio 24c)' rate=44100 ch=2 fmt=Extensible/32bit` + first buffer + shutdown limpo; `--smoke-audio` segue ok (sintético). Análise é rate-agnostic (`_sampleRate` do endpoint; `Update(deltaTime)` não assume 48k). Suíte 254/254.
+- **P0-1 Audiosrv:** serviço RUNNING; event log mostra 386 crashes `svchost_Audiosrv (audiosrv.dll 0xc0000005)` **entre 2026-11-05 e 10-12 — antigos, sem recorrência**; `--smoke-audio` passa (Studio 24c 48kHz). Mantido como observação no README — não é crash-loop ativo.
+- **Fila P1 restante:** P1-3 (vídeo ~15fps `Lock2D`), P1-9 DMX UI (⚠️ WIP alheio — checar `git log` antes), Fases 15/17/18/20/21, refactors P1-11..14, P1-2 (aguarda decisão do usuário).
 
 ### 2026-12-18 — `[IA-opencode]` Fatias 1 e 2 (S/G e crash da webcam)
 

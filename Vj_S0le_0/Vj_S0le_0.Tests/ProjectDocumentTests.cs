@@ -9,7 +9,7 @@ public class ProjectDocumentTests
     public void SchemaVersion_IsCurrent()
     {
         Assert.Equal(ProjectDocument.CurrentSchemaVersion, new ProjectDocument().SchemaVersion);
-        Assert.Equal(27, ProjectDocument.CurrentSchemaVersion);
+        Assert.Equal(28, ProjectDocument.CurrentSchemaVersion);
     }
 
     [Fact]
@@ -43,6 +43,22 @@ public class ProjectDocumentTests
         Assert.NotNull(back);
         Assert.Equal(-0.35, back!.Scenes[0].Layers[0].SyncOffset, 3);
         Assert.Equal(0.0, back.Scenes[0].Layers[1].SyncOffset);
+    }
+
+    [Fact]
+    public void JsonRoundTrip_PreservesAudioInputDriver()
+    {
+        var doc = new ProjectDocument();
+        Assert.Equal("mme", doc.Audio.InputDriver);
+
+        doc.Audio.InputDriver = "wasapi";
+        var back = ProjectDocument.FromJson(doc.ToJson());
+        Assert.Equal("wasapi", back!.Audio.InputDriver);
+
+        // Projetos antigos (sem a chave) caem no default validado — a
+        // migracao em si e' coberta pelos testes de ProjectStore.
+        var legacy = ProjectDocument.FromJson("{\"schema_version\":27,\"audio\":{}}");
+        Assert.Equal("mme", legacy!.Audio.InputDriver);
     }
 
     [Fact]

@@ -526,8 +526,10 @@ MainWindow.Osc.cs       MainWindow.Output.cs    MainWindow.Help.cs
 > evidência física (`[EXECUTADO]`/`[ESCRITO]`/`[SUPOSTO]` no ROADMAP).
 
 ### P0 — hardware/ambiente (precisam do artista)
-- [ ] **P0-1** `Audiosrv` crash-loop (`audiosrv.dll 0xc0000005`) — restaurar
-      captura MME; critério: `waveInGetNumDevs() > 0` + Studio 24c 15 s sem queda
+- [~] **P0-1** `Audiosrv` crash-loop (`audiosrv.dll 0xc0000005`) — serviço
+      RUNNING e 386 crashes são de nov/2026 (antigos, sem recorrência);
+      `--smoke-audio` passa. Manter observação; critério segue:
+      `waveInGetNumDevs() > 0` + Studio 24c 15 s sem queda
 - [ ] **P0-2** Kinect 1473 × HD UserFacing × áudio — USB separado, mic do
       Kinect desabilitado, `kinect:player` com pessoa acendendo players 1–6
 - [ ] **P0-3** Gate E — wall 2×2 real (`--wall --wall-screens=0,1,2,3` → `wall=ok:cells=4`)
@@ -553,7 +555,9 @@ MainWindow.Osc.cs       MainWindow.Output.cs    MainWindow.Help.cs
       = 1:1 em todos os mp4 do artista; distorção era aspect do rect da
       layer (resolvido por `fit_mode`); sem código a mudar
 - [ ] **P1-9** DMX interop na `LightingConfigWindow` — ⚠️ WIP alheio, coordenar
-- [ ] **P1-8** WASAPI shared p/ captura — ⚠️ risco de regressão no caminho validado
+- [~] **P1-8** WASAPI shared p/ captura — ✅ opt-in `audio.input_driver`
+      (schema v28, MME segue default); validado em smoke real
+      (`--audio --audio-driver wasapi`); falta avaliação em show real
 - [ ] Fase 16 Iluminação — fixture editor, MIDI learn, DDP, validação WLED/node — ⚠️ WIP alheio
 - [ ] Fase 10 — curadoria ISF de terceiros; Fase 12 — LTC com equipamento real
 

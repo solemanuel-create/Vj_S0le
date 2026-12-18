@@ -10,7 +10,7 @@ namespace Vj_S0le_0.Project;
 
 public sealed class ProjectDocument
 {
-    public const int CurrentSchemaVersion = 27;
+    public const int CurrentSchemaVersion = 28;
 
     [JsonPropertyName("schema_version")]
     public int SchemaVersion { get; set; } = CurrentSchemaVersion;
@@ -772,6 +772,15 @@ public sealed class AudioSettings
     /// <summary>Device name match (case-insensitive substring) or index.</summary>
     [JsonPropertyName("input_device")]
     public string InputDevice { get; set; } = "";
+
+    /// <summary>
+    /// Capture backend for reactive audio input (schema v28): "mme" (default,
+    /// winmm waveIn — caminho validado em show) or "wasapi" (NAudio
+    /// WasapiCapture shared mode — reads the endpoint's native mix format,
+    /// no MME resample; opt-in because it is a different capture path).
+    /// </summary>
+    [JsonPropertyName("input_driver")]
+    public string InputDriver { get; set; } = "mme";
 
     /// <summary>Display gain for spectrum bars.</summary>
     [JsonPropertyName("gain")]

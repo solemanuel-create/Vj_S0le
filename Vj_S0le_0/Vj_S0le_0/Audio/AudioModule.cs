@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.InteropServices;
+using NAudio.CoreAudioApi;
+using NAudio.Wave;
 using Vj_S0le_0.Core;
 using Vj_S0le_0.Project;
 
@@ -56,6 +59,11 @@ public sealed class AudioModule : IModule
     private IntPtr[] _headerPointers = Array.Empty<IntPtr>();
     private AudioInterop.WaveInProc? _proc;
     private int _sampleRate = DefaultSampleRate;
+
+    // Backend WASAPI (schema v28, opt-in via audio.input_driver): NAudio
+    // WasapiRecorder em shared mode entrega o formato nativo do endpoint —
+    // sem a resample forçada do MME. O funil _pending/analise e' o mesmo.
+    private WasapiRecorder? _wasapi;
 
     private int _fftSize = 2048;
     private int _builtFftSize = -1;
@@ -132,7 +140,7 @@ public sealed class AudioModule : IModule
 
     public bool Enabled => Settings.Enabled;
     public bool Active => Enabled || _smokeActive;
-    public bool DeviceOpen => _handle != IntPtr.Zero;
+    public bool DeviceOpen => _handle != IntPtr.Zero || _wasapi != null;
     public string SourceState => _smokeActive ? "synthetic" : DeviceOpen ? "device" : "none";
     public string DeviceName { get; private set; } = "";
     public int SampleRate => _sampleRate;
@@ -409,19 +417,48 @@ public sealed class AudioModule : IModule
 
     public string DeviceState => _smokeSource ? "synthetic" : DeviceOpen ? DeviceName : Health == ModuleHealth.Degraded ? "unavailable" : "closed";
 
-    /// <summary>Capture device names as exposed by winmm (MME) for the devices panel.</summary>
+    /// <summary>Capture device names for the devices panel — WASAPI endpoint
+    /// names when input_driver=wasapi, MME names otherwise.</summary>
     public IReadOnlyList<string> InputDeviceNames
     {
         get
         {
             try
             {
+                if (string.Equals(Settings.InputDriver, "wasapi", StringComparison.OrdinalIgnoreCase))
+                    return WasapiInputDeviceNames();
                 var names = new List<string>();
                 foreach (var d in AudioInterop.ListDevices()) names.Add(d.Name);
                 return names;
             }
             catch { return Array.Empty<string>(); }
         }
+    }
+
+    /// <summary>Endpoints WASAPI de captura (DataFlow.Capture, ativos).</summary>
+    private static List<string> WasapiInputDeviceNames()
+    {
+        var names = new List<string>();
+        using var en = new MMDeviceEnumerator();
+        foreach (var d in en.EnumerateAudioEndPoints(DataFlow.Capture, NAudio.CoreAudioApi.DeviceState.Active))
+            names.Add(d.FriendlyName);
+        return names;
+    }
+
+    /// <summary>Troca o backend de captura ("mme"|"wasapi") — reabre o device
+    /// na hora se estiver aberto. Default "mme" = caminho validado.</summary>
+    public void SetInputDriver(string? driver)
+    {
+        driver = string.Equals(driver, "wasapi", StringComparison.OrdinalIgnoreCase) ? "wasapi" : "mme";
+        if (string.Equals(Settings.InputDriver, driver, StringComparison.Ordinal)) return;
+        Settings.InputDriver = driver;
+        _project.MarkDirty("audio-input-driver");
+        if (DeviceOpen)
+        {
+            CloseDevice();
+            OpenDevice();
+        }
+        _logger.Info($"[Audio] input driver -> {driver} (open={DeviceOpen} state={DeviceState})");
     }
 
     /// <summary>Runtime input switch (menu/painel): empty name returns to auto/default.</summary>
@@ -439,7 +476,12 @@ public sealed class AudioModule : IModule
 
     private void OpenDevice()
     {
-        if (_handle != IntPtr.Zero) return;
+        if (_handle != IntPtr.Zero || _wasapi != null) return;
+        if (string.Equals(Settings.InputDriver, "wasapi", StringComparison.OrdinalIgnoreCase))
+        {
+            OpenWasapi();
+            return;
+        }
         try
         {
             var devices = AudioInterop.ListDevices();
@@ -506,6 +548,105 @@ public sealed class AudioModule : IModule
     }
 
     /// <summary>
+    /// WASAPI shared-mode capture (NAudio WasapiRecorder): the endpoint's
+    /// native mix format — typically IEEE float32 at the device rate — so no
+    /// MME-forced 48 kHz resample. Audio flows through the same _pending
+    /// funnel as waveIn; analysis/FFT/LTC are untouched.
+    /// </summary>
+    private void OpenWasapi()
+    {
+        try
+        {
+            MMDevice? dev = null;
+            var want = string.IsNullOrWhiteSpace(_inputMatch) ? Settings.InputDevice : _inputMatch;
+            using (var en = new MMDeviceEnumerator())
+            {
+                if (want.Length > 0)
+                {
+                    foreach (var d in en.EnumerateAudioEndPoints(DataFlow.Capture, NAudio.CoreAudioApi.DeviceState.Active))
+                        if (d.FriendlyName.Contains(want, StringComparison.OrdinalIgnoreCase)) { dev = d; break; }
+                }
+                dev ??= en.GetDefaultAudioEndpoint(DataFlow.Capture, Role.Console);
+            }
+            DeviceName = dev?.FriendlyName ?? "default";
+
+            // NAudio 3.3: WasapiRecorder (substitui o obsoleto WasapiCapture)
+            // — shared mode com o formato nativo do endpoint, sem forcar
+            // WaveFormat (era exatamente o que precisavamos: taxa nativa).
+            var builder = new WasapiRecorderBuilder().WithEventSync();
+            if (dev != null) builder = builder.WithDevice(dev);
+            var cap = builder.Build();
+            _wasapi = cap;
+            cap.DataAvailable += OnWasapiData;
+            _sampleRate = cap.WaveFormat.SampleRate;
+            _captureChannels = cap.WaveFormat.Channels;
+            _ltc.Reset(_sampleRate);
+            cap.StartRecording();
+
+            Health = ModuleHealth.Healthy;
+            LastError = null;
+            _logger.Info($"[Audio] Input open (wasapi) '{DeviceName}' rate={_sampleRate} ch={_captureChannels} fmt={cap.WaveFormat.Encoding}/{cap.WaveFormat.BitsPerSample}bit buffers=native device_rates=n/a");
+        }
+        catch (Exception ex)
+        {
+            _wasapi = null;
+            Health = ModuleHealth.Degraded;
+            LastError = $"wasapi capture: {ex.Message}";
+            _logger.Error("[Audio] WASAPI open failed", ex);
+        }
+    }
+
+    /// <summary>NAudio DataAvailable: interleaved native-format PCM -> mono
+    /// float -> _pending. Same contract as OnWaveIn (never throws outward).</summary>
+    private void OnWasapiData(ReadOnlySpan<byte> buffer, AudioClientBufferFlags flags, long devicePosition, long qpcPosition)
+    {
+        if (_closing || _wasapi == null) return;
+        var fmt = _wasapi.WaveFormat;
+        var bytesPerSample = fmt.BitsPerSample / 8;
+        var channels = Math.Max(1, fmt.Channels);
+        var frames = buffer.Length / (bytesPerSample * channels);
+        if (frames <= 0) return;
+
+        var buf = buffer;
+        var mono = new float[Math.Min(frames, MaxPending)];
+        var written = 0;
+        for (var i = 0; i < frames && written < mono.Length; i++)
+        {
+            double sum = 0;
+            for (var c = 0; c < channels; c++)
+            {
+                var off = (i * channels + c) * bytesPerSample;
+                sum += fmt.Encoding switch
+                {
+                    WaveFormatEncoding.IeeeFloat when bytesPerSample == 4 =>
+                        BitConverter.ToSingle(buf.Slice(off, 4)),
+                    WaveFormatEncoding.Pcm when bytesPerSample == 2 =>
+                        BitConverter.ToInt16(buf.Slice(off, 2)) / 32768.0,
+                    WaveFormatEncoding.Pcm when bytesPerSample == 4 =>
+                        BitConverter.ToInt32(buf.Slice(off, 4)) / 2147483648.0,
+                    WaveFormatEncoding.Pcm when bytesPerSample == 3 =>
+                        ((sbyte)buf[off + 2] << 16 | buf[off + 1] << 8 | buf[off]) / 8388608.0,
+                    _ => 0.0
+                };
+            }
+            mono[written++] = (float)(sum / channels);
+        }
+
+        lock (_sync)
+        {
+            var space = MaxPending - _pendingCount;
+            var copy = Math.Min(written, space);
+            if (copy > 0)
+            {
+                Array.Copy(mono, 0, _pending, _pendingCount, copy);
+                _pendingCount += copy;
+            }
+        }
+        if (System.Threading.Interlocked.Increment(ref _blocksReceived) == 1)
+            _logger.Info("[Audio] First capture buffer received (wasapi)");
+    }
+
+    /// <summary>
     /// Abre o device no formato pedido (taxa + canais) e prepara o ring de
     /// buffers. Devolve false com o codigo MME quando o driver recusa —
     /// quem chama tenta a proxima combinacao (taxa / canais).
@@ -560,6 +701,22 @@ public sealed class AudioModule : IModule
 
     private void CloseDevice()
     {
+        var wasapi = _wasapi;
+        if (wasapi != null)
+        {
+            _wasapi = null;
+            try { wasapi.DataAvailable -= OnWasapiData; } catch { }
+            try { wasapi.StopRecording(); } catch { }
+            try { wasapi.Dispose(); } catch { }
+            _closing = true;
+            var wdeadline = Environment.TickCount + 200;
+            while (System.Threading.Volatile.Read(ref _inCallback) != 0 && Environment.TickCount < wdeadline)
+                System.Threading.Thread.Sleep(1);
+            _closing = false;
+            lock (_sync) { _pendingCount = 0; }
+            _captureChannels = 1;
+            _logger.Info("[Audio] WASAPI input closed");
+        }
         if (_handle == IntPtr.Zero) return;
         try
         {

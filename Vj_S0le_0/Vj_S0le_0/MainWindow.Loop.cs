@@ -67,6 +67,11 @@ public partial class MainWindow
         try
         {
             _modules.InitializeAll();
+            // --audio-driver precisa rodar DEPOIS do InitializeAll: o
+            // ProjectModule so carrega o arquivo do projeto ali dentro —
+            // setar antes seria sobrescrito pelo LoadOrCreate.
+            if (_audioDriverArg != null)
+                _audio?.SetInputDriver(_audioDriverArg == "wasapi" ? "wasapi" : "mme");
             CaptureSmokeProjectSnapshot();
             if (_uvRemapArg && _advancedOutput != null)
             {

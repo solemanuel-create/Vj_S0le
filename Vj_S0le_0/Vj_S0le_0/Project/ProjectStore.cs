@@ -272,6 +272,9 @@ public sealed class ProjectStore
             // v26 -> v27: osc.timetag defaults false through the
             // deserializer (immediate OSC 1.0 messages preserved), so
             // nothing to backfill.
+            // v27 -> v28: audio.input_driver defaults "mme" through the
+            // deserializer (validated waveIn path preserved), so nothing
+            // to backfill.
             doc.SchemaVersion++;
         }
         doc.AppVersion = "0.25.0-floating-panels";

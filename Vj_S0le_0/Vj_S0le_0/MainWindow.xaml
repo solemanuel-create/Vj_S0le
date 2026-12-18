@@ -2288,7 +2288,14 @@
                     <ComboBox x:Name="MidiOutCombo" Margin="0,2,0,6"
                               Background="#FF1B1B22" Foreground="{StaticResource Text}"
                               SelectionChanged="MidiOutCombo_SelectionChanged" ToolTip="Dispositivo MIDI de saída (feedback/clock)"/>
-                    <TextBlock Text="AUDIO INPUT (captura / MME)" Style="{StaticResource Lbl}"/>
+                    <TextBlock Text="AUDIO INPUT" Style="{StaticResource Lbl}"/>
+                    <ComboBox x:Name="AudioInDriverCombo" Margin="0,2,0,4"
+                              Background="#FF1B1B22" Foreground="{StaticResource Text}"
+                              SelectionChanged="AudioInDriverCombo_SelectionChanged"
+                              ToolTip="Backend de captura do áudio reativo: MME/waveIn (validado em show, força 48k) ou WASAPI shared (taxa nativa do endpoint, sem resample MME)">
+                        <ComboBoxItem Content="MME / waveIn (validado)" Tag="mme"/>
+                        <ComboBoxItem Content="WASAPI shared (nativo)" Tag="wasapi"/>
+                    </ComboBox>
                     <ComboBox x:Name="AudioInCombo" Margin="0,2,0,6"
                               Background="#FF1B1B22" Foreground="{StaticResource Text}"
                               SelectionChanged="AudioInCombo_SelectionChanged" ToolTip="Dispositivo de entrada de áudio (captura/análise)"/>
@@ -2296,7 +2303,7 @@
                     <Button x:Name="DevNdiOutBtn" Style="{StaticResource PanelBtn}" Margin="0,2,0,0"
                             HorizontalContentAlignment="Left" Click="DevNdiOut_Click"
                             ToolTip="Transmite o program output (composição limpa, sem overlays) como fonte NDI na rede"/>
-                    <TextBlock Text="driver de captura: MME compartilhado — ASIO requer driver nativo (fase futura)"
+                    <TextBlock Text="ASIO de captura requer driver nativo (fase futura)"
                                Foreground="{StaticResource Muted}" FontSize="9" TextWrapping="Wrap" Margin="0,0,0,8"/>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                         <Button x:Name="DevPianoBtn" Style="{StaticResource PanelBtn}" Margin="0,0,10,0"

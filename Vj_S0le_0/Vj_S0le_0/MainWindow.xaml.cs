@@ -102,6 +102,7 @@ public partial class MainWindow : System.Windows.Window
     private string? _smokeAudioStatus;
     private string? _audioInSpec;
     private bool _audioArg;
+    private string? _audioDriverArg;
     private bool _smokePiano;
     private bool _smokePianoDone;
     private Vj_S0le_0.Kinect.KinectModule? _kinect;
@@ -1774,6 +1775,10 @@ public partial class MainWindow : System.Windows.Window
                 _shaderDirArg = args[++i];
             else if (a.StartsWith("--shader-dir=", StringComparison.OrdinalIgnoreCase))
                 _shaderDirArg = a.Split('=', 2)[1];
+            else if (a.Equals("--audio-driver", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+                _audioDriverArg = args[++i].Trim().ToLowerInvariant();
+            else if (a.StartsWith("--audio-driver=", StringComparison.OrdinalIgnoreCase))
+                _audioDriverArg = a.Split('=', 2)[1].Trim().ToLowerInvariant();
             else if (a.Equals("--audio", StringComparison.OrdinalIgnoreCase))
                 _audioArg = true;
             else if (a.Equals("--audio-in", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)

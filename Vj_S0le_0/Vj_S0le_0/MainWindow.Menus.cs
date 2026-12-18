@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using Button = System.Windows.Controls.Button;
@@ -56,6 +57,12 @@ public partial class MainWindow
             MidiInCombo.SelectedItem = string.IsNullOrWhiteSpace(_midi?.Settings.InputDevice) ? "(auto)" : _midi.Settings.InputDevice;
             MidiOutCombo.SelectedItem = string.IsNullOrWhiteSpace(_midi?.Settings.OutputDevice) ? "(auto)" : _midi.Settings.OutputDevice;
             AudioInCombo.SelectedItem = string.IsNullOrWhiteSpace(_audio?.Settings.InputDevice) ? "(padrão)" : _audio.Settings.InputDevice;
+            if (AudioInDriverCombo != null)
+            {
+                var drv = string.Equals(_audio?.Settings.InputDriver, "wasapi", StringComparison.OrdinalIgnoreCase) ? "wasapi" : "mme";
+                foreach (var item in AudioInDriverCombo.Items.OfType<ComboBoxItem>())
+                    if (string.Equals(item.Tag as string, drv, StringComparison.Ordinal)) { item.IsSelected = true; break; }
+            }
         }
         finally { _devicesPopulating = false; }
         RefreshDeviceButtons();
@@ -105,6 +112,24 @@ public partial class MainWindow
     {
         if (_devicesPopulating || AudioInCombo.SelectedItem is not string name) return;
         _audio?.SetInputDevice(name == "(padrão)" ? "" : name);
+    }
+
+    // Driver de captura (schema v28): "mme" = waveIn validado, "wasapi" =
+    // NAudio WasapiCapture shared mode na taxa nativa do endpoint.
+    private void AudioInDriverCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_devicesPopulating || AudioInDriverCombo.SelectedItem is not ComboBoxItem item) return;
+        var driver = item.Tag as string ?? "mme";
+        _audio?.SetInputDriver(driver);
+        // A lista de dispositivos muda de backend (nomes MME != endpoints WASAPI).
+        _devicesPopulating = true;
+        try
+        {
+            AudioInCombo.ItemsSource = new[] { "(padrão)" }.Concat(_audio?.InputDeviceNames ?? (IReadOnlyList<string>)Array.Empty<string>()).ToList();
+            AudioInCombo.SelectedItem = "(padrão)";
+        }
+        finally { _devicesPopulating = false; }
+        StatusText.Text = $"Status: captura {(driver == "wasapi" ? "WASAPI (taxa nativa)" : "MME / waveIn")}";
     }
 
     /// <summary>
