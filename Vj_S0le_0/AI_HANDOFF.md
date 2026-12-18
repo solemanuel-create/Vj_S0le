@@ -8,10 +8,18 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 
 | Campo | Valor |
 |-------|-------|
-| **Data/Sessao** | 2026-12-18 (playlist de pasta schema v29 — Fase 22 fechada; antes: P1-8 WASAPI, P0-1, P1-3 NV12 pitch, UX chips) |
+| **Data/Sessao** | 2026-12-18 (GEOMETRY v3: tesseract 4D + Metatron; antes: playlist de pasta schema v29 — Fase 22 fechada; P1-8 WASAPI, P0-1, P1-3 NV12 pitch, UX chips) |
 | **Fase Atual** | Diagnóstico consolidado em `DIAGNOSTICO_2026-12-18.md`. Software com fases 0-22 mapeadas (FX/Shaders por camada = Fase 23, proposta); pendências P0 (gates físicos) e P1/P2 (código/estrutura). P1-5/P1-10/P1-6/P1-4/P1-8/P1-3 concluídos; **Fase 22 completa** (audio_enabled + sync_offset + playlist_dir). |
 | **Branch/Commits locais** | `main`; commits `[IA-devin]` da rodada: `db64aed`…`db87da7`, `fb9e9a9`, `643e0e5`, `5e1b9ca` + playlist (ver `git log`). Confirme com `git log` antes de continuar. |
 | **Status** | Build Debug+Release 0 avisos/0 erros; suíte **259/259**. `bin/Release` destravado (dotnet.exe elevados mortos via UAC). **WIP do usuário preservado:** `Vj_S0le_0/projects/exemplo-shader-trio-reativo.vjs0le.json` (M) e `Vj_S0le_0/projects/backups/` (??) — não commitar. Seções abaixo são histórico por data; o estado vivo é `git status` + `DIAGNOSTICO_2026-12-18.md`. |
+
+### 2026-12-18 — `[IA-devin]` GEOMETRY v3: tesseract 4D + Metatron + Flower of Life
+
+- **Pedido do usuário:** "aprimorar o shader de geometria — mais psicodélico andino, fractais geométricos tipo Metatron e hipercubos tridimensionais". Pesquisa em shader.gallery (tesseract), bostelk/hypercube.glsl, Wolfram Metatron, ISF Metatron, eskdale Flower of Life — tudo em REFERENCES.md.
+- **`GeometrySource` reescrito** (só GLSL embutido em `GenerativeModule.cs`, zero C#): **tesseract** 16 vértices por bits + 32 arestas `i±2^k` + `rot4` (xy/zw/xw) + `proj4` (4D→3D divide por w → 2D fraca, brilho por `TW`); **platônicos** cubo/ouro + octaedro/magenta + icosaedro/φ; **flower of life** axial i²+ij+j²≤2 (19 círculos + arestas forward); **sierpinski** 3 níveis; **mandala-sol andina** no lugar do sol; nebula `gfbm`.
+- **Contrato de bandas intacto:** LOW=cor/hue+respiração, MID=fragmentação+rotação, HI=wobble, `beat_phase`=anel.
+- **Armadilhas para futuras IAs:** (1) **marshal OpenGL falha com não-ASCII dentro da string GLSL** — "Cannot marshal: Encountered unmappable character"; comentários dentro do `@"..."` precisam ser ASCII puro (o bloco C# acima pode ter acento, a string não). (2) `smoke-generative` marca `fail` por `pointcloud` `px=0,0,0` **pré-existente** (sem kinect) — não é regressão; avaliar `geometry` pelo probe individual (`compile ok` + `nonblack`).
+- **Validado:** `compile ok mode=geometry`, probe `avg=28,1 nonblack=39% lit=894/2304`, `fps_avg=31,43`; suíte **259/259**; build Debug+Release 0/0.
 
 ### 2026-12-18 — `[IA-devin]` PLAYLIST DE PASTA (schema v29) — Fase 22 fechada
 

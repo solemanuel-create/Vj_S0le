@@ -1836,3 +1836,24 @@ de contraste viraram a linha de base dos itens I1–I9.
 **Notas para o Vj_S0le_0 (P2):**
 - O falso negativo tinha **duas causas**: espacial (1 pixel no centro) e temporal (probe dentro de `DrawGenerative`, antes do shader global compor e antes de `feedback`/`pointcloud` acenderem). Mudar só a amostragem deixou 2/9 modos vermelhos; mover o probe para depois do frame inteiro fechou 9/9.
 - `lit=N/M` é contagem inteira: uma fração de 1/2304 que arredonda para "0%" ainda é hit. O legado `px=` continua nos probes de cor do shader (`ProbeIs`) e não foi alterado.
+
+---
+
+## 🧊 Modo generativo `geometry` v3 — tesseract 4D + Metatron + Flower of Life (2026-12-18)
+
+Pedido do usuário: "mais psicodélico andino, fractais geométricos tipo Metatron e hipercubos tridimensionais". Pesquisa de referentes antes de implementar (regra de ouro).
+
+| Fonte | Tipo | O que foi observado | Link |
+|---|---|---|---|
+| **shader.gallery — Tesseract** | Shader GLSL de referência | Hipercubo 4D em #version 120: 16 vértices por bits, arestas entre vértices que diferem em 1 bit, **rotação nos 6 planos 4D** e projeção 4D→3D→2D com divisão pela coordenada w (perspectiva real da 4ª dimensão, não só escala). Arestas "mais perto" em w ficam mais brilhantes — adotado como `TW[]`/`bright`. | https://www.shader.gallery/edit/hypercube/ |
+| **bostelk — hypercube.glsl (gist)** | Gist GLSL | Helpers `mat4 rot4xy/yz/zx/xw/yw/zw` — confirma que rotação 4D é composição de rotações de plano; adotado o subconjunto xy/zw/xw em `vec4` puro (sem mat4, mais barato p/ 16 vértices). | https://gist.github.com/bostelk |
+| **Wolfram — Cubo de Metatron / solids from 13 circles** | Demo interativa | 13 círculos geram os 5 sólidos platônicos; a leitura VJ é: **cubo + octaedro + icosaedro sobrepostos** = a "firma" geométrica sagrada. Adotado como composto de 3 wireframes com cores distintas e rotações em sentidos opostos. | https://demonstrations.wolfram.com/MetatronsCube/ |
+| **ISF.video — Metatron** | Shader ISF | Transições tetraedro→dodecaedro com linhas de construção — confirma que morph entre platônicos é viável; **morph real rejeitado** (custo de interpolar topologia em GLSL 120 não compensa; composto sobreposto dá o mesmo impacto visual). | https://www.isf.video/ |
+| **eskdale.net — Flower of Life** | Artigo/técnica | Flower of Life = reticulado hexagonal axial com centros em i²+ij+j²≤2 (19 círculos); as linhas do "Cubo de Metatron" são as arestas do padrão. Adotado como trama axial 2D com arestas só nos 3 sentidos forward (cada linha 1×, sem duplicatas). | https://eskdale.net/ |
+| **Michael Walczyk — polychora writeup** | Artigo técnico | Celhas do hipercubo: o cubo "interno" está "mais fundo em w" — valida a leitura de `w` como profundidade e a cor por `TW[i]` (near/far na 4ª dimensão). | https://michaelwalczyk.com/blog/hypercube/ |
+
+**Decisões e trade-offs:**
+- **GLSL 120 estrito mantido:** sem `bitwise` (o XOR de vértices do tesseract vira `i ± 2^k` com `mod/floor`), arrays com tamanho constante, loops com bounds fixos — mesmo padrão dos outros modos.
+- **Custo:** ~60 arestas de `sdSeg` por pixel (32 tesseract + 36 platônicos + ~80 flower + 9 sierpinski) + 1 `gfbm` — roda a 30+ fps no smoke (`fps_avg=31,43`, `render_ms_avg=0,98`). Se pesar em GPUs fracas, o knob é `u_detail`/`u_symmetry` ou desligar a camada.
+- **Contrato de bandas preservado:** LOW=cor/hue+respiração+tamanho, MID=fragmentação de arestas (`edgeOn` por hash) + velocidade de rotação, HI=wobble de projeção, `beat_phase` = anel de compasso.
+- **Armadilha registrada:** o marshal OpenGL **falha com "unmappable character"** se o GLSL contiver não-ASCII (acentos em comentários) — o bloco `GeometrySource` foi sanitizado para ASCII puro (acentos viraram `?`/transliteração só nos comentários internos da string).
