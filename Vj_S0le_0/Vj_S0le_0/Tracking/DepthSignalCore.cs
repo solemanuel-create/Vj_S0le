@@ -64,6 +64,20 @@ public sealed class DepthSignalCore
     /// clamp(células válidas da zona / células da zona × 3).</summary>
     public readonly float[] ZoneLevel = new float[SignalZones.Count];
 
+    public int Width => _w;
+    public int Height => _h;
+    public long Revision => _tick;
+    public bool HasFrame => _primed;
+
+    /// <summary>Copies proximity into GL texture order, with the bottom row first.</summary>
+    public bool CopyProximityBottomUp(byte[] destination)
+    {
+        if (!_primed || destination == null || destination.Length < _count) return false;
+        for (var y = 0; y < _h; y++)
+            Array.Copy(_near, y * _w, destination, (_h - 1 - y) * _w, _w);
+        return true;
+    }
+
     public DepthSignalCore(int width = 80, int height = 60)
     {
         _w = Math.Max(8, width);
@@ -176,6 +190,7 @@ public sealed class DepthSignalCore
     public void Reset()
     {
         _primed = false;
+        _tick++;
         _centerPrimed = false;
         _smoothCx = _smoothCy = 0.5f;
         Array.Clear(_prevNear, 0, _prevNear.Length);

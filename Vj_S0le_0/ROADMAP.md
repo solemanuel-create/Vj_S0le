@@ -598,7 +598,7 @@ RGBD, volumetria, point clouds.
 
 **Pendente (hardware/próximas iterações):**
 - [ ] **RGBD real**: modo `kinect:rgbd` no bridge (cor alinhada à profundidade via `NuiImageGetColorPixelCoordinatesFromDepthPixelAtResolution` — API já usada no pointcloud-color) — exige rebuild do KinectBridge + validação com sensor
-- [ ] **Textura de profundidade p/ shaders**: upload da grade de proximidade como `u_depth` (hoje só escalares `u_kinect_*`/`u_tracking_*`) — habilitaria fog/oclusão/volumetria dirigida por depth real
+- [x] **Textura de profundidade p/ shaders**: `u_depth` recebe a grade de proximidade rawdepth e `u_depth_on` indica disponibilidade. `depth-fog.fs` demonstra o uso. Testes e smoke sintético passaram. Validar com Kinect físico permanece pendente.
 - [ ] Volumetria com march de raio real (raymarch com early-out) se a névoa procedural não bastar — avaliar custo na GPU alvo
 - [ ] Point cloud a partir de frames depth reais (não só sinais) — depende do `u_depth` acima
 
@@ -631,7 +631,7 @@ Saída em 3ª/4ª tela e muro de vídeo (ex.: 2x2).
 **Pendente (gates):**
 - [x] Wall controller UI dedicada — seção `// WALL` no inspector atribui cena por célula (além de JSON/args `--wall-scenes`)
 - [x] Overlays generative/shader por célula (mesmo modo global, clipado por scissor)
-- [ ] Overlays globais por célula (generative/shader/piano hoje só no modo single-view)
+- [x] Overlays generativo e shader por célula já são renderizados no wall. O piano permanece como diagnóstico fora da saída de programa.
 - [ ] Edge blending/warp por célula para projeções físicas
 - [ ] Validação com 3-4 telas reais (máquina atual tem 2)
 - [ ] Modo "uma imagem única" espelhada vs. cena por célula
@@ -657,7 +657,7 @@ Inspirada no `solemanuel-create/Circle-000` (Ctrl-v-0, openFrameworks): um frame
 **Pendente:**
 - [ ] Validação ao vivo com pessoa real (webcam/kinect) — coerência dos sinais em cena
 - [ ] Perna de áudio: motor de síntese interno (ASIO) como no Ctrl-v-0 — backlog P2 (depende de áudio-out)
-- [ ] Zona→nota no PianoModule (mapear zonas 3×2 para graus da escala) — candidato natural seguinte
+- [x] Zona→nota no PianoModule: preset 3×2 mapeia os seis pads para graus da escala. Trocar a grade ou escala libera notas mantidas; testes cobrem o mapeamento.
 - [ ] Multi-fonte com troca por tecla já existe via `// TRACKING` source; baralho de retângulos com reseed (`r`/`a` do Ctrl-v-0) como preset generativo — avaliar
 
 ### Fase 22 — Video local com áudio (clip A/V)

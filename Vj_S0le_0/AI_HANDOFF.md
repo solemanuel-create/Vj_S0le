@@ -800,6 +800,10 @@ Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
 
 ## 💡 Sugestões
 
+- Validar `depth-fog.fs` com Kinect rawdepth real e registrar latência, orientação e disponibilidade da textura. Conferir o preset 3×2 com uma saída MIDI real.
+- Avaliar prévias de FX e o comportamento de cadeias por layer antes de alterar o schema de projetos existentes.
+
+
 - **Interface:** validar a leitura em 768p e 125% de escala. Avaliar uma opção de tamanho de texto ajustável após a validação do artista.
 
 - **Playlist de pasta — extensões possíveis (2026-12-18):** (1) ordem `random`/`backward` além da sequencial; (2) playlist montada do MEDIA BANK em vez de pasta no disco; (3) crossfade entre clipes consecutivos da playlist (hoje é corte seco no fim da região); (4) indicador na transport bar de "clip X de N da playlist".

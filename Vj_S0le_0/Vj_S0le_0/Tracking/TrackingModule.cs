@@ -88,6 +88,15 @@ public sealed class TrackingModule : IModule
     /// <summary>Blobs detectados no último frame webcam_motion (0 nas demais fontes).</summary>
     public int BlobCount { get; private set; }
     /// <summary>Fase 21 — barramento de sinais (envelopes prontos p/ consumo).</summary>
+    /// <summary>Depth texture is available only for a raw-depth stream or injected test frame.</summary>
+    public bool HasDepthTexture => Enabled && Source == "kinect_depth" && Status == "kinect_depth:tracking"
+        && _depthCore.HasFrame && (_injectedMode || (_depthSource != null
+            && KinectMediaSource.ParseMode(_depthSource.Uri) == "rawdepth"));
+    public int DepthTextureWidth => _depthCore.Width;
+    public int DepthTextureHeight => _depthCore.Height;
+    public long DepthTextureRevision => _depthCore.Revision;
+    public bool CopyDepthTexture(byte[] destination) => HasDepthTexture && _depthCore.CopyProximityBottomUp(destination);
+
     public SignalBusCore Bus => _bus;
 
     public string Name => "Tracking";

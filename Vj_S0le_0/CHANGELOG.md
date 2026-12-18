@@ -4,6 +4,10 @@ Historico de mudancas no formato Keep a Changelog.
 
 ## [Unreleased]
 
+### Added
+
+- **Profundidade e piano (`[IA-codex]`):** textura `u_depth` para rawdepth, shader `depth-fog.fs` e preset de seis zonas 3×2. Mudanças de grade ou escala liberam notas mantidas. Suíte Release 264/264 e smoke de tracking simulado aprovados. Kinect físico ainda precisa de validação.
+
 ### Changed
 
 - **Legibilidade e organização da interface (`[IA-codex]`):** ampliados textos e títulos, revisados rótulos em português, contrastes dos seletores e distribuição dos painéis. Efeitos e linha do tempo agora ocupam abas independentes. Os efeitos exibem nomes e descrições em português. Verificação visual em Windows e 261 testes Release aprovados.

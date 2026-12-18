@@ -35,7 +35,7 @@ public sealed class PianoModule : IModule
     /// <summary>Grid presets from many-small to few-huge squares.</summary>
     public static readonly (int X, int Y)[] GridPresets =
     {
-        (12, 9), (8, 6), (6, 4), (4, 3)
+        (12, 9), (8, 6), (6, 4), (4, 3), (3, 2)
     };
 
     private readonly ProjectModule _project;
@@ -395,6 +395,27 @@ public sealed class PianoModule : IModule
         return true;
     }
 
+    /// <summary>Sets the pad grid, releasing held notes before remapping.</summary>
+    public bool SetGridSize(int x, int y)
+    {
+        x = Math.Clamp(x, 1, 16);
+        y = Math.Clamp(y, 1, 16);
+        if (Settings.GridX == x && Settings.GridY == y) return false;
+        Settings.GridX = x;
+        Settings.GridY = y;
+        RebuildPads();
+        _project.MarkDirty("piano-grid");
+        return true;
+    }
+
+    /// <summary>Maps pads from bottom left to top right through scale degrees.</summary>
+    public static int NoteForPad(int root, int[] intervals, int index)
+    {
+        if (intervals == null || intervals.Length == 0 || index < 0) return -1;
+        var note = (long)root + (long)(index / intervals.Length) * 12 + intervals[index % intervals.Length];
+        return note is >= 0 and <= 127 ? (int)note : -1;
+    }
+
     private static string NormalizeScaleName(string? name)
     {
         var n = (name ?? "").Trim().ToLowerInvariant().Replace(" ", "_").Replace("-", "_");
@@ -471,6 +492,12 @@ public sealed class PianoModule : IModule
 
     private void RebuildPads()
     {
+        // Note-off must use the old note mapping before arrays are replaced.
+        if (_on.Length > 0)
+        {
+            AllNotesOff("grid-or-scale-change");
+            ResetPadState();
+        }
         var settings = Settings;
         var gx = Math.Clamp(settings.GridX, 1, 16);
         var gy = Math.Clamp(settings.GridY, 1, 16);
@@ -511,8 +538,7 @@ public sealed class PianoModule : IModule
         var silent = 0;
         for (var i = 0; i < count; i++)
         {
-            var octave = i / scale.Intervals.Length;
-            var note = root + octave * 12 + scale.Intervals[i % scale.Intervals.Length];
+            var note = NoteForPad(root, scale.Intervals, i);
             if (note < 0 || note > 127)
             {
                 note = -1;

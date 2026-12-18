@@ -2091,3 +2091,9 @@ O seletor existente passa a agrupar modos por categoria e apresentar descriçõe
 ## 2026-12-18 — Organização dos controles da composição
 
 Manter os monitores de prévia e programa lado a lado. Separar efeitos e linha do tempo em abas no painel inferior para dar largura aos controles. Usar títulos em português e tipografia consistente nos estilos e controles dinâmicos. Os identificadores internos e a renderização permanecem inalterados. Validar a legibilidade em diferentes escalas de DPI com o artista.
+
+## 2026-12-18 — Profundidade nos shaders e piano 3×2
+
+A grade de proximidade do rastreador rawdepth é disponibilizada como `u_depth` em uma unidade de textura dedicada. O upload ocorre quando a revisão do frame muda, com linhas invertidas para coordenadas GL e alinhamento de um byte. `u_depth_on` sinaliza indisponibilidade. A câmera de imagem comum não é tratada como profundidade. O shader de exemplo e os testes usam dados simulados; a validação física continua aberta.
+
+O piano reutiliza a escala e os controles existentes. O preset 3×2 distribui graus pelos pads e libera notas antes de reconstruir o teclado, evitando notas presas após mudanças. Os presets anteriores permanecem disponíveis.

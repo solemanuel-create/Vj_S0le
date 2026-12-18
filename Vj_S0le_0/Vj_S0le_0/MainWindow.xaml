@@ -2182,6 +2182,9 @@
                                     <Button x:Name="PianoGridPlusBtn" Content="+" Style="{StaticResource PanelBtn}" Padding="7,1" FontSize="12" Click="PianoGridBtn_Click" Tag="plus" ToolTip="Quadrados maiores (menos casas)"/>
                                 </StackPanel>
                             </DockPanel>
+                            <Button Content="6 zonas (3 × 2)" Style="{StaticResource SegBtn}" Margin="0,4,0,0"
+                                    HorizontalAlignment="Left" Click="PianoSixZonesBtn_Click"
+                                    ToolTip="Divide a câmera em seis zonas. As notas seguem a escala da esquerda para a direita, começando na linha inferior."/>
                             <Button x:Name="PianoScaleBtn" Content="ESCALA: pentatonic" Style="{StaticResource PanelBtn}" Padding="6,2" Margin="0,4,0,0" FontSize="12" Click="PianoScaleBtn_Click"
                                     ToolTip="Trocar a escala do piano (pentatonic, dorian, harmonic minor, yaman/indiana...) — ou teclas [ ] com o piano ligado"/>
                                 </StackPanel>

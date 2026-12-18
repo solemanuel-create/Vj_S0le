@@ -408,6 +408,9 @@ void main()
     private ShaderModule? _shader;
     private GenerativeModule? _generative;
     private Vj_S0le_0.Tracking.TrackingModule? _tracking;
+    private readonly uint[] _depthTexture = new uint[1];
+    private byte[]? _depthPixels;
+    private long _depthUploadedRevision = -1;
 
     private uint _shaderProgram;
     private int _shaderBuiltRevision = -1;
@@ -2005,6 +2008,7 @@ void main()
             }
         }
         SetShaderUniform(gl, "u_video_on", videoTex != 0 ? 1f : 0f);
+        BindDepthTexture(gl);
         // u_cam_on: só fontes de câmera (webcam/NDI/Kinect) — a fusão
         // câmera↔shader dos .fs usa este sinal, não o feed de arquivo.
         var camOn = _genVideoSrc is WebcamMediaSource or KinectMediaSource or NdiMediaSource ? 1f : 0f;
@@ -2116,6 +2120,47 @@ void main()
         }
     }
 
+    // Upload only on new depth frames, and only for shaders that request it.
+    private void BindDepthTexture(OpenGL gl)
+    {
+        var available = _tracking is { HasDepthTexture: true };
+        SetShaderUniform(gl, "u_depth_on", available ? 1f : 0f);
+        if (!_shaderUniforms.TryGetValue("u_depth", out var loc) || loc < 0) return;
+        if (!available || _tracking == null)
+        {
+            gl.Uniform1(loc, 0);
+            return;
+        }
+        var width = _tracking.DepthTextureWidth;
+        var height = _tracking.DepthTextureHeight;
+        gl.ActiveTexture(OpenGL.GL_TEXTURE3);
+        if (_depthTexture[0] == 0)
+        {
+            gl.GenTextures(1, _depthTexture);
+            gl.BindTexture(OpenGL.GL_TEXTURE_2D, _depthTexture[0]);
+            gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_MIN_FILTER, OpenGL.GL_LINEAR);
+            gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_MAG_FILTER, OpenGL.GL_LINEAR);
+            gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_WRAP_S, OpenGL.GL_CLAMP_TO_EDGE);
+            gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_WRAP_T, OpenGL.GL_CLAMP_TO_EDGE);
+            _depthUploadedRevision = -1;
+        }
+        else gl.BindTexture(OpenGL.GL_TEXTURE_2D, _depthTexture[0]);
+        if (_depthUploadedRevision != _tracking.DepthTextureRevision)
+        {
+            if (_depthPixels == null || _depthPixels.Length != width * height) _depthPixels = new byte[width * height];
+            if (_tracking.CopyDepthTexture(_depthPixels))
+            {
+                gl.PixelStore(OpenGL.GL_UNPACK_ALIGNMENT, 1);
+                gl.TexImage2D(OpenGL.GL_TEXTURE_2D, 0, OpenGL.GL_LUMINANCE, width, height, 0,
+                    OpenGL.GL_LUMINANCE, OpenGL.GL_UNSIGNED_BYTE, _depthPixels);
+                gl.PixelStore(OpenGL.GL_UNPACK_ALIGNMENT, 4);
+                _depthUploadedRevision = _tracking.DepthTextureRevision;
+            }
+        }
+        gl.Uniform1(loc, 3);
+        gl.ActiveTexture(OpenGL.GL_TEXTURE0);
+    }
+
     private void CacheShaderUniforms(OpenGL gl, uint program, ShaderModule shader)
     {
         string[] names =
@@ -2134,7 +2179,7 @@ void main()
             "u_sig_energy", "u_sig_density", "u_sig_speed", "u_sig_coherence", "u_sig_ambient",
             "u_sig_zone[0]", "u_sig_zone[1]", "u_sig_zone[2]",
             "u_sig_zone[3]", "u_sig_zone[4]", "u_sig_zone[5]",
-            "u_video", "u_video_on",
+            "u_video", "u_video_on", "u_depth", "u_depth_on",
             "TIME", "RENDERSIZE", "DATE", "PASSINDEX",
             "iTime", "iFrame", "iDate", "iResolution"
         };
@@ -5161,6 +5206,11 @@ void main()
                 DeleteLayerGenTarget(gl, layerGen);
             _layerGenTargets.Clear();
             DeleteCrossfadeFbos(gl);
+            if (_depthTexture[0] != 0)
+            {
+                gl.DeleteTextures(1, _depthTexture);
+                _depthTexture[0] = 0;
+            }
             if (_pianoFeedTex[0] != 0)
             {
                 gl.DeleteTextures(1, _pianoFeedTex);

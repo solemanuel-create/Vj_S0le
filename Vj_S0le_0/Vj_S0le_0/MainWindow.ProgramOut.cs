@@ -597,6 +597,14 @@ public partial class MainWindow
         }
     }
 
+    private void PianoSixZonesBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_piano == null) return;
+        _piano.SetGridSize(3, 2);
+        if (PianoGridText != null) PianoGridText.Text = "3x2";
+        StatusText.Text = "Status: piano com seis zonas";
+    }
+
     private void PianoScaleBtn_Click(object sender, RoutedEventArgs e)
     {
         if (_piano == null) return;

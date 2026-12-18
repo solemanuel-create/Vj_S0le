@@ -1869,3 +1869,13 @@ Pedido do usuário: "mais psicodélico andino, fractais geométricos tipo Metatr
 - [Microsoft Learn — Accessible text requirements](https://learn.microsoft.com/en-us/windows/apps/design/accessibility/accessible-text-requirements), documentação pública. Recomenda atenção ao tamanho, contraste e escala do texto. Orientou a revisão dos estilos e rótulos.
 - [MaterialDesignInXamlToolkit — Overriding font size](https://github.com/MaterialDesignInXAML/MaterialDesignInXamlToolkit/discussions/3603), discussão pública. Os estilos dos controles podem definir tamanhos próprios, então a revisão incluiu XAML e controles criados em C#.
 - [Resolume — Preferences](https://resolume.com/support/en/preferences), documentação pública. Referência de organização de preferências de operação. Nenhum código foi reutilizado.
+
+## 2026-12-18 — Profundidade e zonas
+
+- [Resolume — Effects](https://resolume.com/support/effects), documentação pública. Descreve aplicação de efeitos em diferentes níveis da composição.
+- [TouchDesigner — MIDI](https://docs.derivative.ca/MIDI), documentação pública. Apresenta o fluxo de entrada MIDI para controle de parâmetros.
+- [Chroemli](https://github.com/lodsb/chroemli), projeto aberto. A referência ajudou a considerar o ciclo de notas mantidas ao mudar o mapeamento.
+- [OpenTK — Textures](https://github.com/opentk/opentk.net/blob/docfx/learn/chapter1/5-textures.md), tutorial público. Demonstra associação de texturas e unidades do sampler.
+- [Khronos — OpenGL 4.4](https://registry.khronos.org/OpenGL/specs/gl/glspec44.core.pdf), especificação pública. O alinhamento de linhas orientou o upload da grade de um byte por amostra.
+
+Nenhum código externo foi incorporado.
