@@ -507,7 +507,71 @@ MainWindow.Osc.cs       MainWindow.Output.cs    MainWindow.Help.cs
 | 13 | Videoarte | ✅ Concluida | Transporte once/loop/pingpong, in/out, velocidade e seek (smoke videoart ok) |
 | 14 | Videodanca | ✅ Concluída (base) | Tracking `webcam_motion` (blob tracker) + `kinect_skeleton` validados fisicamente; uniforms `u_tracking_*`, MIDI CC, smoke ok |
 | 15 | Instalacoes Interativas | ✅ Concluída | Heartbeat + watchdog headless + kiosk `--install` + startup Windows + scheduler por relógio (schema v16); stress-test do watchdog e boot via `--install-register` validados |
-| 20 | Video Wall | Pronta para gate físico | Células por tela/quadrantes, console separado e persistência |
+| 16 | Iluminacao DMX | Software aprovado (v16/P4) | Art-Net/sACN/serial, pixel maps, SL3000/ParLEDs; pendente mapa P4 RGBW + fixture editor + RDM/WLED real |
+| 17 | Profundidade | Software base | `kinect_depth` no tracking; pendente `kinect:player`/`rawdepth` com pessoa real |
+| 18 | Point Cloud | Software base | Modo generativo `pointcloud` (P2 probe ok); pendente `kinect:rgbd` no bridge |
+| 19 | Interoperabilidade | OSC pronto em software | Ponte OSC `/vj/*` bidirecional schema v18; pendente validar c/ TouchDesigner/Ableton/Resolume |
+| 20 | Video Wall | Pronta para gate físico | Células por tela/quadrantes, console separado e persistência; pendente 3–4 telas reais |
+| 21 | Instrumento Audiovisual | Software + HD User Facing validados | `SignalBusCore` (port Ctrl-v-0); OSC `/vj/signal/*` reativo ao vivo; pendente Kinect/EOS/ASIO |
+| 22 | Video local com audio | Software pronto | `VideoAudioBus` + `audio_enabled` schema v19; pendente validação ao vivo + toggle por layer |
+| 23 | FX/Shaders como camadas | Planejada | ADR em `DECISIONS.md`; pendente decisão do usuário antes de implementar |
+
+## Pendências em aberto — todas as IAs (2026-12-18)
+
+> Fonte canônica detalhada: `DIAGNOSTICO_2026-12-18.md`. Esta lista é o
+> ponto de entrada para qualquer IA continuar o projeto — **pegar um item,
+> implementar, verificar (build Debug + `dotnet test` Release + smoke
+> específico), atualizar CHANGELOG/AI_HANDOFF e commitar `[IA-nome]`**.
+> Itens P0 dependem de hardware/usuário — não marcar como concluído sem
+> evidência física (`[EXECUTADO]`/`[ESCRITO]`/`[SUPOSTO]` no ROADMAP).
+
+### P0 — hardware/ambiente (precisam do artista)
+- [ ] **P0-1** `Audiosrv` crash-loop (`audiosrv.dll 0xc0000005`) — restaurar
+      captura MME; critério: `waveInGetNumDevs() > 0` + Studio 24c 15 s sem queda
+- [ ] **P0-2** Kinect 1473 × HD UserFacing × áudio — USB separado, mic do
+      Kinect desabilitado, `kinect:player` com pessoa acendendo players 1–6
+- [ ] **P0-3** Gate E — wall 2×2 real (`--wall --wall-screens=0,1,2,3` → `wall=ok:cells=4`)
+- [ ] **P0-4** P4 RGBW mapa DMX 49–64 — sonda física; **nunca zerar canais**
+- [ ] **P0-5** Projetor BenQ — quads + latência (PresentMon/fotodiodo)
+- [ ] Validação visual S/G + câmera no Release pelo artista
+- [ ] Rebuild `bin/Release` quando os `dotnet.exe` elevados liberarem
+
+### P1 — código/produto (qualquer IA pode pegar)
+- [ ] **P1-5** Fase 13 — in/out points + atalhos de transporte no videoart
+- [ ] **P1-10** Fase 22 — toggle `audio_enabled` por layer + `syncoffset` + playlist de pasta
+- [ ] **P1-6** Fase 19 — OSC signals de piano/mapping/wall + timetag em `/vj/*`
+- [ ] Fase 21 — zona→nota no PianoModule; ASIO/síntese interna (P2)
+- [ ] Fase 15 — WebUI/remote control; bundles com timetag real
+- [ ] Fase 17/18 — `kinect:player`/`rawdepth`, `kinect:rgbd`, textura `u_depth` (depende hw)
+- [ ] Fase 20 — video wall 3–4 telas + overlays por célula + edge blending
+- [ ] **P1-3** Fallback vídeo local ~15 FPS — medir antes de trocar decoder
+- [ ] **P1-4** PAR/DAR do clipe 732×854 — confirmar pixel-aspect (somente leitura)
+- [ ] **P1-9** DMX interop na `LightingConfigWindow` — ⚠️ WIP alheio, coordenar
+- [ ] **P1-8** WASAPI shared p/ captura — ⚠️ risco de regressão no caminho validado
+- [ ] Fase 16 Iluminação — fixture editor, MIDI learn, DDP, validação WLED/node — ⚠️ WIP alheio
+- [ ] Fase 10 — curadoria ISF de terceiros; Fase 12 — LTC com equipamento real
+
+### P1-2 — arquitetura (aguarda decisão do usuário)
+- [ ] **FX/Shaders como camadas (Fase 23)** — picker/categoria/blend/ordem por
+      layer + migração schema. ADR pronto; **não implementar sem OK do usuário**
+
+### P1-11 a P1-14 — refactors estruturais (um arquivo por vez + suíte entre fatias)
+- [ ] `RenderModule.cs` (~223 KB) → partial por responsabilidade
+- [ ] `MainWindow.xaml.cs` (~130 KB) → subdividir por mapa de métodos
+- [ ] `MainWindow.Smokes.cs` (~91 KB) → separar por domínio
+- [ ] `ProjectDocument.cs`/`ProjectStore.cs` → migradores por faixa de versão
+
+### P2 — polish/testes/docs
+- [ ] Clip Grid 768p/125% DPI com >8 cenas; thumbnails de vídeo no Media Bank
+- [ ] Inspector: scroll 768p, colapsar `// CAMERA`, header unificado
+- [ ] Smoke OSC headless; `KNOWN_ISSUES.md` consolidado
+- [ ] Spout/Syphon (somente se parceiro de estúdio exigir)
+
+### Decisões pendentes do usuário (diagnóstico §5)
+1. Prioridade entre P1-2 (FX por camada), refactors P1-11/12 e P1 baixos
+2. Autorizar refactors em `RenderModule.cs`/`MainWindow.xaml.cs`?
+3. P4 RGBW já tem mapa sondado? (enquanto não, manter v16)
+4. Converter itens P1/P2 em checklist com tags em `ROADMAP.md`?
 
 ## Próximo roteiro executável
 
