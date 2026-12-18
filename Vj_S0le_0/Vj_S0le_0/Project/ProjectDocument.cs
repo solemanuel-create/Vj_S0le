@@ -1033,6 +1033,12 @@ public sealed class CinemaCueData
 /// </summary>
 public sealed class WallSettings
 {
+    public const string NoShader = "@none";
+
+    /// <summary>Library file per cell. Empty inherits the global shader.</summary>
+    [JsonPropertyName("shaders")]
+    public List<string> Shaders { get; set; } = new();
+
     [JsonPropertyName("enabled")]
     public bool Enabled { get; set; }
 

@@ -2079,8 +2079,8 @@ public partial class MainWindow : System.Windows.Window
 
         if (wall.Quadrants)
         {
-            var w = _render.ViewportWidth;
-            var h = _render.ViewportHeight;
+            var w = _render.ProgramOutEnabled ? _render.ProgramOutWidth : _render.ViewportWidth;
+            var h = _render.ProgramOutEnabled ? _render.ProgramOutHeight : _render.ViewportHeight;
             if (w > 8 && h > 8)
             {
                 var hw = w / 2;
@@ -2095,7 +2095,8 @@ public partial class MainWindow : System.Windows.Window
                     var gx = tx;
                     var gy = h - ty - th;
                     var scene = wall.Scenes.Count > i ? wall.Scenes[i] : i;
-                    list.Add(new RenderModule.WallCell(gx, gy, tw, th, NormSceneIndex(scene, sceneCount)));
+                    var shader = wall.Shaders != null && i < wall.Shaders.Count ? wall.Shaders[i] : "";
+                    list.Add(new RenderModule.WallCell(gx, gy, tw, th, NormSceneIndex(scene, sceneCount), shader));
                 }
             }
         }
@@ -2113,8 +2114,9 @@ public partial class MainWindow : System.Windows.Window
                 var gy = vh - (int)Math.Round((c.Y + c.Height) * px);
                 var gw = Math.Max(1, (int)Math.Round(c.Width * px));
                 var gh = Math.Max(1, (int)Math.Round(c.Height * px));
+                var shader = wall.Shaders != null && i < wall.Shaders.Count ? wall.Shaders[i] : "";
                 list.Add(new RenderModule.WallCell(gx, gy, gw, gh,
-                    NormSceneIndex(scene, sceneCount)));
+                    NormSceneIndex(scene, sceneCount), shader));
                 i++;
             }
         }

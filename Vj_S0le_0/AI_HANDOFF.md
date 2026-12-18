@@ -953,3 +953,7 @@ Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
 - **Investigação read-only concluída:** parse direto do `pasp` atom nos 5 mp4 do artista (`blobtrack-invert-*`, `rotroscop-*` em Downloads) — **todos PAR = 1:1** (pixels quadrados). Sem anamorphic PAR para honrar; `MediaFoundationVideoSource` já usa dims nativas do media type.
 - **Conclusão:** a "distorção" percebida é aspect do **rect da layer** vs aspect do clipe (732×854 é retrato) — coberto por `fit_mode` por layer (fit/cover/stretch, schema v23) ou ajustando o rect. Nenhum código a mudar; PAR=1:1 torna o caminho atual correto por construção.
 - Se surgir clipe anamórfico real (PAR≠1), aí sim vale ler `MF_MT_PIXEL_ASPECT_RATIO` (GUID já existe em `MediaFoundationInterop.cs:33`, hoje não lido) — registrar como sugestão, não implementar preventivamente.
+
+## 💡 Sugestões — Mosaico
+
+- Adicionar miniaturas dos shaders aos seletores se a biblioteca crescer.

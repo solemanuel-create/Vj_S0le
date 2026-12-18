@@ -2109,3 +2109,7 @@ A validação de projetos passa a aceitar `kinect_depth`, já disponível no pai
 ## 2026-12-18 — Nuvens de pontos Kinect
 
 Os modos existentes da ponte usam profundidade do sensor para reprojetar pontos em uma imagem 2D. A variante colorida consulta a correspondência de coordenadas do SDK. A validação visual cobre ambos os modos. A saída RGBD com dados de cor e profundidade independentes segue pendente.
+
+## 2026-12-18 — Shaders independentes no mosaico
+
+Cada célula armazena o nome relativo de um shader da biblioteca. Uma escolha vazia herda o shader global e `@none` desativa o shader na célula. Os programas compilados são reutilizados e cada área explícita usa um framebuffer local para preservar a resolução e as coordenadas GLSL. O custo é uma textura intermediária por área selecionada.

@@ -415,8 +415,8 @@ void main()
 
     private uint _shaderProgram;
     private int _shaderBuiltRevision = -1;
-    private readonly Dictionary<string, int> _shaderUniforms = new(StringComparer.Ordinal);
-    private readonly HashSet<string> _shaderIntUniforms = new(StringComparer.Ordinal);
+    private Dictionary<string, int> _shaderUniforms = new(StringComparer.Ordinal);
+    private HashSet<string> _shaderIntUniforms = new(StringComparer.Ordinal);
     private readonly Stopwatch _shaderClock = new();
     private bool _probeShaderRequested;
     private int _probeShaderMinRevision = -1;
@@ -796,7 +796,7 @@ void main()
     /// which scene the cell composites; -1 or out-of-range falls back to the
     /// media primary source.
     /// </summary>
-    public readonly record struct WallCell(int X, int Y, int Width, int Height, int SceneIndex);
+    public readonly record struct WallCell(int X, int Y, int Width, int Height, int SceneIndex, string? ShaderFile = null);
 
     private WallCell[]? _wallCells;
 
@@ -1223,7 +1223,7 @@ void main()
             // UI window size — the composition FBO and the master preview
             // target both track this size, and the backbuffer present scales
             // it down with aspect fit.
-            var programOut = wallCells == null && ProgramOutEnabled;
+            var programOut = ProgramOutEnabled;
             if (programOut)
             {
                 ViewportWidth = _programW;
@@ -1240,7 +1240,7 @@ void main()
             var compBound = false;
             var previousFbo = 0u;
             _compositionFrameActive = false;
-            if (wallCells == null && !remapPath)
+            if ((wallCells == null && !remapPath) || (wallCells != null && programOut))
             {
                 compBound = TryBeginComposition(gl, out previousFbo);
                 _compositionFrameActive = compBound;
@@ -1895,9 +1895,33 @@ void main()
         foreach (var cell in cells)
         {
             if (cell.Width <= 4 || cell.Height <= 4) { cellIndex++; continue; }
-            gl.Viewport(cell.X, cell.Y, cell.Width, cell.Height);
+            var explicitShader = !string.IsNullOrEmpty(cell.ShaderFile);
+            var entry = explicitShader && cell.ShaderFile != WallSettings.NoShader
+                ? _shader?.Entries.FirstOrDefault(e => string.Equals(e.FileName, cell.ShaderFile, StringComparison.OrdinalIgnoreCase)) : null;
+            LayerGenTarget? localTarget = null;
+            var previousFbo = new int[1];
+            var savedW = ViewportWidth;
+            var savedH = ViewportHeight;
+            if (entry != null)
+            {
+                var key = "__wall_shader_" + cellIndex;
+                if (!_layerGenTargets.TryGetValue(key, out localTarget) || localTarget.W != cell.Width || localTarget.H != cell.Height)
+                {
+                    if (localTarget != null) DeleteLayerGenTarget(gl, localTarget);
+                    localTarget = EnsureLayerGenTarget(gl, key, "wall-shader", cell.Width, cell.Height);
+                }
+                if (!localTarget.Failed && localTarget.Fbo != 0)
+                {
+                    gl.GetInteger(OpenGL.GL_FRAMEBUFFER_BINDING_EXT, previousFbo);
+                    gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, localTarget.Fbo);
+                    ViewportWidth = cell.Width;
+                    ViewportHeight = cell.Height;
+                }
+                else localTarget = null;
+            }
+            gl.Viewport(localTarget != null ? 0 : cell.X, localTarget != null ? 0 : cell.Y, cell.Width, cell.Height);
             gl.Enable(OpenGL.GL_SCISSOR_TEST);
-            gl.Scissor(cell.X, cell.Y, cell.Width, cell.Height);
+            gl.Scissor(localTarget != null ? 0 : cell.X, localTarget != null ? 0 : cell.Y, cell.Width, cell.Height);
             gl.Clear(OpenGL.GL_COLOR_BUFFER_BIT | OpenGL.GL_DEPTH_BUFFER_BIT);
             gl.MatrixMode(OpenGL.GL_PROJECTION);
             gl.LoadIdentity();
@@ -1917,7 +1941,22 @@ void main()
                 var genMode = _scenes?.GenModeForScene(sceneIndex);
                 DrawGenerative(gl, genCell, seedOffset, genMode);
             }
-            if (_shader is { Enabled: true } shaderCell) DrawShader(gl, shaderCell);
+            if (string.IsNullOrEmpty(cell.ShaderFile))
+            {
+                if (_shader is { Enabled: true } shaderCell) DrawShader(gl, shaderCell);
+            }
+            if (localTarget != null && entry != null)
+            {
+                DrawWallShader(gl, entry);
+                gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, (uint)previousFbo[0]);
+                ViewportWidth = savedW;
+                ViewportHeight = savedH;
+                gl.Viewport(cell.X, cell.Y, cell.Width, cell.Height);
+                gl.Scissor(cell.X, cell.Y, cell.Width, cell.Height);
+                gl.MatrixMode(OpenGL.GL_PROJECTION); gl.LoadIdentity();
+                gl.MatrixMode(OpenGL.GL_MODELVIEW); gl.LoadIdentity();
+                DrawFullscreenTexture(gl, localTarget.Tex, 1f);
+            }
             cellIndex++;
         }
         gl.Disable(OpenGL.GL_SCISSOR_TEST);
@@ -1970,7 +2009,7 @@ void main()
         if (src != null) DrawLayer(gl, src, 1f);
     }
 
-    private void DrawShader(OpenGL gl, ShaderModule shader)
+    private void DrawShader(OpenGL gl, ShaderModule shader, ShaderModule.ShaderEntry? entry = null)
     {
         if (shader.Revision != _shaderBuiltRevision)
             EnsureShaderProgram(gl, shader);
@@ -2100,7 +2139,7 @@ void main()
         if (_shaderUniforms.TryGetValue("iDate", out var idateLoc) && idateLoc >= 0)
             gl.Uniform4(idateLoc, now.Year, now.Month, now.Day, (float)now.TimeOfDay.TotalSeconds);
 
-        foreach (var input in shader.ActiveInputs)
+        foreach (var input in entry?.Inputs ?? shader.ActiveInputs)
         {
             if (!_shaderUniforms.TryGetValue(input.Name, out var loc) || loc < 0) continue;
             if (input.Type == "bool" || input.Type == "int")
@@ -2119,6 +2158,73 @@ void main()
         gl.Enable(OpenGL.GL_TEXTURE_2D);
         gl.UseProgram(0);
         ProbeShader(gl);
+    }
+
+    private sealed class WallShaderProgram
+    {
+        public uint Program;
+        public Dictionary<string, int> Uniforms = new(StringComparer.Ordinal);
+        public HashSet<string> IntUniforms = new(StringComparer.Ordinal);
+        public bool Failed;
+    }
+    private readonly Dictionary<ShaderModule.ShaderEntry, WallShaderProgram> _wallShaders = new();
+
+    private void DrawWallShader(OpenGL gl, ShaderModule.ShaderEntry entry)
+    {
+        if (_shader == null) return;
+        // Library reload replaces entries. Release programs for old entries.
+        if (_wallShaders.Count > _shader.Entries.Count + 4)
+        {
+            foreach (var old in _wallShaders.Keys.Where(k => !_shader.Entries.Contains(k)).ToArray())
+            {
+                if (_wallShaders[old].Program != 0) gl.DeleteProgram(_wallShaders[old].Program);
+                _wallShaders.Remove(old);
+            }
+        }
+        var savedProgram = _shaderProgram;
+        var savedRevision = _shaderBuiltRevision;
+        var savedUniforms = _shaderUniforms;
+        var savedInts = _shaderIntUniforms;
+        try
+        {
+            if (!_wallShaders.TryGetValue(entry, out var state))
+            {
+                state = new WallShaderProgram();
+                _wallShaders[entry] = state;
+                _shaderProgram = 0;
+                _shaderUniforms = state.Uniforms;
+                _shaderIntUniforms = state.IntUniforms;
+                if (entry.ParseError != null || string.IsNullOrWhiteSpace(entry.Source))
+                {
+                    state.Failed = true;
+                    _logger.Warn($"[Wall shader] {entry.FileName}: {entry.ParseError ?? "empty source"}");
+                }
+                else if (TryBuildGenerativeProgram(gl, entry.Source, out var program, out _, out var error))
+                {
+                    state.Program = program;
+                    CacheShaderUniforms(gl, program, _shader, entry);
+                    _logger.Info($"[Wall shader] ready {entry.FileName}");
+                }
+                else
+                {
+                    state.Failed = true;
+                    _logger.Warn($"[Wall shader] {entry.FileName}: {error}");
+                }
+            }
+            if (state.Failed || state.Program == 0) return;
+            _shaderProgram = state.Program;
+            _shaderUniforms = state.Uniforms;
+            _shaderIntUniforms = state.IntUniforms;
+            _shaderBuiltRevision = _shader.Revision;
+            DrawShader(gl, _shader, entry);
+        }
+        finally
+        {
+            _shaderProgram = savedProgram;
+            _shaderBuiltRevision = savedRevision;
+            _shaderUniforms = savedUniforms;
+            _shaderIntUniforms = savedInts;
+        }
     }
 
     private void EnsureShaderProgram(OpenGL gl, ShaderModule shader)
@@ -2235,7 +2341,7 @@ void main()
         gl.ActiveTexture(OpenGL.GL_TEXTURE0);
     }
 
-    private void CacheShaderUniforms(OpenGL gl, uint program, ShaderModule shader)
+    private void CacheShaderUniforms(OpenGL gl, uint program, ShaderModule shader, ShaderModule.ShaderEntry? entry = null)
     {
         string[] names =
         {
@@ -2261,7 +2367,7 @@ void main()
             _shaderUniforms[name] = gl.GetUniformLocation(program, name);
         for (var bi = 0; bi < Vj_S0le_0.Audio.AudioReactiveUniforms.LogBandCount; bi++)
             _shaderUniforms[$"u_audio_bands[{bi}]"] = gl.GetUniformLocation(program, $"u_audio_bands[{bi}]");
-        foreach (var input in shader.ActiveInputs)
+        foreach (var input in entry?.Inputs ?? shader.ActiveInputs)
             _shaderUniforms[input.Name] = gl.GetUniformLocation(program, input.Name);
 
         // Frame-like uniforms may be declared float (glslViewer style) or int
@@ -5273,6 +5379,9 @@ void main()
                 gl.DeleteProgram(_genProgram);
                 _genProgram = 0;
             }
+            foreach (var wallShader in _wallShaders.Values)
+                if (wallShader.Program != 0) gl.DeleteProgram(wallShader.Program);
+            _wallShaders.Clear();
             foreach (var wallGen in _wallGenPrograms.Values)
                 if (wallGen.Program != 0) gl.DeleteProgram(wallGen.Program);
             _wallGenPrograms.Clear();

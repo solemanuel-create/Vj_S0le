@@ -543,7 +543,8 @@ public sealed class ProjectStore
         wall.Screens.RemoveAll(s => s < 0);
         wall.Screens = wall.Screens.Distinct().OrderBy(s => s).ToList();
         if (wall.ConsoleScreen < -1) { fixes.Add($"wall.console_screen {wall.ConsoleScreen} -> -1"); wall.ConsoleScreen = -1; }
-        if (wall.Screens.Count == 0 && wall.Enabled) { fixes.Add("wall.enabled with no screens -> disabled"); wall.Enabled = false; }
+        wall.Shaders ??= new List<string>();
+        if (wall.Screens.Count == 0 && wall.Enabled && !wall.Quadrants) { fixes.Add("wall.enabled with no screens -> disabled"); wall.Enabled = false; }
 
         var sched = doc.Scheduler ??= new SchedulerSettings();
         sched.Items ??= new List<SchedulerItem>();

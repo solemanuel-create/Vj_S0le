@@ -1899,3 +1899,10 @@ Nenhum código externo foi incorporado.
 
 - [Microsoft — Kinect Human Interface Guidelines](https://download.microsoft.com/download/B/0/7/B070724E-52B4-4B1A-BD1B-05CC28D07899/Human_Interface_Guidelines_v1.7.0.pdf), documentação pública. Distingue a câmera RGB e a medição de profundidade em milímetros.
 - [getdepth](https://github.com/tokoik/getdepth), projeto aberto. Mostra a transformação de coordenadas de profundidade e a amostragem da cor. Nenhum código foi incorporado.
+
+## 2026-12-18 — Shaders por tela
+
+- [Khronos — OpenGL 4.3](https://registry.khronos.org/OpenGL/specs/gl/glspec43.core.pdf) descreve coordenadas de fragmento e framebuffers. Os shaders por área usam um framebuffer local para manter as coordenadas de cada tela.
+- [openFrameworks — ofShader](https://github.com/openframeworks/openFrameworks/blob/master/libs/openFrameworks/gl/ofShader.cpp) mostra compilação e ligação de programas. O projeto mantém o cache de programas por entrada da biblioteca.
+- [openFrameworks — exemplo de framebuffer](https://github.com/openframeworks/openFrameworks/blob/master/examples/gl/gpuParticleSystemExample/README.md?plain=1) demonstra passes em texturas intermediárias.
+- [Resolume — Input Selection](https://resolume.com/support/en/input-selection) descreve seleção de regiões de entrada em composições. A interface identifica as áreas pela posição na grade.

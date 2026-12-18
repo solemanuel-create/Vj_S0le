@@ -443,15 +443,21 @@
                     </Button>
                 </StackPanel>
 
-                <Button x:Name="WallBtn" Grid.Column="6" Style="{StaticResource PanelBtn}" Margin="0,0,6,0"
-                        Click="WallBtn_Click" ToolTip="Video wall / multi-screen [W]">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="WALL" FontFamily="Consolas" FontSize="12" FontWeight="Bold"
-                                   Foreground="{StaticResource Muted}"/>
-                        <Border x:Name="WallLed" Width="5" Height="5" CornerRadius="2"
-                                Background="{StaticResource Faint}" Margin="5,0,0,0" VerticalAlignment="Center"/>
-                    </StackPanel>
-                </Button>
+                <StackPanel Grid.Column="6" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="WallBtn" Style="{StaticResource PanelBtn}" Margin="0,0,6,0"
+                            Click="WallBtn_Click" ToolTip="Video wall / multi-screen [W]">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="WALL" FontFamily="Consolas" FontSize="12" FontWeight="Bold"
+                                       Foreground="{StaticResource Muted}"/>
+                            <Border x:Name="WallLed" Width="5" Height="5" CornerRadius="2"
+                                    Background="{StaticResource Faint}" Margin="5,0,0,0" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource PanelBtn}" Margin="0,0,6,0" Padding="7,3"
+                            Click="WallShaders_Click" ToolTip="Escolher um shader para cada tela do mosaico">
+                        <TextBlock Text="Shaders por tela" FontSize="12" FontWeight="SemiBold"/>
+                    </Button>
+                </StackPanel>
 
                 <Button x:Name="GoLiveBtn" Grid.Column="7" Style="{StaticResource SegBtnOn}" Margin="0,0,6,0"
                         Click="GoLiveBtn_Click" ToolTip="GO LIVE envia a COMPOSITION ao projetor (tela 2 se existir; senão tela 1). O PREVIEW fica no console. Clique de novo para voltar. [F11 alterna]">

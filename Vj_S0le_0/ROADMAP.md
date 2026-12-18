@@ -736,3 +736,8 @@ Nenhuma fase pode iniciar sem aprovação do Gate da fase anterior.
 - [x] Separar efeitos e linha do tempo em abas e revisar seletores escuros.
 - [x] Compilar e executar a suíte Release. 261/261 testes aprovados.
 - [ ] Validar com o artista em 768p e 125% de escala, incluindo painéis flutuantes.
+
+## 2026-12-18 — Mosaico 2×2 com shaders por tela
+
+- Concluída a seleção independente de shaders nas quatro áreas, com persistência e envio à saída de programa.
+- A validação física das quatro áreas no controlador permanece disponível para conferência no local.

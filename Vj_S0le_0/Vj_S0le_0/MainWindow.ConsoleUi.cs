@@ -40,6 +40,7 @@ public partial class MainWindow
     }
 
     private string _wallPanelSig = "";
+    private bool _wallShaderOpenedOutput;
 
     /// <summary>Wall cell → scene assignment rows in the inspector (// WALL).</summary>
     private void RefreshWallPanel()
@@ -49,7 +50,8 @@ public partial class MainWindow
         var sceneCount = _project.Current.Scenes.Count;
         var cells = WallCellCount(wall);
         var sig = $"{wall.Enabled}|{wall.Quadrants}|{wall.ConsoleScreen}|{wall.Mirror}|{cells}|{sceneCount}|" +
-                  string.Join(',', wall.Scenes) + "|" +
+                  string.Join(',', wall.Scenes) + "|" + string.Join(',', wall.Shaders ?? new()) + "|" +
+                  string.Join(',', _shader?.Entries.Select(e => e.FileName) ?? Enumerable.Empty<string>()) + "|" +
                   string.Join(',', _project.Current.Scenes.Select(s => s.Name)) + "|" +
                   string.Join(',', _project.Current.Scenes.Select(s => s.GenMode));
         if (sig == _wallPanelSig) return;
@@ -60,6 +62,16 @@ public partial class MainWindow
         // para as celulas/modo ficarem visiveis sem clique extra.
         if (wall.Enabled && WallSectionExp is { IsExpanded: false })
             WallSectionExp.IsExpanded = true;
+        var quadButton = new Button
+        {
+            Content = wall.Enabled && wall.Quadrants ? "Desativar mosaico 2×2" : "Ativar mosaico 2×2",
+            Style = (Style)FindResource(wall.Enabled && wall.Quadrants ? "SegBtnOn" : "PanelBtn"),
+            Padding = new Thickness(8, 5, 8, 5), FontSize = 13,
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Left,
+            Margin = new Thickness(0, 0, 0, 6)
+        };
+        quadButton.Click += (_, _) => SetWallShaderMosaic(!(wall.Enabled && wall.Quadrants));
+        WallCellsPanel.Children.Add(quadButton);
         if (!wall.Enabled)
         {
             WallInfoText.Text = "off — W ou WALL liga";
@@ -130,6 +142,50 @@ public partial class MainWindow
                 Foreground = (Brush)FindResource("Faint")
             });
             return;
+        }
+
+        WallCellsPanel.Children.Add(new TextBlock
+        {
+            Text = "Shader por tela",
+            FontSize = 15, FontWeight = FontWeights.SemiBold,
+            Foreground = (Brush)FindResource("Amber"), Margin = new Thickness(0, 5, 0, 3)
+        });
+        WallCellsPanel.Children.Add(new TextBlock
+        {
+            Text = "Escolha um efeito independente para cada área.", FontSize = 12,
+            Foreground = (Brush)FindResource("Faint"), TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 0, 0, 6)
+        });
+        wall.Shaders ??= new List<string>();
+        while (wall.Shaders.Count < cells) wall.Shaders.Add("");
+        for (var i = 0; i < cells; i++)
+        {
+            var index = i;
+            var selected = wall.Shaders[i] ?? "";
+            var group = new StackPanel { Margin = new Thickness(0, 0, 0, 8) };
+            var position = wall.Quadrants ? (i < 2 ? "superior " : "inferior ") + (i % 2 == 0 ? "esquerda" : "direita") : "";
+            group.Children.Add(new TextBlock
+            {
+                Text = $"Tela {i + 1}  {position}", FontSize = 13, FontWeight = FontWeights.SemiBold,
+                Foreground = (Brush)FindResource("Amber"), Margin = new Thickness(0, 0, 0, 3)
+            });
+            var combo = new System.Windows.Controls.ComboBox { FontSize = 13, MinHeight = 29, HorizontalAlignment = System.Windows.HorizontalAlignment.Stretch };
+            var choices = new List<(string File, string Label)> { ("", "Herdar shader global"), (WallSettings.NoShader, "Sem shader") };
+            if (_shader != null)
+                choices.AddRange(_shader.Entries.Select(e => (e.FileName, e.FileName)));
+            if (!choices.Any(c => string.Equals(c.File, selected, StringComparison.OrdinalIgnoreCase)))
+                choices.Add((selected, "Ausente: " + selected));
+            foreach (var choice in choices) combo.Items.Add(choice.Label);
+            combo.SelectedIndex = choices.FindIndex(c => string.Equals(c.File, selected, StringComparison.OrdinalIgnoreCase));
+            combo.SelectionChanged += (_, _) =>
+            {
+                if (combo.SelectedIndex < 0) return;
+                _project!.Current.Wall.Shaders[index] = choices[combo.SelectedIndex].File;
+                _project.MarkDirty("wall-shader");
+                _wallPanelSig = "";
+            };
+            group.Children.Add(combo);
+            WallCellsPanel.Children.Add(group);
         }
 
         if (wall.Mirror)

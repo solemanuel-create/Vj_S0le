@@ -855,3 +855,7 @@ Historico de mudancas no formato Keep a Changelog.
 - Proposta registrada em `AI_HANDOFF.md` (Sugestões): validar P1-1 (S/G e tela branca) antes de P1-2 (FX por camada); corrigir divergências de docs e duplicidade da Fase 16.
 - Não houve alteração de código, shaders, DMX/Lighting ou projeto do usuário.
 
+## 2026-12-18 — Shaders por tela
+
+- Painel **Shaders por tela** no topo da interface com quatro seletores independentes para o mosaico 2×2.
+- Os shaders são salvos no projeto e enviados à saída dedicada. Cada área pode herdar o shader global ou ficar sem shader.
