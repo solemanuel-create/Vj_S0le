@@ -1,0 +1,22 @@
+using System.Collections.Generic;
+
+namespace Vj_S0le_0.Generative;
+
+/// <summary>Descriptions for the layer effect picker.</summary>
+public static class LayerEffectCatalog
+{
+    public sealed record Effect(string Mode, string Category, string Description);
+
+    public static IReadOnlyList<Effect> Effects { get; } = new Effect[]
+    {
+        new("noise", "Texturas", "Ruído procedural reativo ao áudio"),
+        new("acid", "Texturas", "Padrões fluidos e cores reativas"),
+        new("geometry", "Geometria", "Formas geométricas reativas"),
+        new("precolombian", "Geometria", "Padrões geométricos pré-colombianos"),
+        new("particles", "Partículas", "Partículas generativas"),
+        new("pointcloud", "Partículas", "Nuvem de pontos"),
+        new("rotoscope", "Tracking", "Contornos e movimento da câmera"),
+        new("signals", "Tracking", "Sinais da silhueta"),
+        new("feedback", "Temporal", "Feedback disponível apenas no FX global")
+    };
+}

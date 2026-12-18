@@ -1857,3 +1857,9 @@ Pedido do usuário: "mais psicodélico andino, fractais geométricos tipo Metatr
 - **Custo:** ~60 arestas de `sdSeg` por pixel (32 tesseract + 36 platônicos + ~80 flower + 9 sierpinski) + 1 `gfbm` — roda a 30+ fps no smoke (`fps_avg=31,43`, `render_ms_avg=0,98`). Se pesar em GPUs fracas, o knob é `u_detail`/`u_symmetry` ou desligar a camada.
 - **Contrato de bandas preservado:** LOW=cor/hue+respiração+tamanho, MID=fragmentação de arestas (`edgeOn` por hash) + velocidade de rotação, HI=wobble de projeção, `beat_phase` = anel de compasso.
 - **Armadilha registrada:** o marshal OpenGL **falha com "unmappable character"** se o GLSL contiver não-ASCII (acentos em comentários) — o bloco `GeometrySource` foi sanitizado para ASCII puro (acentos viraram `?`/transliteração só nos comentários internos da string).
+
+## 2026-12-18 — Seletor de FX por layer
+
+- [Resolume — Effects](https://resolume.com/support/effects), documentação pública. Efeitos podem ser aplicados a composição, layer ou clipe. O seletor mantém a aplicação por layer já existente.
+- [Microsoft Learn — Group Items in a ListView](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/controls/how-to-group-items-in-a-listview-that-implements-a-gridview), documentação pública. O exemplo separa itens por categoria. Para manter o controle existente, o ComboBox usa cabeçalhos desabilitados.
+- [openFrameworks — GPU Particle System Example](https://github.com/openframeworks/openFrameworks/blob/master/examples/gl/gpuParticleSystemExample/README.md?plain=1), exemplo de projeto aberto. Distingue sistemas de partículas como técnica visual. Nenhum código foi incorporado.

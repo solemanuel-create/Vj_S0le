@@ -2083,3 +2083,7 @@ A atribuição pode ser conferida e alterada no ponto de origem, sem criar um se
 - **Isolamento vídeo × luz:** nenhum arquivo de `Lighting/`, DMX, áudio, shader ou schema de projeto tocado; o probe é código de smoke em `RenderModule.cs` + parser em `MainWindow.Smokes.cs`. WIP do usuário (`exemplo-shader-trio-reativo.vjs0le.json`, `projects/backups/`) preservado fora do commit.
 - **Validação:** build Debug 0 avisos/0 erros; suíte Release **250/250** (3 testes novos em `GenerativeProbeContractTests.cs`); smoke generativo real **2/2** com `generative=ok` nos 9/9 modos, `pointcloud` `lit=283/2304` (era `px=0,0,0`), `render_health=Healthy`; `--smoke-shader` (`shader=ok`, probes `px=` intactos) e `--smoke-webcam` (`gate=pass:faults=0`, `shutdown clean`) sem regressão.
 - **Status:** Aceito.
+
+## 2026-12-18 — Catálogo do seletor de FX por layer
+
+O seletor existente passa a agrupar modos por categoria e apresentar descrições. Os identificadores persistidos e a ordem de execução permanecem iguais. O catálogo é verificado contra `GenerativeModule.Modes` por testes. Cabeçalhos desabilitados mantêm o ComboBox atual e evitam alterações no schema. Prévia visual, cadeia de múltiplos efeitos e migração do shader global seguem pendentes de decisão e validação.

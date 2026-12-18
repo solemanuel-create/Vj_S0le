@@ -617,8 +617,8 @@ NDI, Syphon, Spout, Ableton, TouchDesigner, Unreal, Blender.
 
 **Pendente:**
 - [ ] Validação com TouchDesigner (OSC In CHOP), Ableton (AbletonOSC/TDAbleton) e Resolume — ajustes de convenção de endereço se necessário
-- [ ] Saída OSC de signals de piano/mapping/wall (hoje só audio/tracking/scene/gen/cinema)
-- [ ] Bundles com timetag real (hoje mensagens simples + decode de bundles recebidos)
+- [x] Saída OSC de sinais de piano/mapping/wall via `ExtraFloatSignals`, com teste de transmissão.
+- [x] Bundles de saída com timetag NTP opcional e teste de codificação. A recepção ainda despacha mensagens sem agendar pelo timetag.
 - [ ] Spout (Windows) e Syphon (macOS) — bridges nativas separadas; NDI já cobre o caso principal
 
 ### Extensão 20 — Video Wall / Multi-screen
@@ -682,24 +682,19 @@ Implementada como modo `rotoscope` no `GenerativeModule`, com linhas que "respir
 
 ---
 
-### Fase 23 - FX/Shaders como camadas (modelo Resolume) (planejada)
-Objetivo: organizar shaders/efeitos visuais como **camadas/blocos de FX** no stack (estilo Resolume), para misturar com m?dia do usu?rio (v?deo/imagem) e com ?udio (mp3/mic) de forma coerente e pr?tica.
+### Fase 23 - FX/Shaders como camadas (modelo Resolume)
 
-**Status:** ?? Planejada (pesquisa/refer?ncia registrada em `REFERENCES.md` 2026-12-11). N?o iniciar implementa??o sem fechar gates f?sicos pendentes priorit?rios.
+**Status:** implementação parcial no software. Cada layer pode combinar mídia com um modo generativo, com escala e opacidade próprias. O seletor na linha da layer organiza os modos por categoria e descreve cada opção. O FX global permanece separado.
 
-**Dire??o (regra de ouro: adaptar antes de reescrever, integrar antes de duplicar):**
-- [ ] **FX por layer / layer de efeito:** permitir aplicar shader/efeito por camada (ou layer tipo "efeito/generador") com `enabled/opacity/blend/ordem` como as demais; desligado = pass-through/neutro (nunca quebra mixagem).
-- [ ] **Mistura com m?dia + ?udio:** FX combina com v?deo/imagem do usu?rio e reage ao ?udio (arquivo/mic) pelo barramento existente (`u_audio_*`/bands/beat) e ao tracking/Kinect quando ativos.
-- [ ] **Biblioteca/picker de FX:** lista organizada (nome/categoria/preview) em vez de ciclo cego; selecionar/trocar efeito com clareza.
-- [ ] **Compatibilidade/migra??o:** projeto antigo com 1 shader global (schema v7) vira equivalente (1 FX) ao migrar; estado expl?cito/persistente no schema (vers?o nova) + migra??o.
-- [ ] **Performance/seguran?a:** 1 pass de shader extra tem custo; medir FPS, limitar/ordenar FX e manter fallback de erro isolado (shader com erro n?o derruba a cena).
+- [x] Seleção de modo e mistura com mídia por layer, com persistência e bypass para mídia original.
+- [x] Reutilização dos sinais de áudio e tracking pelos modos existentes.
+- [x] Biblioteca de seleção por nome e categoria, com descrições textuais.
+- [ ] Prévia visual dos efeitos na biblioteca.
+- [ ] Definir migração de shader global antigo para FX de layer e validar equivalência. O carregamento atual mantém o FX global.
+- [ ] Avaliar cadeia ordenável de múltiplos efeitos e seus blends por layer. Hoje há um modo generativo por layer.
+- [ ] Medir FPS com mídia e FX no hardware de referência e validar visualmente a mistura.
 
-**Gate de Fase 23:**
-- [ ] FX por layer funciona (on/off neutro) sem quebrar cenas/projetos existentes.
-- [ ] Mistura v?deo+?udio+FX validada em m?quina real.
-- [ ] Migra??o de projeto antigo OK e FPS aceit?vel (medido).
-
-**Refer?ncias:** Resolume (layers + effects chain), Ghost Arcade/TouchDesigner (contexto), comunidade VJ (r/vjing etc.) ? ver `REFERENCES.md`.
+Feedback permanece global por depender do FBO compartilhado. Ver `DECISIONS.md` e `REFERENCES.md`.
 
 ## Backlog
 

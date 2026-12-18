@@ -647,15 +647,24 @@ public partial class MainWindow
                 ToolTip = "Shader desta layer. Mídia mantém a fonte original; os modos gen: compõem sobre ela."
             };
             shaderPicker.Items.Add(new ComboBoxItem { Content = "FX DA LAYER · Mídia (sem shader)", Tag = "" });
-            foreach (var modeName in GenerativeModule.Modes)
+            string? category = null;
+            foreach (var effect in Generative.LayerEffectCatalog.Effects)
             {
+                if (category != effect.Category)
+                {
+                    category = effect.Category;
+                    shaderPicker.Items.Add(new ComboBoxItem
+                    {
+                        Content = category, IsEnabled = false, FontWeight = FontWeights.Bold
+                    });
+                }
+                var globalOnly = GenerativeModule.ModeRequiresFeedback(effect.Mode);
                 shaderPicker.Items.Add(new ComboBoxItem
                 {
-                    Content = GenerativeModule.ModeRequiresFeedback(modeName)
-                        ? $"FX DA LAYER · gen: {modeName} (só global)"
-                        : $"FX DA LAYER · gen: {modeName}",
-                    Tag = modeName,
-                    IsEnabled = !GenerativeModule.ModeRequiresFeedback(modeName)
+                    Content = globalOnly ? $"FX DA LAYER · gen: {effect.Mode} (só global)" : $"FX DA LAYER · gen: {effect.Mode}",
+                    Tag = effect.Mode,
+                    ToolTip = effect.Description,
+                    IsEnabled = !globalOnly
                 });
             }
             var selectedShaderIndex = 0;
