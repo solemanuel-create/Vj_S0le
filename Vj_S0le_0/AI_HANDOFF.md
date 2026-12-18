@@ -800,6 +800,9 @@ Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
 
 ## 💡 Sugestões
 
+- Validar visualmente a janela de prévias e a aplicação à camada em uma sessão de performance. O smoke `--smoke-effect-preview` verifica a renderização de dois modos sem mudar o modo global.
+
+
 - Validar `depth-fog.fs` com Kinect rawdepth real e registrar latência, orientação e disponibilidade da textura. Conferir o preset 3×2 com uma saída MIDI real.
 - Avaliar prévias de FX e o comportamento de cadeias por layer antes de alterar o schema de projetos existentes.
 

@@ -2223,6 +2223,7 @@ public partial class MainWindow : System.Windows.Window
         _ndiSender = new Media.NdiSender(_logger);
         _render.NdiSender = _ndiSender;
         _render.SceneThumbnailReady += OnSceneThumbnailReady;
+        StartEffectPreviewSmoke();
         _modules.Add(_output);
         _modules.Add(_project);
         // Kinect degrades to "no-sdk"/"no-sensor" on its own: it never blocks

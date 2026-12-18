@@ -661,7 +661,7 @@ public partial class MainWindow
                 var globalOnly = GenerativeModule.ModeRequiresFeedback(effect.Mode);
                 shaderPicker.Items.Add(new ComboBoxItem
                 {
-                    Content = globalOnly ? $"FX DA LAYER · gen: {effect.Mode} (só global)" : $"FX DA LAYER · gen: {effect.Mode}",
+                    Content = globalOnly ? $"FX DA LAYER · gen: {LayerEffectCatalog.DisplayName(effect.Mode)} (só global)" : $"FX DA LAYER · gen: {LayerEffectCatalog.DisplayName(effect.Mode)}",
                     Tag = effect.Mode,
                     ToolTip = effect.Description,
                     IsEnabled = !globalOnly
@@ -863,19 +863,35 @@ public partial class MainWindow
                 };
                 audioPanel.Children.Add(audioToggle);
             }
+            var previewButton = new System.Windows.Controls.Button
+            {
+                Content = "Prévia", FontSize = 12, Height = 22, Padding = new Thickness(5, 0, 5, 0),
+                ToolTip = "Abrir biblioteca de prévias de FX"
+            };
+            previewButton.Click += (_, e) =>
+            {
+                e.Handled = true;
+                OpenEffectBrowser(mode => shaderPicker.SelectedItem = shaderPicker.Items
+                    .Cast<ComboBoxItem>().FirstOrDefault(item => (item.Tag as string) == mode),
+                    shaderPicker.SelectedItem is ComboBoxItem selected ? selected.Tag as string : null);
+            };
+            var fxControls = new DockPanel { LastChildFill = true };
+            DockPanel.SetDock(previewButton, Dock.Right);
+            fxControls.Children.Add(previewButton);
+            fxControls.Children.Add(shaderPicker);
             Grid.SetColumn(tagBlock, 0);
             Grid.SetColumn(namePanel, 1);
             Grid.SetRow(namePanel, 0);
-            Grid.SetColumn(shaderPicker, 0);
-            Grid.SetRow(shaderPicker, 1);
-            Grid.SetColumnSpan(shaderPicker, 6);
+            Grid.SetColumn(fxControls, 0);
+            Grid.SetRow(fxControls, 1);
+            Grid.SetColumnSpan(fxControls, 6);
             Grid.SetColumn(opPanel, 2);
             Grid.SetColumn(audioPanel, 3);
             Grid.SetColumn(zPanel, 4);
             Grid.SetColumn(rowDel, 5);
             row.Children.Add(tagBlock);
             row.Children.Add(namePanel);
-            row.Children.Add(shaderPicker);
+            row.Children.Add(fxControls);
             row.Children.Add(opPanel);
             row.Children.Add(audioPanel);
             row.Children.Add(zPanel);

@@ -1879,3 +1879,12 @@ Pedido do usuário: "mais psicodélico andino, fractais geométricos tipo Metatr
 - [Khronos — OpenGL 4.4](https://registry.khronos.org/OpenGL/specs/gl/glspec44.core.pdf), especificação pública. O alinhamento de linhas orientou o upload da grade de um byte por amostra.
 
 Nenhum código externo foi incorporado.
+
+## 2026-12-18 — Biblioteca de prévias
+
+- [Resolume — Effects](https://resolume.com/support/en/7.7/effects), documentação pública. O navegador permite experimentar um efeito no preview antes de aplicá-lo.
+- [Microsoft — BitmapCacheOption](https://learn.microsoft.com/en-us/dotnet/api/system.windows.media.imaging.bitmapcacheoption), documentação pública. Descreve o armazenamento de imagens em memória no WPF.
+- [openFrameworks — ofFbo](https://openframeworks.cc/documentation/gl/ofFbo/), documentação pública. Descreve leitura de pixels de um framebuffer. A prévia reutiliza o framebuffer pequeno existente e limita a leitura a cinco vezes por segundo.
+- [OpenTK GLWpfControl — issue 101](https://github.com/opentk/GLWpfControl/issues/101), discussão pública. Relata problemas de estado de framebuffer em outra integração WPF/OpenGL. A implementação restaura framebuffer e viewport após a prévia.
+
+Nenhum código externo foi incorporado.

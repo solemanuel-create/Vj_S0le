@@ -893,6 +893,72 @@ void main()
     public bool DeckThumbnails { get; set; } = true;
     public event Action<int, byte[], int, int>? SceneThumbnailReady;
 
+    // Preview is independent of the program and runs only while the browser is open.
+    public string? PreviewEffectMode { get; set; }
+    public event Action<byte[], int, int>? EffectPreviewReady;
+    private long _effectPreviewNextMs;
+
+    private void MaybeRenderEffectPreview(OpenGL gl)
+    {
+        var mode = PreviewEffectMode;
+        if (mode == null || EffectPreviewReady == null || !GenerativeModule.IsValidModeName(mode)
+            || GenerativeModule.ModeRequiresFeedback(mode)) return;
+        var now = Environment.TickCount64;
+        if (now < _effectPreviewNextMs) return;
+        _effectPreviewNextMs = now + 200;
+        if (!EnsureThumbFbo(gl)) return;
+        var entry = EnsureWallGenProgram(gl, mode);
+        if (entry == null) return;
+        var fbo = new int[1];
+        var viewport = new int[4];
+        gl.GetInteger(OpenGL.GL_FRAMEBUFFER_BINDING_EXT, fbo);
+        gl.GetInteger(OpenGL.GL_VIEWPORT, viewport);
+        var blend = gl.IsEnabled(OpenGL.GL_BLEND);
+        var scissor = gl.IsEnabled(OpenGL.GL_SCISSOR_TEST);
+        var scissorBox = new int[4];
+        if (scissor) gl.GetInteger(OpenGL.GL_SCISSOR_BOX, scissorBox);
+        var pixels = new byte[ThumbW * ThumbH * 4];
+        try
+        {
+            if (blend) gl.Disable(OpenGL.GL_BLEND);
+            if (scissor) gl.Disable(OpenGL.GL_SCISSOR_TEST);
+            gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, _thumbFbo[0]);
+            gl.Viewport(0, 0, ThumbW, ThumbH);
+            gl.MatrixMode(OpenGL.GL_PROJECTION);
+            gl.LoadIdentity();
+            gl.MatrixMode(OpenGL.GL_MODELVIEW);
+            gl.LoadIdentity();
+            gl.ClearColor(0f, 0f, 0f, 1f);
+            gl.Clear(OpenGL.GL_COLOR_BUFFER_BIT);
+            gl.UseProgram(entry.Program);
+            gl.Disable(OpenGL.GL_TEXTURE_2D);
+            SetGenerativeUniforms(gl, (float)_genClock.Elapsed.TotalSeconds, 0.2f, 1f,
+                ThumbW, ThumbH, _audio?.LowBand ?? 0f, _audio?.MidBand ?? 0f,
+                _audio?.HighBand ?? 0f, _generative?.Settings ?? s_fallbackGenSettings,
+                hasPrev: false, uniforms: entry.Uniforms);
+            DrawFullscreenQuad(gl);
+            gl.ReadPixels(0, 0, ThumbW, ThumbH, OpenGL.GL_BGRA, OpenGL.GL_UNSIGNED_BYTE, pixels);
+            FlipRowsBgra(pixels, ThumbW, ThumbH);
+        }
+        catch (Exception ex)
+        {
+            _logger.Warn("[Effects] preview failed: " + ex.Message);
+            PreviewEffectMode = null;
+            return;
+        }
+        finally
+        {
+            gl.UseProgram(0);
+            gl.Enable(OpenGL.GL_TEXTURE_2D);
+            gl.ActiveTexture(OpenGL.GL_TEXTURE0);
+            gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, (uint)fbo[0]);
+            gl.Viewport(viewport[0], viewport[1], viewport[2], viewport[3]);
+            if (blend) gl.Enable(OpenGL.GL_BLEND);
+            if (scissor) { gl.Enable(OpenGL.GL_SCISSOR_TEST); gl.Scissor(scissorBox[0], scissorBox[1], scissorBox[2], scissorBox[3]); }
+        }
+        EffectPreviewReady?.Invoke(pixels, ThumbW, ThumbH);
+    }
+
     private void MaybeRenderSceneThumbnail(OpenGL gl)
     {
         var scenes = _scenes;
@@ -1301,6 +1367,7 @@ void main()
             if (Recorder is { IsRecording: true } recorder) CaptureForRecording(gl, recorder);
             if (NdiSender is { Enabled: true } ndiSender) CaptureForNdi(gl, ndiSender);
             MaybeRenderSceneThumbnail(gl);
+            MaybeRenderEffectPreview(gl);
             _compositionFrameActive = false;
             if (Health == ModuleHealth.Degraded) Health = ModuleHealth.Healthy;
         }

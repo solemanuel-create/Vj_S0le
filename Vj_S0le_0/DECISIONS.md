@@ -2097,3 +2097,7 @@ Manter os monitores de prévia e programa lado a lado. Separar efeitos e linha d
 A grade de proximidade do rastreador rawdepth é disponibilizada como `u_depth` em uma unidade de textura dedicada. O upload ocorre quando a revisão do frame muda, com linhas invertidas para coordenadas GL e alinhamento de um byte. `u_depth_on` sinaliza indisponibilidade. A câmera de imagem comum não é tratada como profundidade. O shader de exemplo e os testes usam dados simulados; a validação física continua aberta.
 
 O piano reutiliza a escala e os controles existentes. O preset 3×2 distribui graus pelos pads e libera notas antes de reconstruir o teclado, evitando notas presas após mudanças. Os presets anteriores permanecem disponíveis.
+
+## 2026-12-18 — Prévia de FX independente da saída
+
+A janela de biblioteca solicita um modo ao renderizador e recebe uma imagem pequena a cada 200 ms. O renderizador reutiliza o framebuffer de miniaturas e restaura o framebuffer, viewport, blend e scissor. A prévia usa os sinais atuais disponíveis e mostra o gerador isolado. A escolha só muda a layer ao clicar em Aplicar. Feedback permanece global porque usa o par de framebuffers temporais compartilhado.

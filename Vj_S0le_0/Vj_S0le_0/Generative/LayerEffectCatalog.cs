@@ -7,6 +7,20 @@ public static class LayerEffectCatalog
 {
     public sealed record Effect(string Mode, string Category, string Description);
 
+    public static string DisplayName(string mode) => mode switch
+    {
+        "noise" => "Ruído",
+        "acid" => "Ácido",
+        "geometry" => "Geometria",
+        "precolombian" => "Pré-colombiano",
+        "particles" => "Partículas",
+        "pointcloud" => "Nuvem de pontos",
+        "rotoscope" => "Rotoscopia",
+        "signals" => "Sinais",
+        "feedback" => "Feedback",
+        _ => mode
+    };
+
     public static IReadOnlyList<Effect> Effects { get; } = new Effect[]
     {
         new("noise", "Texturas", "Ruído procedural reativo ao áudio"),

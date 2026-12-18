@@ -634,7 +634,7 @@ Saída em 3ª/4ª tela e muro de vídeo (ex.: 2x2).
 - [x] Overlays generativo e shader por célula já são renderizados no wall. O piano permanece como diagnóstico fora da saída de programa.
 - [ ] Edge blending/warp por célula para projeções físicas
 - [ ] Validação com 3-4 telas reais (máquina atual tem 2)
-- [ ] Modo "uma imagem única" espelhada vs. cena por célula
+- [x] Modo espelhado ou cena por célula disponível no wall. A validação com 3–4 telas físicas permanece aberta.
 
 ### Backlog P2 — Otimização Final
 Profiling, benchmarks, stress tests.
@@ -689,7 +689,7 @@ Implementada como modo `rotoscope` no `GenerativeModule`, com linhas que "respir
 - [x] Seleção de modo e mistura com mídia por layer, com persistência e bypass para mídia original.
 - [x] Reutilização dos sinais de áudio e tracking pelos modos existentes.
 - [x] Biblioteca de seleção por nome e categoria, com descrições textuais.
-- [ ] Prévia visual dos efeitos na biblioteca.
+- [x] Prévia visual dos modos generativos na biblioteca de FX da camada. A janela mostra o efeito isolado e aplica apenas ao confirmar. Feedback segue restrito ao FX global.
 - [ ] Definir migração de shader global antigo para FX de layer e validar equivalência. O carregamento atual mantém o FX global.
 - [ ] Avaliar cadeia ordenável de múltiplos efeitos e seus blends por layer. Hoje há um modo generativo por layer.
 - [ ] Medir FPS com mídia e FX no hardware de referência e validar visualmente a mistura.

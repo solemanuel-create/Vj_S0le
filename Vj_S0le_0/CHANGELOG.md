@@ -6,6 +6,10 @@ Historico de mudancas no formato Keep a Changelog.
 
 ### Added
 
+- **Biblioteca de prévias de FX (`[IA-codex]`):** botão Prévia na linha da camada abre uma janela com modos, descrições e prévia generativa ao vivo. Aplicar altera apenas a camada selecionada. Feedback permanece global. Smoke OpenGL com geometry e acid passou, assim como 264/264 testes.
+
+### Added
+
 - **Profundidade e piano (`[IA-codex]`):** textura `u_depth` para rawdepth, shader `depth-fog.fs` e preset de seis zonas 3×2. Mudanças de grade ou escala liberam notas mantidas. Suíte Release 264/264 e smoke de tracking simulado aprovados. Kinect físico ainda precisa de validação.
 
 ### Changed
