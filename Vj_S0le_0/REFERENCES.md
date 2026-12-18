@@ -1906,3 +1906,10 @@ Nenhum código externo foi incorporado.
 - [openFrameworks — ofShader](https://github.com/openframeworks/openFrameworks/blob/master/libs/openFrameworks/gl/ofShader.cpp) mostra compilação e ligação de programas. O projeto mantém o cache de programas por entrada da biblioteca.
 - [openFrameworks — exemplo de framebuffer](https://github.com/openframeworks/openFrameworks/blob/master/examples/gl/gpuParticleSystemExample/README.md?plain=1) demonstra passes em texturas intermediárias.
 - [Resolume — Input Selection](https://resolume.com/support/en/input-selection) descreve seleção de regiões de entrada em composições. A interface identifica as áreas pela posição na grade.
+
+## 2026-12-18 — Operação do Video Wall
+
+- [Microsoft — Screen.AllScreens](https://learn.microsoft.com/en-us/dotnet/api/system.windows.forms.screen.allscreens) fornece os displays disponíveis ao Windows. O painel apresenta o nome do dispositivo e suas dimensões.
+- [Microsoft — MediaFrameReader](https://learn.microsoft.com/en-us/windows/apps/develop/camera/process-media-frames-with-mediaframereader) descreve captura por leitor e compartilhamento somente leitura. A seleção reutiliza o módulo de câmera existente.
+- [Resolume — Screens](https://resolume.com/support/en/screens) descreve saídas independentes e sua ativação. [Slice Routing](https://resolume.com/support/en/slice-routing) descreve o roteamento de fontes para regiões.
+- [OBS Studio — obs-scene.c](https://github.com/obsproject/obs-studio/blob/master/libobs/obs-scene.c) mantém visibilidade por item de cena. [Discussão sobre roteamento 1 HDMI para processador](https://www.reddit.com/r/resolume/comments/1gy7jbt/1_main_screen_and_2_side_wings_over_1_hdmi_to_1/) reforça a necessidade de identificar regiões em uma saída compartilhada.

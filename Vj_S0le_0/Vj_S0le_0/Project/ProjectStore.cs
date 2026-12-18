@@ -544,6 +544,9 @@ public sealed class ProjectStore
         wall.Screens = wall.Screens.Distinct().OrderBy(s => s).ToList();
         if (wall.ConsoleScreen < -1) { fixes.Add($"wall.console_screen {wall.ConsoleScreen} -> -1"); wall.ConsoleScreen = -1; }
         wall.Shaders ??= new List<string>();
+        wall.Sources ??= new List<string>();
+        wall.CellEnabled ??= new List<bool>();
+        if (wall.SoloCell < -1 || wall.SoloCell > 3) wall.SoloCell = -1;
         if (wall.Screens.Count == 0 && wall.Enabled && !wall.Quadrants) { fixes.Add("wall.enabled with no screens -> disabled"); wall.Enabled = false; }
 
         var sched = doc.Scheduler ??= new SchedulerSettings();
@@ -787,6 +790,9 @@ public sealed class ProjectStore
     /// </summary>
     private static void NormalizeMediaPaths(ProjectDocument doc, List<string> fixes)
     {
+        if (doc.Wall?.Sources != null)
+            for (var i = 0; i < doc.Wall.Sources.Count; i++)
+                doc.Wall.Sources[i] = ToPortableMediaPath(doc.Wall.Sources[i]);
         foreach (var scene in doc.Scenes ?? new List<SceneData>())
         {
             if (scene.Layers == null) continue;

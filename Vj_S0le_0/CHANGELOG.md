@@ -859,3 +859,9 @@ Historico de mudancas no formato Keep a Changelog.
 
 - Painel **Shaders por tela** no topo da interface com quatro seletores independentes para o mosaico 2×2.
 - Os shaders são salvos no projeto e enviados à saída dedicada. Cada área pode herdar o shader global ou ficar sem shader.
+
+## 2026-12-18 — Operação do Video Wall
+
+- Painel único acessível pela barra, menu e tecla W para saída única, prévia e mosaico 2×2.
+- Identificação numerada, solo e ligação por área. Cada área aceita câmera, vídeo, imagem ou cena do projeto, com shader independente.
+- A saída externa pode ser direcionada ao display Windows escolhido. As áreas desativadas ficam pretas no splitter.

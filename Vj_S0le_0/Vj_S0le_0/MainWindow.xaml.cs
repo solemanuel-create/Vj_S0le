@@ -327,7 +327,7 @@ public partial class MainWindow : System.Windows.Window
 
         if (e.Key == System.Windows.Input.Key.W && _output != null && _project != null)
         {
-            ToggleWall();
+            if (!e.IsRepeat) WallShaders_Click(this, new RoutedEventArgs());
             e.Handled = true;
             return;
         }
@@ -2059,6 +2059,7 @@ public partial class MainWindow : System.Windows.Window
         }
 
         var wall = _project.Current.Wall;
+        SyncWallSources(wall.Enabled && wall.Quadrants ? wall : null);
         if (!wall.Enabled)
         {
             _render.SetWallCells(null);
@@ -2096,7 +2097,11 @@ public partial class MainWindow : System.Windows.Window
                     var gy = h - ty - th;
                     var scene = wall.Scenes.Count > i ? wall.Scenes[i] : i;
                     var shader = wall.Shaders != null && i < wall.Shaders.Count ? wall.Shaders[i] : "";
-                    list.Add(new RenderModule.WallCell(gx, gy, tw, th, NormSceneIndex(scene, sceneCount), shader));
+                    var enabled = wall.IsCellVisible(i);
+                    var uri = wall.Sources != null && i < wall.Sources.Count ? wall.Sources[i] : "";
+                    var overrideSource = !string.IsNullOrEmpty(uri);
+                    var source = overrideSource && _wallSources.TryGetValue(uri, out var lease) ? lease.Source : null;
+                    list.Add(new RenderModule.WallCell(gx, gy, tw, th, NormSceneIndex(scene, sceneCount), shader, enabled, source, overrideSource));
                 }
             }
         }
@@ -2808,6 +2813,14 @@ public partial class MainWindow : System.Windows.Window
             var scenes = _project.Current.Scenes;
             var index = _scenes.ActiveSceneIndex;
             var uris = new List<string>();
+            var wallSources = _project.Current.Wall.Sources;
+            for (var i = 0; i < wallSources.Count; i++)
+                if (wallSources[i]?.StartsWith("webcam:", StringComparison.OrdinalIgnoreCase) == true)
+                {
+                    uris.Add(wallSources[i]);
+                    wallSources[i] = WallSettings.EmptySource;
+                }
+
             if (index >= 0 && index < scenes.Count)
             {
                 uris.AddRange(scenes[index].Layers
@@ -2822,6 +2835,7 @@ public partial class MainWindow : System.Windows.Window
             _piano?.RetargetCamera(null);
             _tracking?.RetargetCamera(null);
             _scenes.Reapply();
+            _project.MarkDirty("camera-off");
             var released = 0;
             if (_media != null)
             {

@@ -374,7 +374,7 @@ public partial class MainWindow
             ProgramOutSectionExp.IsExpanded = true;
     }
 
-    private void WallBtn_Click(object sender, RoutedEventArgs e) => ToggleWall();
+    private void WallBtn_Click(object sender, RoutedEventArgs e) => WallShaders_Click(sender, e);
 
     private void GoLiveBtn_Click(object sender, RoutedEventArgs e)
     {

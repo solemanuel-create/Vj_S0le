@@ -2113,3 +2113,7 @@ Os modos existentes da ponte usam profundidade do sensor para reprojetar pontos 
 ## 2026-12-18 — Shaders independentes no mosaico
 
 Cada célula armazena o nome relativo de um shader da biblioteca. Uma escolha vazia herda o shader global e `@none` desativa o shader na célula. Os programas compilados são reutilizados e cada área explícita usa um framebuffer local para preservar a resolução e as coordenadas GLSL. O custo é uma textura intermediária por área selecionada.
+
+## 2026-12-18 — Operação unificada de saída
+
+O painel diferencia displays reconhecidos pelo Windows e áreas do splitter. Cada área guarda fonte, shader e visibilidade no projeto. Solo preserva as marcações das outras áreas. A saída única usa a composição normal. O desligamento de uma área envia preto, pois o aplicativo não controla a alimentação dos displays. Fontes abertas exclusivamente pelo wall são liberadas quando deixam de ser usadas.

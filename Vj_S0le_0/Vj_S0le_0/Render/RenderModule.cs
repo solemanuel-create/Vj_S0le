@@ -796,7 +796,9 @@ void main()
     /// which scene the cell composites; -1 or out-of-range falls back to the
     /// media primary source.
     /// </summary>
-    public readonly record struct WallCell(int X, int Y, int Width, int Height, int SceneIndex, string? ShaderFile = null);
+    public readonly record struct WallCell(int X, int Y, int Width, int Height, int SceneIndex,
+        string? ShaderFile = null, bool Enabled = true, IMediaSource? Source = null, bool OverrideSource = false);
+    public bool WallIdentify { get; set; }
 
     private WallCell[]? _wallCells;
 
@@ -1891,10 +1893,25 @@ void main()
     private void RenderWall(OpenGL gl, WallCell[] cells)
     {
         var cellIndex = 0;
+        var wallW = ViewportWidth;
+        var wallH = ViewportHeight;
+        var savedVideo = _genVideoSrc;
         var mirrorScene = WallMirror ? (_scenes?.ActiveSceneIndex ?? -1) : -1;
         foreach (var cell in cells)
         {
             if (cell.Width <= 4 || cell.Height <= 4) { cellIndex++; continue; }
+            if (WallIdentify || !cell.Enabled)
+            {
+                gl.Viewport(cell.X, cell.Y, cell.Width, cell.Height);
+                gl.Enable(OpenGL.GL_SCISSOR_TEST);
+                gl.Scissor(cell.X, cell.Y, cell.Width, cell.Height);
+                gl.ClearColor(0f, 0f, 0f, 1f);
+                gl.Clear(OpenGL.GL_COLOR_BUFFER_BIT | OpenGL.GL_DEPTH_BUFFER_BIT);
+                if (WallIdentify) DrawWallNumber(gl, cellIndex);
+                cellIndex++;
+                continue;
+            }
+            _genVideoSrc = null;
             var explicitShader = !string.IsNullOrEmpty(cell.ShaderFile);
             var entry = explicitShader && cell.ShaderFile != WallSettings.NoShader
                 ? _shader?.Entries.FirstOrDefault(e => string.Equals(e.FileName, cell.ShaderFile, StringComparison.OrdinalIgnoreCase)) : null;
@@ -1902,7 +1919,7 @@ void main()
             var previousFbo = new int[1];
             var savedW = ViewportWidth;
             var savedH = ViewportHeight;
-            if (entry != null)
+            if (entry != null || (!explicitShader && _shader is { Enabled: true }))
             {
                 var key = "__wall_shader_" + cellIndex;
                 if (!_layerGenTargets.TryGetValue(key, out localTarget) || localTarget.W != cell.Width || localTarget.H != cell.Height)
@@ -1919,6 +1936,8 @@ void main()
                 }
                 else localTarget = null;
             }
+            ViewportWidth = cell.Width;
+            ViewportHeight = cell.Height;
             gl.Viewport(localTarget != null ? 0 : cell.X, localTarget != null ? 0 : cell.Y, cell.Width, cell.Height);
             gl.Enable(OpenGL.GL_SCISSOR_TEST);
             gl.Scissor(localTarget != null ? 0 : cell.X, localTarget != null ? 0 : cell.Y, cell.Width, cell.Height);
@@ -1930,7 +1949,11 @@ void main()
 
             var sceneIndex = mirrorScene >= 0 ? mirrorScene : cell.SceneIndex;
             var layers = _scenes?.LayersForScene(sceneIndex);
-            DrawMediaFor(gl, layers, false);
+            if (cell.OverrideSource)
+            {
+                if (cell.Source != null) DrawLayer(gl, cell.Source, 1f);
+            }
+            else DrawMediaFor(gl, layers, false);
 
             // Per-cell generative seed: same program, distinct pattern per
             // screen. Feedback mode shares one ping-pong FBO pair globally,
@@ -1945,9 +1968,9 @@ void main()
             {
                 if (_shader is { Enabled: true } shaderCell) DrawShader(gl, shaderCell);
             }
-            if (localTarget != null && entry != null)
+            if (localTarget != null)
             {
-                DrawWallShader(gl, entry);
+                if (entry != null) DrawWallShader(gl, entry);
                 gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, (uint)previousFbo[0]);
                 ViewportWidth = savedW;
                 ViewportHeight = savedH;
@@ -1957,14 +1980,41 @@ void main()
                 gl.MatrixMode(OpenGL.GL_MODELVIEW); gl.LoadIdentity();
                 DrawFullscreenTexture(gl, localTarget.Tex, 1f);
             }
+            ViewportWidth = wallW;
+            ViewportHeight = wallH;
             cellIndex++;
         }
+        _genVideoSrc = savedVideo;
+        gl.ClearColor(0f, 0f, 0f, 1f);
         gl.Disable(OpenGL.GL_SCISSOR_TEST);
         gl.Viewport(0, 0, ViewportWidth, ViewportHeight);
         gl.MatrixMode(OpenGL.GL_PROJECTION);
         gl.LoadIdentity();
         gl.MatrixMode(OpenGL.GL_MODELVIEW);
         gl.LoadIdentity();
+    }
+
+    private static void DrawWallNumber(OpenGL gl, int index)
+    {
+        var colors = new[] { (0.20f, 0.45f, 0.80f), (0.60f, 0.25f, 0.65f), (0.15f, 0.55f, 0.38f), (0.70f, 0.36f, 0.16f) };
+        var c = colors[index % colors.Length];
+        gl.ClearColor(c.Item1, c.Item2, c.Item3, 1f); gl.Clear(OpenGL.GL_COLOR_BUFFER_BIT);
+        gl.ClearColor(0f, 0f, 0f, 1f);
+        gl.UseProgram(0); gl.Disable(OpenGL.GL_TEXTURE_2D);
+        gl.MatrixMode(OpenGL.GL_PROJECTION); gl.LoadIdentity();
+        gl.MatrixMode(OpenGL.GL_MODELVIEW); gl.LoadIdentity();
+        var masks = new[] { 0x06, 0x5b, 0x4f, 0x66 };
+        var segments = new (float X, float Y, float W, float H)[]
+        { (-.30f,.65f,.60f,.10f), (.23f,.08f,.10f,.58f), (.23f,-.60f,.10f,.58f),
+          (-.30f,-.70f,.60f,.10f), (-.33f,-.60f,.10f,.58f), (-.33f,.08f,.10f,.58f), (-.30f,-.05f,.60f,.10f) };
+        gl.Color(1f,1f,1f,1f); gl.Begin(OpenGL.GL_QUADS);
+        for (var i = 0; i < 7; i++)
+        {
+            if ((masks[index % 4] & (1 << i)) == 0) continue;
+            var r = segments[i];
+            gl.Vertex(r.X,r.Y); gl.Vertex(r.X+r.W,r.Y); gl.Vertex(r.X+r.W,r.Y+r.H); gl.Vertex(r.X,r.Y+r.H);
+        }
+        gl.End(); gl.Enable(OpenGL.GL_TEXTURE_2D);
     }
 
     private void DrawMedia(OpenGL gl)
@@ -3115,6 +3165,8 @@ void main()
         {
             if (_genVideoFbo[0] == 0 || _genVideoW != ViewportWidth || _genVideoH != ViewportHeight)
             {
+                var allocationFbo = new int[1];
+                gl.GetInteger(OpenGL.GL_FRAMEBUFFER_BINDING_EXT, allocationFbo);
                 DeleteGenVideoTarget(gl);
                 gl.GenTextures(1, _genVideoTex);
                 gl.GenTextures(1, _genVideoPrevTex);
@@ -3137,6 +3189,7 @@ void main()
                 gl.FramebufferTexture2DEXT(OpenGL.GL_FRAMEBUFFER_EXT, OpenGL.GL_COLOR_ATTACHMENT0_EXT,
                     OpenGL.GL_TEXTURE_2D, _genVideoTex[0], 0);
                 var status = gl.CheckFramebufferStatusEXT(OpenGL.GL_FRAMEBUFFER_EXT);
+                gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, (uint)allocationFbo[0]);
                 if (status != OpenGL.GL_FRAMEBUFFER_COMPLETE_EXT)
                 {
                     _logger.Warn($"[Render] Generative video FBO incomplete (status=0x{status:X})");

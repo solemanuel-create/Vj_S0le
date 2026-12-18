@@ -741,3 +741,9 @@ Nenhuma fase pode iniciar sem aprovação do Gate da fase anterior.
 
 - Concluída a seleção independente de shaders nas quatro áreas, com persistência e envio à saída de programa.
 - A validação física das quatro áreas no controlador permanece disponível para conferência no local.
+
+## 2026-12-18 — Operação do Video Wall
+
+- [x] Unificar seleção de saída, ativação do mosaico, fontes, shaders, identificação e solo.
+- [x] Cobrir visibilidade e persistência com testes automatizados.
+- [ ] Conferir câmera HD e a identificação dos quadrantes no splitter físico com o operador.

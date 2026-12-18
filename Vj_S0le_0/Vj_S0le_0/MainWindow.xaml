@@ -312,7 +312,7 @@
             <MenuItem Header="REC - Gravar saida (Ctrl+R)" IsCheckable="True" Tag="out:record" Click="OptRecord_Click" ToolTip="Inicia/para gravação da saída (FFmpeg). Atalho: Ctrl+R"/>
             <MenuItem Header="Tela cheia na saida (F11)" Click="OptFullscreen_Click" ToolTip="Alterna tela cheia na saída de programa (F11)"/>
             <MenuItem Header="Carta de teste / test card (T)" IsCheckable="True" Tag="out:testcard" Click="OptTestCard_Click" ToolTip="Mostra carta de teste na saída (T) para calibrar projetor"/>
-            <MenuItem x:Name="FxWallItem" Header="Video Wall (varias telas)" IsCheckable="True" Tag="wall" Click="FxToggle_Click" ToolTip="Liga/desliga o video wall: a saída é dividida em uma grade de telas"/>
+            <MenuItem x:Name="FxWallItem" Header="Video Wall e saídas…" Tag="wall" Click="FxToggle_Click" ToolTip="Abrir controles de saída e telas [W]"/>
             <Separator/>
             <MenuItem Header="Qualidade de render" SubmenuOpened="OptionsMenu_SubmenuOpened" ToolTip="Supersampling do render (1x = nativo, maior = mais nítido e mais GPU)">
                 <MenuItem Header="Supersampling 1x (nativo)" IsCheckable="True" Tag="scale:1" Click="OptScale_Click" ToolTip="Render em resolução nativa (menor custo de GPU)"/>
@@ -443,21 +443,14 @@
                     </Button>
                 </StackPanel>
 
-                <StackPanel Grid.Column="6" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button x:Name="WallBtn" Style="{StaticResource PanelBtn}" Margin="0,0,6,0"
-                            Click="WallBtn_Click" ToolTip="Video wall / multi-screen [W]">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="WALL" FontFamily="Consolas" FontSize="12" FontWeight="Bold"
-                                       Foreground="{StaticResource Muted}"/>
-                            <Border x:Name="WallLed" Width="5" Height="5" CornerRadius="2"
-                                    Background="{StaticResource Faint}" Margin="5,0,0,0" VerticalAlignment="Center"/>
-                        </StackPanel>
-                    </Button>
-                    <Button Style="{StaticResource PanelBtn}" Margin="0,0,6,0" Padding="7,3"
-                            Click="WallShaders_Click" ToolTip="Escolher um shader para cada tela do mosaico">
-                        <TextBlock Text="Shaders por tela" FontSize="12" FontWeight="SemiBold"/>
-                    </Button>
-                </StackPanel>
+                <Button x:Name="WallBtn" Grid.Column="6" Style="{StaticResource PanelBtn}" Margin="0,0,6,0"
+                        Click="WallBtn_Click" ToolTip="Abrir controles de saída, telas e shaders [W]">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="Video Wall" FontSize="13" FontWeight="SemiBold"/>
+                        <Border x:Name="WallLed" Width="5" Height="5" CornerRadius="2"
+                                Background="{StaticResource Faint}" Margin="5,0,0,0" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
 
                 <Button x:Name="GoLiveBtn" Grid.Column="7" Style="{StaticResource SegBtnOn}" Margin="0,0,6,0"
                         Click="GoLiveBtn_Click" ToolTip="GO LIVE envia a COMPOSITION ao projetor (tela 2 se existir; senão tela 1). O PREVIEW fica no console. Clique de novo para voltar. [F11 alterna]">

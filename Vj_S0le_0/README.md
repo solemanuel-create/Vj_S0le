@@ -1098,3 +1098,14 @@ O repositorio roda **GitHub Actions** (`.github/workflows/ci.yml`) em todo push 
 - [AI_HANDOFF.md](./AI_HANDOFF.md) - continuidade entre sessoes
 - [CHANGELOG.md](./CHANGELOG.md) - historico
 - [docs/archive/](./docs/archive/) - docs de fases/push concluídos (Phase 0, Phase 1 plan, instruções de push/setup)
+
+## Operar o Video Wall 2×2
+
+1. Clique em **Video Wall** na barra superior ou pressione **W**.
+2. Em **Saída física do Windows**, escolha o monitor ou projetor conectado ao splitter. Use **Sem saída externa** para testar na prévia.
+3. Clique em **Ativar 2×2**. **Identificar áreas** mostra os números nas quatro posições para conferir a ligação física.
+4. Em cada cartão, escolha a fonte e o shader. Para usar a webcam, selecione o nome dela em **Fonte de vídeo**, por exemplo HD User Facing, e escolha **Sem shader** para ver a imagem direta.
+5. Desmarque **Ligada** para deixar uma área preta ou use **Solo** para mostrar somente aquela área. **Sair do solo** restaura as áreas marcadas.
+6. **Saída única** envia a composição inteira ao display escolhido. **Desligar saída externa** fecha a janela de saída e mantém a prévia disponível.
+
+Um splitter apresenta uma única saída ao Windows. As áreas pretas não desligam a alimentação dos monitores ou do projetor. Para retornar de uma saída na tela principal, clique na saída e pressione Esc. Câmeras USB e Kinect podem disputar o mesmo barramento.

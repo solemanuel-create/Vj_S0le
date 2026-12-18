@@ -957,3 +957,7 @@ Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
 ## 💡 Sugestões — Mosaico
 
 - Adicionar miniaturas dos shaders aos seletores se a biblioteca crescer.
+
+## 💡 Sugestões — Operação do Video Wall
+
+- Exibir miniaturas das fontes e dos shaders nos cartões quando houver orçamento de GPU para prévias adicionais.

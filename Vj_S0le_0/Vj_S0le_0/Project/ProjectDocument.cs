@@ -1034,6 +1034,22 @@ public sealed class CinemaCueData
 public sealed class WallSettings
 {
     public const string NoShader = "@none";
+    public const string EmptySource = "@empty";
+
+    /// <summary>Empty source uses the project scene. Other values are media URIs.</summary>
+    [JsonPropertyName("sources")]
+    public List<string> Sources { get; set; } = new();
+
+    [JsonPropertyName("cell_enabled")]
+    public List<bool> CellEnabled { get; set; } = new();
+
+    /// <summary>-1 shows all enabled areas.</summary>
+    [JsonPropertyName("solo_cell")]
+    public int SoloCell { get; set; } = -1;
+
+    public bool IsCellVisible(int index)
+        => index >= 0 && index < 4 && (SoloCell < 0 || SoloCell == index)
+            && (CellEnabled == null || index >= CellEnabled.Count || CellEnabled[index]);
 
     /// <summary>Library file per cell. Empty inherits the global shader.</summary>
     [JsonPropertyName("shaders")]

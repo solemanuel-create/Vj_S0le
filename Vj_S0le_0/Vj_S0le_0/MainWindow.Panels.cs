@@ -1814,7 +1814,7 @@ public partial class MainWindow
         VpHudText.Text = $"OUT·AUX1  {_lastFpsLog:F0}FPS";
         VpResText.Text = $"{_project?.Current.Settings.OutputWidth ?? 0}x{_project?.Current.Settings.OutputHeight ?? 0}";
 
-        var wall = _output?.WallActive == true;
+        var wall = _output?.WallActive == true || _project?.Current.Wall.Enabled == true;
         WallLed.Background = (Brush)FindResource(wall ? "Green" : "Faint");
         OutInfoText.Text = wall
             ? $"OUT → wall {_output!.WallCells.Count} cells"

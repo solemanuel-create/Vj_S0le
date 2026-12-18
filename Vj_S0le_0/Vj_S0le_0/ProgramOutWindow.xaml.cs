@@ -27,6 +27,17 @@ public partial class ProgramOutWindow : Window
     /// uses it to disable program output cleanly.</summary>
     public event Action? ClosedExternally;
 
+    protected override void OnPreviewKeyDown(System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.Escape)
+        {
+            e.Handled = true;
+            ClosedExternally?.Invoke();
+            return;
+        }
+        base.OnPreviewKeyDown(e);
+    }
+
     public ProgramOutWindow()
     {
         InitializeComponent();

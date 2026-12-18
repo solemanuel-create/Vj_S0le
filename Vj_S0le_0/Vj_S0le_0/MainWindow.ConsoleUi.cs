@@ -40,7 +40,6 @@ public partial class MainWindow
     }
 
     private string _wallPanelSig = "";
-    private bool _wallShaderOpenedOutput;
 
     /// <summary>Wall cell → scene assignment rows in the inspector (// WALL).</summary>
     private void RefreshWallPanel()
@@ -62,22 +61,23 @@ public partial class MainWindow
         // para as celulas/modo ficarem visiveis sem clique extra.
         if (wall.Enabled && WallSectionExp is { IsExpanded: false })
             WallSectionExp.IsExpanded = true;
-        var quadButton = new Button
-        {
-            Content = wall.Enabled && wall.Quadrants ? "Desativar mosaico 2×2" : "Ativar mosaico 2×2",
-            Style = (Style)FindResource(wall.Enabled && wall.Quadrants ? "SegBtnOn" : "PanelBtn"),
-            Padding = new Thickness(8, 5, 8, 5), FontSize = 13,
-            HorizontalAlignment = System.Windows.HorizontalAlignment.Left,
-            Margin = new Thickness(0, 0, 0, 6)
-        };
-        quadButton.Click += (_, _) => SetWallShaderMosaic(!(wall.Enabled && wall.Quadrants));
-        WallCellsPanel.Children.Add(quadButton);
+        WallCellsPanel.Children.Add(WallAction("Abrir Video Wall e saídas…", () => WallShaders_Click(this, new RoutedEventArgs())));
         if (!wall.Enabled)
         {
             WallInfoText.Text = "off — W ou WALL liga";
             return;
         }
 
+        if (wall.Quadrants)
+        {
+            WallInfoText.Text = "Mosaico 2×2 ativo";
+            WallCellsPanel.Children.Add(new TextBlock
+            {
+                Text = "Use o painel Video Wall para fontes, shaders e solo de cada área.",
+                FontSize = 13, Foreground = (Brush)FindResource("Faint"), TextWrapping = TextWrapping.Wrap
+            });
+            return;
+        }
         var consoleMode = wall.ConsoleScreen >= 0;
         var modeBtn = new Button
         {

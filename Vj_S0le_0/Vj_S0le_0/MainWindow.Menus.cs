@@ -27,7 +27,6 @@ public partial class MainWindow
     {
         if (FxShaderItem != null) FxShaderItem.IsChecked = _shader?.Enabled == true;
         if (FxGenItem != null) FxGenItem.IsChecked = _generative?.Enabled == true;
-        if (FxWallItem != null) FxWallItem.IsChecked = _output?.WallActive == true;
     }
 
     private void FxToggle_Click(object sender, RoutedEventArgs e)
@@ -39,7 +38,7 @@ public partial class MainWindow
             case "generative": _generative?.SetEnabled(_generative.Enabled != true); break;
             case "piano": _piano?.SetEnabled(_piano.Enabled != true); break;
             case "audio": _audio?.SetEnabled(_audio.Enabled != true); break;
-            case "wall": ToggleWall(); break;
+            case "wall": WallShaders_Click(sender, e); break;
         }
         EffectsMenu_SubmenuOpened(sender, e);
     }
@@ -177,7 +176,7 @@ public partial class MainWindow
             else if (tag == "media:fit") item.IsChecked = mode == Vj_S0le_0.Render.MediaFillMode.Fit;
             else if (tag == "out:record") item.IsChecked = _recorder is { IsRecording: true };
             else if (tag == "out:testcard") item.IsChecked = _advancedOutput?.TestCardEnabled == true;
-            else if (tag == "wall" || tag == "wallcfg") item.IsChecked = _output?.WallActive == true;        }
+        }
         foreach (var sub in item.Items.OfType<MenuItem>()) SyncOptionItem(sub, scale, mode);
     }
 
