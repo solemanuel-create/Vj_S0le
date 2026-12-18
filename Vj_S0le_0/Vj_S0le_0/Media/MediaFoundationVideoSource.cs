@@ -272,14 +272,28 @@ public sealed class MediaFoundationVideoSource : IMediaSource, INv12Source, IVid
 
         // NV12 needs an explicit row pitch to split its planes safely. Some
         // SourceReader transforms accept NV12 but omit MF_MT_DEFAULT_STRIDE;
-        // assuming pitch == visible width can corrupt padded surfaces.
-        // Fail this backend so MediaModule can use its independent WPF decoder.
-        if (_isNv12 && current.GetUINT32(MediaFoundationInterop.MF_MT_DEFAULT_STRIDE, out _) < 0)
+        // assuming pitch == visible width can corrupt padded surfaces. First
+        // retry the negotiation asking for the stride explicitly — decoders
+        // that honor it report the real pitch back (validated on the artist
+        // mp4 set: all packed, stride == width). If the decoder ignores or
+        // rejects the hint, the previous NV12 type stays and CopyNv12Auto
+        // resolves the pitch per frame (IMF2DBuffer -> packed-length -> WPF).
+        var nv12StrideUnknown = _isNv12 && current.GetUINT32(MediaFoundationInterop.MF_MT_DEFAULT_STRIDE, out _) < 0;
+        if (nv12StrideUnknown)
         {
-            Marshal.ReleaseComObject(current);
-            _logger.Warn($"[Media] MF NV12 has no row pitch; requesting WPF decoder fallback for {Path.GetFileName(Uri)}");
-            throw new InvalidOperationException("NV12 row pitch unavailable; use WPF video fallback");
+            _logger.Info($"[Media] MF NV12 without declared stride; retrying with stride hint: {Path.GetFileName(Uri)}");
+            if (TrySetType(reader, MediaFoundationInterop.MFVideoFormat_NV12, nv12: true, nativeWidth, nativeHeight, strideHint: true))
+            {
+                Marshal.ReleaseComObject(current);
+                hr = reader.GetCurrentMediaType(MediaFoundationInterop.MF_SOURCE_READER_FIRST_VIDEO_STREAM, out current);
+                if (hr < 0 || current == null) throw new COMException("GetCurrentMediaType failed", hr);
+                nv12StrideUnknown = current.GetUINT32(MediaFoundationInterop.MF_MT_DEFAULT_STRIDE, out _) < 0;
+                if (!nv12StrideUnknown)
+                    _logger.Info($"[Media] MF NV12 stride negotiated via hint: {Path.GetFileName(Uri)}");
+            }
         }
+        if (nv12StrideUnknown)
+            _logger.Info($"[Media] MF NV12 stride still undeclared; per-frame pitch resolution: {Path.GetFileName(Uri)}");
 
         try
         {
@@ -293,7 +307,8 @@ public sealed class MediaFoundationVideoSource : IMediaSource, INv12Source, IVid
             if (width == 0 || height == 0) throw new InvalidOperationException("Video frame size unavailable");
 
             var stride = checked((int)width) * (_isNv12 ? 1 : 4);
-            if (current.GetUINT32(MediaFoundationInterop.MF_MT_DEFAULT_STRIDE, out var strideBits) >= 0)
+            var hasStride = current.GetUINT32(MediaFoundationInterop.MF_MT_DEFAULT_STRIDE, out var strideBits) >= 0;
+            if (hasStride)
             {
                 var negotiated = unchecked((int)strideBits);
                 if (negotiated != 0) stride = negotiated;
@@ -301,9 +316,11 @@ public sealed class MediaFoundationVideoSource : IMediaSource, INv12Source, IVid
 
             _w = checked((int)width);
             _h = checked((int)height);
-            _stride = Math.Abs(stride);
-            _bottomUp = !_isNv12 && stride < 0;
-            if (_stride < _w * (_isNv12 ? 1 : 4)) _stride = _w * (_isNv12 ? 1 : 4);
+            // NV12 sem stride declarado: 0 = resolver por frame em
+            // CopyNv12Auto (IMF2DBuffer -> packed-length -> fallback WPF).
+            _stride = nv12StrideUnknown ? 0 : Math.Abs(stride);
+            _bottomUp = !_isNv12 && hasStride && stride < 0;
+            if (_stride > 0 && _stride < _w * (_isNv12 ? 1 : 4)) _stride = _w * (_isNv12 ? 1 : 4);
 
             if (_isNv12)
             {
@@ -342,7 +359,7 @@ public sealed class MediaFoundationVideoSource : IMediaSource, INv12Source, IVid
         }
     }
 
-    private static bool TrySetType(IMFSourceReader reader, Guid subtype, bool nv12, uint nativeWidth, uint nativeHeight)
+    private static bool TrySetType(IMFSourceReader reader, Guid subtype, bool nv12, uint nativeWidth, uint nativeHeight, bool strideHint = false)
     {
         var hr = MediaFoundationInterop.MFCreateMediaType(out var output);
         if (hr < 0) return false;
@@ -356,9 +373,11 @@ public sealed class MediaFoundationVideoSource : IMediaSource, INv12Source, IVid
             {
                 ulong size = ((ulong)nativeWidth << 32) | nativeHeight;
                 if (output.SetUINT64(MediaFoundationInterop.MF_MT_FRAME_SIZE, size) < 0) return false;
-                // A positive stride requests top-down RGB32. NV12 is planar and
-                // never flipped, so the decoder picks its own stride there.
-                if (!nv12 && output.SetUINT32(MediaFoundationInterop.MF_MT_DEFAULT_STRIDE, checked(nativeWidth * 4)) < 0) return false;
+                // A positive stride requests top-down RGB32. For NV12 the
+                // attribute is normally omitted by decoders; strideHint asks
+                // for it anyway so the negotiated type reports the real pitch.
+                var wantStride = !nv12 || strideHint;
+                if (wantStride && output.SetUINT32(MediaFoundationInterop.MF_MT_DEFAULT_STRIDE, checked((uint)(nativeWidth * (nv12 ? 1u : 4u)))) < 0) return false;
             }
 
             return reader.SetCurrentMediaType(MediaFoundationInterop.MF_SOURCE_READER_FIRST_VIDEO_STREAM, IntPtr.Zero, output) >= 0;
@@ -500,16 +519,26 @@ public sealed class MediaFoundationVideoSource : IMediaSource, INv12Source, IVid
     private void CopyFrame(IMFMediaBuffer buffer)
     {
         _copyWatch.Restart();
+        int width, height, stride;
+        bool nv12;
+        lock (_gate) { width = _w; height = _h; stride = _stride; nv12 = _isNv12; }
+        if (width <= 0 || height <= 0) return;
+
+        // NV12 sem MF_MT_DEFAULT_STRIDE: o buffer pode ainda expor o pitch
+        // real via IMF2DBuffer — preferir isso a cair no fallback WPF.
+        if (nv12 && stride == 0)
+        {
+            CopyNv12Auto(buffer, width, height);
+            _copyWatch.Stop();
+            LastCopyMs = _copyWatch.Elapsed.TotalMilliseconds;
+            return;
+        }
+
         var lockHr = buffer.Lock(out var source, out _, out var currentLength);
         if (lockHr < 0) throw new COMException("IMFMediaBuffer.Lock failed", lockHr);
 
         try
         {
-            int width, height, stride;
-            bool nv12;
-            lock (_gate) { width = _w; height = _h; stride = _stride; nv12 = _isNv12; }
-            if (width <= 0 || height <= 0) return;
-
             if (nv12) CopyNv12(source, currentLength, width, height, stride);
             else CopyBgra(source, currentLength, width, height, stride);
         }
@@ -519,6 +548,59 @@ public sealed class MediaFoundationVideoSource : IMediaSource, INv12Source, IVid
             _copyWatch.Stop();
             LastCopyMs = _copyWatch.Elapsed.TotalMilliseconds;
         }
+    }
+
+    /// <summary>
+    /// NV12 frame whose media type declared no stride. Resolution order:
+    /// 1) IMF2DBuffer::Lock2D — real pitch, safe with padded rows;
+    /// 2) packed NV12 — buffer length == w*h + w*(h/2) proves stride == width
+    ///    (medido: todos os mp4 do artista são packed; o RGB32 alternativo
+    ///    crashava dentro de ReadSample com 0xC0000005);
+    /// 3) senão InvalidOperationException -> fallback WPF, como antes.
+    /// </summary>
+    private void CopyNv12Auto(IMFMediaBuffer buffer, int width, int height)
+    {
+        if (buffer is IMF2DBuffer b2d)
+        {
+            var hr = b2d.Lock2D(out var ptr, out var pitch, out var start, out var max);
+            if (hr >= 0)
+            {
+                try
+                {
+                    if (pitch > 0)
+                    {
+                        var offset = (int)Math.Min(start, uint.MaxValue);
+                        var length = max > start ? max - start : max;
+                        CopyNv12(IntPtr.Add(ptr, offset), length, width, height, pitch);
+                        return;
+                    }
+                }
+                finally
+                {
+                    b2d.Unlock2D();
+                }
+            }
+        }
+
+        buffer.GetCurrentLength(out var currentLength);
+        var packed = (long)width * height + (long)width * (height / 2);
+        if (currentLength == packed)
+        {
+            var lockHr = buffer.Lock(out var source, out _, out var len);
+            if (lockHr < 0) throw new COMException("IMFMediaBuffer.Lock failed", lockHr);
+            try
+            {
+                CopyNv12(source, len, width, height, width);
+                return;
+            }
+            finally
+            {
+                buffer.Unlock();
+            }
+        }
+
+        throw new InvalidOperationException(
+            $"NV12 stride unknown and buffer not packed ({currentLength} != {packed}); use WPF video fallback");
     }
 
     private void CopyBgra(IntPtr source, uint currentLength, int width, int height, int stride)

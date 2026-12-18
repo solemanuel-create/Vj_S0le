@@ -550,7 +550,11 @@ MainWindow.Osc.cs       MainWindow.Output.cs    MainWindow.Help.cs
 - [ ] Fase 15 — WebUI/remote control; bundles com timetag real
 - [ ] Fase 17/18 — `kinect:player`/`rawdepth`, `kinect:rgbd`, textura `u_depth` (depende hw)
 - [ ] Fase 20 — video wall 3–4 telas + overlays por célula + edge blending
-- [ ] **P1-3** Fallback vídeo local ~15 FPS — medir antes de trocar decoder
+- [x] **P1-3** Vídeo local ~15 FPS — causa raiz: MF omitia
+      `MF_MT_DEFAULT_STRIDE` no NV12 → fallback WPF. Fix: retry de
+      negociação com stride hint + `IMF2DBuffer::Lock2D` por frame;
+      RGB32 como fallback rejeitado (crash 0xC0000005 no ReadSample).
+      5/5 mp4 do artista em NV12/GPU; validação visual pendente
 - [x] **P1-4** PAR/DAR do clipe 732×854 — investigado 2026-12-18: `pasp`
       = 1:1 em todos os mp4 do artista; distorção era aspect do rect da
       layer (resolvido por `fit_mode`); sem código a mudar

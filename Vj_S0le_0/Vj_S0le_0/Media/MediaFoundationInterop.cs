@@ -220,6 +220,22 @@ internal interface IMFMediaBuffer
     [PreserveSig] int GetMaxLength(out uint pcbMaxLength);
 }
 
+// IMF2DBuffer: same underlying buffer may implement it when the decoder
+// exposes a real 2D pitch — used when the media type omits
+// MF_MT_DEFAULT_STRIDE (the artist's 732x854 clip hit exactly that).
+// IID from mfapi.idl: a274f81c-016f-4cae-8e9d-7eea5a1d4e9d.
+[ComImport]
+[Guid("a274f81c-016f-4cae-8e9d-7eea5a1d4e9d")]
+[InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+internal interface IMF2DBuffer
+{
+    [PreserveSig] int Lock2D(out IntPtr ppbBuffer, out int plPitch, out uint pcbBufferStart, out uint pcbBufferMax);
+    [PreserveSig] int Unlock2D();
+    [PreserveSig] int Get2DSize(out uint pcbBufferStart, out uint pcbBufferMax);
+    [PreserveSig] int Set2DSize(uint cbBufferStart, uint cbBufferMax);
+    [PreserveSig] int IsContiguousLockSupported([MarshalAs(UnmanagedType.Bool)] out bool pfValue);
+}
+
 // IMFAttributes methods + 14 IMFSample methods, flattened.
 [ComImport]
 [Guid("c40a00f2-b93a-4d80-ae8c-5a1c634f58e4")]

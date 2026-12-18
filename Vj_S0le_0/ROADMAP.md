@@ -8,7 +8,7 @@ Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 - [x] Reproduzir artefato em clipe local 732×854 com FX e shaders desligados; confirmar que o backend WPF independente exibe o frame limpo (ADR-016).
 - [x] Quando o decoder MF não declara `MF_MT_DEFAULT_STRIDE`, delegar a reprodução ao backend WPF independente; manter NV12 quando há pitch declarado.
 - [x] Validar visualmente o mesmo clipe na build Release; frame íntegro no backend WPF.
-- [ ] Otimizar o fallback: build validada mostrou cerca de 15 FPS; investigar pitch real com `IMF2DBuffer::Lock2D` ou decode MF por software.
+- [x] Otimizar o fallback (2026-12-18, `[IA-devin]`): causa raiz = decoder MF omite `MF_MT_DEFAULT_STRIDE` no NV12 → caía no WPF ~15 FPS. Fix em 3 camadas: (1) retry de negociação NV12 com **stride hint** — os 5 mp4 do artista negociaram `stride=width` e voltaram ao path NV12/GPU; (2) `CopyNv12Auto` resolve pitch por frame via `IMF2DBuffer::Lock2D` → packed-length → exceção→WPF; (3) RGB32 como saída foi **descartado**: crashava dentro de `ReadSample` (0xC0000005) nos arquivos MF-hostis — nunca mais usar conversão de tipo como fallback de stride. `IMF2DBuffer` adicionado ao interop. Verificado: 5/5 mp4 `MF video ready ... nv12` + `videoart ok`, zero crash, suíte 254/254. Validação visual do artista pendente (confirmar imagem sem skew).
 
 ### Correção de webcam — shutdown sem crash (2026-12-18, Fatia 2)
 - [x] `Reader_FrameArrived` ignora frames após `Close()`; `CleanupCapture` para o `MediaFrameReader` com `StopAsync()` **antes** de desinscrever e descartar; buffers I420/NV12/YUY2/UYVY lidos via `DataReader` (ADR 2026-12-18 e fontes em `REFERENCES.md`).

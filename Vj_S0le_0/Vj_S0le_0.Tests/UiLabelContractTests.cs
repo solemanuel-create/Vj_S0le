@@ -49,13 +49,20 @@ public class UiLabelContractTests
     }
 
     [Fact]
-    public void Nv12WithoutDeclaredPitchFallsBackToWpfDecoder()
+    public void Nv12WithoutDeclaredPitchNegotiatesStrideHintThenResolvesPerFrame()
     {
         var source = ReadSource(Path.Combine("Vj_S0le_0", "Media", "MediaFoundationVideoSource.cs"));
 
+        // P1-3: NV12 sem MF_MT_DEFAULT_STRIDE não vai mais direto p/ WPF —
+        // (1) retry de negociação com stride hint (decoder reporta o pitch
+        // real); (2) se continuar sem stride, CopyNv12Auto resolve por frame
+        // via IMF2DBuffer -> packed-length -> exceção -> fallback WPF.
         Assert.Contains("current.GetUINT32(MediaFoundationInterop.MF_MT_DEFAULT_STRIDE, out _) < 0", source);
-        Assert.Contains("MF NV12 has no row pitch; requesting WPF decoder fallback", source);
-        Assert.Contains("NV12 row pitch unavailable; use WPF video fallback", source);
+        Assert.Contains("strideHint: true", source);
+        Assert.Contains("MF NV12 stride negotiated via hint", source);
+        Assert.Contains("CopyNv12Auto", source);
+        Assert.Contains("IMF2DBuffer", source);
+        Assert.Contains("use WPF video fallback", source);
     }
 
     [Fact]
