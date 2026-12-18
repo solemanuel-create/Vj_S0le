@@ -271,7 +271,7 @@ public partial class MainWindow
                 Background = new SolidColorBrush(Color.FromArgb(0x10, 0x45, 0xC8, 0xF0)),
                 BorderBrush = (Brush)FindResource("Hairline"),
                 BorderThickness = new Thickness(1),
-                ToolTip = $"{entry.Name}\n{entry.Uri}\nclique envia à cena"
+                ToolTip = $"{entry.Name}\n{entry.Uri}\nclique envia à cena · × remove do banco"
             };
             var grid = new Grid();
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -309,6 +309,32 @@ public partial class MainWindow
             };
             Grid.SetRow(foot, 2);
             grid.Children.Add(foot);
+            // × remove do banco (só a paleta — layers na cena não são
+            // afetadas, elas guardam o próprio MediaUri).
+            var bankDel = new TextBlock
+            {
+                Text = "×",
+                Style = (Style)FindResource("Mono"),
+                FontSize = 11,
+                FontWeight = FontWeights.Bold,
+                Foreground = (Brush)FindResource("Faint"),
+                HorizontalAlignment = System.Windows.HorizontalAlignment.Left,
+                Cursor = System.Windows.Input.Cursors.Hand,
+                ToolTip = "Remover do banco — layers já na cena continuam tocando"
+            };
+            var bankDelIndex = i;
+            bankDel.MouseLeftButtonDown += (_, e) =>
+            {
+                e.Handled = true;
+                if (_scenes == null) return;
+                if (_scenes.RemoveMediaBankEntry(bankDelIndex))
+                {
+                    RefreshMediaBank();
+                    VideoHint.Text = $"'{entry.Name}' removido do banco (layers na cena intactas)";
+                }
+            };
+            Grid.SetRow(bankDel, 2);
+            grid.Children.Add(bankDel);
             cell.Child = grid;
             cell.Tag = i;
             cell.MouseLeftButtonDown += MediaBankItem_Click;

@@ -13,6 +13,12 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 | **Branch/Commits locais** | `main`; commits `[IA-devin]` da rodada: `41bc392`, `a48381a`, `cad79f2`, `57527a9`, `54d9b2a` + P1-8 (ver `git log`). Confirme com `git log` antes de continuar. |
 | **Status** | Build Debug 0 avisos/0 erros; suíte **254/254** (Debug — Release app build segue travado pelos `dotnet.exe` elevados 26436/17068). **WIP do usuário preservado:** `Vj_S0le_0/projects/exemplo-shader-trio-reativo.vjs0le.json` (M) e `Vj_S0le_0/projects/backups/` (??) — não commitar. Seções abaixo são histórico por data; o estado vivo é `git status` + `DIAGNOSTICO_2026-12-18.md`. |
 
+### 2026-12-18 — `[IA-devin]` MEDIA BANK: remoção de clipes
+
+- **`SceneModule.RemoveMediaBankEntry(index)`**: remove entrada do `MediaBank` do projeto (`MarkDirty("media-bank-remove")`). Banco = paleta; layers na cena guardam `MediaUri` próprio → **não são afetadas** (modelo Resolume).
+- **UI** (`RefreshMediaBank`): × no rodapé de cada célula (esquerda, ao lado de "→ cena" à direita), tooltip explica; clique no corpo continua enviando à cena. Sem modal de confirmação — remoção é reversível e não interrompe nada; `VideoHint` confirma.
+- App reaberto p/ validação (PID na sessão).
+
 ### 2026-12-18 — `[IA-devin]` UX coerência: chip FIT na layer + vídeo como layer real
 
 - **Diagnóstico da confusão do usuário:** "vídeo distorcido / shaders sobre o vídeo / como desligar áudio" — três causas de UX, não de decode: (1) `--media-file` só seta `PrimarySource`, que **não é desenhada** quando a cena tem layers (o mp4 do usuário só aparecia através do shader `video-datamosh` = "distorcido" por design); (2) o controle de aspecto (`fit_mode`) só existia no inspector de mapping; (3) FX globais não tinham toggle óbvio.

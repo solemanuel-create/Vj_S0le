@@ -1176,6 +1176,23 @@ public sealed class SceneModule : IModule
         return added;
     }
 
+    /// <summary>
+    /// I9: remove uma entrada do banco pela posição atual da lista. O banco é
+    /// paleta — layers já enviadas à cena guardam o próprio MediaUri e NÃO são
+    /// afetadas (mesmo modelo do Resolume: tirar do bin não ejecta o clip).
+    /// Retorna false se o índice for inválido.
+    /// </summary>
+    public bool RemoveMediaBankEntry(int index)
+    {
+        var bank = _project.Current.MediaBank;
+        if (index < 0 || index >= bank.Count) return false;
+        var name = bank[index].Name;
+        bank.RemoveAt(index);
+        _project.MarkDirty("media-bank-remove");
+        _logger.Info($"[Scenes] media bank: -'{name}' (total {bank.Count})");
+        return true;
+    }
+
     private void Commit(int index, bool markDirty = true)
     {
         var scenes = _project.Current.Scenes;
