@@ -6,6 +6,10 @@ Historico de mudancas no formato Keep a Changelog.
 
 ### Verified
 
+- Splitter 2×2 validado pelo operador com duas telas e projetor usando cartão numerado.
+
+### Verified
+
 - Ping-pong com MP4 local validado no decoder e renderizador desta máquina, incluindo persistência da região.
 
 ### Verified

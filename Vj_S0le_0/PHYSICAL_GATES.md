@@ -122,7 +122,7 @@ Hardware: câmera real (EOS já detectada) + synth/DAW ou GS Wavetable.
 
 **Software pronto (2026-12-10, revalidado):** `--smoke-wall --smoke-exit --no-dialog` => `wall=ok:cells=4:mirror=on:health=Healthy` (composicao 4 celulas, shader/generativo por celula, shutdown clean). 1x2 real ja validado antes. **Pendente fisico:** conectar 4 telas e rodar o checklist 2x2 abaixo.
 
-Hardware: +2 monitores/projetores (hoje só 2 telas: DISPLAY1 + DISPLAY5).
+Splitter 2×2 validado em 2026-12-18 com duas telas e um projetor. O cartão numerado foi enviado à DISPLAY5 e o operador confirmou a distribuição. O Windows enumerou DISPLAY1 e DISPLAY5. A validação com quatro saídas independentes continua pendente.
 
 1. Com 4 telas: `Vj_S0le_0.exe --wall --wall-screens=0,1,2,3 --no-dialog`
    - [ ] Janela cobre as 4 telas em grid, uma cena por célula
@@ -206,3 +206,9 @@ Hardware: +2 monitores/projetores (hoje só 2 telas: DISPLAY1 + DISPLAY5).
 - [x] Um MP4 local foi decodificado em NV12 e enviado ao renderizador.
 - [x] O smoke `--smoke-videoart` observou inversão de direção na região 0–2 s, com posições de 0,2 a 1,8 s. A configuração persistiu após recarregar.
 - O teste usou a GPU e o decoder desta máquina. A validação em projetor físico permanece separada.
+
+## 2026-12-18 — Splitter 2×2
+
+- [x] Cartão 1920×1080 com quatro quadrantes enviado à DISPLAY5.
+- [x] Operador confirmou a distribuição nas duas telas e no projetor.
+- [ ] Quatro saídas independentes e quarta superfície física ainda não foram verificadas.
