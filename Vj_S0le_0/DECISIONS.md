@@ -600,7 +600,7 @@ banda Mid) não estourem a rotação.
   não declara; `SetShaderUniform` no-op nesse caso. Custo zero para
   shaders que ignoram.
 
-**Testes de regressão (117/117 verde):**
+**Testes de regressão (117/117 verde à época; suíte atual 244/244):**
 - `AudioReactiveUniformTests` (15 casos): pino do mapping v2 (Low→sym,
   High→scale, Mid→speed), pino da curva boost (`BoostLow`/`BoostHigh`
   idênticos), chão, reatividade, clamp, idle estável (0.15), ComputeAll
@@ -2034,7 +2034,7 @@ A atribuição pode ser conferida e alterada no ponto de origem, sem criar um se
 - **Decisao:** criar `Vj_S0le_0/ShaderLibrary/audio-trio-reactive.fs` (novo arquivo) + projeto exemplo com `shader.enabled=true`. Nao alterar `RenderModule.cs`, `AudioReactiveUniforms.cs`, `AudioModule.cs` nem qualquer arquivo de Lighting/DMX. O shader consome os uniforms ja existentes e aplica limiares calibrados da sonda real: LOW 0.11->0.62, MID 0.10->0.62, HI 0.025->0.26, onset/burst para ataque.
 - **Trade-off:** como usa os uniforms atuais (nao uma analise nova), nao muda o contrato nem os testes; a calibracao e' propria do shader (facil de ajustar ou reverter). Cores quente/verde/frio separadas por banda evitam "tudo branco" e deixam a leitura sincronica notoria.
 - **Referentes:** Shadertoy/ISF (visualizacao radial por banda e dominio warp) e Resolume/TouchDesigner (limiar por banda + onset punch) ja catalogados em `REFERENCES.md`. Websearch externo falhou (HTTP 402) e fetch de Shadertoy/ISF/Resolume retornou 403/404; nada externo novo foi copiado.
-- **Validacao:** `dotnet test -c Release` 228/228; `--smoke-shader` ok; compile real via `--shader audio-trio-reactive.fs` => `compile ok audio-trio-reactive.fs`.
+- **Validacao (à época, 2026-12-16):** `dotnet test -c Release` 228/228; `--smoke-shader` ok; compile real via `--shader audio-trio-reactive.fs` => `compile ok audio-trio-reactive.fs`. **Suíte atual (2026-12-18): 244/244.**
 
 ## ADR 2026-12-16 - Captura de audio fiel (taxa negociada + latencia) e sinais reativos normalizados
 
@@ -2048,3 +2048,12 @@ A atribuição pode ser conferida e alterada no ponto de origem, sem criar um se
 - **Isolamento video x luz:** nenhum arquivo de iluminacao foi alterado. O `LightingBandAnalyzer` (bandas da luz) continua lendo o `Spectrum` publico e independente; os uniforms novos nao tocam no caminho DMX.
 - **Referentes:** Microsoft Learn — WAVEINCAPS (`dwFormats`); header oficial `mmsystem.h` do Windows SDK (espelhado no Wine) para os valores das flags; Stack Overflow / BBC BASIC (latencia e minimo de 3 buffers em captura por callback); Resolume/TouchDesigner (beat-synced visuals) para a fase de compasso. Registrado em `REFERENCES.md`.
 - **Validacao:** build Debug limpo (0 avisos/0 erros); suite **240/240**; `--smoke-audio` ok no hardware real (`Input open 'Linha (Studio 24c)' rate=48000 ch=1 buffers=4x256 device_rates=48k/44.1k`, `audio=ok:...:persist=ok`, shutdown clean); `--smoke-shader` ok (`compile ok` nos dois shaders). Pendente do artista: confirmar a **taxa da DAW** (se estiver em 44,1 kHz, o driver ainda resampleia — o app nao tem como ler a taxa nativa por MME; ver `KNOWN_ISSUES.md`).
+
+## ADR 2026-12-18 - Renumeração da proposta FX/Shaders como camadas para Fase 23 (Fatia 0)
+
+- **Contexto:** o `ROADMAP.md` continha duas seções chamadas "Fase 16": Iluminação (com ADR próprio, CHANGELOG e histórico de commits) e a proposta planejada de FX/Shaders como camadas (modelo Resolume). Isso tornava ambíguo qualquer plano de trabalho; além disso, os documentos citavam contagens de testes divergentes (133/117/228/244).
+- **Decisão:** manter **Fase 16 = Iluminação** (nome consagrado em ADR, CHANGELOG e código) e renomear apenas a proposta de FX por camada para **Fase 23**. Refletir em `ROADMAP.md`, `README.md`, `AGENTS.md`, `AI_HANDOFF.md` e `CHANGELOG.md` na Fatia 0, com a suíte recontada em 244/244. Nenhuma mudança de pipeline, schema ou comportamento.
+- **Trade-off:** a renumeração é documental e não altera ordem de execução nem código; o número 23 fica reservado no roadmap até a proposta ser aprovada pelo artista. O modelo Resolume segue como direção, não como mandato de reescrita (referentes em `REFERENCES.md`, entrada 2026-12-18).
+- **Isolamento vídeo × luz:** nenhum arquivo de Lighting/DMX foi tocado; a iluminação permanece Fase 16 com seus guardrails (P4, canais 49-64, nunca zerar).
+- **Validação:** build Debug 0 avisos/0 erros; testes Release 244/244 (ver `CHANGELOG.md`).
+- **Status:** Aceito.

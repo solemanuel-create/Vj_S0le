@@ -2,7 +2,7 @@
 
 Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 
-## Estado canônico em 2026-12-07
+## Estado canônico em 2026-12-18 (atualizado na Fatia 0 — saneamento documental)
 
 ### Correção de vídeo local (2026-12-15)
 - [x] Reproduzir artefato em clipe local 732×854 com FX e shaders desligados; confirmar que o backend WPF independente exibe o frame limpo (ADR-016).
@@ -671,7 +671,7 @@ Implementada como modo `rotoscope` no `GenerativeModule`, com linhas que "respir
 
 ---
 
-### Fase 16 - FX/Shaders como camadas (modelo Resolume) (planejada)
+### Fase 23 - FX/Shaders como camadas (modelo Resolume) (planejada)
 Objetivo: organizar shaders/efeitos visuais como **camadas/blocos de FX** no stack (estilo Resolume), para misturar com m?dia do usu?rio (v?deo/imagem) e com ?udio (mp3/mic) de forma coerente e pr?tica.
 
 **Status:** ?? Planejada (pesquisa/refer?ncia registrada em `REFERENCES.md` 2026-12-11). N?o iniciar implementa??o sem fechar gates f?sicos pendentes priorit?rios.
@@ -683,7 +683,7 @@ Objetivo: organizar shaders/efeitos visuais como **camadas/blocos de FX** no sta
 - [ ] **Compatibilidade/migra??o:** projeto antigo com 1 shader global (schema v7) vira equivalente (1 FX) ao migrar; estado expl?cito/persistente no schema (vers?o nova) + migra??o.
 - [ ] **Performance/seguran?a:** 1 pass de shader extra tem custo; medir FPS, limitar/ordenar FX e manter fallback de erro isolado (shader com erro n?o derruba a cena).
 
-**Gate de Fase 16:**
+**Gate de Fase 23:**
 - [ ] FX por layer funciona (on/off neutro) sem quebrar cenas/projetos existentes.
 - [ ] Mistura v?deo+?udio+FX validada em m?quina real.
 - [ ] Migra??o de projeto antigo OK e FPS aceit?vel (medido).

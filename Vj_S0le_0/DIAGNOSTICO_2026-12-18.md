@@ -14,7 +14,7 @@ Objetivo: fechar fases, processos, itens e estruturas incompletas; organizar o p
 ### Estado atual
 - `HEAD = origin/main = 99e1595` (`[IA-devin] README: contrato da fusao camera<->shader documentado p/ outras IAs`), `0` commits à frente.
 - **WIP do usuário, NÃO tocado:** `M Vj_S0le_0/projects/exemplo-shader-trio-reativo.vjs0le.json` e `?? Vj_S0le_0/projects/backups/` (resultado do teste ao vivo com `S`/`G`).
-- Docs desatualizados: `AGENTS.md` ainda diz “133 testes”; `README.md` cita 228/228 em um trecho; `AI_HANDOFF.md` abre com 117/117 e mantém WIP antigo como “não commitado”; `ROADMAP.md` diz “Estado canônico em 2026-12-07”.
+- Docs desatualizados **no momento do diagnóstico (já saneados na Fatia 0)**: `AGENTS.md` dizia “133 testes”; `README.md` citava 228/228; `AI_HANDOFF.md` abria com 117/117 e mantinha WIP antigo como “não commitado”; `ROADMAP.md` dizia “Estado canônico em 2026-12-07”.
 
 ### Referências consultadas (o que foi observado e como afeta este diagnóstico)
 - Resolume Support — Effects: efeitos podem ser aplicados em **clip, layer, group ou composition**; cada efeito tem **opacity + blend mode**; stacks têm **ordem** e presets. Isso valida o modelo de FX por camada como alvo de organização, não uma reescrita do render.
@@ -137,3 +137,10 @@ Cada fatia: build Debug → testes Release → smoke específico → validação
 2. autorizar mexer em `RenderModule.cs` e `MainWindow.xaml.cs` (risco médio) ou limitar a dados/testes/docs por enquanto?
 3. confirmar se o P4 já tem mapa RGBW sondado; enquanto não houver, manter v16 e nunca zerar 49–64.
 4. quer que eu converta cada item P1/P2 em issue/checklist com tags `tipo/prioridade/responsável` dentro de `ROADMAP.md`?
+
+---
+
+## 6. Andamento
+
+- **Fatia 0 executada em 2026-12-18:** docs saneados — testes unificados em 244/244, data do roadmap atualizada, FX/Shaders como camadas renumerado para Fase 23 (com ADR em `DECISIONS.md`) e WIP antigo do handoff rotulado como histórico. Nenhum código, shader, DMX/Lighting ou projeto do usuário tocado.
+- **Próxima:** Fatia 1 — validar S/G no Release atual (smokes + teste visual com câmera e cena vazia) antes de abrir FX por camada.
