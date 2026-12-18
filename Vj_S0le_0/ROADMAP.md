@@ -584,7 +584,7 @@ Estudo de viabilidade de RealSense, Kinect, etc.
 **Status:** 🚧 Em implementação (software; validações de hardware pendentes — `kinect:player` com pessoa real, RealSense físico se adquirido).
 
 **Pendente (hardware):**
-- [ ] `kinect:player` com pessoa real a 1,5–2 m. O operador confirmou `kinect:rawdepth` e sinais `kinect_depth` ao vivo.
+- [x] `kinect:player`: silhueta colorida observada ao vivo no aplicativo com Kinect físico. `kinect:rawdepth` e sinais `kinect_depth` também validados.
 - [ ] RealSense/D435 ou equivalente: só avaliar com device físico (viabilidade de software já mapeada)
 
 ### Fase 18 — Point Cloud

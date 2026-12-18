@@ -800,7 +800,7 @@ Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
 
 ## 💡 Sugestões
 
-- Gate rawdepth concluído com confirmação visual do operador. Falta validar `kinect:player` com pessoa real.
+- Gates rawdepth e Player Index concluídos. A silhueta do Player Index foi observada na saída do aplicativo.
 
 
 - Validar visualmente a janela de prévias e a aplicação à camada em uma sessão de performance. O smoke `--smoke-effect-preview` verifica a renderização de dois modos sem mudar o modo global.

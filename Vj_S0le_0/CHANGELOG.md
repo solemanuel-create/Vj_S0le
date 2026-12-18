@@ -6,6 +6,10 @@ Historico de mudancas no formato Keep a Changelog.
 
 ### Verified
 
+- Kinect Player Index exibiu silhueta ao vivo na saída do aplicativo com sensor físico.
+
+### Verified
+
 - O operador confirmou a validação visual de gestos e zonas com Kinect rawdepth.
 
 ### Fixed

@@ -189,3 +189,8 @@ Hardware: +2 monitores/projetores (hoje só 2 telas: DISPLAY1 + DISPLAY5).
 - [x] A ponte nativa compilada leu 30 quadros rawdepth 640×480 reais.
 - [x] Sessão isolada de 15 s carregou o shader depth-fog, enviou a textura 80×60 à GPU e processou 136 frames de tracking. Render e projeto terminaram saudáveis.
 - [x] Presença, centroide e zonas com pessoa movendo os braços: validação visual confirmada pelo operador em 2026-12-18. Sem medição quantitativa de precisão.
+
+## 2026-12-18 — Kinect Player Index
+
+- [x] Player Index exibiu silhueta colorida ao vivo na saída do aplicativo. A captura visual e o log confirmaram a textura 640×480.
+- A verificação foi visual. Não foi feita medição de precisão de segmentação.
