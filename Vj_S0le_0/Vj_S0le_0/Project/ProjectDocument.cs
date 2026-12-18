@@ -10,7 +10,7 @@ namespace Vj_S0le_0.Project;
 
 public sealed class ProjectDocument
 {
-    public const int CurrentSchemaVersion = 26;
+    public const int CurrentSchemaVersion = 27;
 
     [JsonPropertyName("schema_version")]
     public int SchemaVersion { get; set; } = CurrentSchemaVersion;
@@ -1365,6 +1365,15 @@ public sealed class OscSettings
     /// <summary>Porta UDP de entrada p/ comandos (/vj/scene, /vj/gen/mode...). 0 = off.</summary>
     [JsonPropertyName("in_port")]
     public int InPort { get; set; } = 9001;
+
+    /// <summary>
+    /// OSC 1.1 timetag (schema v27): quando true, cada tick de saída vai num
+    /// #bundle com timetag NTP ~1 s no futuro — TouchDesigner/Ableton
+    /// executam no timestamp em vez de no recebimento. Default false mantém
+    /// mensagens imediatas (compat com qualquer listener OSC 1.0).
+    /// </summary>
+    [JsonPropertyName("timetag")]
+    public bool Timetag { get; set; }
 
     /// <summary>Taxa de envio dos sinais (1..60 Hz).</summary>
     [JsonPropertyName("out_hz")]

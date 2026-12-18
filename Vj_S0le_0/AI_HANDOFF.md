@@ -848,4 +848,11 @@ Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
 - **P1-5 (videoart in/out + atalhos):** verificado — já estava completo (`I`/`O`/`←`/`→`/`Home`/`End` em `HandleVideoTransportKey`, botões SET IN/OUT + textos na transport bar, speed slider). Nada a codar; item pode ser baixado do checklist.
 - **P1-10 (`audio_enabled` por layer + syncoffset):** toggle por layer já existia (`VtAudioBtn` + tag `:A` na lista + `MainWindow.Loop.cs`). Implementado o que faltava — **`sync_offset`** (schema **v26**): `LayerData.SyncOffset` ±2 s, `FeedItem.SyncOffsetSec` → PCM lido em `pos+offset`, slider SYNC na transport bar. Playlist de pasta (deck Resolume-style) segue pendente.
 - **Suíte 251/251** Debug; build 0/0. Contrato `UiLabelContractTests` atualizado para schema 26.
-- **Pendente de contexto:** P1-6 (OSC signals), P1-4 (PAR/DAR), P1-3 (Lock2D ~15fps) e refactors P1-11..14 não executados nesta sessão — ver checklist no README.
+- **Pendente de contexto:** P1-4 (PAR/DAR), P1-3 (Lock2D ~15fps) e refactors P1-11..14 não executados nesta sessão — ver checklist no README.
+
+### 2026-12-18 — `[IA-devin]` P1-6: OSC signals piano/mapping/wall + timetag v27
+- `OscModule.ExtraFloatSignals` (providers read-only por tick) + 8 endereços novos `/vj/piano/*` `/vj/mapping/*` `/vj/wall/*` wired no shell.
+- `osc.timetag` (schema **v27**): tick inteiro sai em `#bundle` OSC 1.1 com timetag NTP ~1 s futuro; checkbox TT no painel OSC; default off = OSC 1.0 intacto.
+- `SendSignals` refatorado p/ outbox bufferizado; `HandleTxError` extraído.
+- Testes +2 (loopback real): extra signals decodificam + bundle timetag tem tag NTP válida. Suíte **253/253**, build 0/0.
+- Pendente externo: validar com TouchDesigner/Ableton de verdade (não há como testar aqui).

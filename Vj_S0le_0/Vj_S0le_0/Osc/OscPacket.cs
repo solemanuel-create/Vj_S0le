@@ -251,13 +251,27 @@ public sealed class OscBundle
         return b;
     }
 
-    public byte[] Encode()
+    public byte[] Encode() => EncodeTimetagRaw(1);
+
+    /// <summary>OSC 1.1 timetag real: 64 bits = segundos desde 1900-01-01
+    /// (NTP epoch) na parte alta + fracao de segundo na baixa. Destinos como
+    /// TouchDesigner/Ableton executam o bundle no timestamp — usar ~1 s no
+    /// futuro para "next tick".</summary>
+    public byte[] EncodeTimetag(DateTime utcTime)
+    {
+        var ntpSeconds = (long)(utcTime - new DateTime(1900, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds;
+        // fracao: parte sub-segundo do instante UTC
+        var sub = utcTime.TimeOfDay.TotalSeconds - Math.Floor(utcTime.TimeOfDay.TotalSeconds);
+        var tag = ((ulong)ntpSeconds << 32) | (ulong)(sub * 4294967296.0);
+        return EncodeTimetagRaw(tag);
+    }
+
+    private byte[] EncodeTimetagRaw(ulong tag)
     {
         using var ms = new MemoryStream();
         var head = new byte[16];
         Encoding.ASCII.GetBytes("#bundle\0").CopyTo(head, 0);
-        // timetag = immediate (0x1)
-        BinaryPrimitives.WriteInt64BigEndian(head.AsSpan(8, 8), 1);
+        BinaryPrimitives.WriteUInt64BigEndian(head.AsSpan(8, 8), tag);
         ms.Write(head, 0, head.Length);
         foreach (var m in Messages)
         {

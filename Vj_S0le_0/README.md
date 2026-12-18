@@ -541,7 +541,9 @@ MainWindow.Osc.cs       MainWindow.Output.cs    MainWindow.Help.cs
       (verificado 2026-12-18: `I`/`O`/`←`/`→`/`Home`/`End` + botões SET IN/OUT)
 - [~] **P1-10** Fase 22 — `audio_enabled` por layer ✅ + `sync_offset` ✅
       (schema v26, slider SYNC); falta playlist de pasta/deck Resolume-style
-- [ ] **P1-6** Fase 19 — OSC signals de piano/mapping/wall + timetag em `/vj/*`
+- [x] **P1-6** Fase 19 — OSC signals piano/mapping/wall + timetag
+      (`/vj/piano|mapping|wall/*` + `osc.timetag` #bundle, schema v27);
+      falta só validação com TD/Ableton reais
 - [ ] Fase 21 — zona→nota no PianoModule; ASIO/síntese interna (P2)
 - [ ] Fase 15 — WebUI/remote control; bundles com timetag real
 - [ ] Fase 17/18 — `kinect:player`/`rawdepth`, `kinect:rgbd`, textura `u_depth` (depende hw)

@@ -161,6 +161,14 @@ public partial class MainWindow
         }
     }
 
+    private void OscTimetag_Click(object sender, RoutedEventArgs e)
+    {
+        if (_osc == null || _syncingOscUi) return;
+        var s = _osc.Settings;
+        s.Timetag = OscTimetagChk?.IsChecked == true;
+        _project?.MarkDirty();
+    }
+
     private void OscEditor_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
         if (e.Key == System.Windows.Input.Key.Enter)
@@ -195,6 +203,8 @@ public partial class MainWindow
                 var t = s.OutHz.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
                 if (OscHzBox.Text != t) OscHzBox.Text = t;
             }
+            if (OscTimetagChk != null && s != null && OscTimetagChk.IsChecked != s.Timetag)
+                OscTimetagChk.IsChecked = s.Timetag;
             if (OscInfoText != null && s != null)
             {
                 var dir = $"→{s.OutHost}:{s.OutPort} @{s.OutHz:0}Hz";

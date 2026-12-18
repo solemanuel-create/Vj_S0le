@@ -1584,10 +1584,13 @@
                                         <TextBox x:Name="OscHzBox" FontSize="9" Padding="3,1" Width="34" Margin="4,0,0,0"
                                                  LostFocus="OscHz_Commit" KeyDown="OscEditor_KeyDown"
                                                  ToolTip="Taxa de envio dos sinais (1-60 Hz, default 30)"/>
+                                        <CheckBox x:Name="OscTimetagChk" Content="TT" FontSize="8" VerticalAlignment="Center"
+                                                  Margin="8,0,0,0" Click="OscTimetag_Click"
+                                                  ToolTip="OSC 1.1 timetag: cada tick sai num #bundle com timestamp ~1s no futuro (TouchDesigner/Ableton executam no tempo, não no recebimento)"/>
                                     </StackPanel>
                                     <TextBlock x:Name="OscStatusText" Text="" Style="{StaticResource Mono}" FontSize="8"
                                                Foreground="{StaticResource Muted}" Margin="0,4,0,0" TextWrapping="Wrap"/>
-                                    <TextBlock Text="saída: /vj/audio/* /vj/tracking/* /vj/scene/* /vj/gen/* /vj/cinema/* — entrada: /vj/scene/switch (f|i) /vj/gen/mode (s) /vj/gen/enabled (f|i) /vj/cinema/play|pause|stop|toggle (bang)"
+                                    <TextBlock Text="saída: /vj/audio/* /vj/tracking/* /vj/signal/* /vj/piano/* /vj/mapping/* /vj/wall/* /vj/scene/* /vj/gen/* /vj/cinema/* — entrada: /vj/scene/switch (f|i) /vj/gen/mode (s) /vj/gen/enabled (f|i) /vj/cinema/play|pause|stop|toggle (bang)"
                                                Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}" Margin="0,2,0,0" TextWrapping="Wrap"/>
                                 </StackPanel>
                             </Expander>

@@ -2239,6 +2239,17 @@ public partial class MainWindow : System.Windows.Window
         // que ele lê/comanda (audio/tracking/scenes/gen/cinema).
         _osc = new Osc.OscModule(_project, _logger, _audio, _tracking, _scenes, _generative, _cinema);
         _osc.CommandHandler = HandleOscCommand;
+        // Fase 19 P1-6 — sinais somente-leitura de piano/mapping/wall no
+        // tick /vj/* (mesmo throttle osc.out_hz). Providers sao avaliados a
+        // cada envio; estado indisponivel devolve 0.
+        _osc.ExtraFloatSignals.Add(("/vj/piano/enabled", () => _piano is { Enabled: true } ? 1f : 0f));
+        _osc.ExtraFloatSignals.Add(("/vj/piano/active", () => (float)(_piano?.ActiveNoteCount ?? 0)));
+        _osc.ExtraFloatSignals.Add(("/vj/piano/notes", () => (float)(_piano?.NoteOnCount ?? 0)));
+        _osc.ExtraFloatSignals.Add(("/vj/mapping/surfaces", () => (float)(_mapping?.Surfaces.Count ?? 0)));
+        _osc.ExtraFloatSignals.Add(("/vj/mapping/visible", () => _mapping?.HasVisibleSurfaces == true ? 1f : 0f));
+        _osc.ExtraFloatSignals.Add(("/vj/mapping/editing", () => _mapping is { Editing: true } ? 1f : 0f));
+        _osc.ExtraFloatSignals.Add(("/vj/wall/active", () => _output?.WallActive == true ? 1f : 0f));
+        _osc.ExtraFloatSignals.Add(("/vj/wall/cells", () => (float)(_output?.WallCells.Count ?? 0)));
         _modules.Add(_osc);
         BuildMappingOverlay();
         _logger.Info($"Startup screens={Forms.Screen.AllScreens.Length}");

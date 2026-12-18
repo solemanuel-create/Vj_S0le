@@ -190,7 +190,7 @@ public class UiLabelContractTests
         Assert.Contains("AccentColor", doc);
         Assert.Contains("floating_panels", doc);
         Assert.Contains("UiFloatPanelData", doc);
-        Assert.Contains("CurrentSchemaVersion = 26", doc);
+        Assert.Contains("CurrentSchemaVersion = 27", doc);
 
         // Cor do clipe: paleta no pad (botão direito) -> SetLayerAccent (raw).
         Assert.Contains("PadAccentPalette", cs);

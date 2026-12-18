@@ -80,6 +80,12 @@ public sealed class OscModule : IModule
     /// o roteamento (scene/gen/cinema). Retorna true se consumiu.</summary>
     public Func<string, IReadOnlyList<object>, bool>? CommandHandler { get; set; }
 
+    /// <summary>Sinais extras somente-leitura registrados pelo shell
+    /// (piano/mapping/wall — Fase 19 P1-6). Cada entrada vira um float
+    /// /endereco no tick de saída; exceções do provider sao engolidas para
+    /// nao derrubar o tick.</summary>
+    public List<(string Address, Func<float> Read)> ExtraFloatSignals { get; } = new();
+
     /// <summary>Processa um comando recebido (público p/ testes e para o
     /// handler do shell reutilizar o mesmo caminho do socket).</summary>
     public bool Dispatch(string address, IReadOnlyList<object> args)
@@ -245,7 +251,10 @@ public sealed class OscModule : IModule
         var end = _txEnd;
         if (tx == null || end == null) return;
 
-        void F(string addr, float v) => Send(tx, end, OscMessage.Float(addr, v));
+        // outbox: com osc.timetag o tick inteiro sai num #bundle OSC 1.1
+        // (timetag NTP ~1 s no futuro); sem ele, cada mensagem vai solta.
+        var outbox = new List<OscMessage>();
+        void F(string addr, float v) => outbox.Add(OscMessage.Float(addr, v));
 
         var a = _audio;
         if (a != null)
@@ -284,14 +293,14 @@ public sealed class OscModule : IModule
         var sc = _scenes;
         if (sc != null)
         {
-            Send(tx, end, OscMessage.Int("/vj/scene/index", sc.ActiveSceneIndex));
-            Send(tx, end, OscMessage.Int("/vj/scene/count", sc.SceneCount));
+            outbox.Add(OscMessage.Int("/vj/scene/index", sc.ActiveSceneIndex));
+            outbox.Add(OscMessage.Int("/vj/scene/count", sc.SceneCount));
             var idx = Math.Clamp(sc.ActiveSceneIndex, 0, Math.Max(0, sc.SceneCount - 1));
             var name = sc.SceneCount > 0 ? (_project.Current.Scenes[idx].Name ?? "") : "";
             if (idx != _lastSceneIndex || name != _lastSceneName)
             {
                 _lastSceneIndex = idx; _lastSceneName = name;
-                Send(tx, end, OscMessage.Str("/vj/scene/name", name));
+                outbox.Add(OscMessage.Str("/vj/scene/name", name));
             }
         }
         var g = _generative;
@@ -301,17 +310,50 @@ public sealed class OscModule : IModule
             if (en != _lastGenEnabled)
             {
                 _lastGenEnabled = en;
-                Send(tx, end, OscMessage.Int("/vj/gen/enabled", en));
+                outbox.Add(OscMessage.Int("/vj/gen/enabled", en));
             }
             if (g.Mode != _lastGenMode)
             {
                 _lastGenMode = g.Mode;
-                Send(tx, end, OscMessage.Str("/vj/gen/mode", g.Mode));
+                outbox.Add(OscMessage.Str("/vj/gen/mode", g.Mode));
             }
         }
         var c = _cinema;
         if (c != null)
             F("/vj/cinema/playing", c.Playing ? 1f : 0f);
+        // Sinais extras do shell (piano/mapping/wall) — leitura isolada.
+        foreach (var (addr, read) in ExtraFloatSignals)
+        {
+            float v;
+            try { v = read(); } catch { continue; }
+            F(addr, v);
+        }
+
+        if (outbox.Count == 0) return;
+        if (s.Timetag)
+        {
+            // OSC 1.1: um #bundle por tick, timetag ~1 s no futuro — o
+            // destinatario (TouchDesigner OSC In CHOP etc.) executa no
+            // timestamp, nao no recebimento do pacote.
+            var bundle = new OscBundle();
+            bundle.Messages.AddRange(outbox);
+            var payload = bundle.EncodeTimetag(DateTime.UtcNow.AddSeconds(1.0));
+            try
+            {
+                tx.Send(payload, payload.Length, end);
+                TxCount += outbox.Count;
+            }
+            catch (Exception ex)
+            {
+                Health = ModuleHealth.Degraded;
+                LastError = $"osc tx bundle: {ex.Message}";
+                LastErrorDetail = ex.Message;
+                _logger.Warn($"[OSC] send bundle falhou: {ex.Message}");
+                HandleTxError();
+            }
+            return;
+        }
+        foreach (var m in outbox) Send(tx, end, m);
     }
 
     private void Send(UdpClient tx, IPEndPoint end, OscMessage msg)
@@ -328,8 +370,13 @@ public sealed class OscModule : IModule
             LastError = $"osc tx: {ex.Message}";
             LastErrorDetail = ex.Message;
             _logger.Warn($"[OSC] send falhou ({msg.Address}): {ex.Message}");
-            try { _tx?.Dispose(); } catch { }
-            _tx = null; _txKey = "";
+            HandleTxError();
         }
+    }
+
+    private void HandleTxError()
+    {
+        try { _tx?.Dispose(); } catch { }
+        _tx = null; _txKey = "";
     }
 }

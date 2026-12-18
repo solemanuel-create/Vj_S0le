@@ -1,3 +1,4 @@
+using System.Linq;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
@@ -101,6 +102,69 @@ public class OscModuleTests : IDisposable
             Assert.Equal("/vj/test/probe", gotAddr);
             Assert.Equal(0.5f, Assert.IsType<float>(Assert.Single(gotArgs)), 3);
             Assert.True(osc.RxCount > 0);
+        }
+        finally { osc.Shutdown(); }
+    }
+
+    [Fact]
+    public void Tx_SendsExtraFloatSignals()
+    {
+        var outPort = FreePort();
+        var (osc, _) = CreateModule(inPort: 0, outPort: outPort);
+        try
+        {
+            osc.ExtraFloatSignals.Add(("/vj/piano/active", () => 3f));
+            osc.ExtraFloatSignals.Add(("/vj/wall/cells", () => 4f));
+            osc.ExtraFloatSignals.Add(("/vj/broken", () => throw new InvalidOperationException("boom")));
+
+            using var rx = new UdpClient();
+            rx.Client.ReceiveTimeout = 3000;
+            rx.Client.Bind(new IPEndPoint(IPAddress.Loopback, outPort));
+
+            osc.Update(1.0);
+
+            IPEndPoint? remote = null;
+            var msgs = new List<Osc.OscMessage>();
+            var deadline = DateTime.UtcNow.AddSeconds(3);
+            // Cada mensagem e um datagrama proprio — coleta ate ver os dois
+            // sinais extras ou estourar o deadline.
+            while (!msgs.Any(m => m.Address == "/vj/wall/cells") && DateTime.UtcNow < deadline)
+            {
+                try { msgs.AddRange(Osc.OscMessage.DecodeDatagram(rx.Receive(ref remote))); }
+                catch (SocketException) { }
+            }
+
+            Assert.Contains(msgs, m => m.Address == "/vj/piano/active");
+            Assert.Contains(msgs, m => m.Address == "/vj/wall/cells");
+            Assert.DoesNotContain(msgs, m => m.Address == "/vj/broken");
+        }
+        finally { osc.Shutdown(); }
+    }
+
+    [Fact]
+    public void Tx_Timetag_SendsBundleDatagram()
+    {
+        var outPort = FreePort();
+        var (osc, project) = CreateModule(inPort: 0, outPort: outPort);
+        try
+        {
+            project.Current.Osc.Timetag = true;
+            using var rx = new UdpClient();
+            rx.Client.ReceiveTimeout = 3000;
+            rx.Client.Bind(new IPEndPoint(IPAddress.Loopback, outPort));
+
+            osc.Update(1.0);
+
+            IPEndPoint? remote = null;
+            var datagram = rx.Receive(ref remote);
+            Assert.Equal("#bundle", System.Text.Encoding.ASCII.GetString(datagram, 0, 7));
+            // timetag NTP ~1s no futuro: segundos desde 1900 na metade alta.
+            var tag = System.Buffers.Binary.BinaryPrimitives.ReadUInt64BigEndian(datagram.AsSpan(8, 8));
+            var ntpNow = (ulong)(DateTime.UtcNow - new DateTime(1900, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds;
+            Assert.InRange((long)(tag >> 32), (long)ntpNow, (long)ntpNow + 5);
+            // o bundle decodifica para as mensagens /vj/* internas
+            var msgs = Osc.OscMessage.DecodeDatagram(datagram);
+            Assert.Contains(msgs, m => m.Address == "/vj/scene/index");
         }
         finally { osc.Shutdown(); }
     }

@@ -269,6 +269,9 @@ public sealed class ProjectStore
             // v25 -> v26: layer.sync_offset defaults 0 through the
             // deserializer (audio stays glued to the video position), so
             // nothing to backfill.
+            // v26 -> v27: osc.timetag defaults false through the
+            // deserializer (immediate OSC 1.0 messages preserved), so
+            // nothing to backfill.
             doc.SchemaVersion++;
         }
         doc.AppVersion = "0.25.0-floating-panels";
