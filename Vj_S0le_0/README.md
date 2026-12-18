@@ -1122,3 +1122,7 @@ Em **Ajustes → Calibrar projeção**, cada área do Wall oferece cantos, trans
 Na linha de uma camada, abra **Cadeia** para adicionar até quatro efeitos generativos. Use **Subir** e **Descer** para ordenar, ajuste escala, opacidade e mistura, e clique em **Aplicar**. O efeito antigo da camada aparece como primeiro item ao abrir a cadeia. **Cancelar** mantém a configuração anterior. Os efeitos são sobrepostos na ordem da lista. O seletor simples substitui a cadeia por um único efeito ou pela mídia.
 
 O receptor OSC executa bundles futuros no horário indicado pelo timetag, usando o relógio UTC do computador. Bundles imediatos executam na chegada. A precisão depende do relógio e do ciclo do aplicativo. Sincronize os relógios dos equipamentos para agendamentos entre máquinas.
+
+### Escolher shaders por miniatura
+
+Abra **Efeitos → Biblioteca de shaders** para escolher o shader global. No Video Wall, abra **Ajustes** e use **Miniaturas** no cartão da tela desejada. Busque pelo nome ou pasta, selecione uma imagem e clique em **Aplicar shader**. Fechar preserva a escolha atual. As imagens são estáticas e usam um cartão de teste. Câmera, áudio e tracking podem mudar o resultado ao vivo. Para mostrar a fonte sem efeito no Wall, use **Sem shader** no seletor do cartão.

@@ -53,7 +53,7 @@ public readonly record struct RenderViewport(RenderViewportKind Kind, uint Fbo, 
     public static RenderViewport Preview(uint fbo) => new(RenderViewportKind.Preview, fbo, false);
 }
 
-public sealed class RenderModule : IModule
+public sealed partial class RenderModule : IModule
 {
     // NV12 -> RGB is done on the GPU. Two planes are sampled (Y as luminance,
     // UV interleaved as luminance+alpha) and converted with the matrix/offset
@@ -1372,6 +1372,7 @@ void main()
             if (NdiSender is { Enabled: true } ndiSender) CaptureForNdi(gl, ndiSender);
             MaybeRenderSceneThumbnail(gl);
             MaybeRenderEffectPreview(gl);
+            MaybeRenderShaderThumbnail(gl);
             _compositionFrameActive = false;
             if (Health == ModuleHealth.Degraded) Health = ModuleHealth.Healthy;
         }
@@ -2127,15 +2128,16 @@ void main()
         gl.UseProgram(_shaderProgram);
         gl.Disable(OpenGL.GL_TEXTURE_2D);
 
-        var time = (float)_shaderClock.Elapsed.TotalSeconds;
-        var delta = _shaderLastTime < 0f ? 0f : Math.Max(0f, time - _shaderLastTime);
+        var time = _renderingShaderThumbnail ? 1.5f : (float)_shaderClock.Elapsed.TotalSeconds;
+        var delta = _renderingShaderThumbnail ? 1f / 60f : _shaderLastTime < 0f ? 0f : Math.Max(0f, time - _shaderLastTime);
         _shaderLastTime = time;
-        _shaderFrame++;
+        if (_renderingShaderThumbnail) _shaderFrame = 1;
+        else _shaderFrame++;
         var react = _audio?.ReactivityScale ?? 1f;
         var glow = _audio != null ? (float)Math.Clamp(_audio.LowBand * react, 0f, 1f) : 0f;
         var gmid = _audio != null ? (float)Math.Clamp(_audio.MidBand * react, 0f, 1f) : 0f;
         var ghigh = _audio != null ? (float)Math.Clamp(_audio.HighBand * react, 0f, 1f) : 0f;
-        var alpha = (float)Math.Clamp(shader.Settings.Alpha, 0.0, 1.0);
+        var alpha = _renderingShaderThumbnail ? 1f : (float)Math.Clamp(shader.Settings.Alpha, 0.0, 1.0);
 
         SetShaderUniform(gl, "u_time", time);
         SetShaderUniform(gl, "u_delta", delta);
@@ -2204,7 +2206,7 @@ void main()
         var videoTex = 0u;
         if (_shaderUniforms.TryGetValue("u_video", out var vidLoc) && vidLoc >= 0)
         {
-            videoTex = EnsureGenVideoFrame(gl);
+            videoTex = _renderingShaderThumbnail ? _shaderThumbCard[0] : EnsureGenVideoFrame(gl);
             gl.ActiveTexture(OpenGL.GL_TEXTURE1);
             gl.BindTexture(OpenGL.GL_TEXTURE_2D, videoTex);
             gl.Uniform1(vidLoc, videoTex != 0 ? 1 : 0);
@@ -2218,16 +2220,17 @@ void main()
             if (_shaderUniforms.TryGetValue("u_video_prev", out var vpLoc) && vpLoc >= 0)
             {
                 gl.ActiveTexture(OpenGL.GL_TEXTURE2);
-                gl.BindTexture(OpenGL.GL_TEXTURE_2D, _genVideoPrevTex[0]);
-                gl.Uniform1(vpLoc, _genVideoPrevTex[0] != 0 ? 2 : 0);
+                var previousVideo = _renderingShaderThumbnail ? _shaderThumbCard[0] : _genVideoPrevTex[0];
+                gl.BindTexture(OpenGL.GL_TEXTURE_2D, previousVideo);
+                gl.Uniform1(vpLoc, previousVideo != 0 ? 2 : 0);
                 gl.ActiveTexture(OpenGL.GL_TEXTURE0);
             }
         }
         SetShaderUniform(gl, "u_video_on", videoTex != 0 ? 1f : 0f);
-        BindDepthTexture(gl);
+        if (!_renderingShaderThumbnail) BindDepthTexture(gl);
         // u_cam_on: só fontes de câmera (webcam/NDI/Kinect) — a fusão
         // câmera↔shader dos .fs usa este sinal, não o feed de arquivo.
-        var camOn = _genVideoSrc is WebcamMediaSource or KinectMediaSource or NdiMediaSource ? 1f : 0f;
+        var camOn = !_renderingShaderThumbnail && (_genVideoSrc is WebcamMediaSource or KinectMediaSource or NdiMediaSource) ? 1f : 0f;
         SetShaderUniform(gl, "u_cam_on", camOn);
         SetShaderUniform(gl, "TIME", time);
         SetShaderIntUniform(gl, "PASSINDEX", 0);
@@ -2256,6 +2259,8 @@ void main()
             else
                 gl.Uniform1(loc, input.Value);
         }
+
+        if (_renderingShaderThumbnail) SetThumbnailAudioUniforms(gl);
 
         gl.Begin(OpenGL.GL_QUADS);
         gl.Vertex(-1f, -1f);
@@ -3952,6 +3957,7 @@ void main()
         _compositionH = 0;
         if (_thumbFbo[0] != 0) { gl.DeleteFramebuffersEXT(1, _thumbFbo); _thumbFbo[0] = 0; }
         if (_thumbTex[0] != 0) { gl.DeleteTextures(1, _thumbTex); _thumbTex[0] = 0; }
+        if (_shaderThumbCard[0] != 0) { gl.DeleteTextures(1, _shaderThumbCard); _shaderThumbCard[0] = 0; }
     }
 
     private bool TryBeginComposition(OpenGL gl, out uint previousFbo)

@@ -2302,6 +2302,7 @@ public partial class MainWindow : System.Windows.Window
 
         EnsureWindowOnPrimaryScreen();
         TryInitialize();
+        StartShaderThumbnailSmoke();
     }
 
     /// <summary>

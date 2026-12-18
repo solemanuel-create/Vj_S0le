@@ -1934,3 +1934,12 @@ Nenhum código externo foi incorporado.
 - [GitHub — Edge Blending](https://github.com/interactiveimmersive/Introduction-to-touchdesigner/blob/master/Outputting-Content-for-Deployment-and-Performance/10-5-Edge-Blending.md) mostra recortes com sobreposição para alinhar a imagem.
 - [OSC 1.0](https://opensoundcontrol.stanford.edu/spec-1_0.html) define os horários e bundles aninhados. [CNMAT OSC](https://github.com/CNMAT/OSC/blob/master/API.md) documenta o timetag imediato.
 - [Microsoft — WPF DPI](https://learn.microsoft.com/en-us/windows/desktop/hidpi/declaring-managed-apps-dpi-aware) descreve o dimensionamento por monitor. A legibilidade em escala de 125% ainda requer inspeção visual.
+
+## 2026-12-18 — Miniaturas de shaders
+
+- [Resolume — Effects](https://resolume.com/support/en/7.7/effects) oferece busca e prévia de efeitos no navegador.
+- [Resolume — Clips](https://resolume.com/support/en/clips) permite atualizar a miniatura com o quadro e os efeitos.
+- [GitHub — Shader Explorer](https://github.com/ryedesignstudio/shader-explorer) combina prévia ampliada e galeria de presets.
+- [Microsoft — DecodePixelWidth](https://learn.microsoft.com/en-us/dotnet/api/system.windows.media.imaging.bitmapimage.decodepixelwidth) documenta imagens dimensionadas na decodificação. Aqui as imagens já são renderizadas em 160×90.
+
+- [Microsoft — Text trimming](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/advanced/how-to-enable-text-trimming) mostra o uso de reticências para textos limitados. Os cartões usam nomes de arquivo com largura fixa.

@@ -185,6 +185,15 @@ public partial class MainWindow
                 _wallPanelSig = "";
             };
             group.Children.Add(combo);
+            var preview = new System.Windows.Controls.Button { Content = "Miniaturas…", FontSize = 13,
+                Padding = new Thickness(7, 4, 7, 4), Margin = new Thickness(0, 4, 0, 0) };
+            preview.Click += (_, _) => OpenShaderBrowser($"Tela {index + 1}",
+                choices[combo.SelectedIndex >= 0 ? combo.SelectedIndex : 0].File, file =>
+                {
+                    var selectedIndex = choices.FindIndex(c => string.Equals(c.File, file, StringComparison.OrdinalIgnoreCase));
+                    if (selectedIndex >= 0) combo.SelectedIndex = selectedIndex;
+                });
+            group.Children.Add(preview);
             WallCellsPanel.Children.Add(group);
         }
 

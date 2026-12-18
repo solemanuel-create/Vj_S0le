@@ -883,3 +883,9 @@ Historico de mudancas no formato Keep a Changelog.
 - Camadas ganharam cadeia ordenável de até quatro efeitos generativos, com escala, opacidade e mistura normal ou aditiva. O efeito legado é convertido ao editar a cadeia.
 - A recepção OSC respeita timetags de bundles, inclusive aninhados. Os sinais OSC do Wall refletem o mosaico atual.
 - Build Release sem avisos, 299 testes aprovados. Smoke gráfico com dois efeitos compilados e Wall saudável em quatro áreas.
+
+### 2026-12-18 — [IA-codex] Miniaturas de shaders
+
+- Biblioteca pesquisável com miniaturas reais, aplicação explícita e cartão de teste.
+- Acesso em Efeitos e nos cartões de cada tela do Video Wall.
+- Prévia isolada e limitada a uma captura a cada 200 ms enquanto a biblioteca está aberta.

@@ -293,6 +293,12 @@ public partial class MainWindow
                 wall.Shaders[index] = shaders[sh.SelectedIndex].File; _project.MarkDirty("wall-shader");
             };
             stack.Children.Add(sh);
+            stack.Children.Add(WallAction("Miniaturas de shaders…", () =>
+                OpenShaderBrowser($"Tela {index + 1}", sh.SelectedIndex >= 0 ? shaders[sh.SelectedIndex].File : null, file =>
+                {
+                    var selectedIndex = shaders.FindIndex(s => string.Equals(s.File, file, StringComparison.OrdinalIgnoreCase));
+                    if (selectedIndex >= 0) sh.SelectedIndex = selectedIndex;
+                })));
             stack.Children.Add(WallCalibrationEditor(wall, index));
         }
         UpdateWallSourceLabels();

@@ -975,3 +975,7 @@ Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
 - Testar a sobreposição com cartão de grade e ajustar recortes, cantos e transições no equipamento real.
 - Medir o FPS da cadeia de efeitos com a mídia do show antes de ampliar o limite de passes.
 - Registrar equivalências de shaders globais caso seja necessária uma migração específica.
+
+## 💡 Sugestões — Biblioteca de shaders
+
+- Avaliar uma prévia ao vivo opcional do shader selecionado com a fonte da tela, depois de medir o custo na máquina do show.

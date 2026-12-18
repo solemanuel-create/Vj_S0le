@@ -766,3 +766,8 @@ Nenhuma fase pode iniciar sem aprovação do Gate da fase anterior.
 - [ ] Conferir legibilidade em 768p/125% e desempenho no show. O smoke gráfico registrou 20,84 FPS nesta máquina com quatro áreas e dois efeitos.
 - [ ] Avaliar equivalência dos shaders GLSL globais específicos antes de migrá-los para efeitos de camada. Os projetos existentes conservam seus shaders globais.
 - [ ] Decidir sobre Spout, Syphon, WebUI, síntese interna e sincronização entre instâncias conforme os equipamentos e parceiros.
+
+## 2026-12-18 — Biblioteca visual
+
+- [x] Adicionar busca e miniaturas de shaders globais e por tela do Wall.
+- [ ] Validar a leitura das miniaturas e o custo de abertura na máquina do show.

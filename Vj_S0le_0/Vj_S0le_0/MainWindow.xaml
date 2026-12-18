@@ -342,6 +342,7 @@
             <MenuItem Header="Program Out / projetor (abrir painel)" Click="CfgProgramOut_Click" ToolTip="Foca painel da saída de programa/projetor"/>
         </MenuItem>
         <MenuItem Header="Efeitos" SubmenuOpened="EffectsMenu_SubmenuOpened" ToolTip="Shader/FX e generativo">
+            <MenuItem Header="Biblioteca de shaders…" Click="ShaderLibrary_Click" ToolTip="Ver miniaturas e escolher o shader global"/>
             <MenuItem x:Name="FxShaderItem" Header="Shader (arquivo GLSL/ISF)" IsCheckable="True" Tag="shader" Click="FxToggle_Click" ToolTip="Aplica um shader GLSL/ISF (arquivo externo) sobre a composição inteira"/>
             <MenuItem x:Name="FxGenItem" Header="Generativo (visual reativo)" IsCheckable="True" Tag="generative" Click="FxToggle_Click" ToolTip="Liga o visual generativo reativo (áudio/sinais) sobre a composição inteira"/>
         </MenuItem>
@@ -910,6 +911,9 @@
                             <DockPanel Margin="0,0,0,6">
                                 <TextBlock Text="Efeitos globais" Style="{StaticResource Lbl}" VerticalAlignment="Center" ToolTip="Escolha um modo visual e ajuste. REACT=0 deixa neutro; tecla V (ou SO VIDEO) liga/desliga os FX globais."/>
                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <Button Style="{StaticResource SegBtn}" Padding="6,2" Margin="0,0,6,0" Click="ShaderLibrary_Click" ToolTip="Visualizar shaders antes de aplicar">
+                                        <TextBlock Text="Shaders…" FontSize="12" FontWeight="Bold"/>
+                                    </Button>
                                     <Button x:Name="VideoOnlyBtn" Style="{StaticResource SegBtn}" Padding="6,2" Click="VideoOnlyBtn_Click" ToolTip="Alternar só vídeo: desliga shader e generativo para ver a composição crua; aperte de novo (ou tecla V) para religar o que estava ativo">
                                         <TextBlock Text="Só vídeo" FontSize="12" FontWeight="Bold"/>
                                     </Button>
@@ -2408,7 +2412,7 @@
                             <Run FontWeight="SemiBold" Text="1. Escolher a saída. "/><Run Text="Na barra superior, abra Ajustes. Em Saída física do Windows, selecione o monitor ou projetor. A seleção fica salva no projeto."/><LineBreak/><LineBreak/>
                             <Run FontWeight="SemiBold" Text="2. Tela cheia. "/><Run Text="Clique em Tela cheia ou pressione F11. A saída dedicada mostra a composição. F11 ou Esc na saída fecha a janela. Com uma só tela, F11 cobre o console até você voltar."/><LineBreak/><LineBreak/>
                             <Run FontWeight="SemiBold" Text="3. Wall 2×2. "/><Run Text="Clique em Wall 2×2 ou pressione W para ligar o mosaico. Com uma saída externa disponível, ele é enviado à tela escolhida. Pressione W novamente para voltar à composição única."/><LineBreak/><LineBreak/>
-                            <Run FontWeight="SemiBold" Text="4. Trocar shaders. "/><Run Text="Com o Wall ligado, abra Ajustes. Cada cartão indica a posição da área. Escolha o efeito em Shader. Herdar shader global usa o efeito geral. Sem shader mostra a fonte sem esse efeito."/><LineBreak/><LineBreak/>
+                            <Run FontWeight="SemiBold" Text="4. Trocar shaders. "/><Run Text="Com o Wall ligado, abra Ajustes. Em cada cartão, use Shader ou Miniaturas para visualizar e aplicar. Herdar shader global usa o efeito geral. Sem shader mostra a fonte sem esse efeito. As miniaturas usam um cartão de teste."/><LineBreak/><LineBreak/>
                             <Run FontWeight="SemiBold" Text="5. Usar a câmera. "/><Run Text="No cartão desejado, escolha HD User Facing em Fonte de vídeo e Sem shader para ver a câmera diretamente. A câmera precisa estar disponível."/><LineBreak/><LineBreak/>
                             <Run FontWeight="SemiBold" Text="6. Usar só uma área. "/><Run Text="Em Ajustes, clique em Solo no cartão desejado. Sair do solo restaura as áreas ligadas. Desmarcar Ligada deixa a área preta."/><LineBreak/><LineBreak/>
                             <Run FontWeight="SemiBold" Text="7. Usar só o projetor. "/><Run Text="Escolha o projetor em Ajustes e desligue o Wall. Abra Tela cheia. Se ele estiver no splitter, ligue o Wall e use Solo na área correspondente para deixar as outras regiões pretas."/><LineBreak/><LineBreak/>

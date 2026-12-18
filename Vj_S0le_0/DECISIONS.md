@@ -2133,3 +2133,9 @@ O Wall usa recortes, cantos e transições por área. A calibração é persisti
 A cadeia de camada compõe efeitos generativos sobre a mídia na ordem escolhida, com até quatro passes para limitar o custo de GPU. O modo antigo continua legível e é convertido ao editar. Shaders GLSL globais existentes permanecem globais. A equivalência visual de um shader arbitrário com um modo generativo precisa ser avaliada individualmente.
 
 O receptor OSC agenda mensagens futuras na atualização do aplicativo. Mensagens imediatas preservam o comportamento de chegada. O relógio local determina a execução e a fila tem limite de 4096 mensagens.
+
+## 2026-12-18 — Biblioteca visual de shaders
+
+Renderizar uma imagem estática de 160×90 por shader em FBO compartilhado, com cartão de teste e tempo fixo. A captura ocorre apenas com a biblioteca aberta, no máximo a cada 200 ms. A seleção não modifica a composição até Aplicar. O cartão não reproduz sinais de câmera, áudio ou tracking do show. A prévia usa o compilador existente e os erros ficam visíveis na biblioteca.
+
+- A prévia usa níveis de áudio simulados e determinísticos para tornar shaders reativos visíveis sem depender de entrada de áudio.
