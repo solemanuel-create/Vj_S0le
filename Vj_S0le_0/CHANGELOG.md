@@ -4,6 +4,10 @@ Historico de mudancas no formato Keep a Changelog.
 
 ## [Unreleased]
 
+### Verified
+
+- O operador confirmou a validação visual de gestos e zonas com Kinect rawdepth.
+
 ### Fixed
 
 - **Kinect depth (`[IA-codex]`):** projetos agora preservam `kinect_depth` ao carregar. A ponte foi compilada localmente e o fluxo real chegou à GPU. A suíte passou 268/268.
