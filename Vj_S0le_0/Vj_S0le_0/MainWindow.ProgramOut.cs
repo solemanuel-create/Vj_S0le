@@ -529,6 +529,19 @@ public partial class MainWindow
         _project.MarkDirty("ui-transport");
     }
 
+    // SYNC do transport: deslocamento A/V manual por layer (schema v26) —
+    // o VideoAudioBus le o PCM em posicao + sync_offset.
+    private void VtSyncSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_uiSync) return;
+        VtSyncText.Text = $"{e.NewValue:+0.00;-0.00;0.00}s";
+        var found = FindVideoLayer();
+        if (found == null || _scenes == null || _project == null) return;
+        var (_, data, _) = found.Value;
+        data.SyncOffset = Math.Round(e.NewValue, 3);
+        _project.MarkDirty("ui-sync-offset");
+    }
+
     // Piano sensitivity (GitHub webcam-piano standard: threshold tuned live to
     // the camera/environment). Slider is LOG scale 0..1 -> threshold
     // 0.002..0.15, so the useful low end gets most of the travel.

@@ -266,6 +266,9 @@ public sealed class ProjectStore
             // ui.floating_panels defaults empty through the deserializer
             // (standard state colors, all panels docked), so nothing to
             // backfill.
+            // v25 -> v26: layer.sync_offset defaults 0 through the
+            // deserializer (audio stays glued to the video position), so
+            // nothing to backfill.
             doc.SchemaVersion++;
         }
         doc.AppVersion = "0.25.0-floating-panels";

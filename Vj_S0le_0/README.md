@@ -537,8 +537,10 @@ MainWindow.Osc.cs       MainWindow.Output.cs    MainWindow.Help.cs
 - [ ] Rebuild `bin/Release` quando os `dotnet.exe` elevados liberarem
 
 ### P1 — código/produto (qualquer IA pode pegar)
-- [ ] **P1-5** Fase 13 — in/out points + atalhos de transporte no videoart
-- [ ] **P1-10** Fase 22 — toggle `audio_enabled` por layer + `syncoffset` + playlist de pasta
+- [x] **P1-5** Fase 13 — in/out points + atalhos de transporte no videoart
+      (verificado 2026-12-18: `I`/`O`/`←`/`→`/`Home`/`End` + botões SET IN/OUT)
+- [~] **P1-10** Fase 22 — `audio_enabled` por layer ✅ + `sync_offset` ✅
+      (schema v26, slider SYNC); falta playlist de pasta/deck Resolume-style
 - [ ] **P1-6** Fase 19 — OSC signals de piano/mapping/wall + timetag em `/vj/*`
 - [ ] Fase 21 — zona→nota no PianoModule; ASIO/síntese interna (P2)
 - [ ] Fase 15 — WebUI/remote control; bundles com timetag real

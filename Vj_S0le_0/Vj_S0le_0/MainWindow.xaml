@@ -684,6 +684,13 @@
                             </DockPanel>
                             <Slider x:Name="VtSpeedSlider" Style="{StaticResource ThinSlider}" Minimum="0.25" Maximum="4"
                                     Value="1" ValueChanged="VtSpeedSlider_ValueChanged" ToolTip="Velocidade de reprodução do vídeo (0.25x a 4x)"/>
+                            <DockPanel Margin="0,4,0,0">
+                                <TextBlock Text="SYNC" Style="{StaticResource Mono}" FontSize="8" Foreground="{StaticResource Faint}"/>
+                                <TextBlock x:Name="VtSyncText" Text="+0.00s" Style="{StaticResource Mono}" FontSize="10"
+                                           HorizontalAlignment="Right"/>
+                            </DockPanel>
+                            <Slider x:Name="VtSyncSlider" Style="{StaticResource ThinSlider}" Minimum="-2" Maximum="2"
+                                    Value="0" ValueChanged="VtSyncSlider_ValueChanged" ToolTip="Deslocamento A/V manual do clipe (±2s): positivo adianta o áudio em relação à imagem"/>
                         </StackPanel>
                         <StackPanel Grid.Column="5" VerticalAlignment="Center" Margin="14,0">
                             <DockPanel>

@@ -9,7 +9,7 @@ public class ProjectDocumentTests
     public void SchemaVersion_IsCurrent()
     {
         Assert.Equal(ProjectDocument.CurrentSchemaVersion, new ProjectDocument().SchemaVersion);
-        Assert.Equal(25, ProjectDocument.CurrentSchemaVersion);
+        Assert.Equal(26, ProjectDocument.CurrentSchemaVersion);
     }
 
     [Fact]
@@ -28,6 +28,21 @@ public class ProjectDocumentTests
         Assert.Equal("cover", back.Scenes[0].Layers[1].FitMode);
         Assert.Null(back.Scenes[0].Layers[2].GenMode);
         Assert.Null(back.Scenes[0].Layers[2].FitMode);
+    }
+
+    [Fact]
+    public void JsonRoundTrip_PreservesLayerSyncOffset()
+    {
+        var doc = new ProjectDocument();
+        doc.Scenes.Add(new SceneData { Name = "S" });
+        doc.Scenes[0].Layers.Add(new LayerData { Name = "clip", SyncOffset = -0.35 });
+        doc.Scenes[0].Layers.Add(new LayerData { Name = "plain" });
+
+        var back = ProjectDocument.FromJson(doc.ToJson());
+
+        Assert.NotNull(back);
+        Assert.Equal(-0.35, back!.Scenes[0].Layers[0].SyncOffset, 3);
+        Assert.Equal(0.0, back.Scenes[0].Layers[1].SyncOffset);
     }
 
     [Fact]

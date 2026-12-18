@@ -236,7 +236,8 @@ public partial class MainWindow
             {
                 Key = sl.Data.Id,
                 MediaUri = uri,
-                Transport = tv
+                Transport = tv,
+                SyncOffsetSec = sl.Data.SyncOffset
             });
         }
         if (items == null) return;

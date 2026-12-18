@@ -55,6 +55,8 @@ public sealed class VideoAudioBus
         public required string Key { get; init; }      // stable per-layer id
         public required string MediaUri { get; init; } // portable or absolute path
         public required IVideoTransport Transport { get; init; }
+        /// <summary>Manual A/V offset in seconds: audio reads at position + offset.</summary>
+        public double SyncOffsetSec { get; init; }
     }
 
     private sealed class Track
@@ -152,7 +154,10 @@ public sealed class VideoAudioBus
             lock (_gate) _tracks.TryGetValue(path, out track);
             if (track?.Pcm == null || track.Rate <= 0) continue;
 
-            var pos = item.Transport.PositionSeconds;
+            // sync_offset shifts only the PCM read position — the rate
+            // estimator keeps using the raw transport delta (offset is
+            // constant, so it cancels out of the difference anyway).
+            var pos = item.Transport.PositionSeconds + item.SyncOffsetSec;
             if (!_rates.TryGetValue(item.Key, out var st))
             {
                 st = new RateState();

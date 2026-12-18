@@ -843,3 +843,9 @@ Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
 - **P1-1 (tela branca S/G):** validado em software — shader compila, generativo compila, webcam+shader não-branco. Resta só a validação visual do artista no Release.
 - **Bloqueios que NÃO são de código (precisam do artista/hardware):** P0-1 Audiosrv crash-loop, P0-2 Kinect×HD UserFacing, P0-3 wall 2x2, P0-4 mapa P4 RGBW, P0-5 projetor BenQ; P1-2 FX por camada (aguarda decisão do usuário — item 1 do diagnóstico); P1-3/P1-8 (ASIO/WASAPI/decoder) decisão de produto.
 - WIP do usuário preservado: `M exemplo-shader-trio-reativo.vjs0le.json`, `?? projects/backups/` (smokes restauram snapshot automaticamente).
+
+### 2026-12-18 — `[IA-devin]` P1 sweep: videoart já completo + `sync_offset` v26
+- **P1-5 (videoart in/out + atalhos):** verificado — já estava completo (`I`/`O`/`←`/`→`/`Home`/`End` em `HandleVideoTransportKey`, botões SET IN/OUT + textos na transport bar, speed slider). Nada a codar; item pode ser baixado do checklist.
+- **P1-10 (`audio_enabled` por layer + syncoffset):** toggle por layer já existia (`VtAudioBtn` + tag `:A` na lista + `MainWindow.Loop.cs`). Implementado o que faltava — **`sync_offset`** (schema **v26**): `LayerData.SyncOffset` ±2 s, `FeedItem.SyncOffsetSec` → PCM lido em `pos+offset`, slider SYNC na transport bar. Playlist de pasta (deck Resolume-style) segue pendente.
+- **Suíte 251/251** Debug; build 0/0. Contrato `UiLabelContractTests` atualizado para schema 26.
+- **Pendente de contexto:** P1-6 (OSC signals), P1-4 (PAR/DAR), P1-3 (Lock2D ~15fps) e refactors P1-11..14 não executados nesta sessão — ver checklist no README.

@@ -1394,6 +1394,8 @@ public partial class MainWindow
         _uiSync = true;
         VtSpeedSlider.Value = Math.Clamp(data.Speed, 0.25, 4);
         VtSpeedText.Text = $"{data.Speed:F2}x";
+        VtSyncSlider.Value = Math.Clamp(data.SyncOffset, -2, 2);
+        VtSyncText.Text = $"{data.SyncOffset:+0.00;-0.00;0.00}s";
         _uiSync = false;
     }
 

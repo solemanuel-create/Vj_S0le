@@ -10,7 +10,7 @@ namespace Vj_S0le_0.Project;
 
 public sealed class ProjectDocument
 {
-    public const int CurrentSchemaVersion = 25;
+    public const int CurrentSchemaVersion = 26;
 
     [JsonPropertyName("schema_version")]
     public int SchemaVersion { get; set; } = CurrentSchemaVersion;
@@ -473,6 +473,15 @@ public sealed class LayerData
     /// </summary>
     [JsonPropertyName("audio_enabled")]
     public bool AudioEnabled { get; set; }
+
+    /// <summary>
+    /// Manual A/V sync offset in seconds (schema v26). The clip audio is read
+    /// at <c>video_position + sync_offset</c>: positive values make the audio
+    /// play from a later file position (audio ahead of the picture), negative
+    /// delays it. Range -2..+2 s, persisted per layer.
+    /// </summary>
+    [JsonPropertyName("sync_offset")]
+    public double SyncOffset { get; set; }
 
     /// <summary>
     /// Generative shader override for this layer (schema v22). Null/empty =
