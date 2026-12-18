@@ -13,6 +13,14 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 | **Branch/Commits locais** | `main`; commits `[IA-devin]` da rodada: `41bc392`, `a48381a`, `cad79f2`, `57527a9`, `54d9b2a` + P1-8 (ver `git log`). Confirme com `git log` antes de continuar. |
 | **Status** | Build Debug 0 avisos/0 erros; suíte **254/254** (Debug — Release app build segue travado pelos `dotnet.exe` elevados 26436/17068). **WIP do usuário preservado:** `Vj_S0le_0/projects/exemplo-shader-trio-reativo.vjs0le.json` (M) e `Vj_S0le_0/projects/backups/` (??) — não commitar. Seções abaixo são histórico por data; o estado vivo é `git status` + `DIAGNOSTICO_2026-12-18.md`. |
 
+### 2026-12-18 — `[IA-devin]` FIX REAL: skew diagonal NV12 = stride visível vs pitch alinhado
+
+- **Sintoma final do usuário:** "o vídeo que eu subo sai distorcido" — `Particles trcking-001.mp4` (screen recording Xbox, 550×672).
+- **Causa raiz (prova numérica):** `MF_MT_DEFAULT_STRIDE`=550 (largura visível) mas buffer `pcbCurrentLength`=564.480 = **560×1008** → pitch real **560** (alinhado a 16). Ler com stride 550 desloca cada linha → skew diagonal. `GetCurrentLength` retorna 580.608 (alocado) — **nunca usar para layout**; só `pcbCurrentLength` do `Lock`.
+- **Fix (`CopyNv12Auto` agora roda p/ todo NV12):** ordem Lock2D → **len-derived pitch** (`len % (h+h/2) == 0` → `pitch = len/(h+h/2)`, cobre packed e alinhado) → declared → packed → exceção→WPF. Pitch derivado exige `width ≤ pitch ≤ width+8192`.
+- **Validado:** trcking-001 `len-derived=560` (antes lia 550 → skew); 5 mp4 artista `pitch=720=width`; `IMF2DBuffer` não é implementado por esses samples MF (cai sempre no len-derived); zero crash; suíte 254/254; app reaberto c/ Release.
+- **Regra p/ futuras IAs:** NUNCA assumir `stride == width` nem confiar em `MF_MT_DEFAULT_STRIDE`/`GetCurrentLength` para layout NV12 — pitch real se deriva de `pcbCurrentLength ÷ (h + h/2)` quando divisível.
+
 ### 2026-12-18 — `[IA-devin]` MEDIA BANK: remoção de clipes
 
 - **`SceneModule.RemoveMediaBankEntry(index)`**: remove entrada do `MediaBank` do projeto (`MarkDirty("media-bank-remove")`). Banco = paleta; layers na cena guardam `MediaUri` próprio → **não são afetadas** (modelo Resolume).

@@ -524,11 +524,14 @@ public sealed class MediaFoundationVideoSource : IMediaSource, INv12Source, IVid
         lock (_gate) { width = _w; height = _h; stride = _stride; nv12 = _isNv12; }
         if (width <= 0 || height <= 0) return;
 
-        // NV12 sem MF_MT_DEFAULT_STRIDE: o buffer pode ainda expor o pitch
-        // real via IMF2DBuffer — preferir isso a cair no fallback WPF.
-        if (nv12 && stride == 0)
+        // NV12: nunca confiar cegamente no stride do media type — ele pode
+        // reportar a largura visível, não o pitch alinhado da superfície
+        // (screen recording w=550 tinha pitch real 560 => skew diagonal).
+        // CopyNv12Auto resolve por frame: Lock2D -> len-derived -> declared
+        // -> packed -> exceção -> fallback WPF.
+        if (nv12)
         {
-            CopyNv12Auto(buffer, width, height);
+            CopyNv12Auto(buffer, width, height, stride);
             _copyWatch.Stop();
             LastCopyMs = _copyWatch.Elapsed.TotalMilliseconds;
             return;
@@ -551,14 +554,17 @@ public sealed class MediaFoundationVideoSource : IMediaSource, INv12Source, IVid
     }
 
     /// <summary>
-    /// NV12 frame whose media type declared no stride. Resolution order:
-    /// 1) IMF2DBuffer::Lock2D — real pitch, safe with padded rows;
-    /// 2) packed NV12 — buffer length == w*h + w*(h/2) proves stride == width
-    ///    (medido: todos os mp4 do artista são packed; o RGB32 alternativo
-    ///    crashava dentro de ReadSample com 0xC0000005);
-    /// 3) senão InvalidOperationException -> fallback WPF, como antes.
+    /// NV12 frame copy with per-frame pitch resolution. Order:
+    /// 1) IMF2DBuffer::Lock2D — real surface pitch, safe with padded rows;
+    /// 2) pitch derivado do tamanho do buffer — len == pitch*(h+h/2) cobre
+    ///    packed E alinhado (w=550 -> pitch 560 medido em screen recording;
+    ///    o stride do media type reporta a largura visível, não o pitch —
+    ///    confiar nele gerava skew diagonal no vídeo do usuário);
+    /// 3) stride declarado no media type (MF_MT_DEFAULT_STRIDE real);
+    /// 4) packed NV12 — buffer length == w*h + w*(h/2) prova stride == width;
+    /// 5) senão InvalidOperationException -> fallback WPF, como antes.
     /// </summary>
-    private void CopyNv12Auto(IMFMediaBuffer buffer, int width, int height)
+    private void CopyNv12Auto(IMFMediaBuffer buffer, int width, int height, int declaredStride)
     {
         if (buffer is IMF2DBuffer b2d)
         {
@@ -567,12 +573,25 @@ public sealed class MediaFoundationVideoSource : IMediaSource, INv12Source, IVid
             {
                 try
                 {
-                    if (pitch > 0)
+                    var offset = (int)Math.Min(start, uint.MaxValue);
+                    var length = max > start ? max - start : max;
+                    // Pitch válido precisa cobrir Y (pitch*h) + UV (pitch*h/2).
+                    // Pitch menor que width ou buffer curto = superfície
+                    // inconsistente — tenta a próxima estratégia.
+                    if (pitch >= width && length >= (long)pitch * height + (long)pitch * (height / 2))
                     {
-                        var offset = (int)Math.Min(start, uint.MaxValue);
-                        var length = max > start ? max - start : max;
+                        if (_diagFrames < 3)
+                        {
+                            _diagFrames++;
+                            _logger.Debug($"[Media] NV12 pitch lock2d={pitch} declared={declaredStride} len={length} w={width} h={height}");
+                        }
                         CopyNv12(IntPtr.Add(ptr, offset), length, width, height, pitch);
                         return;
+                    }
+                    if (_diagFrames < 3)
+                    {
+                        _diagFrames++;
+                        _logger.Debug($"[Media] NV12 lock2d pitch rejeitado={pitch} len={length} w={width} h={height} declared={declaredStride}");
                     }
                 }
                 finally
@@ -582,25 +601,59 @@ public sealed class MediaFoundationVideoSource : IMediaSource, INv12Source, IVid
             }
         }
 
-        buffer.GetCurrentLength(out var currentLength);
-        var packed = (long)width * height + (long)width * (height / 2);
-        if (currentLength == packed)
+        // Lock primeiro: pcbCurrentLength = dados válidos do frame.
+        // GetCurrentLength pode reportar o tamanho ALOCADO do buffer
+        // (medido: 580.608 alocado vs 564.480 válido -> pitch errado).
+        var lockHr0 = buffer.Lock(out var lockedPtr, out _, out var currentLength);
+        if (lockHr0 < 0) throw new COMException("IMFMediaBuffer.Lock failed", lockHr0);
+        try
         {
-            var lockHr = buffer.Lock(out var source, out _, out var len);
-            if (lockHr < 0) throw new COMException("IMFMediaBuffer.Lock failed", lockHr);
-            try
+            // Pitch derivado do tamanho válido: len == pitch*(h + h/2)
+            // quando Y e UV ocupam pitch*altura cada um, back-to-back.
+            // Cobre packed (pitch==width) E alinhado (w=550 -> pitch real
+            // 560 medido; o stride do media type reporta a largura visível,
+            // não o pitch — confiar nele gerava skew diagonal).
+            var planeRows = (long)height + height / 2;
+            if (planeRows > 0 && currentLength % planeRows == 0)
             {
-                CopyNv12(source, len, width, height, width);
+                var pitch = (int)((long)currentLength / planeRows);
+                if (pitch >= width && pitch <= width + 8192)
+                {
+                    if (_diagFrames < 3)
+                    {
+                        _diagFrames++;
+                        _logger.Debug($"[Media] NV12 pitch len-derived={pitch} declared={declaredStride} len={currentLength} w={width} h={height}");
+                    }
+                    CopyNv12(lockedPtr, currentLength, width, height, pitch);
+                    return;
+                }
+            }
+
+            if (declaredStride >= width)
+            {
+                if (_diagFrames < 3)
+                {
+                    _diagFrames++;
+                    _logger.Debug($"[Media] NV12 pitch declared={declaredStride} len={currentLength} w={width} h={height}");
+                }
+                CopyNv12(lockedPtr, currentLength, width, height, declaredStride);
                 return;
             }
-            finally
-            {
-                buffer.Unlock();
-            }
-        }
 
-        throw new InvalidOperationException(
-            $"NV12 stride unknown and buffer not packed ({currentLength} != {packed}); use WPF video fallback");
+            var packed = (long)width * height + (long)width * (height / 2);
+            if (currentLength == packed)
+            {
+                CopyNv12(lockedPtr, currentLength, width, height, width);
+                return;
+            }
+
+            throw new InvalidOperationException(
+                $"NV12 stride unknown and buffer not packed ({currentLength} != {packed}); use WPF video fallback");
+        }
+        finally
+        {
+            buffer.Unlock();
+        }
     }
 
     private void CopyBgra(IntPtr source, uint currentLength, int width, int height, int stride)
