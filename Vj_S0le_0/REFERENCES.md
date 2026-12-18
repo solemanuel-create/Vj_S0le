@@ -1863,3 +1863,9 @@ Pedido do usuário: "mais psicodélico andino, fractais geométricos tipo Metatr
 - [Resolume — Effects](https://resolume.com/support/effects), documentação pública. Efeitos podem ser aplicados a composição, layer ou clipe. O seletor mantém a aplicação por layer já existente.
 - [Microsoft Learn — Group Items in a ListView](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/controls/how-to-group-items-in-a-listview-that-implements-a-gridview), documentação pública. O exemplo separa itens por categoria. Para manter o controle existente, o ComboBox usa cabeçalhos desabilitados.
 - [openFrameworks — GPU Particle System Example](https://github.com/openframeworks/openFrameworks/blob/master/examples/gl/gpuParticleSystemExample/README.md?plain=1), exemplo de projeto aberto. Distingue sistemas de partículas como técnica visual. Nenhum código foi incorporado.
+
+## 2026-12-18 — Legibilidade da interface
+
+- [Microsoft Learn — Accessible text requirements](https://learn.microsoft.com/en-us/windows/apps/design/accessibility/accessible-text-requirements), documentação pública. Recomenda atenção ao tamanho, contraste e escala do texto. Orientou a revisão dos estilos e rótulos.
+- [MaterialDesignInXamlToolkit — Overriding font size](https://github.com/MaterialDesignInXAML/MaterialDesignInXamlToolkit/discussions/3603), discussão pública. Os estilos dos controles podem definir tamanhos próprios, então a revisão incluiu XAML e controles criados em C#.
+- [Resolume — Preferences](https://resolume.com/support/en/preferences), documentação pública. Referência de organização de preferências de operação. Nenhum código foi reutilizado.

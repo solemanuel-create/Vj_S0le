@@ -800,6 +800,8 @@ Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
 
 ## 💡 Sugestões
 
+- **Interface:** validar a leitura em 768p e 125% de escala. Avaliar uma opção de tamanho de texto ajustável após a validação do artista.
+
 - **Playlist de pasta — extensões possíveis (2026-12-18):** (1) ordem `random`/`backward` além da sequencial; (2) playlist montada do MEDIA BANK em vez de pasta no disco; (3) crossfade entre clipes consecutivos da playlist (hoje é corte seco no fim da região); (4) indicador na transport bar de "clip X de N da playlist".
 - **P2 fechado (2026-12-18):** o probe de 1 pixel foi trocado por grade 3×3 na composição, depois do frame inteiro; `pointcloud` agora dá `lit>0`. Sugestões derivadas: (1) revisar o limiar `luma > 8` se algum look religiousmente escuro ainda for classificado como preto — medir antes de mexer, porque o limiar é compartilhado com `ProbeFrame`; (2) considerar incluir o modo generativo ao lado de cada probe no log `SMOKE-SUMMARY` (hoje os probes vêm agregados, sem rótulo); (3) repetir o smoke generativo no `bin/Release` canônico quando os PIDs zumbis liberarem.
 - **Fatia 2 — Release canônico:** recompilar o `bin/Release` original após os PIDs zumbis 26436/17068 liberarem (ou após reinício) e repetir o smoke de webcam uma vez no executável do repositório; a validação 2/2 rodou na árvore isolada com o mesmo código-fonte.

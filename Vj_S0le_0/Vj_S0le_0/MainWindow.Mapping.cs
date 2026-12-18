@@ -122,7 +122,7 @@ public partial class MainWindow
             {
                 Text = "sem surfaces",
                 Style = (Style)FindResource("Mono"),
-                FontSize = 8,
+                FontSize = 12,
                 Foreground = (Brush)FindResource("Faint")
             });
         }
@@ -154,7 +154,7 @@ public partial class MainWindow
             {
                 Text = "sem telas",
                 Style = (Style)FindResource("Mono"),
-                FontSize = 8,
+                FontSize = 12,
                 Foreground = (Brush)FindResource("Faint")
             });
         }
@@ -186,7 +186,7 @@ public partial class MainWindow
             {
                 Text = "sem slices",
                 Style = (Style)FindResource("Mono"),
-                FontSize = 8,
+                FontSize = 12,
                 Foreground = (Brush)FindResource("Faint")
             });
         }

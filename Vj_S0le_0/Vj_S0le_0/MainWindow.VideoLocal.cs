@@ -297,7 +297,7 @@ public partial class MainWindow
             {
                 Text = "banco vazio — ＋ adiciona arquivos ou ⟳ indexa media/bank",
                 Style = (Style)FindResource("Mono"),
-                FontSize = 9,
+                FontSize = 12,
                 Foreground = (Brush)FindResource("Faint"),
                 Margin = new Thickness(0, 4, 0, 4),
                 TextWrapping = TextWrapping.Wrap,
@@ -331,7 +331,7 @@ public partial class MainWindow
             {
                 Text = ext,
                 Style = (Style)FindResource("Mono"),
-                FontSize = 8,
+                FontSize = 12,
                 FontWeight = FontWeights.Bold,
                 Foreground = (Brush)FindResource("Acc"),
                 HorizontalAlignment = System.Windows.HorizontalAlignment.Right
@@ -342,7 +342,7 @@ public partial class MainWindow
             {
                 Text = entry.Name,
                 Style = (Style)FindResource("Mono"),
-                FontSize = 9,
+                FontSize = 12,
                 Foreground = (Brush)FindResource("Text"),
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 VerticalAlignment = VerticalAlignment.Center
@@ -353,7 +353,7 @@ public partial class MainWindow
             {
                 Text = "→ cena",
                 Style = (Style)FindResource("Mono"),
-                FontSize = 8,
+                FontSize = 12,
                 Foreground = (Brush)FindResource("Faint"),
                 HorizontalAlignment = System.Windows.HorizontalAlignment.Right
             };
@@ -365,7 +365,7 @@ public partial class MainWindow
             {
                 Text = "×",
                 Style = (Style)FindResource("Mono"),
-                FontSize = 11,
+                FontSize = 12,
                 FontWeight = FontWeights.Bold,
                 Foreground = (Brush)FindResource("Faint"),
                 HorizontalAlignment = System.Windows.HorizontalAlignment.Left,

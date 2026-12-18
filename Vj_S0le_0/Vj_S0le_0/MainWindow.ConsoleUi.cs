@@ -71,7 +71,7 @@ public partial class MainWindow
         {
             Content = consoleMode ? "MODO: CONSOLE+OUTPUT" : "MODO: CÉLULAS",
             Style = (Style)FindResource("PanelBtn"), Padding = new Thickness(8, 3, 8, 3),
-            FontSize = 9, HorizontalAlignment = System.Windows.HorizontalAlignment.Left,
+            FontSize = 12, HorizontalAlignment = System.Windows.HorizontalAlignment.Left,
             Margin = new Thickness(0, 0, 0, 5),
             ToolTip = consoleMode
                 ? "Console+output: um programa na união das telas, UI confinada à tela de console"
@@ -94,7 +94,7 @@ public partial class MainWindow
             WallCellsPanel.Children.Add(new TextBlock
             {
                 Text = "programa único na união das telas — sem células por tela",
-                Style = (Style)FindResource("Mono"), FontSize = 9,
+                Style = (Style)FindResource("Mono"), FontSize = 12,
                 Foreground = (Brush)FindResource("Faint"), TextWrapping = TextWrapping.Wrap
             });
             return;
@@ -105,7 +105,7 @@ public partial class MainWindow
         {
             Content = wall.Mirror ? "MIRROR: ON (cena ativa em todas)" : "MIRROR: OFF (cena por célula)",
             Style = (Style)FindResource(wall.Mirror ? "SegBtnOn" : "PanelBtn"),
-            Padding = new Thickness(8, 3, 8, 3), FontSize = 9,
+            Padding = new Thickness(8, 3, 8, 3), FontSize = 12,
             HorizontalAlignment = System.Windows.HorizontalAlignment.Left,
             Margin = new Thickness(0, 0, 0, 5),
             ToolTip = "Mirror: todas as células mostram a cena ativa (programa único); " +
@@ -126,7 +126,7 @@ public partial class MainWindow
             WallCellsPanel.Children.Add(new TextBlock
             {
                 Text = "sem células — verifique as telas",
-                Style = (Style)FindResource("Mono"), FontSize = 9,
+                Style = (Style)FindResource("Mono"), FontSize = 12,
                 Foreground = (Brush)FindResource("Faint")
             });
             return;
@@ -137,7 +137,7 @@ public partial class MainWindow
             WallCellsPanel.Children.Add(new TextBlock
             {
                 Text = "cena ativa replicada em todas as células — troque de cena no deck",
-                Style = (Style)FindResource("Mono"), FontSize = 9,
+                Style = (Style)FindResource("Mono"), FontSize = 12,
                 Foreground = (Brush)FindResource("Faint"), TextWrapping = TextWrapping.Wrap
             });
             return;
@@ -150,7 +150,7 @@ public partial class MainWindow
             var row = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
             row.Children.Add(new TextBlock
             {
-                Text = $"C{i + 1:D2}", Style = (Style)FindResource("Mono"), FontSize = 9,
+                Text = $"C{i + 1:D2}", Style = (Style)FindResource("Mono"), FontSize = 12,
                 Foreground = (Brush)FindResource("Amber"), Width = 26, VerticalAlignment = VerticalAlignment.Center
             });
             var btns = new StackPanel { Orientation = Orientation.Horizontal };
@@ -161,7 +161,7 @@ public partial class MainWindow
                 var btn = new Button
                 {
                     Content = $"{s + 1:D2}", Style = (Style)FindResource(active ? "SegBtnOn" : "SegBtn"),
-                    Padding = new Thickness(6, 2, 6, 2), FontSize = 9, Margin = new Thickness(0, 0, 3, 0),
+                    Padding = new Thickness(6, 2, 6, 2), FontSize = 12, Margin = new Thickness(0, 0, 3, 0),
                     ToolTip = $"Atribui a cena {s + 1:D2} a esta célula do video wall"
                 };
                 btn.Click += (_, _) =>
@@ -184,7 +184,7 @@ public partial class MainWindow
             {
                 Content = "G:" + (string.IsNullOrWhiteSpace(sceneData.GenMode) ? "·" : sceneData.GenMode),
                 Style = (Style)FindResource(string.IsNullOrWhiteSpace(sceneData.GenMode) ? "PanelBtn" : "SegBtnOn"),
-                Padding = new Thickness(6, 2, 6, 2), FontSize = 9, Margin = new Thickness(4, 0, 0, 0),
+                Padding = new Thickness(6, 2, 6, 2), FontSize = 12, Margin = new Thickness(4, 0, 0, 0),
                 ToolTip = $"generative mode da cena {assignedScene + 1:D2} nesta célula — " +
                           "cicla: herdar global → modos → herdar"
             };
@@ -261,7 +261,7 @@ public partial class MainWindow
         var diverged = _scenes?.PreviewDiverges == true;
         var editIndex = _scenes?.EditingSceneIndex ?? -1;
         if (PreviewModeTag != null)
-            PreviewModeTag.Text = diverged ? "CENA EM AUDIÇÃO" : "ESPELHO DA COMPOSITION";
+            PreviewModeTag.Text = diverged ? "CENA EM AUDIÇÃO" : "Igual ao programa";
         var draftCount = _scenes?.PendingDraftCount ?? 0;
         if (TakeSceneBtn != null)
         {
@@ -558,7 +558,7 @@ public partial class MainWindow
             label.Child = new TextBlock
             {
                 Text = $"L{i + 1:D2} {data.Name}",
-                FontSize = 9,
+                FontSize = 12,
                 FontFamily = new FontFamily("Consolas"),
                 Foreground = selStroke,
                 IsHitTestVisible = false

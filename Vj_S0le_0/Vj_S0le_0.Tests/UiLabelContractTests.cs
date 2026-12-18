@@ -41,9 +41,9 @@ public class UiLabelContractTests
     {
         var xaml = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.xaml"));
 
-        Assert.Contains("PREVIEW / AUDIÇÃO", xaml);
-        Assert.Contains("ESPELHO DA COMPOSITION", xaml);
-        Assert.Contains("COMPOSITION / PROGRAMA", xaml);
+        Assert.Contains("Prévia · cena em edição", xaml);
+        Assert.Contains("Igual ao programa", xaml);
+        Assert.Contains("Programa · saída ao vivo", xaml);
         Assert.Contains("O QUE VAI À SAÍDA", xaml);
         Assert.DoesNotContain("GO LIVE alterna preview", xaml);
     }

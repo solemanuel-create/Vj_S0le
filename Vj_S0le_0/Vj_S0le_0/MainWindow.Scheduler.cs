@@ -165,7 +165,7 @@ public partial class MainWindow
             {
                 Content = labels[i],
                 Tag = bit,
-                FontSize = 8,
+                FontSize = 12,
                 FontWeight = FontWeights.Bold,
                 Padding = new Thickness(4, 1, 4, 1),
                 Margin = new Thickness(0, 0, 3, 3),
@@ -233,7 +233,7 @@ public partial class MainWindow
                 var dock = new DockPanel { Margin = new Thickness(0, 1, 0, 1) };
                 var del = new Button
                 {
-                    Content = "×", FontSize = 9, Padding = new Thickness(4, 0, 4, 0),
+                    Content = "×", FontSize = 12, Padding = new Thickness(4, 0, 4, 0),
                     Tag = idx, Cursor = System.Windows.Input.Cursors.Hand,
                     ToolTip = "Remove este agendamento"
                 };
@@ -244,7 +244,7 @@ public partial class MainWindow
                 var txt = new TextBlock
                 {
                     Text = $"{item.Time}  {SchedulerActionTarget(item, sceneCount)}  {SchedulerDaysText(item.Days)}  {item.Label}",
-                    FontSize = 9,
+                    FontSize = 12,
                     Foreground = (Brush)FindResource("Muted"),
                     VerticalAlignment = VerticalAlignment.Center,
                     TextTrimming = TextTrimming.CharacterEllipsis

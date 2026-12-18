@@ -437,7 +437,7 @@ public partial class MainWindow
                 var dock = new DockPanel { Margin = new Thickness(0, 1, 0, 1) };
                 var del = new Button
                 {
-                    Content = "×", FontSize = 9, Padding = new Thickness(4, 0, 4, 0),
+                    Content = "×", FontSize = 12, Padding = new Thickness(4, 0, 4, 0),
                     Tag = $"out:{idx}", Cursor = System.Windows.Input.Cursors.Hand,
                     ToolTip = "Remove esta saída DMX"
                 };
@@ -448,7 +448,7 @@ public partial class MainWindow
                 var txt = new TextBlock
                 {
                     Text = $"{output.Protocol}  {(output.Enabled ? "" : "off ")}{(string.IsNullOrWhiteSpace(output.Target) ? "(broadcast/auto)" : output.Target)}  addr={output.Address}  uni={output.SourceUniverse}  {output.Fps:0}Hz",
-                    FontSize = 9,
+                    FontSize = 12,
                     Foreground = (Brush)FindResource("Muted"),
                     VerticalAlignment = VerticalAlignment.Center,
                     TextTrimming = TextTrimming.CharacterEllipsis
@@ -480,7 +480,7 @@ public partial class MainWindow
                 var dock = new DockPanel { Margin = new Thickness(0, 1, 0, 1) };
                 var del = new Button
                 {
-                    Content = "×", FontSize = 9, Padding = new Thickness(4, 0, 4, 0),
+                    Content = "×", FontSize = 12, Padding = new Thickness(4, 0, 4, 0),
                     Tag = $"patch:{idx}", Cursor = System.Windows.Input.Cursors.Hand,
                     ToolTip = "Remove este patch DMX"
                 };
@@ -491,7 +491,7 @@ public partial class MainWindow
                 var txt = new TextBlock
                 {
                     Text = $"u{patch.Universe} ch{patch.Channel}  {patch.Source}  → {patch.OutMin:0}-{patch.OutMax:0}  {patch.Label}",
-                    FontSize = 9,
+                    FontSize = 12,
                     Foreground = (Brush)FindResource("Muted"),
                     VerticalAlignment = VerticalAlignment.Center,
                     TextTrimming = TextTrimming.CharacterEllipsis

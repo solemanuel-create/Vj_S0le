@@ -6,6 +6,10 @@ Historico de mudancas no formato Keep a Changelog.
 
 ### Changed
 
+- **Legibilidade e organização da interface (`[IA-codex]`):** ampliados textos e títulos, revisados rótulos em português, contrastes dos seletores e distribuição dos painéis. Efeitos e linha do tempo agora ocupam abas independentes. Os efeitos exibem nomes e descrições em português. Verificação visual em Windows e 261 testes Release aprovados.
+
+### Changed
+
 - **Seletor de FX por layer (`[IA-codex]`):** organiza os modos generativos por categoria e mostra descrições. Feedback continua disponível apenas no FX global. Dois testes verificam a cobertura e a organização do catálogo. Suíte Release 261/261.
 
 ### Added

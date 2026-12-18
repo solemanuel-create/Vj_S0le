@@ -725,3 +725,10 @@ Nenhuma fase pode iniciar sem aprovação do Gate da fase anterior.
 
 **Última atualização:** 2026-12-04  
 **Maintainer:** @sole87
+
+## Interface — revisão de legibilidade (2026-12-18)
+
+- [x] Revisar tamanhos de texto, títulos e nomes dos efeitos.
+- [x] Separar efeitos e linha do tempo em abas e revisar seletores escuros.
+- [x] Compilar e executar a suíte Release. 261/261 testes aprovados.
+- [ ] Validar com o artista em 768p e 125% de escala, incluindo painéis flutuantes.

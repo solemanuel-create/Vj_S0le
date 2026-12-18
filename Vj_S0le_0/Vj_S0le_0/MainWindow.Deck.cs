@@ -192,7 +192,7 @@ public partial class MainWindow
                 strip.Children.Add(new TextBlock
                 {
                     Text = $"L{li + 1} {name}",
-                    FontSize = 8,
+                    FontSize = 12,
                     Foreground = (Brush)FindResource("Muted"),
                     VerticalAlignment = VerticalAlignment.Center,
                     Margin = new Thickness(0, 0, 5, 0),
@@ -220,7 +220,7 @@ public partial class MainWindow
                 {
                     Text = $"{layer.Opacity * 100:F0}%",
                     Style = (Style)FindResource("Mono"),
-                    FontSize = 8,
+                    FontSize = 12,
                     Foreground = (Brush)FindResource("Muted"),
                     VerticalAlignment = VerticalAlignment.Center,
                     Margin = new Thickness(4, 0, 0, 0),

@@ -256,7 +256,7 @@ public partial class MainWindow
             {
                 Text = $"{scene.Layers.Count}L" + (audition ? " · PV" : "") + (xf && active ? " · xf" : ""),
                 Style = (Style)FindResource("Mono"),
-                FontSize = 9,
+                FontSize = 12,
                 Foreground = (Brush)FindResource("Faint"),
                 HorizontalAlignment = System.Windows.HorizontalAlignment.Right
             };
@@ -272,7 +272,7 @@ public partial class MainWindow
             {
                 Text = (idx + 1).ToString("D2"),
                 Style = (Style)FindResource("Mono"),
-                FontSize = 10,
+                FontSize = 12,
                 Foreground = (Brush)FindResource("Muted"),
                 VerticalAlignment = System.Windows.VerticalAlignment.Center,
                 Margin = new Thickness(0, 0, 8, 0)
@@ -343,7 +343,7 @@ public partial class MainWindow
                 var label = new TextBlock
                 {
                     Text = $"{idx + 1:D2} {(audition ? "▸ " : "")}{scenes[i].Name}",
-                    FontSize = 10,
+                    FontSize = 12,
                     FontWeight = active || audition ? FontWeights.Bold : FontWeights.Normal,
                     Foreground = active ? (Brush)FindResource("Acc") : (Brush)FindResource("Text"),
                     VerticalAlignment = VerticalAlignment.Center

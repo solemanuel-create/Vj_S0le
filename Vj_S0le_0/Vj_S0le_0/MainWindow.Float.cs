@@ -230,7 +230,7 @@ public partial class MainWindow
         ph.Child = new TextBlock
         {
             Text = $"⧉ {TabTitle(tab)} flutuando — clique p/ trazer",
-            FontSize = 10,
+            FontSize = 12,
             Foreground = new SolidColorBrush(Color.FromRgb(0x45, 0xD2, 0xFF))
         };
         ph.MouseLeftButtonDown += (_, e) =>

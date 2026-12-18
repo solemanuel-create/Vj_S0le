@@ -296,7 +296,7 @@ public partial class MainWindow
         LiveWorkspaceBtn.Style = (Style)FindResource(mapping ? "SegBtn" : "SegBtnOn");
         MappingWorkspaceBtn.Style = (Style)FindResource(mapping ? "SegBtnOn" : "SegBtn");
         if (WorkspaceModeText != null)
-            WorkspaceModeText.Text = mapping ? "MAPPING STAGE" : "COMPOSITION / PROGRAMA";
+            WorkspaceModeText.Text = mapping ? "Mapeamento" : "Programa · saída ao vivo";
         if (OutInfoText != null)
             OutInfoText.Text = mapping
                 ? "source → slice → mesh → output"

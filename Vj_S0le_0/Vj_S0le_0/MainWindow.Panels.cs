@@ -331,7 +331,7 @@ public partial class MainWindow
             {
                 Text = "sem cenas ou layers",
                 Style = (Style)FindResource("Mono"),
-                FontSize = 8,
+                FontSize = 12,
                 Foreground = (Brush)FindResource("Faint")
             });
             RefreshMappingRoute();
@@ -344,7 +344,7 @@ public partial class MainWindow
             Text = "LAYER ↓",
             Width = 42,
             Style = (Style)FindResource("Mono"),
-            FontSize = 8,
+            FontSize = 12,
             Foreground = (Brush)FindResource("Faint"),
             VerticalAlignment = VerticalAlignment.Center
         });
@@ -358,14 +358,14 @@ public partial class MainWindow
             {
                 Text = (sceneIndex + 1).ToString("D2"),
                 Style = (Style)FindResource("Mono"),
-                FontSize = 8,
+                FontSize = 12,
                 HorizontalAlignment = System.Windows.HorizontalAlignment.Center
             });
             sceneLabel.Children.Add(new TextBlock
             {
                 Text = sceneName,
                 Style = (Style)FindResource("Mono"),
-                FontSize = 8,
+                FontSize = 12,
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 MaxWidth = 110,
                 HorizontalAlignment = System.Windows.HorizontalAlignment.Center
@@ -426,7 +426,7 @@ public partial class MainWindow
                 Text = $"L{layerIndex + 1:D2}",
                 Width = 42,
                 Style = (Style)FindResource("Mono"),
-                FontSize = 8,
+                FontSize = 12,
                 Foreground = (Brush)FindResource("Muted"),
                 VerticalAlignment = VerticalAlignment.Center
             });
@@ -584,7 +584,7 @@ public partial class MainWindow
                 {
                     Text = tag,
                     FontFamily = new FontFamily("Consolas"),
-                    FontSize = 8,
+                    FontSize = 12,
                     Foreground = (Brush)FindResource("AccDim"),
                     HorizontalAlignment = System.Windows.HorizontalAlignment.Center
                 }
@@ -593,7 +593,7 @@ public partial class MainWindow
             var nameText = new TextBlock
             {
                 Text = (drafted ? "✎ " : "") + name,
-                FontSize = 11,
+                FontSize = 12,
                 Foreground = drafted ? (Brush)FindResource("Acc") : (Brush)FindResource("Text"),
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 VerticalAlignment = System.Windows.VerticalAlignment.Center
@@ -607,7 +607,7 @@ public partial class MainWindow
             {
                 Text = fitMode?.ToUpperInvariant() ?? "AUTO",
                 FontFamily = new FontFamily("Consolas"),
-                FontSize = 8,
+                FontSize = 12,
                 FontWeight = FontWeights.Bold,
                 Foreground = fitMode == null ? (Brush)FindResource("Faint") : (Brush)FindResource("AccDim"),
                 Margin = new Thickness(6, 0, 0, 0),
@@ -640,7 +640,7 @@ public partial class MainWindow
             // O FX aparece dentro da própria linha da fonte, sem depender do inspector.
             var shaderPicker = new System.Windows.Controls.ComboBox
             {
-                FontSize = 8,
+                FontSize = 12,
                 Height = 22,
                 Margin = new Thickness(2, 2, 2, 0),
                 Padding = new Thickness(3, 0, 2, 0),
@@ -731,7 +731,7 @@ public partial class MainWindow
             {
                 Text = ((int)Math.Round(layer.Opacity * 100)).ToString(),
                 FontFamily = new FontFamily("Consolas"),
-                FontSize = 9,
+                FontSize = 12,
                 Foreground = (Brush)FindResource("Muted"),
                 VerticalAlignment = System.Windows.VerticalAlignment.Center
             };
@@ -815,7 +815,7 @@ public partial class MainWindow
             var rowDel = new TextBlock
             {
                 Text = "×",
-                FontSize = 11,
+                FontSize = 12,
                 FontWeight = FontWeights.Bold,
                 Foreground = (Brush)FindResource("Faint"),
                 HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
@@ -839,7 +839,7 @@ public partial class MainWindow
                 var audioToggle = new TextBlock
                 {
                     Text = "A",
-                    FontSize = 9,
+                    FontSize = 12,
                     FontWeight = FontWeights.Bold,
                     Foreground = (Brush)FindResource(audioOn ? "Acc" : "Faint"),
                     HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
@@ -889,7 +889,7 @@ public partial class MainWindow
             {
                 Text = "sem layers — cena vazia",
                 Style = (Style)FindResource("Mono"),
-                FontSize = 9,
+                FontSize = 12,
                 Foreground = (Brush)FindResource("Faint"),
                 Margin = new Thickness(0, 4, 0, 4)
             });
@@ -971,7 +971,7 @@ public partial class MainWindow
             {
                 Text = "sem cena",
                 Style = (Style)FindResource("Mono"),
-                FontSize = 9,
+                FontSize = 12,
                 Foreground = (Brush)FindResource("Faint"),
                 Margin = new Thickness(0, 4, 0, 4)
             });
@@ -985,7 +985,7 @@ public partial class MainWindow
             {
                 Text = "sem layers — + adiciona",
                 Style = (Style)FindResource("Mono"),
-                FontSize = 9,
+                FontSize = 12,
                 Foreground = (Brush)FindResource("Faint"),
                 Margin = new Thickness(0, 4, 0, 4)
             });
@@ -1077,7 +1077,7 @@ public partial class MainWindow
             {
                 Text = $"L{i + 1:D2}",
                 Style = (Style)FindResource("Mono"),
-                FontSize = 8,
+                FontSize = 12,
                 Foreground = accentBrush ?? (visible ? (Brush)FindResource("Acc") : (Brush)FindResource("Faint")),
                 VerticalAlignment = VerticalAlignment.Center
             });
@@ -1102,7 +1102,7 @@ public partial class MainWindow
                 {
                     Text = "M",
                     Style = (Style)FindResource("Mono"),
-                    FontSize = 8,
+                    FontSize = 12,
                     FontWeight = FontWeights.Bold,
                     Foreground = (Brush)FindResource("Mag"),
                     HorizontalAlignment = System.Windows.HorizontalAlignment.Right,
@@ -1127,7 +1127,7 @@ public partial class MainWindow
                 {
                     Text = extGlyph,
                     Style = (Style)FindResource("Mono"),
-                    FontSize = 9,
+                    FontSize = 12,
                     FontWeight = FontWeights.Bold,
                     Foreground = visible ? (Brush)FindResource("Text") : (Brush)FindResource("Faint"),
                     HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
@@ -1141,7 +1141,7 @@ public partial class MainWindow
             {
                 Text = name,
                 Style = (Style)FindResource("Mono"),
-                FontSize = 9,
+                FontSize = 12,
                 Foreground = visible ? (Brush)FindResource("Text") : (Brush)FindResource("Faint"),
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 VerticalAlignment = VerticalAlignment.Center
@@ -1154,7 +1154,7 @@ public partial class MainWindow
             {
                 Text = visible ? "ON" : "off",
                 Style = (Style)FindResource("Mono"),
-                FontSize = 8,
+                FontSize = 12,
                 Foreground = visible ? (Brush)FindResource("Acc") : (Brush)FindResource("Faint"),
                 VerticalAlignment = VerticalAlignment.Center
             });
@@ -1164,7 +1164,7 @@ public partial class MainWindow
                 {
                     Text = "✎",
                     Style = (Style)FindResource("Mono"),
-                    FontSize = 9,
+                    FontSize = 12,
                     Foreground = (Brush)FindResource("Acc"),
                     HorizontalAlignment = System.Windows.HorizontalAlignment.Right,
                     VerticalAlignment = VerticalAlignment.Center,
@@ -1341,7 +1341,7 @@ public partial class MainWindow
             {
                 Text = $"{(drafted ? "✎ " : "")}L{i + 1:D2} {name}",
                 FontFamily = new FontFamily("Consolas"),
-                FontSize = 9,
+                FontSize = 12,
                 Foreground = drafted ? (Brush)FindResource("Acc") : (Brush)FindResource("Text"),
                 VerticalAlignment = System.Windows.VerticalAlignment.Center,
                 TextTrimming = TextTrimming.CharacterEllipsis,
@@ -1350,7 +1350,7 @@ public partial class MainWindow
             var del = new TextBlock
             {
                 Text = " ×",
-                FontSize = 10,
+                FontSize = 12,
                 FontWeight = FontWeights.Bold,
                 Foreground = (Brush)FindResource("Faint"),
                 VerticalAlignment = System.Windows.VerticalAlignment.Center,
@@ -1461,6 +1461,13 @@ public partial class MainWindow
         ping.Style = (Style)ping.FindResource(mode.Equals("pingpong", StringComparison.OrdinalIgnoreCase) ? "SegBtnOn" : "SegBtn");
     }
 
+    private static string EffectDisplayName(string mode) => mode switch
+    {
+        "noise" => "Ruído", "geometry" => "Geometria", "particles" => "Partículas",
+        "feedback" => "Feedback", "precolombian" => "Pré-colombiano", "rotoscope" => "Rotoscopia",
+        "signals" => "Sinais", "acid" => "Ácido", "pointcloud" => "Nuvem de pontos", _ => mode
+    };
+
     private void RefreshGenerativePanel()
     {
         var g = _generative;
@@ -1470,6 +1477,10 @@ public partial class MainWindow
         if (GenParamsBox != null)
             GenParamsBox.Visibility = g.Enabled ? Visibility.Visible : Visibility.Collapsed;
         var s = g.Settings;
+        var description = Generative.LayerEffectCatalog.Effects.FirstOrDefault(e => e.Mode == g.Mode)?.Description;
+        GenModeDescription.Text = g.Enabled
+            ? $"{EffectDisplayName(g.Mode)} · {description ?? "Efeito generativo"}"
+            : "Selecione um efeito para ativá-lo.";
         GenStateText.Text = g.Enabled ? $"{g.Mode} · {(g.ActiveCompiled ? "ok" : "...")}" : "off";
         if (!_genModesBuilt)
         {
@@ -1489,7 +1500,7 @@ public partial class MainWindow
                     var m = mode;
                     var btn = new Button
                     {
-                        Content = new TextBlock { Text = mode.ToUpperInvariant(), FontSize = 9, FontWeight = FontWeights.SemiBold },
+                        Content = new TextBlock { Text = EffectDisplayName(mode), FontSize = 13, FontWeight = FontWeights.SemiBold },
                         Style = (Style)FindResource("SegBtn"),
                         Margin = new Thickness(0, 0, 3, 3),
                         Tag = m,

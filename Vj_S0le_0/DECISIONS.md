@@ -2087,3 +2087,7 @@ A atribuição pode ser conferida e alterada no ponto de origem, sem criar um se
 ## 2026-12-18 — Catálogo do seletor de FX por layer
 
 O seletor existente passa a agrupar modos por categoria e apresentar descrições. Os identificadores persistidos e a ordem de execução permanecem iguais. O catálogo é verificado contra `GenerativeModule.Modes` por testes. Cabeçalhos desabilitados mantêm o ComboBox atual e evitam alterações no schema. Prévia visual, cadeia de múltiplos efeitos e migração do shader global seguem pendentes de decisão e validação.
+
+## 2026-12-18 — Organização dos controles da composição
+
+Manter os monitores de prévia e programa lado a lado. Separar efeitos e linha do tempo em abas no painel inferior para dar largura aos controles. Usar títulos em português e tipografia consistente nos estilos e controles dinâmicos. Os identificadores internos e a renderização permanecem inalterados. Validar a legibilidade em diferentes escalas de DPI com o artista.
