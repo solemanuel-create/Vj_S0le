@@ -502,6 +502,10 @@ public sealed class LayerData
     [JsonPropertyName("gen_opacity")]
     public double GenOpacity { get; set; } = 0.7;
 
+    /// <summary>Null uses the legacy single effect. An empty array explicitly disables layer effects.</summary>
+    [JsonPropertyName("effects")]
+    public LayerEffect[]? Effects { get; set; }
+
     /// <summary>
     /// Per-layer aspect mode (schema v23) — Resolume-style clip fit/fill,
     /// but per layer instead of the global <c>RenderModule.MediaMode</c>:
@@ -564,7 +568,12 @@ public sealed class LayerData
     /// the draft clone is mutated privately and only the visual fields are
     /// committed back on TAKE.
     /// </summary>
-    public LayerData Clone() => (LayerData)MemberwiseClone();
+    public LayerData Clone()
+    {
+        var copy = (LayerData)MemberwiseClone();
+        copy.Effects = Effects == null ? null : (LayerEffect[])Effects.Clone();
+        return copy;
+    }
 }
 
 public sealed class PresetData
@@ -1054,6 +1063,9 @@ public sealed class WallSettings
     /// <summary>Library file per cell. Empty inherits the global shader.</summary>
     [JsonPropertyName("shaders")]
     public List<string> Shaders { get; set; } = new();
+
+    [JsonPropertyName("calibrations")]
+    public List<WallCalibration> Calibrations { get; set; } = new();
 
     [JsonPropertyName("enabled")]
     public bool Enabled { get; set; }

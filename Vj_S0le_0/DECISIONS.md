@@ -2125,3 +2125,11 @@ W alterna o mosaico e F11 alterna a janela de saída dedicada. Ajustes abre a co
 ## 2026-12-18 — Ajuda para operação do Video Wall
 
 A ajuda inclui uma seção acessível diretamente pelo menu Ajuda. O guia e o README usam os nomes dos controles atuais e explicam a diferença entre saída do Windows e áreas do splitter. A operação permanece inalterada.
+
+## 2026-12-18 — Calibração e efeitos por camada
+
+O Wall usa recortes, cantos e transições por área. A calibração é persistida e o passe intermediário só é usado quando necessário. A compensação de brilho e a junção precisam de ajuste físico no equipamento.
+
+A cadeia de camada compõe efeitos generativos sobre a mídia na ordem escolhida, com até quatro passes para limitar o custo de GPU. O modo antigo continua legível e é convertido ao editar. Shaders GLSL globais existentes permanecem globais. A equivalência visual de um shader arbitrário com um modo generativo precisa ser avaliada individualmente.
+
+O receptor OSC agenda mensagens futuras na atualização do aplicativo. Mensagens imediatas preservam o comportamento de chegada. O relógio local determina a execução e a fila tem limite de 4096 mensagens.

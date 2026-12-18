@@ -107,6 +107,33 @@ public class OscModuleTests : IDisposable
     }
 
     [Fact]
+    public void Rx_FutureBundle_DispatchesAtRequestedTime()
+    {
+        var port = FreePort();
+        var (osc, _) = CreateModule(port, FreePort());
+        osc.Settings.OutEnabled = false;
+        try
+        {
+            DateTime? received = null;
+            osc.CommandHandler = (_, _) => { received = DateTime.UtcNow; return true; };
+            osc.Update(.016);
+            using var tx = new UdpClient();
+            var due = DateTime.UtcNow.AddMilliseconds(400);
+            var bytes = OscBundle.Create(OscMessage.Int("/vj/test/timed", 1)).EncodeTimetag(due);
+            tx.Send(bytes, bytes.Length, "127.0.0.1", port);
+            var deadline = DateTime.UtcNow.AddSeconds(3);
+            while (!received.HasValue && DateTime.UtcNow < deadline)
+            {
+                osc.Update(.01);
+                Thread.Sleep(10);
+            }
+            Assert.True(received.HasValue);
+            Assert.True(received.GetValueOrDefault() >= due.AddMilliseconds(-10));
+        }
+        finally { osc.Shutdown(); }
+    }
+
+    [Fact]
     public void Tx_SendsExtraFloatSignals()
     {
         var outPort = FreePort();

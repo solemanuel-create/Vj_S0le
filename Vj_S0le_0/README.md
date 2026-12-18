@@ -1114,3 +1114,11 @@ Abra **Ajuda → Tela cheia e Video Wall** no aplicativo para consultar o passo 
 **Identificar áreas** mostra os números do mosaico para conferir a ligação do splitter. O Windows envia uma saída ao splitter. As áreas pretas continuam recebendo sinal e os monitores permanecem ligados. Câmeras USB e Kinect podem disputar o mesmo barramento.
 
 **Shift+F11** alterna a tela cheia da interface.
+
+## Calibração e efeitos por camada
+
+Em **Ajustes → Calibrar projeção**, cada área do Wall oferece cantos, transição das bordas e recorte da origem. Para sobrepor duas projeções, ajuste os recortes para mostrar a mesma faixa de imagem na junção e ajuste as transições das bordas nos dois lados. A calibração depende da geometria e do brilho dos projetores. Confira com o cartão numerado e uma imagem de teste no local. **Restaurar calibração** volta aos valores originais daquela área.
+
+Na linha de uma camada, abra **Cadeia** para adicionar até quatro efeitos generativos. Use **Subir** e **Descer** para ordenar, ajuste escala, opacidade e mistura, e clique em **Aplicar**. O efeito antigo da camada aparece como primeiro item ao abrir a cadeia. **Cancelar** mantém a configuração anterior. Os efeitos são sobrepostos na ordem da lista. O seletor simples substitui a cadeia por um único efeito ou pela mídia.
+
+O receptor OSC executa bundles futuros no horário indicado pelo timetag, usando o relógio UTC do computador. Bundles imediatos executam na chegada. A precisão depende do relógio e do ciclo do aplicativo. Sincronize os relógios dos equipamentos para agendamentos entre máquinas.

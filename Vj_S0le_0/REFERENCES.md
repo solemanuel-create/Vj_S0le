@@ -1926,3 +1926,11 @@ Nenhum código externo foi incorporado.
 - [Microsoft — WPF Menu](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/controls/menu-overview) documenta itens de menu e indicações de atalhos. A ajuda usa o menu existente para abrir a seção correspondente.
 - [Resolume — Output Setup](https://resolume.com/support/en/output-setup) descreve a seleção de saída e a identificação de displays. O guia distingue o display do Windows das áreas do splitter.
 - [Comunidade Resolume](https://www.reddit.com/r/resolume/comments/1g5ib84/grandma_2_high_light_question/) discute a identificação de áreas. O guia indica o botão Identificar áreas existente.
+
+## 2026-12-18 — Calibração, efeitos e horários
+
+- [Resolume — Effects](https://resolume.com/support/effects) descreve efeitos por camada, ordem e mistura. A cadeia do projeto mantém os efeitos generativos como sobreposições.
+- [TouchDesigner — projectorBlend](https://docs.derivative.ca/Palette%3AprojectorBlend) descreve transições entre projetores e parâmetros por projetor.
+- [GitHub — Edge Blending](https://github.com/interactiveimmersive/Introduction-to-touchdesigner/blob/master/Outputting-Content-for-Deployment-and-Performance/10-5-Edge-Blending.md) mostra recortes com sobreposição para alinhar a imagem.
+- [OSC 1.0](https://opensoundcontrol.stanford.edu/spec-1_0.html) define os horários e bundles aninhados. [CNMAT OSC](https://github.com/CNMAT/OSC/blob/master/API.md) documenta o timetag imediato.
+- [Microsoft — WPF DPI](https://learn.microsoft.com/en-us/windows/desktop/hidpi/declaring-managed-apps-dpi-aware) descreve o dimensionamento por monitor. A legibilidade em escala de 125% ainda requer inspeção visual.

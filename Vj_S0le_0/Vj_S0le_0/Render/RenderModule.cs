@@ -797,7 +797,8 @@ void main()
     /// media primary source.
     /// </summary>
     public readonly record struct WallCell(int X, int Y, int Width, int Height, int SceneIndex,
-        string? ShaderFile = null, bool Enabled = true, IMediaSource? Source = null, bool OverrideSource = false);
+        string? ShaderFile = null, bool Enabled = true, IMediaSource? Source = null, bool OverrideSource = false,
+        WallCalibration? Calibration = null);
     public bool WallIdentify { get; set; }
 
     private WallCell[]? _wallCells;
@@ -1919,7 +1920,9 @@ void main()
             var previousFbo = new int[1];
             var savedW = ViewportWidth;
             var savedH = ViewportHeight;
-            if (entry != null || (!explicitShader && _shader is { Enabled: true }))
+            var calibration = cell.Calibration;
+            var calibrated = calibration != null && !calibration.IsIdentity;
+            if (entry != null || (!explicitShader && _shader is { Enabled: true }) || calibrated)
             {
                 var key = "__wall_shader_" + cellIndex;
                 if (!_layerGenTargets.TryGetValue(key, out localTarget) || localTarget.W != cell.Width || localTarget.H != cell.Height)
@@ -1978,7 +1981,13 @@ void main()
                 gl.Scissor(cell.X, cell.Y, cell.Width, cell.Height);
                 gl.MatrixMode(OpenGL.GL_PROJECTION); gl.LoadIdentity();
                 gl.MatrixMode(OpenGL.GL_MODELVIEW); gl.LoadIdentity();
-                DrawFullscreenTexture(gl, localTarget.Tex, 1f);
+                if (calibrated && calibration != null)
+                {
+                    gl.ClearColor(0f, 0f, 0f, 1f);
+                    gl.Clear(OpenGL.GL_COLOR_BUFFER_BIT);
+                    DrawCalibratedWallTexture(gl, localTarget.Tex, calibration);
+                }
+                else DrawFullscreenTexture(gl, localTarget.Tex, 1f);
             }
             ViewportWidth = wallW;
             ViewportHeight = wallH;
@@ -1992,6 +2001,56 @@ void main()
         gl.LoadIdentity();
         gl.MatrixMode(OpenGL.GL_MODELVIEW);
         gl.LoadIdentity();
+    }
+
+    private readonly record struct WallVertex(float X, float Y, float U, float V, float Light);
+    private readonly Dictionary<WallCalibration, WallVertex[]> _wallMeshes = new();
+
+    private void DrawCalibratedWallTexture(OpenGL gl, uint texture, WallCalibration calibration)
+    {
+        if (!_wallMeshes.TryGetValue(calibration, out var vertices))
+        {
+            if (_wallMeshes.Count >= 16) _wallMeshes.Clear();
+            static double[] Axis(double start, double end)
+            {
+                var points = new SortedSet<double> { 0, .5, 1 };
+                if (start > 0) for (var i = 1; i <= 4; i++) points.Add(start * i / 4);
+                if (end > 0) for (var i = 1; i <= 4; i++) points.Add(1 - end * i / 4);
+                return points.ToArray();
+            }
+            var us = Axis(calibration.FadeLeft, calibration.FadeRight);
+            var vs = Axis(calibration.FadeTop, calibration.FadeBottom);
+            var mesh = new List<WallVertex>();
+            WallVertex Vertex(double u, double v)
+            {
+                var point = calibration.Map(u, v);
+                var uv = calibration.TexturePoint(u, v);
+                return new((float)(2*point.X-1), (float)(1-2*point.Y),
+                    (float)uv.X, (float)(1-uv.Y), (float)calibration.Brightness(u, v));
+            }
+            for (var y = 0; y < vs.Length-1; y++)
+                for (var x = 0; x < us.Length-1; x++)
+                {
+                    mesh.Add(Vertex(us[x], vs[y+1])); mesh.Add(Vertex(us[x+1], vs[y+1]));
+                    mesh.Add(Vertex(us[x+1], vs[y])); mesh.Add(Vertex(us[x], vs[y]));
+                }
+            vertices = mesh.ToArray();
+            _wallMeshes[calibration] = vertices;
+        }
+        gl.UseProgram(0);
+        gl.ActiveTexture(OpenGL.GL_TEXTURE0);
+        gl.Enable(OpenGL.GL_TEXTURE_2D);
+        gl.BindTexture(OpenGL.GL_TEXTURE_2D, texture);
+        gl.Begin(OpenGL.GL_QUADS);
+        foreach (var v in vertices)
+        {
+            gl.Color(v.Light, v.Light, v.Light, 1f);
+            gl.TexCoord(v.U, v.V);
+            gl.Vertex(v.X, v.Y);
+        }
+        gl.End();
+        gl.BindTexture(OpenGL.GL_TEXTURE_2D, 0);
+        gl.Color(1f, 1f, 1f, 1f);
     }
 
     private static void DrawWallNumber(OpenGL gl, int index)
@@ -2588,6 +2647,18 @@ void main()
     /// </summary>
     private void DrawSceneLayer(OpenGL gl, SceneLayer layer, float alpha)
     {
+        if (layer.Data?.Effects is { } effects)
+        {
+            DrawLayer(gl, layer.Source, alpha, layer.Data);
+            for (var i = 0; i < Math.Min(effects.Length, LayerEffect.MaximumCount); i++)
+            {
+                var effect = effects[i];
+                if (!effect.Enabled || !GenerativeModule.IsValidModeName(effect.Mode) ||
+                    GenerativeModule.ModeRequiresFeedback(effect.Mode)) continue;
+                DrawGenLayerClip(gl, layer, GenerativeModule.NormalizeModeName(effect.Mode), alpha, effect, i);
+            }
+            return;
+        }
         var mode = layer.Data?.GenMode;
         if (!string.IsNullOrWhiteSpace(mode) &&
             GenerativeModule.IsValidModeName(mode) &&
@@ -2603,7 +2674,7 @@ void main()
     /// the texture as a quad inside the rect. Returns false when the clip
     /// cannot be produced; the caller falls back to the media source.
     /// </summary>
-    private bool DrawGenLayerClip(OpenGL gl, SceneLayer layer, string mode, float alpha)
+    private bool DrawGenLayerClip(OpenGL gl, SceneLayer layer, string mode, float alpha, LayerEffect? effect = null, int slot = 0)
     {
         var data = layer.Data;
         if (data == null || ViewportWidth <= 0 || ViewportHeight <= 0) return false;
@@ -2619,7 +2690,7 @@ void main()
         fw = Math.Clamp(fw, 32, 1024);
         fh = Math.Clamp(fh, 32, 1024);
 
-        var key = data.Id;
+        var key = effect == null ? data.Id : data.Id + "__effect_" + slot;
         if (!_layerGenTargets.TryGetValue(key, out var target) ||
             target.Mode != mode || target.W != fw || target.H != fh)
         {
@@ -2636,7 +2707,7 @@ void main()
         var low = _audio != null ? (float)Math.Clamp(_audio.LowBand, 0f, 1f) : 0f;
         var mid = _audio != null ? (float)Math.Clamp(_audio.MidBand, 0f, 1f) : 0f;
         var high = _audio != null ? (float)Math.Clamp(_audio.HighBand, 0f, 1f) : 0f;
-        var genOpacity = (float)Math.Clamp(data.GenOpacity, 0.0, 1.0);
+        var genOpacity = (float)Math.Clamp(effect?.Opacity ?? data.GenOpacity, 0.0, 1.0);
 
         // Beat pulse mirrors the global generative path so layer clips hit
         // the kick even when the FX pass is off (shared envelope, decays a
@@ -2678,7 +2749,7 @@ void main()
             // this layer's mix once, at composition with the media.
             SetGenerativeUniforms(gl, time, delta, 1f,
                 target.W, target.H, low, mid, high, settings,
-                hasPrev: false, seedOffset: StableSeedOffset(key), scaleOverride: data.GenScale,
+                hasPrev: false, seedOffset: StableSeedOffset(key), scaleOverride: effect?.Scale ?? data.GenScale,
                 uniforms: entry.Uniforms, videoTex: videoTex);
             DrawFullscreenQuad(gl);
             gl.Enable(OpenGL.GL_TEXTURE_2D);
@@ -2705,9 +2776,9 @@ void main()
         // Texcoords map v=0 at the bottom vertex — FBO rows are bottom-up,
         // same convention as DrawFullscreenTexture.
         GetLayerQuad(target.W, target.H, data, out var x0, out var y0, out var x1, out var y1, out _);
-        // Keep the source in the same layer as a live background. The shader's
-        // alpha then blends over local video, camera, NDI, or still media.
-        DrawLayer(gl, layer.Source, alpha, data);
+        // The chain already drew the media once before its first effect.
+        if (effect == null) DrawLayer(gl, layer.Source, alpha, data);
+        if (effect?.Blend == "add") gl.BlendFunc(OpenGL.GL_SRC_ALPHA, OpenGL.GL_ONE);
         gl.UseProgram(0);
         gl.ActiveTexture(OpenGL.GL_TEXTURE0);
         gl.Enable(OpenGL.GL_TEXTURE_2D);
@@ -2721,6 +2792,7 @@ void main()
         gl.End();
         gl.BindTexture(OpenGL.GL_TEXTURE_2D, 0);
         gl.Color(1f, 1f, 1f, 1f);
+        if (effect?.Blend == "add") gl.BlendFunc(OpenGL.GL_SRC_ALPHA, OpenGL.GL_ONE_MINUS_SRC_ALPHA);
         return true;
     }
 

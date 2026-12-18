@@ -969,3 +969,9 @@ Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
 ## 💡 Sugestões — Ajuda de saída
 
 - Incluir uma imagem dos cartões de ajustes no guia quando houver uma captura validada da interface.
+
+## 💡 Sugestões — Validação da projeção e dos efeitos
+
+- Testar a sobreposição com cartão de grade e ajustar recortes, cantos e transições no equipamento real.
+- Medir o FPS da cadeia de efeitos com a mídia do show antes de ampliar o limite de passes.
+- Registrar equivalências de shaders globais caso seja necessária uma migração específica.

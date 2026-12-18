@@ -876,3 +876,10 @@ Historico de mudancas no formato Keep a Changelog.
 
 - Adicionado acesso direto em Ajuda → Tela cheia e Video Wall.
 - README e guia explicam F11, W, seleção de saída, shaders, câmera, solo e splitter.
+
+### 2026-12-18 — [IA-codex] Calibração, efeitos e horário OSC
+
+- Video Wall ganhou ajuste de cantos, recorte da origem e transição das bordas por área.
+- Camadas ganharam cadeia ordenável de até quatro efeitos generativos, com escala, opacidade e mistura normal ou aditiva. O efeito legado é convertido ao editar a cadeia.
+- A recepção OSC respeita timetags de bundles, inclusive aninhados. Os sinais OSC do Wall refletem o mosaico atual.
+- Build Release sem avisos, 299 testes aprovados. Smoke gráfico com dois efeitos compilados e Wall saudável em quatro áreas.

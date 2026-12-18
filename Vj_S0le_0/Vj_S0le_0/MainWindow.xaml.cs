@@ -2109,7 +2109,8 @@ public partial class MainWindow : System.Windows.Window
                     var uri = wall.Sources != null && i < wall.Sources.Count ? wall.Sources[i] : "";
                     var overrideSource = !string.IsNullOrEmpty(uri);
                     var source = overrideSource && _wallSources.TryGetValue(uri, out var lease) ? lease.Source : null;
-                    list.Add(new RenderModule.WallCell(gx, gy, tw, th, NormSceneIndex(scene, sceneCount), shader, enabled, source, overrideSource));
+                    var calibration = wall.Calibrations != null && i < wall.Calibrations.Count ? wall.Calibrations[i] : null;
+                    list.Add(new RenderModule.WallCell(gx, gy, tw, th, NormSceneIndex(scene, sceneCount), shader, enabled, source, overrideSource, calibration));
                 }
             }
         }
@@ -2128,8 +2129,9 @@ public partial class MainWindow : System.Windows.Window
                 var gw = Math.Max(1, (int)Math.Round(c.Width * px));
                 var gh = Math.Max(1, (int)Math.Round(c.Height * px));
                 var shader = wall.Shaders != null && i < wall.Shaders.Count ? wall.Shaders[i] : "";
+                var calibration = wall.Calibrations != null && i < wall.Calibrations.Count ? wall.Calibrations[i] : null;
                 list.Add(new RenderModule.WallCell(gx, gy, gw, gh,
-                    NormSceneIndex(scene, sceneCount), shader));
+                    NormSceneIndex(scene, sceneCount), shader, Calibration: calibration));
                 i++;
             }
         }
@@ -2276,8 +2278,8 @@ public partial class MainWindow : System.Windows.Window
         _osc.ExtraFloatSignals.Add(("/vj/mapping/surfaces", () => (float)(_mapping?.Surfaces.Count ?? 0)));
         _osc.ExtraFloatSignals.Add(("/vj/mapping/visible", () => _mapping?.HasVisibleSurfaces == true ? 1f : 0f));
         _osc.ExtraFloatSignals.Add(("/vj/mapping/editing", () => _mapping is { Editing: true } ? 1f : 0f));
-        _osc.ExtraFloatSignals.Add(("/vj/wall/active", () => _output?.WallActive == true ? 1f : 0f));
-        _osc.ExtraFloatSignals.Add(("/vj/wall/cells", () => (float)(_output?.WallCells.Count ?? 0)));
+        _osc.ExtraFloatSignals.Add(("/vj/wall/active", () => _project?.Current.Wall.Enabled == true || _output?.WallActive == true ? 1f : 0f));
+        _osc.ExtraFloatSignals.Add(("/vj/wall/cells", () => _project?.Current.Wall is { Enabled: true, Quadrants: true } ? 4f : (float)(_output?.WallCells.Count ?? 0)));
         _modules.Add(_osc);
         BuildMappingOverlay();
         _logger.Info($"Startup screens={Forms.Screen.AllScreens.Length}");

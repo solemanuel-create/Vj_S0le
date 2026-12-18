@@ -646,6 +646,8 @@ public partial class MainWindow
                 Padding = new Thickness(3, 0, 2, 0),
                 ToolTip = "Shader desta layer. Mídia mantém a fonte original; os modos gen: compõem sobre ela."
             };
+            if (data?.Effects is { Length: > 0 } chain)
+                shaderPicker.Items.Add(new ComboBoxItem { Content = $"FX DA LAYER · Cadeia ({chain.Length})", Tag = "__chain" });
             shaderPicker.Items.Add(new ComboBoxItem { Content = "FX DA LAYER · Mídia (sem shader)", Tag = "" });
             string? category = null;
             foreach (var effect in Generative.LayerEffectCatalog.Effects)
@@ -696,6 +698,7 @@ public partial class MainWindow
                 if (_scenes == null || _project == null || shaderPicker.SelectedItem is not ComboBoxItem item)
                     return;
                 var mode = item.Tag as string;
+                if (mode == "__chain") return;
                 if (!_scenes.SetLayerGenMode(pickerLayer, string.IsNullOrEmpty(mode) ? null : mode)) return;
                 _selectedLayerIndex = pickerIndex;
                 _project.MarkDirty("layer-gen-mode");
@@ -877,6 +880,11 @@ public partial class MainWindow
             };
             var fxControls = new DockPanel { LastChildFill = true };
             DockPanel.SetDock(previewButton, Dock.Right);
+            var chainButton = new System.Windows.Controls.Button { Content = "Cadeia", FontSize = 12, Height = 22,
+                Padding = new Thickness(5, 0, 5, 0), ToolTip = "Ordenar e ajustar efeitos desta camada" };
+            chainButton.Click += (_, e) => { e.Handled = true; OpenLayerEffects(layer, data); };
+            DockPanel.SetDock(chainButton, Dock.Right);
+            fxControls.Children.Add(chainButton);
             fxControls.Children.Add(previewButton);
             fxControls.Children.Add(shaderPicker);
             Grid.SetColumn(tagBlock, 0);

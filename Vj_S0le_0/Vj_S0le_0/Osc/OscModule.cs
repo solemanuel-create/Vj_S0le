@@ -41,6 +41,7 @@ public sealed class OscModule : IModule
     private readonly GenerativeModule? _generative;
     private readonly CinemaModule? _cinema;
 
+    private readonly OscTimeQueue _scheduled = new();
     private UdpClient? _tx;
     private IPEndPoint? _txEnd;
     private string _txKey = "";
@@ -149,7 +150,9 @@ public sealed class OscModule : IModule
     {
         if (Health == ModuleHealth.Faulted) return;
         var s = Settings;
-        if (!s.Enabled) return;
+        if (!s.Enabled) { _scheduled.Clear(); return; }
+        foreach (var message in _scheduled.TakeDue(DateTimeOffset.UtcNow))
+            Dispatch(message.Address, message.Args);
 
         // ---- entrada: sobe o listener sob demanda (porta pode ter mudado)
         EnsureReceiver(s);
@@ -168,6 +171,7 @@ public sealed class OscModule : IModule
     public void Shutdown()
     {
         _stop = true;
+        _scheduled.Clear();
         try { _rxCts?.Cancel(); } catch { }
         try { _rx?.Dispose(); } catch { }
         try { _tx?.Dispose(); } catch { }
@@ -210,8 +214,17 @@ public sealed class OscModule : IModule
             try
             {
                 var result = await rx.ReceiveAsync().WaitAsync(ct).ConfigureAwait(false);
-                var msgs = OscMessage.DecodeDatagram(result.Buffer);
-                foreach (var m in msgs) Dispatch(m.Address, m.Args);
+                if (!Settings.Enabled) continue;
+                var now = DateTimeOffset.UtcNow;
+                foreach (var item in OscTimedPacket.Decode(result.Buffer, now))
+                {
+                    if (item.DueUtc is { } due && due > now)
+                    {
+                        if (!_scheduled.Enqueue(item.Message, due))
+                            _logger.Warn("[OSC] fila de horários cheia; mensagem descartada");
+                    }
+                    else Dispatch(item.Message.Address, item.Message.Args);
+                }
             }
             catch (OperationCanceledException) { break; }
             catch (ObjectDisposedException) { break; }

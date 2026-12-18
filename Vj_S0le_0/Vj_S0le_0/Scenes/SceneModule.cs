@@ -321,6 +321,7 @@ public sealed class SceneModule : IModule
             real.GenMode = kv.Value.GenMode;
             real.GenScale = kv.Value.GenScale;
             real.GenOpacity = kv.Value.GenOpacity;
+            real.Effects = kv.Value.Effects == null ? null : (LayerEffect[])kv.Value.Effects.Clone();
             real.FitMode = kv.Value.FitMode;
         }
         _layerDrafts.Clear();
@@ -887,18 +888,27 @@ public sealed class SceneModule : IModule
     {
         lock (_gate)
         {
-            var target = PreviewDiverges ? DraftTarget(layer) : FindLayerData(EditingSceneIndex, layer);
+            var target = ResolveVisualEditTarget(layer);
             if (target == null) return false;
-            if (string.IsNullOrWhiteSpace(mode))
-            {
-                if (target.GenMode == null) return false;
-                target.GenMode = null;
-                return true;
-            }
-            if (!Generative.GenerativeModule.IsValidModeName(mode)) return false;
-            var normalized = Generative.GenerativeModule.NormalizeModeName(mode);
-            if (target.GenMode == normalized) return false;
+            if (!string.IsNullOrWhiteSpace(mode) && !Generative.GenerativeModule.IsValidModeName(mode)) return false;
+            var normalized = string.IsNullOrWhiteSpace(mode) ? null : Generative.GenerativeModule.NormalizeModeName(mode);
+            if (target.Effects == null && target.GenMode == normalized) return false;
+            target.Effects = null;
             target.GenMode = normalized;
+            if (!PreviewDiverges) RefreshAfterEdit(EditingSceneIndex);
+            return true;
+        }
+    }
+
+    public bool SetLayerEffects(SceneLayer layer, IEnumerable<LayerEffect> effects)
+    {
+        lock (_gate)
+        {
+            var target = ResolveVisualEditTarget(layer);
+            if (target == null) return false;
+            target.Effects = LayerEffect.Normalize(effects);
+            target.GenMode = null;
+            if (!PreviewDiverges) RefreshAfterEdit(EditingSceneIndex);
             return true;
         }
     }
@@ -995,17 +1005,14 @@ public sealed class SceneModule : IModule
             var layers = scenes[editIndex].Layers;
             if (layerIndex < 0 || layerIndex >= layers.Count) return null;
             var modes = Generative.GenerativeModule.Modes;
-            var current = layers[layerIndex].GenMode;
+            var target = PreviewDiverges ? EnsureDraft(layers[layerIndex]) : layers[layerIndex];
+            var current = target.Effects?.FirstOrDefault()?.Mode ?? target.GenMode;
             var index = current == null ? -1
                 : Array.IndexOf(modes, Generative.GenerativeModule.NormalizeModeName(current));
             var mode = modes[(index + 1) % modes.Length];
-            if (PreviewDiverges)
-                EnsureDraft(layers[layerIndex]).GenMode = mode;
-            else
-            {
-                layers[layerIndex].GenMode = mode;
-                RefreshAfterEdit(editIndex);
-            }
+            target.Effects = null;
+            target.GenMode = mode;
+            if (!PreviewDiverges) RefreshAfterEdit(editIndex);
             return mode;
         }
     }

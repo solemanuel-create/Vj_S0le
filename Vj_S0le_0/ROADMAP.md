@@ -754,3 +754,15 @@ Nenhuma fase pode iniciar sem aprovação do Gate da fase anterior.
 - [ ] Confirmar os atalhos no projetor e no splitter durante a próxima validação física.
 
 - [x] Disponibilizar guia de tela cheia e Video Wall no menu Ajuda e no README.
+
+## 2026-12-18 — Revisão das pendências de operação
+
+- [x] Implementar cantos, recorte e transição de bordas por área do Wall.
+- [x] Adicionar cadeia ordenável de efeitos generativos por camada, com mistura normal e aditiva.
+- [x] Agendar bundles OSC recebidos e corrigir sinais OSC do mosaico.
+- [x] Build Release sem avisos, 299 testes e smoke gráfico com quatro áreas e dois efeitos.
+- [ ] Validar junção e brilho em projeção sobreposta e quatro saídas físicas.
+- [ ] Validar câmera HD e Kinect simultâneos, mapping no BenQ, endereços DMX e integração OSC com aplicativos externos.
+- [ ] Conferir legibilidade em 768p/125% e desempenho no show. O smoke gráfico registrou 20,84 FPS nesta máquina com quatro áreas e dois efeitos.
+- [ ] Avaliar equivalência dos shaders GLSL globais específicos antes de migrá-los para efeitos de camada. Os projetos existentes conservam seus shaders globais.
+- [ ] Decidir sobre Spout, Syphon, WebUI, síntese interna e sincronização entre instâncias conforme os equipamentos e parceiros.

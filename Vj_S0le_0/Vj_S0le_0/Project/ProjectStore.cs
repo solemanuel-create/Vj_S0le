@@ -402,6 +402,7 @@ public sealed class ProjectStore
                 if (genScale != layer.GenScale) fixes.Add($"scene '{scene.Name}' layer '{layer.Name}'.gen_scale normalized");
                 layer.GenScale = genScale;
                 layer.GenOpacity = Math.Clamp(double.IsFinite(layer.GenOpacity) ? layer.GenOpacity : 0.7, 0.0, 1.0);
+                if (layer.Effects != null) layer.Effects = LayerEffect.Normalize(layer.Effects);
                 var fit = LayerData.NormalizeFitMode(layer.FitMode);
                 if (fit != layer.FitMode)
                 {
@@ -544,6 +545,8 @@ public sealed class ProjectStore
         wall.Screens = wall.Screens.Distinct().OrderBy(s => s).ToList();
         if (wall.ConsoleScreen < -1) { fixes.Add($"wall.console_screen {wall.ConsoleScreen} -> -1"); wall.ConsoleScreen = -1; }
         wall.Shaders ??= new List<string>();
+        wall.Calibrations ??= new();
+        wall.Calibrations = wall.Calibrations.Take(4).Select(c => c?.Normalize() ?? new WallCalibration()).ToList();
         wall.Sources ??= new List<string>();
         wall.CellEnabled ??= new List<bool>();
         if (wall.SoloCell < -1 || wall.SoloCell > 3) wall.SoloCell = -1;

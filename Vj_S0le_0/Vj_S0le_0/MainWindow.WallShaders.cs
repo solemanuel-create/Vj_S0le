@@ -293,6 +293,7 @@ public partial class MainWindow
                 wall.Shaders[index] = shaders[sh.SelectedIndex].File; _project.MarkDirty("wall-shader");
             };
             stack.Children.Add(sh);
+            stack.Children.Add(WallCalibrationEditor(wall, index));
         }
         UpdateWallSourceLabels();
         root.Children.Add(WallText("Para ver a câmera HD sem cobertura, escolha Sem shader. Shaders que usam vídeo podem combinar a câmera com o efeito. Câmera e Kinect podem disputar o mesmo USB.", 12, Brushes.LightGray));

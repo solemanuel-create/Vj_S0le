@@ -258,3 +258,7 @@ arbitragem no MediaModule (ultimo pedido vence) + skeleton cedendo USB +
 botao REC/tools\kinect-recover.ps1 para drivers travados. Se o Kinect
 plugado nao for reconhecido: REC (UAC) ou rodar tools\kinect-recover.ps1
 como admin; depois replug na porta USB 2.0.
+
+## Verificação de áudio em 2026-12-18
+
+Na execução gráfica de validação, a entrada Studio 24c abriu em 48 kHz e recebeu o primeiro buffer. A estabilidade em uma apresentação longa e a captura simultânea com Kinect seguem pendentes. Os relatos anteriores de falha do serviço de áudio permanecem no histórico.
