@@ -2068,7 +2068,7 @@ A atribuição pode ser conferida e alterada no ponto de origem, sem criar um se
 - **Trade-off:** a espera de 2 s ocorre só no teardown (fora da thread de render/UI e do callback); em troca, o desligamento não deixa callback em voo com buffer já liberado. O `DataReader` é descartável e lê o buffer enquanto o `MediaFrameReference` ainda está vivo (`using var` no callback).
 - **Isolamento vídeo × luz:** alterado somente `Vj_S0le_0/Media/WebcamMediaSource.cs` + 1 arquivo de teste de contrato + docs. DMX/Lighting, `Vj_S0le_0/Lighting/`, projeto do usuário e shaders intactos.
 - **Validação:** build Debug 0 avisos/0 erros; suíte Release **247/247** (3 testes novos em `WebcamShutdownContractTests.cs`); build Release e smokes executados em árvore isolada em `%TEMP%` porque dois processos `dotnet` zumbis dos smokes anteriores bloqueavam `bin/Release` (acesso negado ao tentar encerrá-los). Webcam smoke real **2/2**: `webcam=ok:1280x720:...:gate=pass:faults=0`, `SMOKE-SUMMARY` com `render_health=Healthy`, `shutdown clean`, sem `Fatal error`/`Internal CLR`. Câmera EOS Webcam Utility entregou I420 — caminho alterado exercitado.
-- **Pendência operacional:** o `bin/Release` do repositório original não pôde ser recompilado enquanto os PIDs 26436/17068 mantinham o arquivo bloqueado; o executável Release atualizado está na árvore isolada. Recompilar o Release original quando os PIDs liberarem (ou após reinício).
+- **Pendência operacional:** resolvida em 2026-12-18 — após os PIDs zumbis liberarem, o `bin/Release` original foi recompilado (0 avisos/0 erros) e o smoke generativo confirmou `generative=ok` (9/9 modos, `pointcloud lit=317/2304`) no executável canônico.
 - **Status:** Aceito.
 
 ---
