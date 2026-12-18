@@ -13,6 +13,13 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 | **Branch/Commits locais** | `main`; commits `[IA-devin]` da rodada: `db64aed`…`db87da7`, `fb9e9a9`, `643e0e5`, `5e1b9ca` + playlist (ver `git log`). Confirme com `git log` antes de continuar. |
 | **Status** | Build Debug+Release 0 avisos/0 erros; suíte **259/259**. `bin/Release` destravado (dotnet.exe elevados mortos via UAC). **WIP do usuário preservado:** `Vj_S0le_0/projects/exemplo-shader-trio-reativo.vjs0le.json` (M) e `Vj_S0le_0/projects/backups/` (??) — não commitar. Seções abaixo são histórico por data; o estado vivo é `git status` + `DIAGNOSTICO_2026-12-18.md`. |
 
+### 2026-12-18 — `[IA-devin]` GEOMETRY v4: redesign com hierarquia (v3 rejeitada)
+
+- **Feedback do usuário na v3:** "muito confuso, embutido feio, sem coerência". Diagnóstico de design: 7 elementos competindo no mesmo plano visual = sopa. v4 = **subtração + hierarquia**: CAMPO (Flower of Life ouro, fundo, fade radial) → PALCO (grade retrô dim) → HERÓI (tesseract 4D único protagonista) → FX (anel/pulso). Removidos: platônicos, Sierpinski, mandala, nebula forte.
+- **Unificação:** `ramp(hue)` única p/ todos os elementos; hue evolui com LOW; `u_symmetry`/kaleido mantido no herói.
+- **Lição p/ futuras IAs:** shader generativo com muitos elementos precisa de hierarquia de intensidade (um herói ~1.0, campo ~0.3-0.5, fundo <0.1) e paleta única — "quanto mais símbolos, menos sagrado".
+- **Bug pego no smoke:** `vec2 cs = cos(frot)` — GLSL não converte float→vec2; `float` correto. Sempre compilar via `--smoke-generative` antes de commit.
+
 ### 2026-12-18 — `[IA-devin]` GEOMETRY v3: tesseract 4D + Metatron + Flower of Life
 
 - **Pedido do usuário:** "aprimorar o shader de geometria — mais psicodélico andino, fractais geométricos tipo Metatron e hipercubos tridimensionais". Pesquisa em shader.gallery (tesseract), bostelk/hypercube.glsl, Wolfram Metatron, ISF Metatron, eskdale Flower of Life — tudo em REFERENCES.md.

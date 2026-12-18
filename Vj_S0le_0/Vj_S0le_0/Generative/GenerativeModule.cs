@@ -310,26 +310,29 @@ void main(){
   gl_FragColor = vec4(clamp(col,0.0,1.0), u_alpha);
 }";
 
-    // GEOMETRY v3 (2026-12-18, [IA-devin]) — pedido do usuário: "mais
-    // psicodélico andino, fractales geométricos tipo Metatron e hipercubos
-    // tridimensionais". Referências: shader.gallery tesseract (rotação 4D
-    // em planos + profundidade w), bostelk/hypercube.glsl (mat4 rot4xx —
-    // 6 planos de rotação), Wolfram/Metatron (13 círculos -> sólidos
-    // platônicos). Composição nova:
-    //  - TESSERACT 4D→3D→2D (16 vértices por bits, 32 arestas XOR de bit,
-    //    rotação em 3 planos, cor por profundidade w)
-    //  - COMPOSTO DE PLATÔNICOS (cubo/ouro + octaedro/magenta +
-    //    icosaedro/turquesa — os sólidos do Metatron)
-    //  - FLOWER OF LIFE / METATRON (reticulado hexagonal axial i²+ij+j²<=2:
-    //    19 círculos + arestas dos 3 sentidos "forward" = as linhas do
-    //    cubo de Metatron)
-    //  - TRIÂNGULOS DE SIERPINSKI encaixados (fractal geométrico barato)
-    //  - grade retrô em perspectiva + mandala-sol andina (anéis+pétalas)
-    //  - nebula fbm sutil de fundo
-    // Papéis de banda (contrato visual): LOW=cor/hue+respiração,
-    // MID=fragmentação de arestas + velocidade de rotação,
-    // HI=distorção (wobble) + detalhe. GLSL 120: sem bitwise, loops com
-    // bounds constantes, índices int explícitos.
+    // GEOMETRY v4 (2026-12-18, [IA-devin]) — redesign pos-feedback do
+    // usuario: v3 era "confuso, embutido feio, sem coerencia". Licao de
+    // design VJ: hierarquia clara > quantidade de elementos. Composicao
+    // em 3 planos de profundidade:
+    //  CAMPO  (fundo): Flower of Life / trama Metatron — reticulado
+    //    hexagonal axial (i^2+ij+j^2<=2), linhas douradas finas e lentas,
+    //    a geometria sagrada andina como textura de fundo.
+    //  PALCO  (meio): grade retrô em perspectiva — convergencia no
+    //    horizonte, scroll com o grave, bem mais dim que na v2.
+    //  HEROI  (frente): TESSERACT 4D->3D->2D — 16 vertices por bits,
+    //    32 arestas, rotacao em 3 planos 4D, perspectiva real pela
+    //    coordenada w (arestas mais perto em w brilham mais). E o unico
+    //    elemento grande e brilhante — o hipercubo pedido.
+    //  FX: anel de batida + pulso kinect (contrato), piso de energia,
+    //    vinheta. Nebula fbm subliminar.
+    // Paleta UNIFICADA: um hue evolui com LOW (ouro->carmesim->turquesa)
+    // e todos os elementos usam offsets pequenos da mesma rampa — nada
+    // de 7 pal() coloridas diferentes. Largura de linha e glow
+    // consistentes = uma unica "mão" de desenho.
+    // Contrato de bandas: LOW=cor/hue+respiracao, MID=fragmentacao de
+    // arestas + velocidade, HI=distorcao (wobble), beat_phase=anel.
+    // GLSL 120: sem bitwise, loops com bounds constantes, ASCII puro
+    // (o marshal OpenGL falha com nao-ASCII dentro da string).
     private const string GeometrySource = @"#version 120
 " + CommonUniforms + @"
 float sdSeg(vec2 p, vec2 a, vec2 b){
@@ -337,22 +340,12 @@ float sdSeg(vec2 p, vec2 a, vec2 b){
   float h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-4), 0.0, 1.0);
   return length(pa - ba * h);
 }
-vec3 rotX(vec3 v, float a){ float c=cos(a), s=sin(a); return vec3(v.x, c*v.y - s*v.z, s*v.y + c*v.z); }
-vec3 rotY(vec3 v, float a){ float c=cos(a), s=sin(a); return vec3(c*v.x + s*v.z, v.y, -s*v.x + c*v.z); }
-vec3 rotZ(vec3 v, float a){ float c=cos(a), s=sin(a); return vec3(c*v.x - s*v.y, s*v.x + c*v.y, v.z); }
-// Projeta vertice 3D -> 2D com perspectiva fraca (divisao por z).
-vec2 proj3(vec3 v, float size, float wob, float t){
-  float vz = v.z * 0.85 + 3.6;
-  vec2 pr = v.xy / vz * 1.55 * size;
-  pr += vec2(sin(v.y * 8.0 + t * 9.0), cos(v.x * 8.0 - t * 7.0)) * wob * 0.035;
-  return pr;
-}
-// ---- 4D: rotacoes em planos (xy, zw, xw) - tesseract ------------------
+// ---- 4D: rotacoes em planos (xy, zw, xw) -------------------------------
 vec4 rotXY(vec4 v, float a){ float c=cos(a), s=sin(a); return vec4(c*v.x - s*v.y, s*v.x + c*v.y, v.z, v.w); }
 vec4 rotZW(vec4 v, float a){ float c=cos(a), s=sin(a); return vec4(v.x, v.y, c*v.z - s*v.w, s*v.z + c*v.w); }
 vec4 rotXW(vec4 v, float a){ float c=cos(a), s=sin(a); return vec4(c*v.x - s*v.w, v.y, v.z, s*v.x + c*v.w); }
 vec4 rot4(vec4 v, float a, float b, float c){ return rotXW(rotZW(rotXY(v, a), b), c); }
-// 4D -> 3D perspectiva (divide por w) -> 2D fraca; depth = z 3D p/ cor.
+// 4D -> 3D perspectiva (divide por w) -> 2D fraca; depth = z 3D.
 void proj4(vec4 v, float size, float wob, float t, out vec2 p, out float depth){
   float iw = 1.0 / (2.6 + v.w * 0.55);
   vec3 p3 = v.xyz * iw;
@@ -361,10 +354,10 @@ void proj4(vec4 v, float size, float wob, float t, out vec2 p, out float depth){
   p += vec2(sin(p3.y * 8.0 + t * 9.0), cos(p3.x * 8.0 - t * 7.0)) * wob * 0.035;
   depth = p3.z;
 }
-// Vertice de triangulo unitario (k=0,1,2) rotacionado.
-vec2 triV(int k, float r, float rot){
-  float a = rot + float(k) * 2.0943951;
-  return vec2(cos(a), sin(a)) * r;
+// UMA rampa de cor compartilhada por todos os elementos.
+vec3 ramp(float h, float sat){
+  return pal(h, vec3(0.5), vec3(0.5),
+             vec3(1.0, 0.74, 0.38), vec3(0.35, 0.05, 0.18)) * (0.55 + 0.45 * sat);
 }
 void main(){
   vec2 uv = gl_FragCoord.xy / u_resolution;
@@ -372,20 +365,64 @@ void main(){
   vec2 p0 = (uv - 0.5) * aspect * u_scale * 2.0;
   float t = u_time * u_speed * (0.7 + R(u_audio_mid)*0.6) + u_seed * 0.071;
 
-  // ---- drivers de banda (papeis do contrato visual) ---------------------
-  float lowC  = clamp(u_audio_low * 0.9 + u_audio_low_n, 0.0, 1.2);   // COR
-  float midF  = clamp(u_audio_mid * 0.7 + u_audio_mid_n * 0.9, 0.0, 1.0);// FRAGMENTA
-  float hiD   = clamp(u_audio_high * 0.9 + u_audio_high_n, 0.0, 1.2); // DISTORCE
+  // ---- drivers de banda (contrato) --------------------------------------
+  float lowC  = clamp(u_audio_low * 0.9 + u_audio_low_n, 0.0, 1.2);
+  float midF  = clamp(u_audio_mid * 0.7 + u_audio_mid_n * 0.9, 0.0, 1.0);
+  float hiD   = clamp(u_audio_high * 0.9 + u_audio_high_n, 0.0, 1.2);
   float beatEnv = u_beat_phase > 0.001 ? (1.0 - u_beat_phase) : u_beat;
 
-  vec3 col = vec3(0.006, 0.010, 0.030); // fundo quase preto indigo andino
+  // matiz unico que evolui devagar + salta com o grave
+  float hue = u_color + t * 0.010 + lowC * 0.45;
+  vec3 col = vec3(0.005, 0.009, 0.028); // fundo indigo andino profundo
 
-  // ================= NEBULA FBM SUTIL (1 chamada) =========================
+  // ================= NEBULA (subliminar, ~5% de presenca) ================
   float neb = gfbm(p0 * 1.9 + vec2(t * 0.025, -t * 0.018));
-  col += pal(u_color + 0.52 + lowC * 0.30, vec3(0.5), vec3(0.5),
-             vec3(0.9, 0.45, 0.55), vec3(0.02, 0.10, 0.20)) * neb * 0.10;
+  col += ramp(hue + 0.55, 0.5) * neb * 0.06;
 
-  // ================= PLANO EM PERSPECTIVA (grade retro) ===================
+  // ================= CAMPO: FLOWER OF LIFE (fundo sagrado) ===============
+  // Reticulado hexagonal axial i^2+ij+j^2<=2 -> 19 circulos; arestas so
+  // nos 3 sentidos forward -> trama do Cubo de Metatron. Linhas finas,
+  // douradas, rotacao lentissima ? textura, nao protagonista.
+  float fs = 0.115 + lowC * 0.010;
+  float frot = t * 0.045 + u_seed * 0.01;
+  float cs = cos(frot), sn = sin(frot);
+  vec2 fuv = vec2(cs * p0.x - sn * p0.y, sn * p0.x + cs * p0.y) / fs
+           - vec2(0.0, 1.4); // campo deslocado p/ baixo ? heroi no centro
+  float field = 0.0;
+  float ringW = 0.0055 + u_detail * 0.002;
+  for (int i = -2; i <= 2; i++)
+  {
+    for (int j = -2; j <= 2; j++)
+    {
+      float nrm = float(i * i + i * j + j * j);
+      if (nrm > 2.0) continue;
+      vec2 cc = vec2(float(i) + 0.5 * float(j), 0.8660254 * float(j));
+      float dr = abs(length(fuv - cc) - 1.0);
+      float ringL = 1.0 - smoothstep(ringW * 0.4, ringW, dr);
+      float edgeOn = step(ghash(vec2(float(i * 5 + j * 11), 2.9)), 1.0 - midF * 0.35);
+      field = max(field, ringL * edgeOn);
+      float di[3]; float dj[3];
+      di[0]=1.0; dj[0]=0.0; di[1]=1.0; dj[1]=-1.0; di[2]=0.0; dj[2]=1.0;
+      for (int k = 0; k < 3; k++)
+      {
+        int ni = i + int(di[k]); int nj = j + int(dj[k]);
+        float nn = float(ni * ni + ni * nj + nj * nj);
+        if (nn > 2.0) continue;
+        vec2 nc = vec2(float(ni) + 0.5 * float(nj), 0.8660254 * float(nj));
+        float dd = sdSeg(fuv, cc, nc);
+        float lineL = 1.0 - smoothstep(ringW * 0.4, ringW, dd);
+        float lOn = step(ghash(vec2(float(i * 7 + j * 3 + k), 8.8)), 1.0 - midF * 0.35);
+        field = max(field, lineL * lOn * 0.75);
+      }
+    }
+  }
+  // o campo some perto do centro p/ o heroi respirar (radial fade)
+  field *= smoothstep(0.55, 1.15, length(p0)) * 0.55;
+  col += ramp(hue + 0.10, 0.6) * field * (0.5 + lowC * 0.4 + R(u_beat) * 0.2);
+
+  // ================= PALCO: GRADE EM PERSPECTIVA (meio-termo) =============
+  // Horizonte baixo, linhas convergindo, scroll com o grave. Dim ?
+  // da profundidade sem competir com o heroi.
   float horizon = 0.10;
   float below = step(p0.y, horizon);
   float z = max(horizon - p0.y, 0.0015);
@@ -397,41 +434,18 @@ void main(){
   float gridI = smoothstep(0.09, 0.0, gridD) * below;
   gridI *= (0.35 + 0.65 * clamp(z * 2.2, 0.0, 1.0)) * smoothstep(1.5, 0.5, length(p0));
   gridI *= 0.85 + 0.3 * sin(p0.y * 30.0 + t * 5.0) * hiD;
+  col += ramp(hue + 0.30, 0.4) * gridI * 0.5 * (0.55 + 0.45 * R(u_audio_high));
 
-  // ================= MANDAALA-SOL ANDINA =================================
-  // Sol synthwave substituido por mandala: aneis concentricos + 12 petalas
-  // que abrem com o grave; LOW gira o matiz ouro->carmesim->turquesa.
-  float sunR = 0.30 + lowC * 0.10 + beatEnv * 0.05;
-  vec2 sunP = vec2(p0.x, (p0.y - horizon) * 1.7);
-  float sunD = length(sunP);
-  float sa = atan(sunP.y, sunP.x);
-  float rings = 0.0;
-  rings += smoothstep(0.020, 0.004, abs(sunD - sunR * 0.55));
-  rings += smoothstep(0.016, 0.003, abs(sunD - sunR * 0.80));
-  rings += smoothstep(0.014, 0.003, abs(sunD - sunR));
-  float petals = abs(sin(6.0 * sa + t * 0.35));
-  float petalZone = smoothstep(sunR * 1.15, sunR * 0.35, sunD) * smoothstep(sunR * 0.30, sunR * 0.55, sunD);
-  float mandI = smoothstep(sunR, sunR * 0.82, sunD) * 0.55
-              + rings * 0.9
-              + pow(petals, 6.0) * petalZone * (0.5 + lowC * 0.5);
-  mandI *= smoothstep(0.02, -0.10, sunP.y) * 0.9 + 0.1;
-  float sunHue = u_color + lowC * 0.5 + 0.08;
-  vec3 mandCol = pal(sunHue, vec3(0.5), vec3(0.5),
-                     vec3(1.0, 0.72, 0.30), vec3(0.35, 0.06, 0.20));
-  mandCol = mix(mandCol, vec3(0.95, 0.55, 0.20), smoothstep(sunR, -sunR, sunP.y) * 0.5);
-  mandCol = mix(mandCol, vec3(0.25, 0.85, 0.75), clamp(lowC - 0.7, 0.0, 0.5) * 1.4);
-
-  // ================= TESSERACT 4D (hipercubo) ==============================
-  // 16 vertices = bits de i; arestas ligam vertices que diferem em 1 bit
-  // (vizinhos i ? 2^k). Rotacao em 3 planos 4D; a coordenada w vira
-  // profundidade - arestas mais perto na 4? dimensao brilham mais.
+  // ================= HEROI: TESSERACT 4D ==================================
+  // O hipercubo ? unico elemento grande/brilhante. MID acelera a
+  // rotacao 4D e fragmenta arestas; HI faz wobble; LOW pulsa a escala.
   float tr = 0.34 + R(u_audio_mid) * 0.4 + u_audio_mid_n * 0.8;
   float ta = t * tr, tb = t * tr * 0.63 + 1.1, tc = t * tr * 0.41 + 2.3;
   float wob = hiD;
   float pulse = 1.0 + R(u_beat) * 0.12 + beatEnv * 0.06;
-  float tsize = 0.36 + R(u_audio_low) * 0.05;
+  float tsize = 0.40 + R(u_audio_low) * 0.05;
 
-  vec2 pv = kaleido(p0, u_symmetry);
+  vec2 pv = kaleido(p0, u_symmetry); // heroi honra o controle de simetria
 
   vec2 TP[16]; float TW[16];
   float bb[4]; bb[0]=1.0; bb[1]=2.0; bb[2]=4.0; bb[3]=8.0;
@@ -449,9 +463,8 @@ void main(){
     TP[i] = pr * pulse;
     TW[i] = rv.w;
   }
-  float tessCov = 0.0;
   float tessW = 0.0;
-  float edgeW = 0.011 + u_detail * 0.004;
+  float edgeW = 0.013 + u_detail * 0.004;
   for (int i = 0; i < 16; i++)
   {
     for (int k = 0; k < 4; k++)
@@ -464,169 +477,31 @@ void main(){
       float wAvg = (TW[i] + TW[j]) * 0.5;
       float bright = 0.45 + 0.55 * smoothstep(-1.4, 1.4, wAvg);
       float line = 1.0 - smoothstep(edgeW * 0.3, edgeW, d);
-      tessCov = max(tessCov, line * edgeOn);
       tessW = max(tessW, line * edgeOn * bright);
     }
   }
+  // halo suave atras do heroi (profundidade sem poluir)
+  float halo = 0.0;
+  for (int i = 0; i < 16; i += 3)
+    halo += smoothstep(0.10, 0.0, length(pv - TP[i]));
+  col += ramp(hue + 0.15, 0.7) * halo * 0.05;
+  col += ramp(hue, 1.0) * tessW * (1.15 + R(u_audio_high) * 0.45);
 
-  // ================= COMPOSTO DE PLATONICOS (Metatron) ====================
-  // cubo (ouro) + octaedro (magenta) + icosaedro (turquesa) - os solidos
-  // que o Cubo de Metatron inscreve. Arestas fragmentam com MID.
-  float rs = 0.30 + R(u_audio_mid) * 0.5 + u_audio_mid_n * 0.9;
-  float ra = t * rs, rb = t * rs * 0.71 + 1.3, rc = t * rs * 0.53 + 2.1;
-
-  // --- cubo ---
-  vec3 V[8];
-  V[0]=vec3(-1,-1,-1); V[1]=vec3( 1,-1,-1); V[2]=vec3( 1, 1,-1); V[3]=vec3(-1, 1,-1);
-  V[4]=vec3(-1,-1, 1); V[5]=vec3( 1,-1, 1); V[6]=vec3( 1, 1, 1); V[7]=vec3(-1, 1, 1);
-  vec2 C[8];
-  for (int i = 0; i < 8; i++)
-    C[i] = proj3(rotZ(rotY(rotX(V[i], ra), rb), rc) * 0.62, 1.0, wob, t) * pulse;
-  float cubeCov = 0.0;
-  int ea[12]; int eb[12];
-  ea[0]=0; eb[0]=1; ea[1]=1; eb[1]=2; ea[2]=2; eb[2]=3; ea[3]=3; eb[3]=0;
-  ea[4]=4; eb[4]=5; ea[5]=5; eb[5]=6; ea[6]=6; eb[6]=7; ea[7]=7; eb[7]=4;
-  ea[8]=0; eb[8]=4; ea[9]=1; eb[9]=5; ea[10]=2; eb[10]=6; ea[11]=3; eb[11]=7;
-  for (int e = 0; e < 12; e++)
-  {
-    float d = sdSeg(pv, C[ea[e]], C[eb[e]]);
-    float edgeOn = step(ghash(vec2(float(e), 3.7)), 1.0 - midF * 0.55);
-    cubeCov = max(cubeCov, (1.0 - smoothstep(edgeW*0.3, edgeW, d)) * edgeOn);
-  }
-
-  // --- octaedro (contra-rotacao) ---
-  vec3 O[6];
-  O[0]=vec3( 1, 0, 0); O[1]=vec3(-1, 0, 0); O[2]=vec3( 0, 1, 0);
-  O[3]=vec3( 0,-1, 0); O[4]=vec3( 0, 0, 1); O[5]=vec3( 0, 0,-1);
-  vec2 OC[6];
-  for (int i = 0; i < 6; i++)
-    OC[i] = proj3(rotZ(rotY(rotX(O[i], -t * rs * 0.8 + 0.9), t * rs * 0.6 + 4.0), -t * rs * 0.45 + 1.1) * 0.46, 0.8, wob, t + 1.7) * pulse;
-  float octCov = 0.0;
-  int oa2[12]; int ob2[12];
-  oa2[0]=0; ob2[0]=2; oa2[1]=0; ob2[1]=3; oa2[2]=0; ob2[2]=4; oa2[3]=0; ob2[3]=5;
-  oa2[4]=1; ob2[4]=2; oa2[5]=1; ob2[5]=3; oa2[6]=1; ob2[6]=4; oa2[7]=1; ob2[7]=5;
-  oa2[8]=2; ob2[8]=4; oa2[9]=2; ob2[9]=5; oa2[10]=3; ob2[10]=4; oa2[11]=3; ob2[11]=5;
-  for (int e = 0; e < 12; e++)
-  {
-    float d = sdSeg(pv, OC[oa2[e]], OC[ob2[e]]);
-    float edgeOn = step(ghash(vec2(float(e) + 20.0, 9.1)), 1.0 - midF * 0.55);
-    octCov = max(octCov, (1.0 - smoothstep(edgeW*0.3, edgeW, d)) * edgeOn);
-  }
-
-  // --- icosaedro (phi = razao aurea; arestas = pares a distancia ~2) ---
-  float phi = 1.6180339;
-  vec3 IV[12];
-  IV[0]=vec3( 0, 1,  phi); IV[1]=vec3( 0, 1, -phi); IV[2]=vec3( 0,-1,  phi); IV[3]=vec3( 0,-1, -phi);
-  IV[4]=vec3( 1,  phi, 0); IV[5]=vec3( 1, -phi, 0); IV[6]=vec3(-1,  phi, 0); IV[7]=vec3(-1, -phi, 0);
-  IV[8]=vec3( phi, 0, 1); IV[9]=vec3( phi, 0,-1); IV[10]=vec3(-phi, 0, 1); IV[11]=vec3(-phi, 0,-1);
-  vec2 II[12];
-  for (int i = 0; i < 12; i++)
-    II[i] = proj3(rotZ(rotY(rotX(IV[i], -t * rs * 0.55 + 2.2), t * rs * 0.5 + 0.6), t * rs * 0.35 + 3.4) * 0.30, 0.7, wob, t + 3.1) * pulse;
-  float icoCov = 0.0;
-  for (int i = 0; i < 11; i++)
-    for (int j = i + 1; j < 12; j++)
-    {
-      if (distance(IV[i], IV[j]) > 2.05) continue; // aresta real do icosaedro
-      float d = sdSeg(pv, II[i], II[j]);
-      float edgeOn = step(ghash(vec2(float(i * 12 + j), 5.3)), 1.0 - midF * 0.55);
-      icoCov = max(icoCov, (1.0 - smoothstep(edgeW*0.3, edgeW, d)) * edgeOn);
-    }
-
-  // ================= FLOWER OF LIFE / METATRON ===========================
-  // Reticulado hexagonal axial: centros (i,j) com i^2+ij+j^2 <= 2 -> 19
-  // circulos (Flower of Life). Arestas so nos 3 sentidos forward
-  // ((1,0), (1,-1), (0,1) em axial) -> cada linha do padrao uma vez -
-  // e a trama de linhas do Cubo de Metatron. Rotacao lenta propria,
-  // raio e espacamento respiram com LOW; HI ondula o raio por angulo.
-  // Espaco separado do kaleido (a trama ja e 6-fold simetrica).
-  float fs = 0.115 + lowC * 0.012 + R(u_audio_low) * 0.01;
-  float frot = t * 0.05 + u_seed * 0.01;
-  vec2 fuv = rot2(p0 - vec2(0.0, 0.16), frot) / fs;
-  float flowerCov = 0.0;
-  float ringW = 0.006 + u_detail * 0.002;
-  for (int i = -2; i <= 2; i++)
-  {
-    for (int j = -2; j <= 2; j++)
-    {
-      float nrm = float(i * i + i * j + j * j);
-      if (nrm > 2.0) continue;
-      vec2 cc = vec2(float(i) + 0.5 * float(j), 0.8660254 * float(j));
-      // ondulacao fractal do raio do anel por centro
-      float wobR = 1.0 + 0.10 * sin(atan(cc.y, cc.x) * 3.0 + t * 1.7 + nrm);
-      float dr = abs(length(fuv - cc) - wobR);
-      float ringL = 1.0 - smoothstep(ringW * 0.4, ringW, dr);
-      float edgeOn = step(ghash(vec2(float(i * 5 + j * 11), 2.9)), 1.0 - midF * 0.45);
-      flowerCov = max(flowerCov, ringL * edgeOn);
-      // 3 arestas forward p/ vizinhos do reticulado (mesma norma <=2)
-      float di[3]; float dj[3];
-      di[0]=1.0; dj[0]=0.0; di[1]=1.0; dj[1]=-1.0; di[2]=0.0; dj[2]=1.0;
-      for (int k = 0; k < 3; k++)
-      {
-        int ni = i + int(di[k]); int nj = j + int(dj[k]);
-        float nn = float(ni * ni + ni * nj + nj * nj);
-        if (nn > 2.0) continue;
-        vec2 nc = vec2(float(ni) + 0.5 * float(nj), 0.8660254 * float(nj));
-        float dd = sdSeg(fuv, cc, nc);
-        float lineL = 1.0 - smoothstep(ringW * 0.4, ringW, dd);
-        float lOn = step(ghash(vec2(float(i * 7 + j * 3 + k), 8.8)), 1.0 - midF * 0.45);
-        flowerCov = max(flowerCov, lineL * lOn * 0.8);
-      }
-    }
-  }
-
-  // ================= TRIANGULOS DE SIERPINSKI (fractal geometrico) =========
-  // 3 triangulos encaixados (escala 1/2/4) no canto inferior esquerdo,
-  // cada um rotacionando devagar em sentido proprio - sugestao barata do
-  // gasket de Sierpinski sem recursao.
-  vec2 sp = (p0 - vec2(-0.78, -0.62)) * 1.35;
-  float sierCov = 0.0;
-  for (int lv = 0; lv < 3; lv++)
-  {
-    float fl = float(lv);
-    float sr = 0.34 / pow(2.0, fl);
-    float srot = t * (0.10 + fl * 0.07) * (fl < 0.5 ? 1.0 : -1.0) + fl * 0.9;
-    vec2 sa2 = triV(0, sr, srot), sb2 = triV(1, sr, srot), sc2 = triV(2, sr, srot);
-    float edgeOn = step(ghash(vec2(fl * 9.1, 4.4)), 1.0 - midF * 0.5);
-    float lw = (0.012 - fl * 0.002) * (1.0 + u_detail * 0.3);
-    sierCov = max(sierCov, (1.0 - smoothstep(lw*0.3, lw, sdSeg(sp, sa2, sb2))) * edgeOn);
-    sierCov = max(sierCov, (1.0 - smoothstep(lw*0.3, lw, sdSeg(sp, sb2, sc2))) * edgeOn);
-    sierCov = max(sierCov, (1.0 - smoothstep(lw*0.3, lw, sdSeg(sp, sc2, sa2))) * edgeOn);
-  }
-
-  // ---- composicao --------------------------------------------------------
-  float hue = u_color + t * 0.012 + lowC * 0.55;
-  vec3 gridCol = pal(hue + 0.45, vec3(0.5), vec3(0.5), vec3(0.35, 0.85, 1.0), vec3(0.05, 0.15, 0.30));
-  vec3 cubeCol = pal(hue, vec3(0.5), vec3(0.5), vec3(1.0, 0.75, 0.45), vec3(0.05, 0.20, 0.28));
-  vec3 octCol  = pal(hue + 0.30, vec3(0.5), vec3(0.5), vec3(0.85, 0.45, 1.0), vec3(0.10, 0.05, 0.25));
-  vec3 icoCol  = pal(hue + 0.62, vec3(0.5), vec3(0.5), vec3(0.35, 0.95, 0.85), vec3(0.02, 0.22, 0.20));
-  vec3 tessCol = pal(hue + 0.85, vec3(0.5), vec3(0.5), vec3(0.95, 0.90, 1.0), vec3(0.10, 0.05, 0.30));
-  vec3 flowCol = pal(hue + 1.10, vec3(0.5), vec3(0.5), vec3(1.0, 0.55, 0.35), vec3(0.15, 0.25, 0.10));
-  vec3 sierCol = pal(hue + 1.35, vec3(0.5), vec3(0.5), vec3(0.75, 0.65, 1.0), vec3(0.10, 0.05, 0.25));
-
-  col += gridCol * gridI * (0.55 + 0.45 * R(u_audio_high));
-  col += mandCol * mandI * (0.75 + lowC * 0.8 + R(u_beat) * 0.4);
-  col += tessCol * tessW * (0.95 + R(u_audio_high) * 0.4);
-  col += tessCol * (tessCov - tessW) * 0.35;
-  col += cubeCol * cubeCov * (0.85 + R(u_audio_high) * 0.35);
-  col += octCol  * octCov  * (0.85 + R(u_audio_high) * 0.35);
-  col += icoCol  * icoCov  * (0.85 + R(u_audio_high) * 0.35);
-  col += flowCol * flowerCov * (0.5 + lowC * 0.5 + R(u_beat) * 0.3);
-  col += sierCol * sierCov * (0.6 + R(u_audio_mid) * 0.4);
-
-  // frente de batida: anel que expande uma vez por compasso (lock).
+  // ================= FX (contrato) =======================================
+  // anel de batida que expande uma vez por compasso
   if (u_beat_phase > 0.001)
   {
     float beatR = u_beat_phase * 1.3;
     float br = smoothstep(0.045, 0.0, abs(length(p0) - beatR));
     col += vec3(0.6, 0.8, 1.0) * br * (0.10 + beatEnv * 0.5);
   }
-  col += vec3(1.0, 0.95, 0.8) * R(u_beat) * 0.18 * max(max(cubeCov, octCov), max(tessCov, flowerCov));
-  // kinect/tracking: aneis de pulso corporais preservados
+  col += ramp(hue + 0.05, 1.0) * R(u_beat) * 0.15 * tessW;
+  // kinect/tracking: anel de pulso corporal
   float pulseRing = smoothstep(0.02, 0.0, abs(length(p0) - (0.3 + k_energy()*0.4))) * k_energy();
   col += vec3(0.4, 0.7, 1.0) * pulseRing * 0.15;
 
-  // piso de energia para nunca morrer em silencio + vinheta
-  col *= 0.75 + 0.35 * clamp(A() + k_energy() * 0.4, 0.0, 1.4);
+  // piso de energia p/ nunca morrer em silencio + vinheta
+  col *= 0.78 + 0.32 * clamp(A() + k_energy() * 0.4, 0.0, 1.4);
   col *= 1.0 - smoothstep(0.9, 1.7, length(p0)) * 0.4;
   gl_FragColor = vec4(clamp(col, 0.0, 1.0), u_alpha);
 }";
