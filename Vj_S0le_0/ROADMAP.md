@@ -598,7 +598,7 @@ RGBD, volumetria, point clouds.
 
 **Pendente (hardware/próximas iterações):**
 - [ ] **RGBD real**: modo `kinect:rgbd` no bridge (cor alinhada à profundidade via `NuiImageGetColorPixelCoordinatesFromDepthPixelAtResolution` — API já usada no pointcloud-color) — exige rebuild do KinectBridge + validação com sensor
-- [x] **Textura de profundidade p/ shaders**: `u_depth` recebe a grade de proximidade rawdepth e `u_depth_on` indica disponibilidade. `depth-fog.fs` demonstra o uso. Testes e smoke sintético passaram. Validar com Kinect físico permanece pendente.
+- [x] **Textura de profundidade p/ shaders**: `u_depth` recebe a grade de proximidade rawdepth e `u_depth_on` indica disponibilidade. `depth-fog.fs` demonstra o uso. Validado com Kinect físico em 2026-12-18. O shader recebeu 80×60 a partir do stream rawdepth 640×480; o tracking processou 136 frames em 15 s. A validação de gestos com pessoa permanece aberta.
 - [ ] Volumetria com march de raio real (raymarch com early-out) se a névoa procedural não bastar — avaliar custo na GPU alvo
 - [ ] Point cloud a partir de frames depth reais (não só sinais) — depende do `u_depth` acima
 

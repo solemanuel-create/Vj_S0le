@@ -182,3 +182,10 @@ Hardware: +2 monitores/projetores (hoje só 2 telas: DISPLAY1 + DISPLAY5).
 - [ ] Botão REC / `tools/kinect-recover.ps1`: testar quando um driver
   realmente travar (hoje só testado o fluxo de elevação).
 
+
+## 2026-12-18 — Kinect rawdepth
+
+- [x] Windows reconheceu câmera e áudio do Kinect com status OK.
+- [x] A ponte nativa compilada leu 30 quadros rawdepth 640×480 reais.
+- [x] Sessão isolada de 15 s carregou o shader depth-fog, enviou a textura 80×60 à GPU e processou 136 frames de tracking. Render e projeto terminaram saudáveis.
+- [ ] Conferir presença, centroide e zonas com uma pessoa a 1,5–2 m movendo os braços. A captura realizada não comprova a precisão dos gestos.

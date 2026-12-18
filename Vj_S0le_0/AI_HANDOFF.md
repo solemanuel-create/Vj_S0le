@@ -800,6 +800,9 @@ Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
 
 ## 💡 Sugestões
 
+- Concluir o gate de gestos com pessoa a 1,5–2 m do Kinect. A leitura rawdepth e o upload GPU já foram validados fisicamente.
+
+
 - Validar visualmente a janela de prévias e a aplicação à camada em uma sessão de performance. O smoke `--smoke-effect-preview` verifica a renderização de dois modos sem mudar o modo global.
 
 

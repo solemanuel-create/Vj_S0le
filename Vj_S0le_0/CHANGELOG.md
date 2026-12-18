@@ -4,6 +4,10 @@ Historico de mudancas no formato Keep a Changelog.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Kinect depth (`[IA-codex]`):** projetos agora preservam `kinect_depth` ao carregar. A ponte foi compilada localmente e o fluxo real chegou à GPU. A suíte passou 268/268.
+
 ### Added
 
 - **Biblioteca de prévias de FX (`[IA-codex]`):** botão Prévia na linha da camada abre uma janela com modos, descrições e prévia generativa ao vivo. Aplicar altera apenas a camada selecionada. Feedback permanece global. Smoke OpenGL com geometry e acid passou, assim como 264/264 testes.

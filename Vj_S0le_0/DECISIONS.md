@@ -2101,3 +2101,7 @@ O piano reutiliza a escala e os controles existentes. O preset 3×2 distribui gr
 ## 2026-12-18 — Prévia de FX independente da saída
 
 A janela de biblioteca solicita um modo ao renderizador e recebe uma imagem pequena a cada 200 ms. O renderizador reutiliza o framebuffer de miniaturas e restaura o framebuffer, viewport, blend e scissor. A prévia usa os sinais atuais disponíveis e mostra o gerador isolado. A escolha só muda a layer ao clicar em Aplicar. Feedback permanece global porque usa o par de framebuffers temporais compartilhado.
+
+## 2026-12-18 — Preservar a fonte de profundidade
+
+A validação de projetos passa a aceitar `kinect_depth`, já disponível no painel de tracking. Valores desconhecidos continuam usando o fallback existente. Um teste cobre cada fonte suportada. O primeiro upload da textura de profundidade é registrado para facilitar a verificação com o sensor.

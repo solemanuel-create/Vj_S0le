@@ -1888,3 +1888,9 @@ Nenhum código externo foi incorporado.
 - [OpenTK GLWpfControl — issue 101](https://github.com/opentk/GLWpfControl/issues/101), discussão pública. Relata problemas de estado de framebuffer em outra integração WPF/OpenGL. A implementação restaura framebuffer e viewport após a prévia.
 
 Nenhum código externo foi incorporado.
+
+## 2026-12-18 — Validação Kinect físico
+
+- [Microsoft — DepthImageStream](https://learn.microsoft.com/en-us/previous-versions/windows/kinect-1.8/hh855242(v=ieb.10)), documentação do SDK 1.8. Descreve o fluxo de imagens de profundidade.
+- [Microsoft — System.Text.Json](https://learn.microsoft.com/dotnet/standard/serialization/system-text-json/deserialization), documentação pública. A desserialização é seguida pela validação própria do projeto, que precisa aceitar todas as fontes oferecidas na interface.
+- [dotnet/runtime — enum strings](https://github.com/dotnet/runtime/issues/57031), discussão pública sobre valores de enum desconhecidos. O projeto mantém sua validação explícita de strings e adiciona teste das fontes aceitas.

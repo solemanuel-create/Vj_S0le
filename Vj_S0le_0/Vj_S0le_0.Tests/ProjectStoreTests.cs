@@ -205,6 +205,20 @@ public class ProjectStoreTests : IDisposable
         Assert.Equal(0.0, loaded.Cinema.Bpm);
     }
 
+    [Theory]
+    [InlineData("kinect_depth")]
+    [InlineData("kinect_skeleton")]
+    [InlineData("webcam_motion")]
+    [InlineData("synthetic")]
+    public void Load_PreservesSupportedTrackingSources(string source)
+    {
+        var store = new ProjectStore(new NullLogger());
+        var path = Path.Combine(_dir, "tracking-" + source + ".vjs0le.json");
+        File.WriteAllText(path, System.Text.Json.JsonSerializer.Serialize(new { schema_version = 29, tracking = new { enabled = true, source } }),
+            new UTF8Encoding(false));
+        Assert.Equal(source, store.Load(path).Tracking.Source);
+    }
+
     [Fact]
     public void Load_SanitizesTrackingSettings()
     {

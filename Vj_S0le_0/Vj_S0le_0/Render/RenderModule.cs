@@ -411,6 +411,7 @@ void main()
     private readonly uint[] _depthTexture = new uint[1];
     private byte[]? _depthPixels;
     private long _depthUploadedRevision = -1;
+    private bool _depthUploadActive;
 
     private uint _shaderProgram;
     private int _shaderBuiltRevision = -1;
@@ -2195,6 +2196,7 @@ void main()
         if (!_shaderUniforms.TryGetValue("u_depth", out var loc) || loc < 0) return;
         if (!available || _tracking == null)
         {
+            _depthUploadActive = false;
             gl.Uniform1(loc, 0);
             return;
         }
@@ -2222,6 +2224,11 @@ void main()
                     OpenGL.GL_LUMINANCE, OpenGL.GL_UNSIGNED_BYTE, _depthPixels);
                 gl.PixelStore(OpenGL.GL_UNPACK_ALIGNMENT, 4);
                 _depthUploadedRevision = _tracking.DepthTextureRevision;
+                if (!_depthUploadActive)
+                {
+                    _logger.Info($"[Render] depth texture uploaded {width}x{height}");
+                    _depthUploadActive = true;
+                }
             }
         }
         gl.Uniform1(loc, 3);
