@@ -8,6 +8,7 @@ using Windows.Graphics.Imaging;
 using Windows.Media.Capture;
 using Windows.Media.Capture.Frames;
 using Windows.Media.MediaProperties;
+using Windows.Storage.Streams;
 
 namespace Vj_S0le_0.Media;
 
@@ -253,6 +254,13 @@ public sealed class WebcamMediaSource : IMediaSource
 
     private void Reader_FrameArrived(MediaFrameReader sender, MediaFrameArrivedEventArgs args)
     {
+        // Close() sets _stopped before CleanupCapture() tears the reader down.
+        // A callback already queued on the reader thread can still arrive after
+        // the frame/buffer was disposed: marshalling it faulted the CLR here
+        // (Fatal error 0x80131506 in WindowsRuntimeBufferExtensions.CopyTo,
+        // reproduced twice after the webcam smoke restored its scene). Stand
+        // down before touching any WinRT object.
+        if (_stopped) return;
         try
         {
             using var frame = sender.TryAcquireLatestFrame();
@@ -356,7 +364,17 @@ public sealed class WebcamMediaSource : IMediaSource
         h = (int)(vf?.Height ?? 0);
         if (w <= 0 || h <= 0) return false;
         byte[] data;
-        try { data = bufferFrame.Buffer.ToArray(); }
+        try
+        {
+            // DataReader.FromBuffer avoids the WindowsRuntimeBufferExtensions.CopyTo
+            // path that faulted the CLR during shutdown. The frame is still alive
+            // (using var in the callback) for the whole read.
+            using var bufferReader = DataReader.FromBuffer(bufferFrame.Buffer);
+            var length = bufferReader.UnconsumedBufferLength;
+            if (length == 0 || length > int.MaxValue) return false;
+            data = new byte[(int)length];
+            bufferReader.ReadBytes(data);
+        }
         catch { return false; }
         var subtype = frame.Format?.Subtype ?? string.Empty;
         if (string.Equals(subtype, "I420", StringComparison.OrdinalIgnoreCase)
@@ -568,10 +586,14 @@ public sealed class WebcamMediaSource : IMediaSource
         {
             if (_reader != null)
             {
-                // Unsubscribing the reader here is safe on the Update/Close thread;
-                // the reader callback never runs StopAsync on itself.
+                // Microsoft Learn teardown order: StopAsync first, then
+                // unsubscribe and dispose. Unsubscribing first left an in-flight
+                // FrameArrived callback holding a buffer whose reader was already
+                // disposed -> CLR fatal error (0x80131506). The callback also
+                // stands down on _stopped; the longer wait covers callbacks
+                // queued just before Close() ran.
+                try { _reader.StopAsync().AsTask().Wait(2000); } catch { }
                 _reader.FrameArrived -= Reader_FrameArrived;
-                try { _reader.StopAsync().AsTask().Wait(500); } catch { }
                 _reader.Dispose();
                 _reader = null;
             }

@@ -2055,5 +2055,18 @@ A atribuição pode ser conferida e alterada no ponto de origem, sem criar um se
 - **Decisão:** manter **Fase 16 = Iluminação** (nome consagrado em ADR, CHANGELOG e código) e renomear apenas a proposta de FX por camada para **Fase 23**. Refletir em `ROADMAP.md`, `README.md`, `AGENTS.md`, `AI_HANDOFF.md` e `CHANGELOG.md` na Fatia 0, com a suíte recontada em 244/244. Nenhuma mudança de pipeline, schema ou comportamento.
 - **Trade-off:** a renumeração é documental e não altera ordem de execução nem código; o número 23 fica reservado no roadmap até a proposta ser aprovada pelo artista. O modelo Resolume segue como direção, não como mandato de reescrita (referentes em `REFERENCES.md`, entrada 2026-12-18).
 - **Isolamento vídeo × luz:** nenhum arquivo de Lighting/DMX foi tocado; a iluminação permanece Fase 16 com seus guardrails (P4, canais 49-64, nunca zerar).
-- **Validação:** build Debug 0 avisos/0 erros; testes Release 244/244 (ver `CHANGELOG.md`).
+- **Validação:** build Debug 0 avisos/0 erros; testes Release 247/247 (ver `CHANGELOG.md`).
+- **Status:** Aceito.
+
+---
+
+## ADR 2026-12-18 — Webcam: teardown StopAsync→unsubscribe→dispose e buffer via DataReader (Fatia 2)
+
+- **Contexto:** o `--smoke-webcam` no Release travava o app 2/2 vezes cerca de 8 s depois de `[SMOKE] webcam scene restored`, com `Fatal error. Internal CLR error (0x80131506)` dentro de `WebcamMediaSource.TryConvertBufferToBgra` → `WindowsRuntimeBufferExtensions.CopyTo`, no callback `FrameArrived`. A cena era restaurada e o framebuffer ficava vivo (`webcam ok ... gate=pass:faults=0`), mas o app não fechava limpo. Por ser falha fatal do CLR (não exceção gerenciada), o `try/catch` do callback não a continha.
+- **Referentes (regra de ouro):** Microsoft Learn — `MediaFrameReader`, "Process media frames with MediaFrameReader" e `DataReader`; varredura de issues no GitHub não encontrou o mesmo `0x80131506`. Fontes e o que foi observado em `REFERENCES.md`. **Não havia referente público melhor** que a documentação oficial somada ao padrão local já usado em `Capture_Failed` (nunca limpar WinRT de dentro do callback).
+- **Decisão:** (1) `Reader_FrameArrived` começa com `if (_stopped) return;` e não toca em frame/buffer após `Close()`; (2) `CleanupCapture` segue a ordem da Microsoft — `StopAsync().AsTask().Wait(2000)` → desinscrever → `Dispose()` — em vez de desinscrever primeiro e esperar só 500 ms; (3) `TryConvertBufferToBgra` lê o `IBuffer` com `DataReader.FromBuffer(...).ReadBytes(...)`, evitando o caminho `CopyTo` que faultou. Nenhuma mudança de schema, render, áudio, iluminação ou shaders.
+- **Trade-off:** a espera de 2 s ocorre só no teardown (fora da thread de render/UI e do callback); em troca, o desligamento não deixa callback em voo com buffer já liberado. O `DataReader` é descartável e lê o buffer enquanto o `MediaFrameReference` ainda está vivo (`using var` no callback).
+- **Isolamento vídeo × luz:** alterado somente `Vj_S0le_0/Media/WebcamMediaSource.cs` + 1 arquivo de teste de contrato + docs. DMX/Lighting, `Vj_S0le_0/Lighting/`, projeto do usuário e shaders intactos.
+- **Validação:** build Debug 0 avisos/0 erros; suíte Release **247/247** (3 testes novos em `WebcamShutdownContractTests.cs`); build Release e smokes executados em árvore isolada em `%TEMP%` porque dois processos `dotnet` zumbis dos smokes anteriores bloqueavam `bin/Release` (acesso negado ao tentar encerrá-los). Webcam smoke real **2/2**: `webcam=ok:1280x720:...:gate=pass:faults=0`, `SMOKE-SUMMARY` com `render_health=Healthy`, `shutdown clean`, sem `Fatal error`/`Internal CLR`. Câmera EOS Webcam Utility entregou I420 — caminho alterado exercitado.
+- **Pendência operacional:** o `bin/Release` do repositório original não pôde ser recompilado enquanto os PIDs 26436/17068 mantinham o arquivo bloqueado; o executável Release atualizado está na árvore isolada. Recompilar o Release original quando os PIDs liberarem (ou após reinício).
 - **Status:** Aceito.

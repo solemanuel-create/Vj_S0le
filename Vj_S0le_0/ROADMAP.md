@@ -10,6 +10,12 @@ Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 - [x] Validar visualmente o mesmo clipe na build Release; frame íntegro no backend WPF.
 - [ ] Otimizar o fallback: build validada mostrou cerca de 15 FPS; investigar pitch real com `IMF2DBuffer::Lock2D` ou decode MF por software.
 
+### Correção de webcam — shutdown sem crash (2026-12-18, Fatia 2)
+- [x] `Reader_FrameArrived` ignora frames após `Close()`; `CleanupCapture` para o `MediaFrameReader` com `StopAsync()` **antes** de desinscrever e descartar; buffers I420/NV12/YUY2/UYVY lidos via `DataReader` (ADR 2026-12-18 e fontes em `REFERENCES.md`).
+- [x] Regressão: `WebcamShutdownContractTests.cs` (3 testes de contrato); suíte Release **247/247**, build Debug 0 avisos/0 erros.
+- [x] Smoke real 2/2: `webcam=ok:1280x720:...:gate=pass:faults=0`, `SMOKE-SUMMARY` com `render_health=Healthy`, `shutdown clean`, sem `Fatal error 0x80131506`.
+- [ ] Recompilar o `bin/Release` original quando os PIDs 26436/17068 liberarem o DLL (build validada na árvore isolada; veja ADR).
+
 ### Composição por layer e escala de shader (2026-12-15)
 - [x] Tornar o seletor `FX DA LAYER` visível em cada linha da fonte e expor a ordem FRENTE/FUNDO; diferenciar do FX GLOBAL.
 - [x] Persistir escala generativa por layer, com draft de Preview/Take, independente do enquadramento da mídia e do FX global.

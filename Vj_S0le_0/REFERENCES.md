@@ -1790,3 +1790,18 @@ de contraste viraram a linha de base dos itens I1–I9.
 | **Resolume Support — Layers** | https://resolume.com/support/en/layers | Primeira camada é aplicada sobre preto; blend `Add` com várias camadas tende a "sopa branca"; alpha/darken controlam contraste. Observação aplicada: reforçar `cena vazia = preto` e ganho multiplicativo nos shaders. |
 | **Resolume Support — Vocabulary** | https://resolume.com/support/en/vocabulary | Vocabulário canônico clip/layer/composition/effect/parameter/shortcut. Observação aplicada: usar esses termos para nomear fatias e evitar ambiguidade entre shader global e FX por layer. |
 | **VJ Academy — Effect Stacks** | https://vjacademy.info/effect-stacks | Padrão Generator → Foundation → Aesthetics; "bypass > delete"; copiar stack antes de mudar hierarquia; FFT externo guiado pelo ouvido. Observação aplicada: priorizar estabilidade/bypass e validação antes de adicionar efeitos. |
+
+---
+
+## 🎥 Webcam / MediaFrameReader — shutdown sem crash (Fatia 2, 2026-12-18)
+
+| Fonte | Tipo | O que foi observado | Link |
+|---|---|---|---|
+| **MediaFrameReader Class (Microsoft Learn)** | Documentação oficial | `FrameArrived` é disparado na thread do reader; o teardown correto passa por `StopAsync()` antes de desinscrever o handler e descartar reader/capture. Aplicado: `CleanupCapture` para primeiro, espera 2 s, desinscreve e só depois descarta. | https://learn.microsoft.com/en-us/uwp/api/windows.media.capture.frames.mediaframereader |
+| **Process media frames with MediaFrameReader (Microsoft Learn)** | Documentação oficial | Padrão de adquirir/processar cada frame no callback e liberar recursos fora dele; nenhuma limpeza deve acontecer de dentro do handler. Aplicado: manter `CleanupCapture` fora do callback e abandonar frames que chegarem depois de `Close()`. | https://learn.microsoft.com/en-us/windows/uwp/audio-video-camera/process-media-frames-with-mediaframereader |
+| **DataReader Class (Microsoft Learn)** | Documentação oficial | `FromBuffer(IBuffer)` + `ReadBytes(Byte[])` é a leitura explícita de um buffer WinRT; um `DataReader` não suporta leituras concorrentes. Aplicado: substituir `bufferFrame.Buffer.ToArray()` (caminho `WindowsRuntimeBufferExtensions.CopyTo`, que faultou o CLR) por leitura com `DataReader` descartável. | https://learn.microsoft.com/en-us/uwp/api/windows.storage.streams.datareader |
+| **Busca de issues no GitHub (2026-12-18)** | Varredura de comunidade | `MediaFrameReader StopAsync FrameArrived dispose crash` → 3 resultados, nenhum com o mesmo `Fatal error 0x80131506`; `"WindowsRuntimeBufferExtensions.CopyTo" crash` → 0 resultados. Não havia referente público melhor que a documentação oficial e o padrão local já usado em `Capture_Failed`. Registrado como "pesquisei e não havia nada melhor". | https://api.github.com/search/issues?q=MediaFrameReader+StopAsync+FrameArrived+dispose+crash |
+
+**Notas para o Vj_S0le_0 (Fatia 2):**
+- O crash era **fatal de CLR** (`0x80131506`), não exceção gerenciada: o `try/catch` do callback não podia contê-lo. A defesa é não tocar no buffer quando o app já está fechando — não "capturar melhor".
+- A câmera do smoke entregou **I420** (`{30323449-...}`), exatamente o caminho `TryConvertBufferToBgra` alterado: a correção foi exercitada em hardware real, 2/2 smokes com `shutdown clean`.
