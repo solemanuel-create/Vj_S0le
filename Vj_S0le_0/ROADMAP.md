@@ -747,3 +747,8 @@ Nenhuma fase pode iniciar sem aprovação do Gate da fase anterior.
 - [x] Unificar seleção de saída, ativação do mosaico, fontes, shaders, identificação e solo.
 - [x] Cobrir visibilidade e persistência com testes automatizados.
 - [ ] Conferir câmera HD e a identificação dos quadrantes no splitter físico com o operador.
+
+## Operação — saída e mosaico
+
+- [x] Alternar Wall com W e saída dedicada com F11. Disponibilizar ajustes separados e preservar a saída ao voltar à composição única.
+- [ ] Confirmar os atalhos no projetor e no splitter durante a próxima validação física.

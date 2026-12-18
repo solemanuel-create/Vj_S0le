@@ -310,9 +310,9 @@
         </MenuItem>
         <MenuItem x:Name="OptionsMenuRoot" Header="Opcoes" ToolTip="Opções de saída: gravação REC, tela cheia, test card, video wall e qualidade de render" SubmenuOpened="OptionsMenu_SubmenuOpened">
             <MenuItem Header="REC - Gravar saida (Ctrl+R)" IsCheckable="True" Tag="out:record" Click="OptRecord_Click" ToolTip="Inicia/para gravação da saída (FFmpeg). Atalho: Ctrl+R"/>
-            <MenuItem Header="Tela cheia na saida (F11)" Click="OptFullscreen_Click" ToolTip="Alterna tela cheia na saída de programa (F11)"/>
+            <MenuItem Header="Tela cheia na saída (F11)" Click="OptFullscreen_Click" ToolTip="Alterna tela cheia na saída de programa (F11)"/>
             <MenuItem Header="Carta de teste / test card (T)" IsCheckable="True" Tag="out:testcard" Click="OptTestCard_Click" ToolTip="Mostra carta de teste na saída (T) para calibrar projetor"/>
-            <MenuItem x:Name="FxWallItem" Header="Video Wall e saídas…" Tag="wall" Click="FxToggle_Click" ToolTip="Abrir controles de saída e telas [W]"/>
+            <MenuItem x:Name="FxWallItem" Header="Ajustes do Video Wall e saídas…" Tag="wall" Click="FxToggle_Click" ToolTip="Escolher tela, fontes e shaders"/>
             <Separator/>
             <MenuItem Header="Qualidade de render" SubmenuOpened="OptionsMenu_SubmenuOpened" ToolTip="Supersampling do render (1x = nativo, maior = mais nítido e mais GPU)">
                 <MenuItem Header="Supersampling 1x (nativo)" IsCheckable="True" Tag="scale:1" Click="OptScale_Click" ToolTip="Render em resolução nativa (menor custo de GPU)"/>
@@ -443,18 +443,21 @@
                     </Button>
                 </StackPanel>
 
-                <Button x:Name="WallBtn" Grid.Column="6" Style="{StaticResource PanelBtn}" Margin="0,0,6,0"
-                        Click="WallBtn_Click" ToolTip="Abrir controles de saída, telas e shaders [W]">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="Video Wall" FontSize="13" FontWeight="SemiBold"/>
-                        <Border x:Name="WallLed" Width="5" Height="5" CornerRadius="2"
-                                Background="{StaticResource Faint}" Margin="5,0,0,0" VerticalAlignment="Center"/>
-                    </StackPanel>
-                </Button>
+                <StackPanel Grid.Column="6" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,6,0">
+                    <Button x:Name="WallBtn" Style="{StaticResource PanelBtn}" Padding="8,3" Click="WallBtn_Click" ToolTip="Liga ou desliga o mosaico 2×2 [W]">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock x:Name="WallBtnText" Text="Wall 2×2 desligado" FontSize="13" FontWeight="SemiBold"/>
+                            <Border x:Name="WallLed" Width="5" Height="5" CornerRadius="2" Background="{StaticResource Faint}" Margin="5,0,0,0" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource PanelBtn}" Padding="6,3" Margin="4,0,0,0" Click="WallShaders_Click" ToolTip="Escolher tela de saída e shaders de cada área">
+                        <TextBlock Text="Ajustes" FontSize="13"/>
+                    </Button>
+                </StackPanel>
 
-                <Button x:Name="GoLiveBtn" Grid.Column="7" Style="{StaticResource SegBtnOn}" Margin="0,0,6,0"
-                        Click="GoLiveBtn_Click" ToolTip="GO LIVE envia a COMPOSITION ao projetor (tela 2 se existir; senão tela 1). O PREVIEW fica no console. Clique de novo para voltar. [F11 alterna]">
-                    <TextBlock x:Name="GoLiveText" Text="GO LIVE" FontFamily="Consolas" FontSize="12" FontWeight="Bold"/>
+                <Button x:Name="GoLiveBtn" Grid.Column="7" Style="{StaticResource SegBtn}" Margin="0,0,6,0"
+                        Click="GoLiveBtn_Click" ToolTip="Abre a saída dedicada na tela selecionada [F11]">
+                    <TextBlock x:Name="GoLiveText" Text="Tela cheia" FontSize="13" FontWeight="SemiBold"/>
                 </Button>
 
                 <Button x:Name="PanicBtn" Grid.Column="8" Click="PanicBtn_Click"
@@ -2361,7 +2364,7 @@
                             <Run Text="1) Projeto: "/><Run Text="Arquivo → Novo/Abrir. Ctrl+S salva; Reverter volta ao último salvo em disco (descarta o que não salvou)."/><LineBreak/>
                             <Run Text="2) Conteúdo: "/><Run Text="no painel direito (CÂMERA / NDI / VÍDEO / KINECT) cada fonte vira uma LAYER da cena ativa."/><LineBreak/>
                             <Run Text="3) Compor: "/><Run Text="selecione a layer no inspector e ajuste opacidade, posição e efeitos. O PREVIEW só confirma: edite sempre a cena ativa."/><LineBreak/>
-                            <Run Text="4) Ver no projetor: "/><Run Text="GO LIVE envia a COMPOSITION à tela de saída; clique de novo para voltar ao console. Isso NÃO troca de cena."/><LineBreak/>
+                            <Run Text="4) Ver no projetor: "/><Run Text="Tela cheia abre a saída escolhida. F11 ou Esc na saída volta ao console."/><LineBreak/>
                             <Run Text="5) Trocar o look: "/><Run Text="use o DECK (01-09) ou a MATRIX. CUT/FADE/WIPE definem a transição e o slider, a duração."/><LineBreak/>
                             <Run Text="6) Gravar: "/><Run Text="Opções → REC (Ctrl+R) grava a COMPOSITION em MP4."/>
                         </TextBlock>
@@ -2371,7 +2374,7 @@
                             <Run Text="Esquerda  "/><Run Text="banco de CENAS + os dois monitores. PREVIEW é a cópia no console; COMPOSITION é o resultado que sai."/><LineBreak/>
                             <Run Text="Meio  "/><Run Text="palco OpenGL e DECK: cenas 01-09, transição (CUT/FADE/WIPE) e XFADE/PANIC."/><LineBreak/>
                             <Run Text="Direita  "/><Run Text="inspector: LAYERS / INSPECTOR (seleção), MATRIX (linha=layer, coluna=cena), MAPPING, SCHEDULE, LUZ e saídas."/><LineBreak/>
-                            <Run Text="Barra superior  "/><Run Text="menus, workspace LIVE/MAPPING e o botão GO LIVE."/>
+                            <Run Text="Barra superior  "/><Run Text="menus, workspace LIVE/MAPPING e controles de saída."/>
                         </TextBlock>
 
                         <TextBlock x:Name="HelpSecMenus" Text="3. MENUS (onde fica cada coisa)" Style="{StaticResource Lbl}" Margin="0,4,0,2" Foreground="{StaticResource Acc}"/>
@@ -2395,7 +2398,7 @@
                         <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="12" Margin="0,0,0,8">
                             <Run Text="PREVIEW / CONSOLE  "/><Run Text="cópia da COMPOSITION para conferir. Não é uma cena separada: se os dois monitores divergirem, é bug."/><LineBreak/>
                             <Run Text="Programa · saída ao vivo  "/><Run Text="layers + efeitos + mapeamento. É este frame que o projetor, a gravação e o NDI recebem."/><LineBreak/>
-                            <Run Text="GO LIVE  "/><Run Text="liga a tela cheia na saída (tela 2 se houver; senão tela 1) e o botão vira VOLTAR. Não troca a cena ativa."/><LineBreak/>
+                            <Run Text="Tela cheia  "/><Run Text="ou F11 alterna a saída. Wall 2×2 ou W alterna o mosaico. Ajustes escolhe a tela e os shaders."/><LineBreak/>
                             <Run Text="Program Out  "/><Run Text="saída limpa dedicada num display (Configurações → Program Out). Confira sempre no monitor COMPOSITION."/>
                         </TextBlock>
 

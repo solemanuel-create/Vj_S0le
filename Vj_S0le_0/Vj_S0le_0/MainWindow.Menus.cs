@@ -202,7 +202,7 @@ public partial class MainWindow
 
     private void OptFullscreen_Click(object sender, RoutedEventArgs e)
     {
-        if (_output != null) _output.ToggleFullscreen();
+        ToggleProjectorFullscreen();
     }
 
     private void OptRecord_Click(object sender, RoutedEventArgs e) => ToggleRecording();

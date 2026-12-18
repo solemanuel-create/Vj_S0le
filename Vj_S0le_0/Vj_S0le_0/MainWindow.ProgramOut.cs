@@ -105,6 +105,7 @@ public partial class MainWindow
         {
             _programOutWindow = new ProgramOutWindow();
             _programOutWindow.ClosedExternally += OnProgramOutClosedExternally;
+            _programOutWindow.WallToggleRequested += ToggleWallQuick;
         }
         _programOutWindow.ShowFullscreenOn(screen);
 
@@ -120,6 +121,7 @@ public partial class MainWindow
         _logger?.Info($"[Output] program-out on {screen.DeviceName} {screen.Bounds.Width}x{screen.Bounds.Height} res={width}x{height}");
         StatusText.Text = $"Status: PROGRAM OUT → {screen.DeviceName} ({width}x{height})";
         RefreshProgramOutPanel();
+        RefreshGoLiveBtn();
     }
 
     /// <summary>Display topology changed (hot-plug / resolution / arrangement):
@@ -219,6 +221,7 @@ public partial class MainWindow
             _project.MarkDirty("program-out");
         }
         RefreshProgramOutPanel();
+        RefreshGoLiveBtn();
     }
 
     /// <summary>Apply persisted program_out settings (startup + project load)
@@ -374,38 +377,70 @@ public partial class MainWindow
             ProgramOutSectionExp.IsExpanded = true;
     }
 
-    private void WallBtn_Click(object sender, RoutedEventArgs e) => WallShaders_Click(sender, e);
+    private void WallBtn_Click(object sender, RoutedEventArgs e) => ToggleWallQuick();
 
-    private void GoLiveBtn_Click(object sender, RoutedEventArgs e)
+    private void GoLiveBtn_Click(object sender, RoutedEventArgs e) => ToggleProjectorFullscreen();
+
+    private void ToggleProjectorFullscreen()
     {
-        if (_output == null) return;
-        if (_output.IsFullscreen)
+        if (_project == null || _render == null) return;
+        var next = new WallPresentation(_project.Current.Wall.Enabled && _project.Current.Wall.Quadrants, _programOutWindow != null).ToggleFullscreen();
+        if (!next.External)
         {
-            _output.Apply(0, false);
-            StatusText.Text = "Status: preview no console";
+            CloseProgramOut();
+            StatusText.Text = "Saída em tela cheia encerrada. A prévia continua no console.";
         }
         else
         {
-            var target = _output.ScreensCount > 1 ? 1 : 0;
-            _output.Apply(target, true);
-            StatusText.Text = $"Status: LIVE output screen {target}";
+            var target = DefaultWallTarget();
+            // On a single display, fullscreen is an explicit user action.
+            // The output accepts Escape/F11 to return to the console.
+            if (target < 0)
+            {
+                var screens = System.Windows.Forms.Screen.AllScreens;
+                if (screens.Length == 1) target = 0;
+            }
+            if (target < 0)
+            {
+                StatusText.Text = "Selecione uma tela em Ajustes de saída para abrir a tela cheia.";
+                WallShaders_Click(this, new RoutedEventArgs());
+                return;
+            }
+            var po = _project.Current.ProgramOut;
+            po.Enabled = true;
+            OpenProgramOut(target, po.Width, po.Height);
+            if (System.Windows.Forms.Screen.AllScreens.Length == 1) _programOutWindow?.Activate();
         }
         RefreshGoLiveBtn();
-        _logger?.Info($"[Output] go-live toggle fullscreen={_output.IsFullscreen} screen={_output.RequestedScreen}");
+    }
+
+    private void ToggleWallQuick()
+    {
+        if (_project == null || _render == null) return;
+        var wall = _project.Current.Wall;
+        var target = DefaultWallTarget();
+        var next = new WallPresentation(wall.Enabled && wall.Quadrants, _programOutWindow != null)
+            .ToggleMosaic(target >= 0);
+        // Activating Wall uses the selected external display when available.
+        // Deactivating it keeps an already open output in single-image mode.
+        ApplyWallPresentation(next.Mosaic, next.External, target);
+        RefreshGoLiveBtn();
+        StatusText.Text = next.Mosaic
+            ? (_programOutWindow != null ? "Video Wall 2×2 ativo na saída." : "Video Wall 2×2 ativo na prévia. Escolha uma saída em Ajustes.")
+            : "Video Wall desligado. Composição única ativa.";
     }
 
     private void RefreshGoLiveBtn()
     {
-        if (GoLiveBtn == null || GoLiveText == null) return;
-        var live = _output?.IsFullscreen == true && !_output.WallActive;
-        // O botão é uma AÇÃO, não um modo: quando a saída está no projetor
-        // ele diz VOLTAR. "PREVIEW" aqui fazia o operador pensar que existia
-        // uma cena de preview separada da composition.
-        GoLiveText.Text = live ? "VOLTAR" : "GO LIVE";
-        GoLiveBtn.ToolTip = live
-            ? "Voltar: encerra a tela cheia e deixa a COMPOSITION só no console. [F11 alterna]"
-            : "GO LIVE: envia a COMPOSITION ao projetor (tela 2 se houver; senão tela 1). O PREVIEW fica no console. [F11 alterna]";
-        GoLiveBtn.Style = (Style)FindResource(live ? "SegBtn" : "SegBtnOn");
+        if (GoLiveBtn == null || GoLiveText == null || WallBtn == null || WallBtnText == null) return;
+        var live = _programOutWindow != null;
+        var wall = _project?.Current.Wall is { Enabled: true, Quadrants: true };
+        GoLiveText.Text = live ? "Sair da tela cheia" : "Tela cheia";
+        GoLiveBtn.ToolTip = live ? "Fecha a saída dedicada [F11]" : "Abre a saída dedicada na tela selecionada [F11]";
+        GoLiveBtn.Style = (Style)FindResource(live ? "SegBtnOn" : "SegBtn");
+        WallBtnText.Text = wall ? "Wall 2×2 ligado" : "Wall 2×2 desligado";
+        WallBtn.Style = (Style)FindResource(wall ? "SegBtnOn" : "PanelBtn");
+        WallBtn.ToolTip = wall ? "Desliga o mosaico e mostra a composição única [W]" : "Liga o mosaico 2×2 [W]";
     }
 
     private void PanicBtn_Click(object sender, RoutedEventArgs e) => PanicAll();

@@ -961,3 +961,7 @@ Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
 ## 💡 Sugestões — Operação do Video Wall
 
 - Exibir miniaturas das fontes e dos shaders nos cartões quando houver orçamento de GPU para prévias adicionais.
+
+## 💡 Sugestões — Controles de saída
+
+- Exibir o nome da tela física junto ao indicador de saída ativa quando houver muitos monitores.

@@ -26,10 +26,18 @@ public partial class ProgramOutWindow : Window
     /// <summary>Raised when the window is closed by the OS/user — the owner
     /// uses it to disable program output cleanly.</summary>
     public event Action? ClosedExternally;
+    public event Action? WallToggleRequested;
 
     protected override void OnPreviewKeyDown(System.Windows.Input.KeyEventArgs e)
     {
-        if (e.Key == System.Windows.Input.Key.Escape)
+        if (e.Key == System.Windows.Input.Key.W && System.Windows.Input.Keyboard.Modifiers == System.Windows.Input.ModifierKeys.None)
+        {
+            e.Handled = true;
+            if (!e.IsRepeat) WallToggleRequested?.Invoke();
+            return;
+        }
+        if (e.Key == System.Windows.Input.Key.F11 && e.IsRepeat) { e.Handled = true; return; }
+        if (e.Key is System.Windows.Input.Key.Escape or System.Windows.Input.Key.F11)
         {
             e.Handled = true;
             ClosedExternally?.Invoke();

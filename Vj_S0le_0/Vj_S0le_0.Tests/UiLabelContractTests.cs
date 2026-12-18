@@ -242,9 +242,8 @@ public class UiLabelContractTests
             Assert.Contains($"ShowHelp({section})", cs);
         }
 
-        // GO LIVE é uma ação: quando a saída já está no projetor, o botão
-        // oferece VOLTAR — nunca "PREVIEW" como se fosse outro destino.
-        Assert.Contains("GoLiveText.Text = live ? \"VOLTAR\"", cs);
+        Assert.Contains("GoLiveText.Text = live ? \"Sair da tela cheia\" : \"Tela cheia\"", cs);
+        Assert.Contains("WallBtnText.Text = wall ? \"Wall 2×2 ligado\"", cs);
     }
 
     [Fact]

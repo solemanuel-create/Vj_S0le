@@ -1913,3 +1913,10 @@ Nenhum código externo foi incorporado.
 - [Microsoft — MediaFrameReader](https://learn.microsoft.com/en-us/windows/apps/develop/camera/process-media-frames-with-mediaframereader) descreve captura por leitor e compartilhamento somente leitura. A seleção reutiliza o módulo de câmera existente.
 - [Resolume — Screens](https://resolume.com/support/en/screens) descreve saídas independentes e sua ativação. [Slice Routing](https://resolume.com/support/en/slice-routing) descreve o roteamento de fontes para regiões.
 - [OBS Studio — obs-scene.c](https://github.com/obsproject/obs-studio/blob/master/libobs/obs-scene.c) mantém visibilidade por item de cena. [Discussão sobre roteamento 1 HDMI para processador](https://www.reddit.com/r/resolume/comments/1gy7jbt/1_main_screen_and_2_side_wings_over_1_hdmi_to_1/) reforça a necessidade de identificar regiões em uma saída compartilhada.
+
+## 2026-12-18 — Atalhos de saída
+
+- [Microsoft — PreviewKeyDown](https://learn.microsoft.com/en-us/dotnet/api/system.windows.input.keyboard.previewkeydown) descreve o evento de entrada antes do tratamento pelo controle. O console usa esse evento para os atalhos.
+- [Microsoft — eventos roteados](https://learn.microsoft.com/en-us/dotnet/framework/wpf/advanced/marking-routed-events-as-handled-and-class-handling) explica a marcação de eventos tratados. Os atalhos consumidos são marcados como tratados.
+- [OBS projector hotkeys](https://github.com/DavidKMagnus/projector-hotkeys) mostra atalhos dedicados a projetores. [Discussão do OBS](https://github.com/obsproject/obs-studio/discussions/6294) reúne pedidos de operação por atalhos.
+- [Resolume — saída](https://resolume.com/support/en/6/output-setup) separa a configuração de saída da composição. [Atalhos](https://resolume.com/index.php/support/en/shortcuts) documenta controles de operação. O projeto conserva a saída dedicada existente.

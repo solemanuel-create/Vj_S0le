@@ -865,3 +865,9 @@ Historico de mudancas no formato Keep a Changelog.
 - Painel único acessível pela barra, menu e tecla W para saída única, prévia e mosaico 2×2.
 - Identificação numerada, solo e ligação por área. Cada área aceita câmera, vídeo, imagem ou cena do projeto, com shader independente.
 - A saída externa pode ser direcionada ao display Windows escolhido. As áreas desativadas ficam pretas no splitter.
+
+### 2026-12-18 — [IA-codex] Controles diretos de saída
+
+- W alterna o Wall 2×2, F11 alterna a saída dedicada e a barra mostra os estados atuais.
+- Ajustes mantém a escolha da tela e os controles de shader por área. A saída aceita W, F11 e Esc.
+- Testes cobrem as transições de mosaico e tela cheia.

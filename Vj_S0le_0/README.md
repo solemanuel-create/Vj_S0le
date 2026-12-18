@@ -1109,3 +1109,11 @@ O repositorio roda **GitHub Actions** (`.github/workflows/ci.yml`) em todo push 
 6. **Saída única** envia a composição inteira ao display escolhido. **Desligar saída externa** fecha a janela de saída e mantém a prévia disponível.
 
 Um splitter apresenta uma única saída ao Windows. As áreas pretas não desligam a alimentação dos monitores ou do projetor. Para retornar de uma saída na tela principal, clique na saída e pressione Esc. Câmeras USB e Kinect podem disputar o mesmo barramento.
+
+## Operação rápida — tela cheia e Video Wall
+
+- **Tela cheia** na barra superior ou **F11** abre a saída dedicada na tela selecionada. Pressione F11 ou Esc na saída para voltar. Com uma única tela, a saída ocupa essa tela.
+- **Wall 2×2** na barra ou **W** alterna o mosaico. Com uma tela externa disponível, ativar o Wall envia o mosaico para ela. Desativar o Wall mantém a saída aberta com a composição única.
+- **Ajustes** abre a seleção da tela do Windows e os controles de fonte, shader, ligar/desligar e solo de cada área. Selecione a tela desejada antes de usar F11.
+- O splitter recebe uma saída do Windows. Desligar uma área no Wall deixa essa região preta. Para usar apenas o projetor, escolha sua saída em Ajustes e mantenha o Wall desligado. Para usar apenas uma região do splitter, ative Solo na área desejada.
+- **Shift+F11** alterna a tela cheia da interface. Em uma única tela, F11 ou Esc na saída retorna ao console.

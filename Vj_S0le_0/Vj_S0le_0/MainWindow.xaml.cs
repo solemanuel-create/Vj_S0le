@@ -318,16 +318,24 @@ public partial class MainWindow : System.Windows.Window
 
     private void MainWindow_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
-        if (e.Key == System.Windows.Input.Key.F11 && _output != null)
+        if (e.Key == System.Windows.Input.Key.F11 && _project != null)
         {
-            _output.ToggleFullscreen();
+            if (!e.IsRepeat)
+            {
+                if ((System.Windows.Input.Keyboard.Modifiers & System.Windows.Input.ModifierKeys.Shift) != 0)
+                    _output?.ToggleFullscreen();
+                else ToggleProjectorFullscreen();
+            }
             e.Handled = true;
             return;
         }
 
-        if (e.Key == System.Windows.Input.Key.W && _output != null && _project != null)
+        if (e.Key == System.Windows.Input.Key.W && _project != null
+            && System.Windows.Input.Keyboard.Modifiers == System.Windows.Input.ModifierKeys.None
+            && System.Windows.Input.Keyboard.FocusedElement is not System.Windows.Controls.Primitives.TextBoxBase
+            && System.Windows.Input.Keyboard.FocusedElement is not System.Windows.Controls.ComboBox)
         {
-            if (!e.IsRepeat) WallShaders_Click(this, new RoutedEventArgs());
+            if (!e.IsRepeat) ToggleWallQuick();
             e.Handled = true;
             return;
         }

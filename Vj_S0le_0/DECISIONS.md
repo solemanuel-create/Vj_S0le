@@ -2117,3 +2117,7 @@ Cada célula armazena o nome relativo de um shader da biblioteca. Uma escolha va
 ## 2026-12-18 — Operação unificada de saída
 
 O painel diferencia displays reconhecidos pelo Windows e áreas do splitter. Cada área guarda fonte, shader e visibilidade no projeto. Solo preserva as marcações das outras áreas. A saída única usa a composição normal. O desligamento de uma área envia preto, pois o aplicativo não controla a alimentação dos displays. Fontes abertas exclusivamente pelo wall são liberadas quando deixam de ser usadas.
+
+## 2026-12-18 — Ações diretas de saída
+
+W alterna o mosaico e F11 alterna a janela de saída dedicada. Ajustes abre a configuração de telas e shaders. A saída existente permanece aberta ao desligar o mosaico. Em uma única tela, F11 abre a saída na tela principal e permite voltar por F11 ou Esc. Shift+F11 preserva a tela cheia da interface. Essa separação mantém a operação acessível durante a apresentação.

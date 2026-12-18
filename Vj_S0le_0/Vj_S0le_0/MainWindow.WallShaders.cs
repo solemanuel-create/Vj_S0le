@@ -95,6 +95,7 @@ public partial class MainWindow
             OpenProgramOut(target, po.Width, po.Height);
         }
         else if (_programOutWindow != null) CloseProgramOut();
+        RefreshGoLiveBtn();
         _project.MarkDirty("wall-presentation");
         _wallPanelSig = "";
         RefreshWallPanel();
@@ -190,6 +191,13 @@ public partial class MainWindow
         target.SelectionChanged += (_, _) =>
         {
             _wallTarget = target.SelectedIndex - 1;
+            if (_wallTarget >= 0 && _wallTarget < screens.Length && _project != null)
+            {
+                var po = _project.Current.ProgramOut;
+                po.Screen = _wallTarget;
+                po.ScreenDevice = screens[_wallTarget].DeviceName;
+                _project.MarkDirty("program-out-target");
+            }
             if (_programOutWindow != null)
                 ApplyWallPresentation(mosaic, _wallTarget >= 0, _wallTarget);
         };
