@@ -785,3 +785,10 @@ Historico de mudancas no formato Keep a Changelog.
 - Adicionado `Vj_S0le_0/ShaderLibrary/audio-trio-reactive.fs`: contrato audio completo, limiares calibrados pela sonda real (LOW 0.11->0.62 baixo; MID 0.10->0.62 guitarra; HI 0.025->0.26 ataque/piano), baixo = pulso/ondas/quente, guitarra = lamelas verdes, piano/onset = faiscas/azul, silencio = floor 0.02.
 - Adicionado projeto exemplo `exemplo-shader-trio-reativo.vjs0le.json` com `shader.enabled=true`, generativo e lighting desligados para teste isolado; exemplo DMX aprovado intacto (nenhuma mudanca em DMX/Lumikit, render C#, audio C#).
 - Documentado em README.md, AI_HANDOFF.md, DECISIONS.md, REFERENCES.md. Validacao: dotnet test Release 228/228; --smoke-shader ok; compile real `compile ok audio-trio-reactive.fs`.
+
+## [IA-opencode] 2026-12-18 - Diagnóstico cirúrgico e plano de fechamento
+- Adicionado `DIAGNOSTICO_2026-12-18.md`: fases 0–22 mapeadas, pendências separadas por tipo/prioridade, estruturas incompletas e plano de fatias reversíveis.
+- Referências de VJ consultadas e registradas em `REFERENCES.md` (Resolume Effects/Composition/Layers/Vocabulary e VJ Academy effect stacks).
+- Proposta registrada em `AI_HANDOFF.md` (Sugestões): validar P1-1 (S/G e tela branca) antes de P1-2 (FX por camada); corrigir divergências de docs e duplicidade da Fase 16.
+- Não houve alteração de código, shaders, DMX/Lighting ou projeto do usuário.
+

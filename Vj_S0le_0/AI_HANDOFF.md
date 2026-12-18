@@ -806,3 +806,9 @@ Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
 - WIP aplicado: combo `FX DA LAYER` visível em cada linha de fonte; opção sem shader explícita; tag da linha identifica mídia; combo sincroniza a seleção para ajustes do inspector sem reconstruir a linha durante a interação; cabeçalho diz `FRENTE NO TOPO`; texto separa FX local do FX GLOBAL.
 - Regra UX confirmada em Resolume: efeito pode ser atribuído diretamente à layer e efeito de composição opera após a mixagem; fonte em `REFERENCES.md`, decisão em ADR-018.
 - Verificado nesta rodada: build Release sem avisos; suíte Release 228/228; app aberto na aba MAPA e seletor `FX DA LAYER` visível junto à linha da mídia em inspeção visual. Atribuição por camada pode ser validada pelo artista escolhendo um modo no combo da linha. Não tocou vídeo/DMX ou renderer.
+
+### 2026-12-18 — `[IA-opencode]` diagnóstico cirúrgico (somente leitura + documento)
+- Entregável: `DIAGNOSTICO_2026-12-18.md` com mapa das fases 0–22, inventário por tipo/prioridade (P0/P1/P2), causa de S vs G e plano de fatias reversíveis. **Nenhum código/dado de jogo alterado**; WIP do usuário em `exemplo-shader-trio-reativo.vjs0le.json` + `projects/backups/` preservado.
+- Verificação: `HEAD=origin/main=99e1595`; build Debug 0/0; testes Release **244/244**.
+- **Sugestão prioritária:** fechar P1-1 validando no Release atual o bug da tela branca (já corrigido em `cfe4f5f` e `07dce4b`) antes de abrir P1-2 (FX/Shaders como camadas).
+- **Conflito documental a resolver:** `ROADMAP.md` tem duas "Fase 16" (Iluminação e FX/Shaders como camadas); `AGENTS.md` diz 133 testes; `README.md` cita 228; `AI_HANDOFF.md` abre com 117 e mantém WIP antigo como não commitado. Requer fatia de docs com commit separado.
