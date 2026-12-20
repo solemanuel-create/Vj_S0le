@@ -295,8 +295,8 @@ float gnoise(vec2 p){
 }
 float gfbm(vec2 p){ float v=0.0,a=0.5; for(int i=0;i<5;i++){ v+=a*gnoise(p); p=p*2.03+vec2(17.3,9.1); a*=0.55; } return v; }
 // Hand tracking (Fase 24.2): retangulo controlado pelo dedo indicador —
-// centro na ponta, tamanho ~ abertura da mao (pinch fecha = pequeno),
-// rotacao ~ angulo do dedo. Glow radial mantido como nucleo.
+// centro na ponta, raio ~ abertura da mao (pinch fecha = pequeno).
+// Fase 24.7: retangulo -> esfera (controle futurista); ang nao usado.
 vec3 fingerHand(vec2 fp, float ang, float pinch, float on, vec3 col, float ar, vec2 fc){
   if (on < 0.5) return vec3(0.0);
   vec2 d = (fc - fp) * vec2(ar, 1.0);
@@ -305,46 +305,35 @@ vec3 fingerHand(vec2 fp, float ang, float pinch, float on, vec3 col, float ar, v
   float glow = smoothstep(0.09, 0.0, dist) * (0.55 + 0.45 * pinch) * pulse;
   vec3 acc = col * glow;
   float open = clamp(1.0 - pinch, 0.0, 1.0);
-  float size = 0.025 + open * 0.15;
-  vec2 rd = rot2(d, -ang);
-  vec2 b = vec2(size, size * 0.55);
-  vec2 q = abs(rd) - b;
-  float sd = length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0);
-  float edge = smoothstep(0.016, 0.004, abs(sd));
+  float rad = 0.022 + open * 0.075;
+  float sd = dist - rad;
+  float edge = smoothstep(0.012, 0.003, abs(sd));
   acc += col * edge * (0.45 + 0.55 * open);
   return acc;
 }
-// Fase 24.3 — mascara interna do retangulo (mesma formula do fingerHand,
-// com leve inset para a borda glow do shader continuar visivel).
-float fingerInside(vec2 fc, vec2 fp, float ang, float open, float on, float ar){
+// Fase 24.7 — mascara circular da esfera (mesmo raio do fingerHand).
+float fingerInside(vec2 fc, vec2 fp, float open, float on, float ar){
   if (on < 0.5) return 0.0;
   vec2 d = (fc - fp) * vec2(ar, 1.0);
-  float size = (0.025 + open * 0.15) * 0.82;
-  vec2 rd = rot2(d, -ang);
-  float cr = min(size * 0.30, 0.010);
-  vec2 q = abs(rd) - vec2(size, size * 0.55) + cr;
-  float sd = length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - cr;
-  return 1.0 - smoothstep(-0.006, 0.006, sd);
+  float rad = 0.022 + open * 0.075;
+  return 1.0 - smoothstep(rad - 0.012, rad + 0.002, length(d));
 }
-// fingerGlow agora recebe col por referencia: dentro do retangulo o
-// video da webcam (u_video no mesmo ponto de tela — janela no dedo)
-// substitui o fundo; fora continua o glow/borda aditivo de sempre.
+// fingerGlow: composicao INVERTIDA (Fase 24.7) — a camera
+// (u_finger_video = HD User Facing, fallback u_video) e' a base em tela
+// cheia e o generativo aparece DENTRO da esfera do dedo; fora fica a
+// camera + glow/borda aditivo das esferas.
 void fingerGlow(inout vec3 col){
   vec2 fc = gl_FragCoord.xy / max(u_resolution, vec2(1.0));
   float ar = u_resolution.x / max(u_resolution.y, 1.0);
   if (u_video_on > 0.5 || u_finger_video_on > 0.5)
   {
+    vec3 cam = u_finger_video_on > 0.5 ? texture2D(u_finger_video, clamp(fc, 0.001, 0.999)).rgb
+                                     : texture2D(u_video, clamp(fc, 0.001, 0.999)).rgb;
     float openL = clamp(1.0 - u_finger_pinch_l, 0.0, 1.0);
     float openR = clamp(1.0 - u_finger_pinch_r, 0.0, 1.0);
-    float m = fingerInside(fc, vec2(u_finger_lx,u_finger_ly), u_finger_ang_l, openL, u_finger_l_on, ar)
-            + fingerInside(fc, vec2(u_finger_rx,u_finger_ry), u_finger_ang_r, openR, u_finger_r_on, ar);
-    if (m > 0.001)
-    {
-      vec2 fuv = vec2(mix(fc.x, 1.0 - fc.x, u_finger_flip), fc.y);
-      vec3 fvx = u_finger_video_on > 0.5 ? texture2D(u_finger_video, clamp(fuv, 0.001, 0.999)).rgb
-                                        : texture2D(u_video, clamp(fuv, 0.001, 0.999)).rgb;
-      col = mix(col, fvx, clamp(m, 0.0, 1.0) * 0.94);
-    }
+    float m = fingerInside(fc, vec2(u_finger_lx,u_finger_ly), openL, u_finger_l_on, ar)
+            + fingerInside(fc, vec2(u_finger_rx,u_finger_ry), openR, u_finger_r_on, ar);
+    col = mix(cam, col, clamp(m, 0.0, 1.0));
   }
   col += fingerHand(vec2(u_finger_lx,u_finger_ly), u_finger_ang_l, u_finger_pinch_l, u_finger_l_on, vec3(0.35,0.85,1.0), ar, fc)
        + fingerHand(vec2(u_finger_rx,u_finger_ry), u_finger_ang_r, u_finger_pinch_r, u_finger_r_on, vec3(1.0,0.55,0.15), ar, fc);

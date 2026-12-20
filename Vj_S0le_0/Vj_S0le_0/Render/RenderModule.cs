@@ -4911,30 +4911,31 @@ void main()
         }
     }
 
-    /// <summary>Mini-retângulos rotacionados nas pontas dos dedos
-    /// médio/anelar/mínimo estendidos (sat[i*3..] = x,y,ang y-up; mask bit
-    /// i). Mesma linguagem visual do retângulo principal, ~55% do tamanho.</summary>
+    /// <summary>Marcadores nas pontas dos dedos médio/anelar/mínimo
+    /// estendidos (sat[i*3..] = x,y,ang y-up; mask bit i). Fase 24.7:
+    /// quadrados -> CÍRCULOS, mesma linguagem das esferas do shader.</summary>
     private static void DrawSatellites(OpenGL gl, float[]? sat, int mask, float ar,
         float r, float g, float b)
     {
         if (sat == null) return;
-        const float hw = 0.030f, hh = 0.016f;
+        const int seg = 10;
+        // rx/ry em NDC: mesmo tamanho visual do quad anterior (hw=0.030,
+        // hh=0.016 no espaço fx) compensando o aspect.
+        var crx = 0.060f / ar;
+        var cry = 0.032f;
         for (var f = 0; f < 3; f++)
         {
             if (((mask >> f) & 1) == 0) continue;
             var si = f * 3;
-            var fx = sat[si]; var fy = sat[si + 1]; var ang = sat[si + 2];
-            var c = (float)Math.Cos(ang); var sn = (float)Math.Sin(ang);
+            var cx = (sat[si] - 0.5f) * 2f;
+            var cy = (sat[si + 1] - 0.5f) * 2f;
             gl.Color(r * 0.7f, g * 0.7f, b * 0.7f, 0.9f);
-            gl.Begin(OpenGL.GL_QUADS);
-            for (var k = 0; k < 4; k++)
+            gl.Begin(OpenGL.GL_TRIANGLE_FAN);
+            gl.Vertex(cx, cy);
+            for (var s = 0; s <= seg; s++)
             {
-                var sx = (k == 1 || k == 2) ? hw : -hw;
-                var sy = k >= 2 ? hh : -hh;
-                var rx = sx * c - sy * sn;
-                var ry = sx * sn + sy * c;
-                gl.Vertex((fx - 0.5f) * 2f + rx * 2f / ar,
-                          (fy - 0.5f) * 2f + ry * 2f);
+                var a = s * (float)(Math.PI * 2.0 / seg);
+                gl.Vertex(cx + (float)Math.Cos(a) * crx, cy + (float)Math.Sin(a) * cry);
             }
             gl.End();
         }

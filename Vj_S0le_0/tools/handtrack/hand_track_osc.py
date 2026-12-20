@@ -132,7 +132,11 @@ def main() -> int:
                     help="espelha x (quando a preview e' espelhada)")
     ap.add_argument("--model", default=str(DEFAULT_MODEL))
     ap.add_argument("--min-detection", type=float, default=0.5)
-    ap.add_argument("--min-tracking", type=float, default=0.5)
+    # Fase 24.7: min-tracking 0.5 -> 0.4 — o threshold de presenca/tracking
+    # derrubava a 2a mao quando ela estava menor/distante ("so reconhece
+    # uma"). 0.4 e' o valor que o ecossistema MediaPipe usa p/ recall de
+    # multi-mao; custo = um pouco mais de jitter em maos limítrofes.
+    ap.add_argument("--min-tracking", type=float, default=0.4)
     args = ap.parse_args()
 
     model_path = ensure_model(Path(args.model))

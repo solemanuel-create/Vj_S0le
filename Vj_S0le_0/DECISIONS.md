@@ -2223,3 +2223,17 @@ Renderizar uma imagem estática de 160×90 por shader em FBO compartilhado, com 
 **Consequências:** sidecar e app devem ser atualizados juntos (mesmo repositório, mas processos separados); validação visual pendente inclui confirmar 2 mãos simultâneas e o visual dos cantos arredondados. `fingerInside` continua puro SDF — testes de contrato GLSL passam (sem funções aninhadas).
 
 **Status:** Aceito (validação visual pendente).
+
+## 2026-12-20 — Fase 24.7: esferas de controle + composição invertida
+
+**Contexto:** pedido explícito do usuário após ver a Fase 24.6: "trocar os retângulos por esferas que capturem os dedos como controles futuristas que mudam de shader; inverter o efeito — o retângulo fica com o shader e fora dele o vídeo da HD User Facing; coerência estética". Referência pesquisada: ecossistema TouchDesigner/MediaPipe usa **esferas/campos suaves nas pontas dos dedos** como controles visuais (metaballs, fingertip spheres) — a esfera é a forma canônica, não o retângulo.
+
+**Decisão:** (a) `fingerInsideF`/`fingerInside` (11 `.fs` + generativo) viram SDF circular `rad = 0.022 + open*0.075` — raio proporcional à abertura da mão (pinch fecha = esfera pequena); o `ang` do dedo deixa de ter efeito visual (esfera não rotaciona — simplificação aceita). (b) Glow inline dos `.fs` e `fingerHand` do generativo: box SDF → `sd = length(d) - rad` com o MESMO raio da máscara — anel de glow exatamente na borda da esfera. (c) **Composição invertida:** `fingerVideo`/`fingerGlow` fazem `col = mix(cam, col, m)` — `cam` = `u_finger_video` (câmera de tracking) com fallback `u_video`; a câmera vira base fullscreen e o shader só aparece dentro das esferas. (d) Satélites C# (`DrawSatellites`) de quads rotacionados para `GL_TRIANGLE_FAN` — mesma linguagem circular. (e) `min_tracking` do sidecar 0.5→0.4 para recall da 2ª mão.
+
+**Alternativas rejeitadas:** (a) manter retângulo com cantos arredondados — rejeitado pelo usuário ("carece de coerência estética"); (b) esfera com rotação sutil do `ang` (ex.: highlight móvel) — complexidade sem ganho claro; glow radial já dá vida; (c) toggle para voltar ao modo "vídeo dentro do retângulo" — o usuário pediu inversão definitiva; se quiserem os dois, é candidato a setting `tracking.finger_mode` (registrado como sugestão); (d) boost de saturação dentro da esfera — deixado como melhoria futura (shader escuro fica discreto).
+
+**Trade-offs:** `u_finger_flip` perde efeito (não se aplica à base fullscreen — `tracking.mirror` cobre espelhamento); `u_finger_ang_*` continua sendo enviado mas não influencia a esfera; custo GLSL idêntico (uma `length()` a menos que o box SDF). A câmera agora é sempre visível quando há vídeo — shaders que já usavam `u_video`/`u_cam_on` internamente seguem coerentes (a base é a mesma textura).
+
+**Consequências:** validação visual pendente — confirmar esfera bonitando, transição shader↔câmera na borda, e 2 mãos. `isf-gradient.isf` segue sem bloco de dedo (pendência anterior).
+
+**Status:** Aceito (validação visual pendente).

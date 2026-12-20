@@ -94,18 +94,17 @@ vec3 fxHue(vec3 c, float a)
 
 vec2 rot2(vec2 p, float a){ float c=cos(a), s=sin(a); return vec2(c*p.x-s*p.y, s*p.x+c*p.y); }
 
-// Fase 24.3 — video da webcam dentro do retangulo do dedo: mesma mascara
-// interna do bloco finger (inset p/ a borda glow continuar visivel).
-// u_video_on < 0.5 = sem camada de midia -> so' o glow de sempre.
-float fingerInsideF(vec2 fc, vec2 fp, float ang, float open, float on, float ar){
+// Fase 24.7 — esferas de controle no dedo + composicao INVERTIDA:
+// a camera (u_finger_video = HD User Facing, fallback u_video) vira a
+// base em tela cheia e o shader aparece DENTRO da esfera que segue a
+// ponta do indicador (SDF circular; abertura da mao = tamanho da esfera).
+// Sem video -> shader cheio de sempre (early return). u_finger_flip nao
+// se aplica a base fullscreen — para espelhar a camera use tracking.mirror.
+float fingerInsideF(vec2 fc, vec2 fp, float open, float on, float ar){
     if (on < 0.5) return 0.0;
     vec2 d = (fc - fp) * vec2(ar, 1.0);
-    float size = (0.025 + open * 0.15) * 0.82;
-    vec2 rd = rot2(d, -ang);
-    float cr = min(size * 0.30, 0.010);
-    vec2 q = abs(rd) - vec2(size, size * 0.55) + cr;
-    float sd = length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - cr;
-    return 1.0 - smoothstep(-0.006, 0.006, sd);
+    float rad = 0.022 + open * 0.075;
+    return 1.0 - smoothstep(rad - 0.012, rad + 0.002, length(d));
 }
 void fingerVideo(inout vec3 col){
     if (u_video_on < 0.5 && u_finger_video_on < 0.5) return;
@@ -113,13 +112,11 @@ void fingerVideo(inout vec3 col){
     float ar = u_resolution.x / max(u_resolution.y, 1.0);
     float openL = clamp(1.0 - u_finger_pinch_l, 0.0, 1.0);
     float openR = clamp(1.0 - u_finger_pinch_r, 0.0, 1.0);
-    float m = fingerInsideF(fc, vec2(u_finger_lx,u_finger_ly), u_finger_ang_l, openL, u_finger_l_on, ar)
-            + fingerInsideF(fc, vec2(u_finger_rx,u_finger_ry), u_finger_ang_r, openR, u_finger_r_on, ar);
-    if (m <= 0.001) return;
-    vec2 fuv = vec2(mix(fc.x, 1.0 - fc.x, u_finger_flip), fc.y);
-    vec3 fvx = u_finger_video_on > 0.5 ? texture2D(u_finger_video, clamp(fuv, 0.001, 0.999)).rgb
-                                      : texture2D(u_video, clamp(fuv, 0.001, 0.999)).rgb;
-    col = mix(col, fvx, clamp(m, 0.0, 1.0) * 0.94);
+    vec3 cam = u_finger_video_on > 0.5 ? texture2D(u_finger_video, clamp(fc, 0.001, 0.999)).rgb
+                                     : texture2D(u_video, clamp(fc, 0.001, 0.999)).rgb;
+    float m = fingerInsideF(fc, vec2(u_finger_lx,u_finger_ly), openL, u_finger_l_on, ar)
+            + fingerInsideF(fc, vec2(u_finger_rx,u_finger_ry), openR, u_finger_r_on, ar);
+    col = mix(cam, col, clamp(m, 0.0, 1.0));
 }
 
 void main()
@@ -271,8 +268,8 @@ void main()
     float fxLum = dot(col, vec3(0.299, 0.587, 0.114));
     col = mix(vec3(fxLum), col, clamp(u_detail * 0.5 + 0.5, 0.2, 2.5));
     col = fxHue(col, (u_color - 0.5) * 2.0);
-    // Finger emitters (hand tracking OSC /vj/hand/lm): retangulo
-    // controlado pelo indicador — tamanho ~ abertura, rotacao ~ angulo.
+    // Finger emitters (hand tracking OSC /vj/hand/lm): esfera de
+    // controle na ponta do indicador — raio ~ abertura da mao.
     {
         vec2 fc = gl_FragCoord.xy / max(u_resolution, vec2(1.0));
         float ar = u_resolution.x / max(u_resolution.y, 1.0);
@@ -283,18 +280,12 @@ void main()
         vec2 dR = (fc - fpR) * vec2(ar, 1.0);
         float openL = clamp(1.0 - u_finger_pinch_l, 0.0, 1.0);
         float openR = clamp(1.0 - u_finger_pinch_r, 0.0, 1.0);
-        float sizeL = 0.025 + openL * 0.15;
-        float sizeR = 0.025 + openR * 0.15;
-        vec2 rdL = rot2(dL, -u_finger_ang_l);
-        vec2 rdR = rot2(dR, -u_finger_ang_r);
-        vec2 bL = vec2(sizeL, sizeL * 0.55);
-        vec2 bR = vec2(sizeR, sizeR * 0.55);
-        vec2 qL = abs(rdL) - bL;
-        vec2 qR = abs(rdR) - bR;
-        float sdL = length(max(qL, vec2(0.0))) + min(max(qL.x, qL.y), 0.0);
-        float sdR = length(max(qR, vec2(0.0))) + min(max(qR.x, qR.y), 0.0);
-        float edgeL = u_finger_l_on * smoothstep(0.016, 0.004, abs(sdL)) * (0.45 + 0.55 * openL);
-        float edgeR = u_finger_r_on * smoothstep(0.016, 0.004, abs(sdR)) * (0.45 + 0.55 * openR);
+        float radL = 0.022 + openL * 0.075;
+        float radR = 0.022 + openR * 0.075;
+        float sdL = length(dL) - radL;
+        float sdR = length(dR) - radR;
+        float edgeL = u_finger_l_on * smoothstep(0.012, 0.003, abs(sdL)) * (0.45 + 0.55 * openL);
+        float edgeR = u_finger_r_on * smoothstep(0.012, 0.003, abs(sdR)) * (0.45 + 0.55 * openR);
         float glowL = u_finger_l_on * smoothstep(0.09, 0.0, length(dL)) * (0.55 + 0.45 * u_finger_pinch_l) * pulse;
         float glowR = u_finger_r_on * smoothstep(0.09, 0.0, length(dR)) * (0.55 + 0.45 * u_finger_pinch_r) * (1.4 - 0.4 * pulse);
         col += vec3(0.35, 0.85, 1.00) * (glowL + edgeL);

@@ -2024,3 +2024,11 @@ Pedido: replicar o efeito do vídeo "Finger Tracking TouchDesigner VFX" (nichola
 | **Seeed Studio wiki — MediaPipe no reCamera** | Port real-world | Confirma que o palm model exige input ~192×192 e que o pipeline faz letterbox interno; pipeline real usa frames 640×480 para tracking — mesma ordem de grandeza adotada aqui. | https://wiki.seeedstudio.com/recamera_hand_gesture/ |
 | **TouchDesigner / MediaPipe Hands visualização** | Convenção VJ | Esqueleto de tracking nos VJs mostra joints (pontos) + bones (linhas) — os 21 landmarks como pontos pequenos + conexões, não só linhas. | (convenção observada nos projetos de referência; sem link único) |
 | **SDF rounded-box (iq)** | Técnica GLSL | `d = length(max(abs(p)-b+cr,0)) + min(max(q.x,q.y),0) - cr` é a forma padrão de cantos arredondados em SDF — aplicada em `fingerInside`/`fingerInsideF`. | https://iquilezles.org/articles/distfunctions2d/ |
+
+## 🖐️ Fase 24.7 — esferas de controle + composição invertida (2026-12-20)
+
+| Fonte | Tipo | O que foi observado | Link |
+|---|---|---|---|
+| **TouchDesigner — Viral: Hand-Tracked Metaballs** | Tutorial/comunidade | O efeito canônico de tracking visual são **esferas/campos suaves nas pontas dos dedos** (metaballs dirigidos por landmarks MediaPipe), não retângulos — valida a troca retângulo→esfera pedida pelo usuário. | https://yuazi.github.io/touchdesigner/08_trending_2026/viral---hand-tracked-metaballs |
+| **Omniesthesia (TD + MediaPipe)** | Projeto real | Gesture→visual coerente: fechar dedo = nota + ripple na ponta; push na câmera = swell — a esfera/controle reage ao estado do dedo (pinch/abertura), mesmo mapeamento `open→raio` adotado aqui. | https://github.com/lludingirra/omniesthesia |
+| **MediaPipe Hand Landmarker docs** | Documentação | `min_hand_presence_confidence`/`min_tracking_confidence` controlam recall vs jitter — base para baixar `min_tracking` 0.5→0.4 e recuperar a 2ª mão. | https://developers.google.com/edge/mediapipe/solutions/vision/hand_landmarker |

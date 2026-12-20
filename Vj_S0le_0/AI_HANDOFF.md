@@ -13,6 +13,14 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 | **Branch/Commits locais** | `main`; commits `[IA-devin]` da rodada: `db64aed`…`db87da7`, `fb9e9a9`, `643e0e5`, `5e1b9ca` + playlist (ver `git log`). Confirme com `git log` antes de continuar. |
 | **Status** | Build Debug+Release 0 avisos/0 erros; suíte **323/323** (Debug e Release). Zumbi PID 27224 eliminado em 2026-12-20 — `bin/Release` livre. **WIP do usuário preservado:** `Vj_S0le_0/projects/exemplo-shader-trio-reativo.vjs0le.json` (M) e `Vj_S0le_0/projects/backups/` (??) — não commitar. Seções abaixo são histórico por data; o estado vivo é `git status` + `DIAGNOSTICO_2026-12-18.md`. |
 
+### 2026-12-20 — `[IA-devin]` FASE 24.7: ESFERAS + COMPOSIÇÃO INVERTIDA + min_tracking 0.4
+
+- **Pedidos:** "não capta as duas mãos; vídeo da HD User Facing não aparece no retângulo; inverter o efeito — retângulo com shader, fora dele o vídeo; trocar retângulos por esferas como controles futuristas, com coerência estética".
+- **Implementado (GLSL, 12 blocos):** `fingerInsideF`/`fingerInside` → SDF circular `rad=0.022+open*0.075`; glow inline `.fs` e `fingerHand` generativo box→círculo; satélites C# quads→`GL_TRIANGLE_FAN`. **Inversão:** `fingerVideo`/`fingerGlow` agora fazem `col = mix(cam, col, m)` — câmera fullscreen como base, shader dentro da esfera. `u_finger_flip` ignorado na base (mirror = `tracking.mirror`). Sem vídeo → early return (shader cheio).
+- **2 mãos:** `--min-tracking` default 0.5→0.4 no sidecar (presença+tracking). Se ainda falhar: mãos sobrepostas/perto do borde do frame são limite físico do MediaPipe — documentado.
+- **Atenção p/ validação:** a esfera mostra o shader "cru" — shaders muito escuros ficam discretos dentro da esfera; se quiser mais presença, candidato = boost de saturação/bright dentro da máscara (não implementado).
+- **Verificado:** build Debug/Release 0/0, suíte 323/323. App+sidecar reiniciados.
+
 ### 2026-12-20 — `[IA-devin]` SONDA AO VIVO: esqueleto c/ círculos + diagnóstico "vídeo sumiu"
 
 - **Sonda:** screenshot da janela via `tools/probe_screen.ps1` (PrintWindow/CopyFromScreen) + análise CV em Python (máscaras de cor do esqueleto + erosão 3×3 p/ detectar blobs de junta). Script fica em `tools/` (não commitado se quiser manter local — commitado como ferramenta de diagnóstico).
