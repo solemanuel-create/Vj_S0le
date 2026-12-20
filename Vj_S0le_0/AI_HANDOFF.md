@@ -13,6 +13,12 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 | **Branch/Commits locais** | `main`; commits `[IA-devin]` da rodada: `db64aed`…`db87da7`, `fb9e9a9`, `643e0e5`, `5e1b9ca` + playlist (ver `git log`). Confirme com `git log` antes de continuar. |
 | **Status** | Build Debug+Release 0 avisos/0 erros; suíte **312/312**. `bin/Release` destravado (dotnet.exe elevados mortos via UAC). **WIP do usuário preservado:** `Vj_S0le_0/projects/exemplo-shader-trio-reativo.vjs0le.json` (M) e `Vj_S0le_0/projects/backups/` (??) — não commitar. Seções abaixo são histórico por data; o estado vivo é `git status` + `DIAGNOSTICO_2026-12-18.md`. |
 
+### 2026-12-20 — `[IA-devin]` CHAKANA v3.1: rana reconhecível
+
+- **Feedback:** "a rana não parece rana". Causa: olhos (y=0.30, r=0.135) ficavam DENTRO da silhueta do corpo (topo ~0.44) — sem domos salientes a figura lia como blob.
+- **Redesenho `frogSDF`:** torso largo (0.44×0.40), olhos-domos em (±0.185, 0.405) r=0.15 saltando acima da cabeça, focinho, braços rotacionados, coxas/pés mais abertos, boca 0.34. Referências: frog SDFs Jake Lem / ESSLab / shadertoy.
+- **Verificado:** `compile ok chakana.fs`; atenção: fps ~21 no app aberto (antes ~29) — se incomodar, otimizar SDF (smin/culling por mS).
+
 ### 2026-12-20 — `[IA-devin]` CHAKANA v3: degraus reais + Pachas sonoras + olho Tiwanaku
 
 - **Pedido:** "aprimorar só o shader CHAKANA". Pesquisa (regra de ouro): paper RIMCI 2025 (construção: 5 quadrados em cruz + quadrado dos pontos médios + círculo circunscrito, 20 ângulos retos), seiyaku.com (3 degraus = Hanan/Kay/Ukhu Pacha, 12 pontos, furo central = olho de deus), Wikipedia (qirus Tiwanaku com olho central), fotw (contorno zigzag de 12 segmentos).

@@ -105,61 +105,78 @@ vec2 frogSDF(vec2 p, float breathe, float blink, float croak, float throat,
 {
     vec2 best = vec2(1e9, 0.0);
 
-    // Body - tall plump ellipse, breathes with the bass.
-    vec2 pb = p - vec2(0.0, -0.02);
+    // Body - broad seated torso (wide shoulders, plump belly), breathes
+    // with the bass. Top edge ~y=0.36 leaves room for the eye domes.
+    vec2 pb = p - vec2(0.0, -0.04);
     pb.y /= breathe;
-    float dBody = sdEllipse(pb, vec2(0.40, 0.46));
+    float dBody = sdEllipse(pb, vec2(0.44, 0.40));
     best = dBody < best.x ? vec2(dBody, 0.0) : best;
+
+    // Snout bump between the eyes - tiny, body-colored.
+    float dSnout = sdCircle(p - vec2(0.0, 0.335), 0.035);
+    best = dSnout < best.x ? vec2(dSnout, 0.0) : best;
 
     // Throat sac - the frog's song: inflates with bass, pulses on mids.
     float throatS = throat * (0.75 + 0.25 * sin(p.y * 4.0));
-    vec2 pt = p - vec2(0.0, -0.30);
+    vec2 pt = p - vec2(0.0, -0.28);
     pt.y /= max(breathe * (1.0 + throat * 0.35), 0.2);
-    float dThroat = sdEllipse(pt, vec2(0.17 + throatS * 0.06, 0.14 + throatS * 0.07));
+    float dThroat = sdEllipse(pt, vec2(0.18 + throatS * 0.06, 0.14 + throatS * 0.07));
     best = dThroat < best.x ? vec2(dThroat, 6.0) : best;
 
-    // Folded hind legs - two haunch ellipses flaring at the base.
-    vec2 pl1 = p - vec2(-0.34, -0.52);
+    // Folded hind legs - wide haunches flaring at the base (frog stance).
+    vec2 pl1 = p - vec2(-0.40, -0.46);
     pl1.y /= breathe;
-    float dLeg1 = sdEllipse(pl1, vec2(0.20, 0.16));
+    float dLeg1 = sdEllipse(pl1, vec2(0.26, 0.17));
     best = dLeg1 < best.x ? vec2(dLeg1, 1.0) : best;
-    vec2 pl2 = p - vec2(0.34, -0.52);
+    vec2 pl2 = p - vec2(0.40, -0.46);
     pl2.y /= breathe;
-    float dLeg2 = sdEllipse(pl2, vec2(0.20, 0.16));
+    float dLeg2 = sdEllipse(pl2, vec2(0.26, 0.17));
     best = dLeg2 < best.x ? vec2(dLeg2, 1.0) : best;
 
     // Webbed feet - splayed tips at the bottom corners.
-    float dFoot1 = sdCircle(p - vec2(-0.46, -0.66), 0.11);
+    float dFoot1 = sdCircle(p - vec2(-0.56, -0.62), 0.12);
     best = dFoot1 < best.x ? vec2(dFoot1, 1.0) : best;
-    float dFoot2 = sdCircle(p - vec2(0.46, -0.66), 0.11);
+    float dFoot2 = sdCircle(p - vec2(0.56, -0.62), 0.12);
     best = dFoot2 < best.x ? vec2(dFoot2, 1.0) : best;
 
-    // Eyes - bulging circles up top; blink squashes them vertically.
-    vec2 pe1 = p - vec2(-0.155, 0.30);
+    // Front arms/hands - angled ellipses reaching toward the belly.
+    vec2 ph1 = p - vec2(-0.34, -0.26);
+    float a1 = 0.55;
+    vec2 pr1 = vec2(ph1.x * cos(a1) - ph1.y * sin(a1), ph1.x * sin(a1) + ph1.y * cos(a1));
+    float dHand1 = sdEllipse(pr1, vec2(0.11, 0.065));
+    best = dHand1 < best.x ? vec2(dHand1, 1.0) : best;
+    vec2 ph2 = p - vec2(0.34, -0.26);
+    vec2 pr2 = vec2(ph2.x * cos(a1) + ph2.y * sin(a1), -ph2.x * sin(a1) + ph2.y * cos(a1));
+    float dHand2 = sdEllipse(pr2, vec2(0.11, 0.065));
+    best = dHand2 < best.x ? vec2(dHand2, 1.0) : best;
+
+    // Eyes - BIG domes protruding ABOVE the head silhouette (the frog
+    // signature); blink squashes them vertically.
+    vec2 pe1 = p - vec2(-0.185, 0.405);
     pe1.y /= max(blink, 0.08);
-    float dEye1 = sdCircle(pe1, 0.135);
+    float dEye1 = sdCircle(pe1, 0.150);
     best = dEye1 < best.x ? vec2(dEye1, 2.0) : best;
-    vec2 pe2 = p - vec2(0.155, 0.30);
+    vec2 pe2 = p - vec2(0.185, 0.405);
     pe2.y /= max(blink, 0.08);
-    float dEye2 = sdCircle(pe2, 0.135);
+    float dEye2 = sdCircle(pe2, 0.150);
     best = dEye2 < best.x ? vec2(dEye2, 2.0) : best;
 
     // Pupils - dart with the highs (the frog "listens" to the treble).
-    vec2 dartOff = vec2(dart * 0.045, dart * 0.025);
-    vec2 pp1 = p - vec2(-0.155, 0.30) - dartOff;
+    vec2 dartOff = vec2(dart * 0.05, dart * 0.02);
+    vec2 pp1 = p - vec2(-0.185, 0.405) - dartOff;
     pp1.y /= max(blink, 0.08);
-    float dPup1 = sdCircle(pp1, 0.055);
+    float dPup1 = sdCircle(pp1, 0.060);
     best = dPup1 < best.x ? vec2(dPup1, 3.0) : best;
-    vec2 pp2 = p - vec2(0.155, 0.30) + dartOff;
+    vec2 pp2 = p - vec2(0.185, 0.405) + dartOff;
     pp2.y /= max(blink, 0.08);
-    float dPup2 = sdCircle(pp2, 0.055);
+    float dPup2 = sdCircle(pp2, 0.060);
     best = dPup2 < best.x ? vec2(dPup2, 3.0) : best;
 
     // Mouth - wide arc that OPENS on the mids (the croak).
-    float mouthOpen = 0.11 + croak * 0.09;
-    float mouthY = -0.02 - croak * 0.03;
-    float dMouth = sdEllipse(p - vec2(0.0, mouthY), vec2(0.30, mouthOpen));
-    if (abs(dMouth) < 0.025 + croak * 0.015 && p.y < 0.12)
+    float mouthOpen = 0.12 + croak * 0.10;
+    float mouthY = -0.05 - croak * 0.03;
+    float dMouth = sdEllipse(p - vec2(0.0, mouthY), vec2(0.34, mouthOpen));
+    if (abs(dMouth) < 0.028 + croak * 0.018 && p.y < 0.10)
         best = vec2(min(best.x, abs(dMouth) - 0.012), 4.0);
 
     // Spots - Moche dotted dorsum: grid of ochre dots clipped to the body.
