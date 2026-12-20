@@ -48,7 +48,9 @@ public static class HandLandmarkCore
         public float HandLeft, HandRight;   // abertura da mão (1-pinch)
         public float PinchLeft, PinchRight; // 0 = aberta, 1 = pinçada
         public int BlobCount;               // dedos estendidos (0..8)
+        public int ExtLeft, ExtRight;       // dedos estendidos por mao (0..4) — gesto punho
         public float TipLX, TipLY, TipRX, TipRY; // ponta do indicador (espaço GL)
+        public float IndexAngleL, IndexAngleR;   // angulo do indicador (rad, y-up GL)
     }
 
     /// <summary>Converte args OSC (float/double/int) para float[] flat;
@@ -88,15 +90,24 @@ public static class HandLandmarkCore
         else { s.CenterX = s.CenterY = 0.5f; }
 
         s.Presence = Math.Clamp(s.HandCount * 0.7f, 0f, 1f);
-        if (s.HasLeft) { s.PinchLeft = Pinch(a, 3); s.HandLeft = 1f - s.PinchLeft; s.TipLX = LmX(a, 3, 8); s.TipLY = 1f - LmY(a, 3, 8); }
-        if (s.HasRight) { s.PinchRight = Pinch(a, 3 + ArgsPerHand); s.HandRight = 1f - s.PinchRight; s.TipRX = LmX(a, 3 + ArgsPerHand, 8); s.TipRY = 1f - LmY(a, 3 + ArgsPerHand, 8); }
+        if (s.HasLeft)
+        {
+            s.PinchLeft = Pinch(a, 3); s.HandLeft = 1f - s.PinchLeft;
+            s.TipLX = LmX(a, 3, 8); s.TipLY = 1f - LmY(a, 3, 8);
+            s.ExtLeft = ExtendedFingers(a, 3);
+            s.IndexAngleL = IndexAngle(a, 3);
+        }
+        if (s.HasRight)
+        {
+            s.PinchRight = Pinch(a, 3 + ArgsPerHand); s.HandRight = 1f - s.PinchRight;
+            s.TipRX = LmX(a, 3 + ArgsPerHand, 8); s.TipRY = 1f - LmY(a, 3 + ArgsPerHand, 8);
+            s.ExtRight = ExtendedFingers(a, 3 + ArgsPerHand);
+            s.IndexAngleR = IndexAngle(a, 3 + ArgsPerHand);
+        }
 
         // "Blobs" = dedos estendidos no total (mesma escala de contagem do
         // webcam_motion: consumidores tratam como número de alvos).
-        int ext = 0;
-        if (s.HasLeft) ext += ExtendedFingers(a, 3);
-        if (s.HasRight) ext += ExtendedFingers(a, 3 + ArgsPerHand);
-        s.BlobCount = ext;
+        s.BlobCount = s.ExtLeft + s.ExtRight;
         return s;
     }
 
@@ -126,6 +137,15 @@ public static class HandLandmarkCore
         if (hand < 1e-4f) return 0f;
         var rel = d / hand;
         return Math.Clamp((0.45f - rel) / 0.35f, 0f, 1f);
+    }
+
+    /// <summary>Angulo do dedo indicador (metacarpal→ponta) em radianos,
+    /// ja convertido para espaco y-up (positivo = anti-horario na tela).</summary>
+    private static float IndexAngle(ReadOnlySpan<float> a, int off)
+    {
+        var dx = LmX(a, off, 8) - LmX(a, off, 5);
+        var dy = LmY(a, off, 5) - LmY(a, off, 8); // img y-down -> y-up
+        return MathF.Atan2(dy, dx);
     }
 
     private static int ExtendedFingers(ReadOnlySpan<float> a, int off)

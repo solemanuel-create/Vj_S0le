@@ -224,6 +224,18 @@ uniform float u_tracking_cy;
 uniform float u_tracking_hand_l;
 uniform float u_tracking_hand_r;
 uniform float u_tracking_blobs;
+// Fase 24.2 — hand tracking (dedo emissor): mesma assinatura dos shaders
+// .fs; u_finger_*_on zera sem a mao presente.
+uniform float u_finger_l_on;
+uniform float u_finger_r_on;
+uniform float u_finger_lx;
+uniform float u_finger_ly;
+uniform float u_finger_rx;
+uniform float u_finger_ry;
+uniform float u_finger_pinch_l;
+uniform float u_finger_pinch_r;
+uniform float u_finger_ang_l;
+uniform float u_finger_ang_r;
 // Sinais v2 (2026-12-16): bandas normalizadas + fase de compasso — os
 // modos generativos tambem recebem; papéis LOW=cor / MID=fragmentação /
 // HI=distorção onde aplicável (contrato visual do projeto).
@@ -267,6 +279,32 @@ float gnoise(vec2 p){
   return mix(mix(ghash(i),ghash(i+vec2(1,0)),u.x), mix(ghash(i+vec2(0,1)),ghash(i+vec2(1,1)),u.x), u.y);
 }
 float gfbm(vec2 p){ float v=0.0,a=0.5; for(int i=0;i<5;i++){ v+=a*gnoise(p); p=p*2.03+vec2(17.3,9.1); a*=0.55; } return v; }
+// Hand tracking (Fase 24.2): retangulo controlado pelo dedo indicador —
+// centro na ponta, tamanho ~ abertura da mao (pinch fecha = pequeno),
+// rotacao ~ angulo do dedo. Glow radial mantido como nucleo.
+vec3 fingerHand(vec2 fp, float ang, float pinch, float on, vec3 col, float ar, vec2 fc){
+  if (on < 0.5) return vec3(0.0);
+  vec2 d = (fc - fp) * vec2(ar, 1.0);
+  float dist = length(d);
+  float pulse = 0.75 + 0.25 * sin(u_time * 6.0);
+  float glow = smoothstep(0.09, 0.0, dist) * (0.55 + 0.45 * pinch) * pulse;
+  vec3 acc = col * glow;
+  float open = clamp(1.0 - pinch, 0.0, 1.0);
+  float size = 0.025 + open * 0.15;
+  vec2 rd = rot2(d, -ang);
+  vec2 b = vec2(size, size * 0.55);
+  vec2 q = abs(rd) - b;
+  float sd = length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0);
+  float edge = smoothstep(0.016, 0.004, abs(sd));
+  acc += col * edge * (0.45 + 0.55 * open);
+  return acc;
+}
+vec3 fingerGlow(){
+  vec2 fc = gl_FragCoord.xy / max(u_resolution, vec2(1.0));
+  float ar = u_resolution.x / max(u_resolution.y, 1.0);
+  return fingerHand(vec2(u_finger_lx,u_finger_ly), u_finger_ang_l, u_finger_pinch_l, u_finger_l_on, vec3(0.35,0.85,1.0), ar, fc)
+       + fingerHand(vec2(u_finger_rx,u_finger_ry), u_finger_ang_r, u_finger_pinch_r, u_finger_r_on, vec3(1.0,0.55,0.15), ar, fc);
+}
 ";
 
     private const string NoiseSource = @"#version 120
@@ -307,6 +345,7 @@ void main(){
   col += R(u_kinect_motion) * 0.12 * vec3(0.4,0.7,1.0) + R(u_kinect_peak) * 0.08 * vec3(1.0,0.6,0.3);
   col += R(u_beat) * 0.12 * vec3(1.0,0.9,0.7) * ridges;
   col *= 0.85 + 0.35*clamp(A()+k_energy()*0.5, 0.0, 1.5);
+  col += fingerGlow();
   gl_FragColor = vec4(clamp(col,0.0,1.0), u_alpha);
 }";
 
@@ -526,6 +565,7 @@ void main(){
   // piso de energia p/ nunca morrer em silencio + vinheta
   col *= 0.78 + 0.32 * clamp(A() + k_energy() * 0.4, 0.0, 1.4);
   col *= 1.0 - smoothstep(0.9, 1.7, length(p0)) * 0.4;
+  col += fingerGlow();
   gl_FragColor = vec4(clamp(col, 0.0, 1.0), u_alpha);
 }";
 
@@ -577,6 +617,7 @@ void main(){
   col += vec3(1.0,0.92,0.75) * R(u_beat) * 0.45 * (dotp+glow);
   col += pal(u_color+h3, vec3(0.5), vec3(0.5), vec3(1.0,0.7,0.4), vec3(0.3,0.2,0.2)) * glow * 0.6;
   float aout = clamp(dotp + glow*0.6, 0.0, 1.0) * gate * u_alpha;
+  col += fingerGlow();
   gl_FragColor = vec4(clamp(col,0.0,1.4), aout);
 }";
 
@@ -643,6 +684,7 @@ void main(){
   col = mix(col, col*col*(3.0-2.0*col), 0.25); // gentle contrast
   // dithering: quebra o banding das trilhas longas (otimização visual)
   col += (ghash(uv * u_resolution + fract(t) * 91.7) - 0.5) * 0.018;
+  col += fingerGlow();
   gl_FragColor = vec4(clamp(col,0.0,1.0), 1.0);
 }";
 
@@ -729,6 +771,7 @@ void main(){
   float glow=0.75 + R(u_audio_low)*0.45 + R(u_audio_mid)*0.25 + R(u_audio_high)*0.18 + k_energy()*0.5 + R(u_beat)*0.35 + R(u_kinect_peak)*0.25;
   col *= glow;
   col *= 1.0 - smoothstep(0.9,1.6,r)*0.45;
+  col += fingerGlow();
   gl_FragColor=vec4(clamp(col,0.0,1.0),u_alpha);
 }";
 
@@ -851,6 +894,7 @@ void main(){
   col += drops * pal(u_color+0.2+R(u_audio_mid)*0.2 + lowC*0.1, vec3(0.6,0.35,0.25), vec3(0.3,0.25,0.2), vec3(1.0,1.0,0.6), vec3(0.0,0.15,0.1)) * 0.35;
   col += grain;
   col *= 0.96 - 0.10*length(p)*0.4;
+  col += fingerGlow();
   gl_FragColor = vec4(clamp(col,0.0,1.0), u_alpha);
 }";
 
@@ -895,6 +939,7 @@ void main(){
   col += grid*0.03*(0.5+zone);
   col += silhouette*mix(cA,cB,0.3)*(0.35+energy*0.5);
   col += R(u_kinect_peak) * 0.08 * vec3(0.6,0.9,1.0);
+  col += fingerGlow();
   gl_FragColor = vec4(clamp(col,0.0,1.0), u_alpha);
 }";
 
@@ -927,6 +972,7 @@ void main(){
   col += R(u_beat)*0.15*ridge*vec3(1.0,0.9,0.8);
   float vig = 1.0 - smoothstep(0.6, 1.5, length(p)*0.8);
   col *= 0.45 + 0.55*vig;
+  col += fingerGlow();
   gl_FragColor = vec4(clamp(col,0.0,1.0), u_alpha);
 }";
 
@@ -1008,6 +1054,7 @@ void main(){
   float inten = disk * depthFade * (0.55 + 0.75*nearBoost) * (0.6 + 0.5*h1);
   col += pcol * inten * (0.7 + 0.6*R(u_audio_high));
   col += pcol * R(u_beat) * disk * depthFade * 0.5;
+  col += fingerGlow();
 
   gl_FragColor = vec4(clamp(col,0.0,1.3),
       clamp(disk*depthFade*u_alpha*0.9 + neb*0.05*u_alpha, 0.0, 1.0));

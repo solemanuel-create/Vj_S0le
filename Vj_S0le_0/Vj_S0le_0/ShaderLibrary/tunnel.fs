@@ -81,6 +81,8 @@ uniform float u_finger_rx;
 uniform float u_finger_ry;
 uniform float u_finger_pinch_l;
 uniform float u_finger_pinch_r;
+uniform float u_finger_ang_l;
+uniform float u_finger_ang_r;
 
 
 vec2 fxKaleido(vec2 p, float seg)
@@ -99,6 +101,8 @@ vec3 fxHue(vec3 c, float a)
     float sn = sin(a);
     return c * cs + cross(k, c) * sn + k * dot(k, c) * (1.0 - cs);
 }
+
+vec2 rot2(vec2 p, float a){ float c=cos(a), s=sin(a); return vec2(c*p.x-s*p.y, s*p.x+c*p.y); }
 
 void main()
 {
@@ -272,20 +276,34 @@ void main()
     float fxLum = dot(col, vec3(0.299, 0.587, 0.114));
     col = mix(vec3(fxLum), col, clamp(u_detail * 0.5 + 0.5, 0.2, 2.5));
     col = fxHue(col, (u_color - 0.5) * 2.0);
-    // Finger emitters (hand tracking OSC /vj/hand/lm): glow na ponta do
-    // indicador de cada mao; u_finger_*_on zera sem a mao presente.
+    // Finger emitters (hand tracking OSC /vj/hand/lm): retangulo
+    // controlado pelo indicador — tamanho ~ abertura, rotacao ~ angulo.
     {
         vec2 fc = gl_FragCoord.xy / max(u_resolution, vec2(1.0));
         float ar = u_resolution.x / max(u_resolution.y, 1.0);
+        float pulse = 0.75 + 0.25 * sin(u_time * 6.0);
         vec2 fpL = vec2(u_finger_lx, u_finger_ly);
         vec2 fpR = vec2(u_finger_rx, u_finger_ry);
-        float dL = length((fc - fpL) * vec2(ar, 1.0));
-        float dR = length((fc - fpR) * vec2(ar, 1.0));
-        float pulse = 0.75 + 0.25 * sin(u_time * 6.0);
-        float glowL = u_finger_l_on * smoothstep(0.09, 0.0, dL) * (0.55 + 0.45 * u_finger_pinch_l) * pulse;
-        float glowR = u_finger_r_on * smoothstep(0.09, 0.0, dR) * (0.55 + 0.45 * u_finger_pinch_r) * (1.4 - 0.4 * pulse);
-        col += vec3(0.35, 0.85, 1.00) * glowL;
-        col += vec3(1.00, 0.55, 0.15) * glowR;
+        vec2 dL = (fc - fpL) * vec2(ar, 1.0);
+        vec2 dR = (fc - fpR) * vec2(ar, 1.0);
+        float openL = clamp(1.0 - u_finger_pinch_l, 0.0, 1.0);
+        float openR = clamp(1.0 - u_finger_pinch_r, 0.0, 1.0);
+        float sizeL = 0.025 + openL * 0.15;
+        float sizeR = 0.025 + openR * 0.15;
+        vec2 rdL = rot2(dL, -u_finger_ang_l);
+        vec2 rdR = rot2(dR, -u_finger_ang_r);
+        vec2 bL = vec2(sizeL, sizeL * 0.55);
+        vec2 bR = vec2(sizeR, sizeR * 0.55);
+        vec2 qL = abs(rdL) - bL;
+        vec2 qR = abs(rdR) - bR;
+        float sdL = length(max(qL, vec2(0.0))) + min(max(qL.x, qL.y), 0.0);
+        float sdR = length(max(qR, vec2(0.0))) + min(max(qR.x, qR.y), 0.0);
+        float edgeL = u_finger_l_on * smoothstep(0.016, 0.004, abs(sdL)) * (0.45 + 0.55 * openL);
+        float edgeR = u_finger_r_on * smoothstep(0.016, 0.004, abs(sdR)) * (0.45 + 0.55 * openR);
+        float glowL = u_finger_l_on * smoothstep(0.09, 0.0, length(dL)) * (0.55 + 0.45 * u_finger_pinch_l) * pulse;
+        float glowR = u_finger_r_on * smoothstep(0.09, 0.0, length(dR)) * (0.55 + 0.45 * u_finger_pinch_r) * (1.4 - 0.4 * pulse);
+        col += vec3(0.35, 0.85, 1.00) * (glowL + edgeL);
+        col += vec3(1.00, 0.55, 0.15) * (glowR + edgeR);
     }
 
 gl_FragColor = vec4(clamp(col, 0.0, 1.0), u_alpha);

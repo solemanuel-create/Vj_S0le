@@ -71,6 +71,11 @@ public sealed class TrackingModule : IModule
     private long _handStampMs;
     private float _smoothedTipLX, _smoothedTipLY, _smoothedTipRX, _smoothedTipRY;
     private float _smoothedPinchL, _smoothedPinchR;
+    private float _smoothedAngL, _smoothedAngR;
+    // Gesto "punho" (4 dedos fechados ~300ms) -> troca de shader/modo.
+    private double _fistMs;
+    private long _gestureCooldownUntil;
+    private bool _gesturePending;
 
     // hand_osc frame forwarding: o app é dono da câmera (webcam:* já é
     // single-owner via MediaModule — a mesma fonte alimenta layers de
@@ -89,6 +94,8 @@ public sealed class TrackingModule : IModule
     private byte[]? _handFwLastPixels;
     private bool _handFwFailed;
     private int _handFwSeq;
+    private bool _handFwWarned;
+    private int _fingerLogTick;
     private double _handFwAccum;
     private readonly byte[] _handFwBgr = new byte[HandFwPayload];
 
@@ -546,7 +553,10 @@ public sealed class TrackingModule : IModule
             FingerOnLeft = FingerOnRight = false;
             ApplySmoothed(0f, 0f, 0.5f, 0.5f, 0f, 0f);
             _bus.UpdateEmpty(_frameDt);
-            Status = flat == null ? "hand_osc:waiting" : "hand_osc:stale";
+            var st = flat == null ? "hand_osc:waiting" : "hand_osc:stale";
+            if (st != Status)
+                _logger.Info($"[Tracking] {Status} -> {st}");
+            Status = st;
             return;
         }
 
@@ -569,6 +579,20 @@ public sealed class TrackingModule : IModule
         _smoothedTipRY = Lerp(_smoothedTipRY, s.TipRY, k);
         _smoothedPinchL = Lerp(_smoothedPinchL, s.PinchLeft, k);
         _smoothedPinchR = Lerp(_smoothedPinchR, s.PinchRight, k);
+        _smoothedAngL = Lerp(_smoothedAngL, s.IndexAngleL, k);
+        _smoothedAngR = Lerp(_smoothedAngR, s.IndexAngleR, k);
+
+        // Gesto punho: qualquer mao com os 4 dedos fechados por ~300 ms.
+        // Cooldown evita retrigger enquanto o punho segue fechado.
+        var fist = (s.HasLeft && s.ExtLeft == 0) || (s.HasRight && s.ExtRight == 0);
+        _fistMs = fist ? _fistMs + deltaTime * 1000.0 : 0;
+        if (_fistMs > 300 && Environment.TickCount64 > _gestureCooldownUntil)
+        {
+            _gesturePending = true;
+            _gestureCooldownUntil = Environment.TickCount64 + 1500;
+            _fistMs = 0;
+            _logger.Info("[Tracking] gesture: fist -> cycle");
+        }
 
         // Barramento: centro de palma combinado como item de ocupação
         // (mesma aproximação do esqueleto kinect — sem bounding box).
@@ -579,7 +603,13 @@ public sealed class TrackingModule : IModule
         }
         else _bus.UpdateEmpty(_frameDt);
 
-        Status = $"hand_osc:{s.HandCount}hand";
+        var newStatus = $"hand_osc:{s.HandCount}hand";
+        if (newStatus != Status)
+            _logger.Info($"[Tracking] {Status} -> {newStatus} p={Presence:F2} m={Motion:F2} b={BlobCount}");
+        Status = newStatus;
+        if ((FingerOnLeft || FingerOnRight) && _fingerLogTick++ % 60 == 0)
+            _logger.Info($"[Tracking] finger L=({FingerTipLX:F2},{FingerTipLY:F2}) on={FingerOnLeft} " +
+                         $"R=({FingerTipRX:F2},{FingerTipRY:F2}) on={FingerOnRight} pinch=({FingerPinchLeftSm:F2},{FingerPinchRightSm:F2})");
     }
 
     // ---- frame forwarding p/ o sidecar (app dono da câmera) ---------------
@@ -596,10 +626,19 @@ public sealed class TrackingModule : IModule
             {
                 _handFwSource = _media.Resolve(ResolveWebcamUri());
                 _handFwLastPixels = null;
+                _logger.Info($"[Tracking] hand fw source={_handFwSource?.Uri} state={_handFwSource?.State}");
             }
             if (_handFwSource is not { State: MediaSourceState.Ready } src
                 || src.PixelsBgra is not { } px || px.Length == 0)
+            {
+                if (!_handFwWarned && _handFwSource?.State == MediaSourceState.Ready
+                    && _handFwSource.PixelsBgra == null)
+                {
+                    _handFwWarned = true;
+                    _logger.Warn($"[Tracking] hand fw: fonte '{_handFwSource.Uri}' Ready mas PixelsBgra null");
+                }
                 return;
+            }
             if (ReferenceEquals(px, _handFwLastPixels)) return;
             _handFwLastPixels = px;
             DownsampleBgraToBgr(px, src.Width, src.Height, _handFwBgr);
@@ -668,6 +707,16 @@ public sealed class TrackingModule : IModule
     public float FingerTipRY => _smoothedTipRY;
     public float FingerPinchLeftSm => _smoothedPinchL;
     public float FingerPinchRightSm => _smoothedPinchR;
+    public float FingerAngleLeft => _smoothedAngL;
+    public float FingerAngleRight => _smoothedAngR;
+
+    /// <summary>Consome o pulso do gesto punho (uma vez por fechamento).</summary>
+    public bool ConsumeCycleGesture()
+    {
+        var g = _gesturePending;
+        _gesturePending = false;
+        return g;
+    }
     public bool FingerOnLeft { get; private set; }
     public bool FingerOnRight { get; private set; }
 

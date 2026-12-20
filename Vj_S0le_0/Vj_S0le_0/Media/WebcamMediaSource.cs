@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.WindowsRuntime;
 using System.Threading.Tasks;
 using Vj_S0le_0.Core;
@@ -11,6 +12,17 @@ using Windows.Media.MediaProperties;
 using Windows.Storage.Streams;
 
 namespace Vj_S0le_0.Media;
+
+// IMemoryBufferByteAccess (docs.microsoft.com/windows/apps/develop/camera/
+// process-media-frames-with-mediaframereader): acesso direto ao buffer do
+// frame sem passar pelo marshal do DataReader/CopyTo.
+[ComImport]
+[Guid("905a0fef-bc53-11df-8c49-001e4fc686da")]
+[InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+internal interface IMemoryBufferByteAccess
+{
+    void GetBuffer(out IntPtr buffer, out uint capacity);
+}
 
 public sealed class WebcamMediaSource : IMediaSource
 {
@@ -25,6 +37,7 @@ public sealed class WebcamMediaSource : IMediaSource
     private DateTimeOffset _lastFrameAt = DateTimeOffset.MinValue;
     private int _frameErrors;
     private int _missingBitmaps;
+    private int _bufferCopyWarns;
     private long _frameCount;
     private DateTimeOffset _frameCapturedAt = DateTimeOffset.MinValue;
     private DateTimeOffset _lastOpenAttempt = DateTimeOffset.MinValue;
@@ -352,7 +365,7 @@ public sealed class WebcamMediaSource : IMediaSource
         }
     }
 
-    private static bool TryConvertBufferToBgra(MediaFrameReference frame, out byte[] bgra, out int w, out int h)
+    private bool TryConvertBufferToBgra(MediaFrameReference frame, out byte[] bgra, out int w, out int h)
     {
         bgra = Array.Empty<byte>();
         w = 0;
@@ -363,19 +376,38 @@ public sealed class WebcamMediaSource : IMediaSource
         w = (int)(vf?.Width ?? 0);
         h = (int)(vf?.Height ?? 0);
         if (w <= 0 || h <= 0) return false;
-        byte[] data;
+        var buffer = bufferFrame.Buffer;
+        if (buffer == null) return false;
+        byte[]? data;
         try
         {
-            // DataReader.FromBuffer avoids the WindowsRuntimeBufferExtensions.CopyTo
-            // path that faulted the CLR during shutdown. The frame is still alive
-            // (using var in the callback) for the whole read.
-            using var bufferReader = DataReader.FromBuffer(bufferFrame.Buffer);
-            var length = bufferReader.UnconsumedBufferLength;
-            if (length == 0 || length > int.MaxValue) return false;
-            data = new byte[(int)length];
-            bufferReader.ReadBytes(data);
+            // IMemoryBufferByteAccess + Marshal.Copy (padrão do sample oficial
+            // CameraGetPreviewFrame). Nem CopyTo nem DataReader.ReadBytes: os
+            // dois caminhos WinRT faziam AV dentro do marshal quando a câmera
+            // virtual (EOS/NDI) reciclava o IMFMediaBuffer — exceção fatal,
+            // derrubava o processo inteiro ( crashes 0xC0000005 no event log).
+            // IMemoryBufferByteAccess via QI COM manual: a projeção C#/WinRT
+            // não faz cast de IBuffer para interfaces ComImport (InvalidCast),
+            // então perguntamos o IID direto no IUnknown nativo.
+            var access = GetByteAccess(buffer);
+            if (access == null)
+            {
+                if (_bufferCopyWarns++ < 3) _logger.Warn("[Media] Webcam buffer frame: IMemoryBufferByteAccess QI falhou");
+                return false;
+            }
+            data = CopyFrameBuffer(access, buffer.Length);
+            if (data == null)
+            {
+                if (_bufferCopyWarns++ < 3) _logger.Warn("[Media] Webcam buffer frame: copy returned null");
+                return false;
+            }
         }
-        catch { return false; }
+        catch (Exception ex)
+        {
+            if (_bufferCopyWarns++ < 3)
+                _logger.Warn($"[Media] Webcam buffer frame copy failed: {ex.GetType().Name}: {ex.Message}");
+            return false;
+        }
         var subtype = frame.Format?.Subtype ?? string.Empty;
         if (string.Equals(subtype, "I420", StringComparison.OrdinalIgnoreCase)
             || string.Equals(subtype, "IYUV", StringComparison.OrdinalIgnoreCase)
@@ -393,6 +425,34 @@ public sealed class WebcamMediaSource : IMediaSource
             || subtype.Contains("59565955", StringComparison.OrdinalIgnoreCase))
             return TryUyvyToBgra(data, w, h, out bgra);
         return false;
+    }
+
+    private static readonly Guid ByteAccessIid = new("905a0fef-bc53-11df-8c49-001e4fc686da");
+
+    private static IMemoryBufferByteAccess? GetByteAccess(IBuffer buffer)
+    {
+        var punk = Marshal.GetIUnknownForObject(buffer);
+        try
+        {
+            if (Marshal.QueryInterface(punk, ByteAccessIid, out var ppv) != 0 || ppv == IntPtr.Zero)
+                return null;
+            try
+            {
+                return (IMemoryBufferByteAccess)Marshal.GetTypedObjectForIUnknown(ppv, typeof(IMemoryBufferByteAccess));
+            }
+            finally { Marshal.Release(ppv); }
+        }
+        finally { Marshal.Release(punk); }
+    }
+
+    private static byte[]? CopyFrameBuffer(IMemoryBufferByteAccess byteAccess, uint bufferLength)
+    {
+        byteAccess.GetBuffer(out var ptr, out var capacity);
+        var length = (long)Math.Min(bufferLength, capacity);
+        if (length <= 0 || length > int.MaxValue || ptr == IntPtr.Zero) return null;
+        var data = new byte[(int)length];
+        Marshal.Copy(ptr, data, 0, (int)length);
+        return data;
     }
 
     // UYVY: per 4-byte pair the order is U,Y0,V,Y1 (chroma shared by both

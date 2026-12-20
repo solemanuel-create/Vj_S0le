@@ -2230,6 +2230,8 @@ void main()
         SetShaderUniform(gl, "u_finger_ry", tr?.FingerTipRY ?? 0.5f);
         SetShaderUniform(gl, "u_finger_pinch_l", tr?.FingerPinchLeftSm ?? 0f);
         SetShaderUniform(gl, "u_finger_pinch_r", tr?.FingerPinchRightSm ?? 0f);
+        SetShaderUniform(gl, "u_finger_ang_l", tr?.FingerAngleLeft ?? 0f);
+        SetShaderUniform(gl, "u_finger_ang_r", tr?.FingerAngleRight ?? 0f);
         // u_video: snapshot of the last media layer (same feed generative
         // modes sample) — webcam/NDI/kinect/video all arrive here as the
         // displayed frame, letterboxed. u_video_on flags a live feed.
@@ -2500,6 +2502,9 @@ void main()
             "u_kinect_cx", "u_kinect_cy",
             "u_tracking_presence", "u_tracking_motion", "u_tracking_cx", "u_tracking_cy",
             "u_tracking_hand_l", "u_tracking_hand_r", "u_tracking_blobs",
+            "u_finger_l_on", "u_finger_r_on", "u_finger_lx", "u_finger_ly",
+            "u_finger_rx", "u_finger_ry", "u_finger_pinch_l", "u_finger_pinch_r",
+            "u_finger_ang_l", "u_finger_ang_r",
             "u_sig_energy", "u_sig_density", "u_sig_speed", "u_sig_coherence", "u_sig_ambient",
             "u_sig_zone[0]", "u_sig_zone[1]", "u_sig_zone[2]",
             "u_sig_zone[3]", "u_sig_zone[4]", "u_sig_zone[5]",
@@ -2986,6 +2991,16 @@ void main()
         SetU("u_tracking_hand_l", tr?.HandLeftUp ?? 0f);
         SetU("u_tracking_hand_r", tr?.HandRightUp ?? 0f);
         SetU("u_tracking_blobs", tr?.BlobCount ?? 0);
+        SetU("u_finger_l_on", tr != null && tr.FingerOnLeft ? 1f : 0f);
+        SetU("u_finger_r_on", tr != null && tr.FingerOnRight ? 1f : 0f);
+        SetU("u_finger_lx", tr?.FingerTipLX ?? 0.5f);
+        SetU("u_finger_ly", tr?.FingerTipLY ?? 0.5f);
+        SetU("u_finger_rx", tr?.FingerTipRX ?? 0.5f);
+        SetU("u_finger_ry", tr?.FingerTipRY ?? 0.5f);
+        SetU("u_finger_pinch_l", tr?.FingerPinchLeftSm ?? 0f);
+        SetU("u_finger_pinch_r", tr?.FingerPinchRightSm ?? 0f);
+        SetU("u_finger_ang_l", tr?.FingerAngleLeft ?? 0f);
+        SetU("u_finger_ang_r", tr?.FingerAngleRight ?? 0f);
         var bus = tr?.Bus;
         SetU("u_sig_energy", bus?.EnergyE.Value ?? 0f);
         SetU("u_sig_density", bus?.DensityE.Value ?? 0f);
@@ -3042,6 +3057,8 @@ void main()
         _genProgram = program;
         foreach (var kv in uniforms) _genUniforms[kv.Key] = kv.Value;
         gen.SetCompileResult(true, "");
+        _logger?.Info($"[Generative] finger uniforms: l_on loc={(_genUniforms.TryGetValue("u_finger_l_on", out var fl) ? fl : -99)} " +
+                      $"lx loc={(_genUniforms.TryGetValue("u_finger_lx", out var fx) ? fx : -99)} names={uniforms.Count}");
     }
 
     /// <summary>
@@ -3098,6 +3115,9 @@ void main()
                 "u_kinect_cx", "u_kinect_cy",
                 "u_tracking_presence", "u_tracking_motion", "u_tracking_cx", "u_tracking_cy",
                 "u_tracking_hand_l", "u_tracking_hand_r", "u_tracking_blobs",
+                "u_finger_l_on", "u_finger_r_on", "u_finger_lx", "u_finger_ly",
+                "u_finger_rx", "u_finger_ry", "u_finger_pinch_l", "u_finger_pinch_r",
+                "u_finger_ang_l", "u_finger_ang_r",
                 "u_sig_energy", "u_sig_density", "u_sig_speed", "u_sig_coherence", "u_sig_ambient",
                 "u_seed", "u_scale", "u_speed", "u_trail", "u_detail", "u_color", "u_react", "u_symmetry", "u_prev",
                 "u_video", "u_video_on"
