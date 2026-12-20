@@ -1329,6 +1329,17 @@
                                     <Slider x:Name="TrackingSmoothSlider" Style="{StaticResource ThinSlider}" Minimum="0" Maximum="0.95"
                                             ValueChanged="TrackingSmooth_ValueChanged"
                                             ToolTip="Suavização dos sinais de tracking (0 = cru, 0.95 = muito lento)"/>
+                                    <DockPanel Margin="0,5,0,0">
+                                        <TextBlock Text="DEDOS" Style="{StaticResource Mono}" FontSize="12"
+                                                   Foreground="{StaticResource Faint}"/>
+                                        <ComboBox x:Name="TrackingFingerCombo" Width="110" FontSize="12"
+                                                  HorizontalAlignment="Right" SelectionChanged="TrackingFinger_SelectionChanged"
+                                                  ToolTip="Visual dos emissores de dedo nos shaders .fs: glow = halo radial suave; orbe = esfera sólida na ponta do indicador (pinch encolhe); portal = vídeo/câmera em tela cheia e o shader dentro da esfera. Só com fonte hand: osc.">
+                                            <ComboBoxItem Content="dedos: glow" Tag="glow" IsSelected="True"/>
+                                            <ComboBoxItem Content="dedos: orbe" Tag="orb"/>
+                                            <ComboBoxItem Content="dedos: portal" Tag="portal"/>
+                                        </ComboBox>
+                                    </DockPanel>
                                     <TextBlock x:Name="TrackingStatusText" Text="" Style="{StaticResource Mono}" FontSize="12"
                                                Foreground="{StaticResource Muted}" Margin="0,4,0,0" TextWrapping="Wrap"/>
                                 </StackPanel>

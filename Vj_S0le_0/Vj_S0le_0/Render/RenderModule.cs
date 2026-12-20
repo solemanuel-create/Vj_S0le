@@ -2230,6 +2230,11 @@ void main()
         SetShaderUniform(gl, "u_finger_ry", tr?.FingerTipRY ?? 0.5f);
         SetShaderUniform(gl, "u_finger_pinch_l", tr?.FingerPinchLeftSm ?? 0f);
         SetShaderUniform(gl, "u_finger_pinch_r", tr?.FingerPinchRightSm ?? 0f);
+        // u_finger_mode (tracking.finger_mode): 0 glow, 1 orbe, 2 portal.
+        var fm = _tracking?.Settings.FingerMode;
+        SetShaderUniform(gl, "u_finger_mode",
+            string.Equals(fm, "orb", StringComparison.OrdinalIgnoreCase) ? 1f
+            : string.Equals(fm, "portal", StringComparison.OrdinalIgnoreCase) ? 2f : 0f);
         // u_video: snapshot of the last media layer (same feed generative
         // modes sample) — webcam/NDI/kinect/video all arrive here as the
         // displayed frame, letterboxed. u_video_on flags a live feed.
@@ -2507,7 +2512,7 @@ void main()
             "u_video", "u_video_on", "u_video_prev", "u_cam_on", "u_depth", "u_depth_on",
             "u_finger_l_on", "u_finger_r_on",
             "u_finger_lx", "u_finger_ly", "u_finger_rx", "u_finger_ry",
-            "u_finger_pinch_l", "u_finger_pinch_r",
+            "u_finger_pinch_l", "u_finger_pinch_r", "u_finger_mode",
             "TIME", "RENDERSIZE", "DATE", "PASSINDEX",
             "iTime", "iFrame", "iDate", "iResolution"
         };

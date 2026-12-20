@@ -8,10 +8,20 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 
 | Campo | Valor |
 |-------|-------|
-| **Data/Sessao** | 2026-12-20 (**GEOMETRY AA**: anti-aliasing por footprint de pixel no modo geometry — `gfbmBand` (FBM limitado por banda, iq) + pisos `fwidth` em todas as larguras de traço + horizonte/grade AA'd. Só `GeometrySource` tocado. Suíte **330/330**. + REVERT TOTAL → `5493be5` + FIX uniforms mortos + OTIM generative + FIX exclusividade FX + FIX câmera OFF congelada — ver entradas abaixo) |
+| **Data/Sessao** | 2026-12-20 (**FASE 24.8 finger modes**: `tracking.finger_mode` glow/orb/portal — combo DEDOS no TRACKING, `u_finger_mode` nos 11 `.fs` (orbe = esfera+pinch; portal = vídeo fullscreen + shader dentro da esfera, fallback orbe sem vídeo). Só `.fs`, generativo intacto. `compile ok` ×11, suíte **334/334**. + GEOMETRY AA + REVERT `5493be5` + fixes — ver entradas) |
 | **Fase Atual** | Diagnóstico consolidado em `DIAGNOSTICO_2026-12-18.md`. Software com fases 0-22 mapeadas (FX/Shaders por camada = Fase 23, proposta); pendências P0 (gates físicos) e P1/P2 (código/estrutura). P1-5/P1-10/P1-6/P1-4/P1-8/P1-3 concluídos; **Fase 22 completa** (audio_enabled + sync_offset + playlist_dir). |
 | **Branch/Commits locais** | `main`; commits `[IA-devin]` da rodada: `db64aed`…`db87da7`, `fb9e9a9`, `643e0e5`, `5e1b9ca` + playlist (ver `git log`). Confirme com `git log` antes de continuar. |
 | **Status** | Build Debug+Release 0 avisos/0 erros; suíte **312/312**. `bin/Release` destravado (dotnet.exe elevados mortos via UAC). **WIP do usuário preservado:** `Vj_S0le_0/projects/exemplo-shader-trio-reativo.vjs0le.json` (M) e `Vj_S0le_0/projects/backups/` (??) — não commitar. Seções abaixo são histórico por data; o estado vivo é `git status` + `DIAGNOSTICO_2026-12-18.md`. |
+
+### 2026-12-20 — `[IA-devin]` FASE 24.8: finger modes glow/orbe/portal
+
+- **Pedido:** "implementar a opção de HandTracking com as esferas e não retângulos" — desta vez opt-in (o usuário escolheu "as duas como opções" e "só shaders .fs" após clarificação).
+- **Estado base:** os `.fs` tinham só o glow radial da Fase 24 (bloco idêntico nos 11 — verificado por md5); generativo nunca teve `u_finger_*`.
+- **Implementação:** `TrackingSettings.FingerMode` ("glow"/"orb"/"portal", default glow) + sanitize whitelist + combo DEDOS no painel TRACKING + `u_finger_mode` (0/1/2) em `DrawShader`. GLSL: mesmo bloco substituído nos 11 `.fs` via script — modo 0 pixel-idêntico ao anterior; modo 1 orbe (disco+ladrilho AA `fwidth`, raio `0.034-0.013*pinch`, ESQ ciano/DIR âmbar); modo 2 portal (`col = mix(col, texture2D(u_video,fc), 1-max(mL,mR))` — feed vivo fora das esferas, shader dentro; `u_video_on<=0.5` → cai para orbe). `depth-fog.fs` ganhou `u_video`/`u_video_on`/`u_finger_mode` — único sem feed; binding automático ao declarar.
+- **Decisões:** portal usa `u_video` (mesmo feed da fusão `u_cam_on`, letterboxed p/ tela) em vez de snapshot dedicado `u_finger_video` — zero FBO novo, coerente com o pipeline existente; câmera HD User Facing aparece quando é a layer de mídia ativa. Pinch = "controle fechado" (raio menor) — convenção MediaPipe/TouchDesigner.
+- **Verificado:** `compile ok` ×11 no hardware (loop `--shader <nome>`), suíte **334/334** Debug+Release, build 0/0.
+- **Testes:** `FingerModeContractTests` (3: uniforms+3 ramos em todo .fs, registro/escrita no RenderModule, default glow) + `Load_SanitizesTrackingFingerMode`.
+- **Pendente:** validação visual — glow/orbe/portal com `hand: osc` + câmera; se o portal mostrar layer errada (não-câmera), avaliar snapshot dedicado.
 
 ### 2026-12-20 — `[IA-devin]` GEOMETRY: anti-aliasing por footprint de pixel
 

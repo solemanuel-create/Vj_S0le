@@ -2038,3 +2038,11 @@ Pedido: replicar o efeito do vídeo "Finger Tracking TouchDesigner VFX" (nichola
 | **Inigo Quilez — "Band limiting"** | Artigo técnico (iq) | Filtragem analítica de sinais procedurais: desativar progressivamente octavas/detalhes cuja feature fica abaixo da resolução de tela elimina o aliasing na fonte — aplicado no `gfbmBand` (peso `smoothstep` por `fwidth` propagado com o doubling). | https://iquilezles.org/www/articles/bandlimiting/bandlimiting.htm |
 | **pkh.me — "Perfecting anti-aliasing on signed distance functions"** | Artigo técnico | SDF com gradiente 1 permite transição de ~1px centrada na borda; largura de transição proporcional à pegada do pixel (`fwidth(d)`) — base dos pisos de largura e do horizonte `smoothstep`. | http://blog.pkh.me/p/44-perfecting-anti-aliasing-on-signed-distance-functions.html |
 | **redblobgames — "SDF antialiasing"** | Artigo técnico | Confirma a fórmula prática: `aa_px / px_per_unit` dá a largura em unidades de mundo — equivalente ao nosso `fpx`/`fpxF` (unidades por pixel invertidas). | https://www.redblobgames.com/blog/2024-09-22-sdf-antialiasing/ |
+
+## ✋ Controles de fingertip — orbe/portal (2026-12-20)
+
+| Fonte | Tipo | O que foi observado | Link |
+|---|---|---|---|
+| **TouchDesigner + MediaPipe Hand Tracking (Okamirufu/Nvidia Flex)** | Tutorial em vídeo | Convenção de controle por fingertip: marcador esférico na ponta do dedo com pinch (polegar+indicador) modulando escala/estado — "pinch fecha = controle ativo/menor". Base do desenho orbe+pinch. | https://www.youtube.com/watch?v=vR2r3JlxlmU |
+| **gesture-galaxy-touchdesigner (GitHub)** | Projeto open-source | Hand tracking MediaPipe em TouchDesigner: pinch como gesto discreto de controle (aumenta brilho), mãos como "interface espacial" sem UI em tela — coerente com a filosofia do projeto (o corpo é o controle). | https://github.com/troulierkilian-blip/gesture-galaxy-touchdesigner |
+| **omniesthesia (GitHub)** | Projeto open-source | "Every gesture bends both sound and image" — fingertip ripple visual + Gesture→som simultâneo; valida a ideia de esfera/onda na ponta do dedo como feedback visual primário. | https://github.com/lludingirra/omniesthesia |

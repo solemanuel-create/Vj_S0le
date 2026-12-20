@@ -242,6 +242,31 @@ public class ProjectStoreTests : IDisposable
     }
 
     [Fact]
+    public void Load_SanitizesTrackingFingerMode()
+    {
+        // Fase 24.8: finger_mode aceita glow/orb/portal; qualquer outro valor
+        // cai no default glow (mesmo contrato do tracking.source).
+        var store = new ProjectStore(new NullLogger());
+        var path = Path.Combine(_dir, "finger-mode-sanitize.vjs0le.json");
+        var json = """
+        {
+          "schema_version": 13,
+          "name": "finger-mode",
+          "tracking": { "enabled": true, "source": "hand_osc", "finger_mode": "portal" }
+        }
+        """;
+        File.WriteAllText(path, json, new UTF8Encoding(false));
+
+        var loaded = store.Load(path);
+        Assert.Equal("portal", loaded.Tracking.FingerMode);
+
+        var bad = Path.Combine(_dir, "finger-mode-bad.vjs0le.json");
+        File.WriteAllText(bad, json.Replace("portal", "sphere_x"), new UTF8Encoding(false));
+        var loadedBad = store.Load(bad);
+        Assert.Equal("glow", loadedBad.Tracking.FingerMode);
+    }
+
+    [Fact]
     public void Load_MigratesSl3000FromEnttecProToOpenDmxRaw()
     {
         // Bug: SL3000 e Enttec Open DMX (raw 250k). Projetos antigos salvaram

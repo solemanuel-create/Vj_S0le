@@ -527,6 +527,12 @@ public sealed class ProjectStore
             fixes.Add($"tracking.source '{tr.Source}' -> kinect_skeleton");
             tr.Source = "kinect_skeleton";
         }
+        var trFinger = (tr.FingerMode ?? "").Trim().ToLowerInvariant();
+        if (trFinger is not ("glow" or "orb" or "portal"))
+        {
+            fixes.Add($"tracking.finger_mode '{tr.FingerMode}' -> glow");
+            tr.FingerMode = "glow";
+        }
 
         var ot = doc.OutputTransform ??= new OutputTransformSettings();
         ot.Scale = ClampV("output_transform.scale", ot.Scale, 0.05, 8.0, 1.0);

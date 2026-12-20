@@ -2268,3 +2268,17 @@ Renderizar uma imagem estática de 160×90 por shader em FBO compartilhado, com 
 **Consequências:** `GeometryAntiAliasingContractTests` (3) congela `gfbmBand`, os pisos `fwidth` e a proibição do `step` duro do horizonte. Demais modos generativos e shaders `.fs` **não** recebem AA nesta fase — se a queixa de pixelado aparecer neles, o padrão está pronto para replicar.
 
 **Status:** Aceito.
+
+## 2026-12-20 — Fase 24.8: modos de emissor de dedo (glow/orbe/portal) opt-in
+
+**Contexto:** o usuário pediu "HandTracking com as esferas e não retângulos". As fases 24.5–24.7 que implementaram esferas+inversão foram revertidas por alterar o visual validado sem opt-in. Desta vez o escopo foi confirmado com o usuário: **as duas visões como opções** (orbe aditivo + esfera-portal) e **somente nos shaders `.fs`** (generativo não declara `u_finger_*`).
+
+**Decisão:** setting `tracking.finger_mode` ∈ {`glow` (default), `orb`, `portal`} → uniform `u_finger_mode` 0/1/2 em `DrawShader`; bloco GLSL idêntico nos 11 `.fs` com 3 ramos. Modo `glow` é **pixel-idêntico** ao código anterior (mesma fórmula). `orb` = disco+rim com AA `fwidth`, raio modulável por pinch. `portal` = `mix(col, u_video, 1-máscara)` — feed vivo fora das esferas, shader dentro; `u_video_on<=0.5` degrada para orbe.
+
+**Alternativas rejeitadas:** (a) trocar o glow por esferas sem opção — repete o erro das fases revertidas; (b) snapshot dedicado `u_finger_video` (FBO da câmera de tracking, da fase 24.5 revertida) — custo de um FBO+passo extra por frame para um efeito que o `u_video` existente já cobre quando a câmera é a layer ativa; se o usuário quiser a câmera de tracking mesmo sem layer, vira fase própria; (c) portal mostrar "o layer" em vez de `u_video` — `u_video` já é o frame letterboxed que o público vê, coerente com a fusão `u_cam_on`; (d) aplicar aos 9 modos generativos — usuário restringiu a `.fs`; generativo não declara `u_finger_*` hoje.
+
+**Trade-offs:** portal depende de `u_video_on` (qualquer mídia viva, não só câmera — quando a layer ativa é vídeo/NDI o portal mostra esse feed; é o comportamento "feed vivo" coerente). `depth-fog.fs` ganhou `u_video`/`u_video_on` — passa a pagar o snapshot `EnsureGenVideoFrame` quando ativo (mesmo custo que os outros 10 já pagam). Orbe/portal adicionam ~20 ALU + 1 fetch por pixel só nos modos ligados (uniform ⇒ fluxo uniforme, sem divergência de warp — refs Khronos já registradas).
+
+**Consequências:** `FingerModeContractTests` (3) + sanitize test congelam o contrato; `ShaderUniformContractTests` já cobre registro/escrita do novo uniform. Default `glow` = zero mudança visual para projetos existentes.
+
+**Status:** Aceito — pendente validação visual do usuário nos 3 modos.

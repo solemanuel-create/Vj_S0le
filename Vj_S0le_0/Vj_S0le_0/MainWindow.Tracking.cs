@@ -60,6 +60,15 @@ public partial class MainWindow
         }
     }
 
+    private void TrackingFinger_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_syncingTrackingUi || _tracking == null || TrackingFingerCombo.SelectedItem is not ComboBoxItem item) return;
+        var mode = item.Tag as string ?? "glow";
+        if (string.Equals(_tracking.Settings.FingerMode, mode, StringComparison.OrdinalIgnoreCase)) return;
+        _tracking.Settings.FingerMode = mode;
+        _project?.MarkDirty("tracking");
+    }
+
     private void TrackingSmooth_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (_syncingTrackingUi || _tracking == null || TrackingSmoothSlider == null) return;
@@ -89,6 +98,9 @@ public partial class MainWindow
                 if (TrackingSmoothText != null)
                     TrackingSmoothText.Text = TrackingSmoothSlider.Value.ToString("0.00", CultureInfo.InvariantCulture);
             }
+            if (TrackingFingerCombo != null)
+                foreach (var item in TrackingFingerCombo.Items.OfType<ComboBoxItem>())
+                    item.IsSelected = string.Equals(item.Tag as string, s.FingerMode, StringComparison.OrdinalIgnoreCase);
         }
         finally { _syncingTrackingUi = false; }
         RefreshTrackingPanel();

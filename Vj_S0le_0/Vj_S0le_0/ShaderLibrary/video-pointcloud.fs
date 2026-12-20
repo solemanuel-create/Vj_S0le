@@ -65,6 +65,7 @@ uniform float u_finger_rx;
 uniform float u_finger_ry;
 uniform float u_finger_pinch_l;
 uniform float u_finger_pinch_r;
+uniform float u_finger_mode;
 
 
 vec2 fxKaleido(vec2 p, float seg)
@@ -203,8 +204,11 @@ void main()
     float fxLum = dot(col, vec3(0.299, 0.587, 0.114));
     col = mix(vec3(fxLum), col, clamp(u_detail * 0.5 + 0.5, 0.2, 2.5));
     col = fxHue(col, (u_color - 0.5) * 2.0);
-    // Finger emitters (hand tracking OSC /vj/hand/lm): glow na ponta do
-    // indicador de cada mao; u_finger_*_on zera sem a mao presente.
+    // Finger emitters (hand tracking OSC /vj/hand/lm). u_finger_mode:
+    //   0 = glow radial (default); 1 = orbe — esfera solida na ponta do
+    //   indicador, pinch encolhe o raio; 2 = portal — o feed u_video
+    //   (camera/live) cobre a tela e o shader fica dentro da esfera.
+    // Sem video vivo o portal cai para orbe. u_finger_*_on zera sem mao.
     {
         vec2 fc = gl_FragCoord.xy / max(u_resolution, vec2(1.0));
         float ar = u_resolution.x / max(u_resolution.y, 1.0);
@@ -213,10 +217,43 @@ void main()
         float dL = length((fc - fpL) * vec2(ar, 1.0));
         float dR = length((fc - fpR) * vec2(ar, 1.0));
         float pulse = 0.75 + 0.25 * sin(u_time * 6.0);
-        float glowL = u_finger_l_on * smoothstep(0.09, 0.0, dL) * (0.55 + 0.45 * u_finger_pinch_l) * pulse;
-        float glowR = u_finger_r_on * smoothstep(0.09, 0.0, dR) * (0.55 + 0.45 * u_finger_pinch_r) * (1.4 - 0.4 * pulse);
-        col += vec3(0.35, 0.85, 1.00) * glowL;
-        col += vec3(1.00, 0.55, 0.15) * glowR;
+        vec3 colL = vec3(0.35, 0.85, 1.00);
+        vec3 colR = vec3(1.00, 0.55, 0.15);
+        float mode = clamp(u_finger_mode, 0.0, 2.0);
+        if (mode < 0.5)
+        {
+            float glowL = u_finger_l_on * smoothstep(0.09, 0.0, dL) * (0.55 + 0.45 * u_finger_pinch_l) * pulse;
+            float glowR = u_finger_r_on * smoothstep(0.09, 0.0, dR) * (0.55 + 0.45 * u_finger_pinch_r) * (1.4 - 0.4 * pulse);
+            col += colL * glowL;
+            col += colR * glowR;
+        }
+        else
+        {
+            // Orbe/portal: raio encolhe com o pinch (pinch=1 = controle fechado).
+            float radL = (0.034 - 0.013 * u_finger_pinch_l) * (0.92 + 0.08 * pulse);
+            float radR = (0.034 - 0.013 * u_finger_pinch_r) * (0.92 + 0.08 * pulse);
+            float aaL = max(fwidth(dL) * 0.75, 0.0015);
+            float aaR = max(fwidth(dR) * 0.75, 0.0015);
+            float mL = u_finger_l_on * smoothstep(radL + aaL, radL - aaL, dL);
+            float mR = u_finger_r_on * smoothstep(radR + aaR, radR - aaR, dR);
+            float rimL = u_finger_l_on * smoothstep(aaL * 2.5, 0.0, abs(dL - radL));
+            float rimR = u_finger_r_on * smoothstep(aaR * 2.5, 0.0, abs(dR - radR));
+            if (mode > 1.5 && u_video_on > 0.5)
+            {
+                // Portal: fora das esferas mostra o feed vivo; dentro fica o shader.
+                float outside = clamp(1.0 - max(mL, mR), 0.0, 1.0);
+                col = mix(col, texture2D(u_video, fc).rgb, outside);
+                col += colL * rimL * 0.9 + colR * rimR * 0.9;
+            }
+            else
+            {
+                // Orbe: nucleo translucido + anel de borda — controle futurista.
+                float coreL = u_finger_l_on * smoothstep(radL, radL * 0.30, dL);
+                float coreR = u_finger_r_on * smoothstep(radR, radR * 0.30, dR);
+                col += colL * (coreL * 0.30 + rimL * (0.55 + 0.45 * pulse));
+                col += colR * (coreR * 0.30 + rimR * (0.55 + 0.45 * pulse));
+            }
+        }
     }
 
     gl_FragColor = vec4(col, u_alpha);
