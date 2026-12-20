@@ -71,6 +71,8 @@ uniform float u_finger_pinch_r;
 uniform float u_finger_ang_l;
 uniform float u_finger_ang_r;
 uniform float u_finger_flip;
+uniform sampler2D u_finger_video;
+uniform float u_finger_video_on;
 
 
 vec2 fxKaleido(vec2 p, float seg)
@@ -105,7 +107,7 @@ float fingerInsideF(vec2 fc, vec2 fp, float ang, float open, float on, float ar)
     return 1.0 - smoothstep(-0.006, 0.006, sd);
 }
 void fingerVideo(inout vec3 col){
-    if (u_video_on < 0.5) return;
+    if (u_video_on < 0.5 && u_finger_video_on < 0.5) return;
     vec2 fc = gl_FragCoord.xy / max(u_resolution, vec2(1.0));
     float ar = u_resolution.x / max(u_resolution.y, 1.0);
     float openL = clamp(1.0 - u_finger_pinch_l, 0.0, 1.0);
@@ -114,7 +116,9 @@ void fingerVideo(inout vec3 col){
             + fingerInsideF(fc, vec2(u_finger_rx,u_finger_ry), u_finger_ang_r, openR, u_finger_r_on, ar);
     if (m <= 0.001) return;
     vec2 fuv = vec2(mix(fc.x, 1.0 - fc.x, u_finger_flip), fc.y);
-    col = mix(col, texture2D(u_video, clamp(fuv, 0.001, 0.999)).rgb, clamp(m, 0.0, 1.0) * 0.94);
+    vec3 fvx = u_finger_video_on > 0.5 ? texture2D(u_finger_video, clamp(fuv, 0.001, 0.999)).rgb
+                                      : texture2D(u_video, clamp(fuv, 0.001, 0.999)).rgb;
+    col = mix(col, fvx, clamp(m, 0.0, 1.0) * 0.94);
 }
 
 void main()

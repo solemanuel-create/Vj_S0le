@@ -192,6 +192,9 @@ public class ProjectDocumentTests
         doc.Tracking.Source = "webcam_motion";
         doc.Tracking.Webcam = "webcam:1";
         doc.Tracking.Smoothing = 0.5;
+        doc.Tracking.Mirror = true;
+        doc.Tracking.FingerFlip = true;
+        doc.Tracking.ShowSkeleton = true;
 
         var back = ProjectDocument.FromJson(doc.ToJson());
 
@@ -200,6 +203,9 @@ public class ProjectDocumentTests
         Assert.Equal("webcam_motion", back.Tracking.Source);
         Assert.Equal("webcam:1", back.Tracking.Webcam);
         Assert.Equal(0.5, back.Tracking.Smoothing);
+        Assert.True(back.Tracking.Mirror);
+        Assert.True(back.Tracking.FingerFlip);
+        Assert.True(back.Tracking.ShowSkeleton);
     }
 
     [Fact]

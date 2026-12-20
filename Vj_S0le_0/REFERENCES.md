@@ -2008,3 +2008,10 @@ Pedido: replicar o efeito do vídeo "Finger Tracking TouchDesigner VFX" (nichola
 - **Sinais derivados no app** (`HandLandmarkCore`): pinch, dedos estendidos, centro de palma — o Python fica "burro" (só landmarks crus), toda a semântica VJ fica testável em C#.
 - **y invertido no parse** para casar com `gl_FragCoord`/`u_tracking_cy`.
 - **Fase 24.3 — vídeo no retângulo/esqueleto/satélites:** `u_video` (snapshot letterboxed da camada de mídia ativa) amostrado dentro da máscara do retângulo do dedo; topologia de ossos = `HAND_CONNECTIONS` oficial do MediaPipe Hands (pulso→4 metacarpais→articulações→pontas, polegar separado); satélites usam os mesmos 21 landmarks (`FingerTipGL`/`ExtMask` por dedo em `HandLandmarkCore`). Sem fonte nova — reuso da referência MediaPipe acima.
+
+## 🖐️ Fase 24.5 — MIRROR (selfieMode) + vídeo dedicado no retângulo (2026-12-20)
+
+| Fonte | Tipo | O que foi observado | Link |
+|---|---|---|---|
+| **MediaPipe PR #6340 — selfieMode p/ tasks-vision** | GitHub/PR | Convenção oficial do espelhamento: landmark `x` normalizado vira `x' = 1 - x` quando a prévia é espelhada (selfie); issue #5900 documenta que handedness inverte se a IMAGEM for espelhada — por isso espelhamos só as coordenadas no consumo, mantendo os rótulos ESQ/DIR do detector. | https://github.com/google-ai-edge/mediapipe/pull/6340 , https://github.com/google-ai-edge/mediapipe/issues/5900 |
+| **MediaPipe Hand Landmarker docs** | Documentação | "Left and Right handedness correspond to the subject's hands, not the viewer" — confirma que o rótulo não deve trocar com o espelho de tela. | https://developers.google.com/edge/mediapipe/solutions/vision/hand_landmarker |

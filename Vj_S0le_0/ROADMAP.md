@@ -717,6 +717,7 @@ Feedback permanece global por depender do FBO compartilhado. Ver `DECISIONS.md` 
 - [x] Sinais derivados alimentam `u_tracking_*` existentes — todos os shaders/modos reagem sem edição.
 - [x] Uniforms `u_finger_*` (8) + glow de dedo emissor nos 11 shaders `.fs`.
 - [x] Ligar/desligar: toggle TRACKING existente + seleção de fonte; OSC liga sozinho ao escolher `hand: osc`.
+- [x] Fase 24.5 — `tracking.mirror` (selfieMode: espelha X de todos os landmarks/sinais na ingestão) + botão MIRROR; `u_finger_video` = snapshot dedicado da câmera de tracking (HD User Facing) dentro do retângulo de dedo, com fallback `u_video`.
 - [ ] Validação visual HD User Facing (primeiro alvo do usuário) e depois Kinect/outra câmera (`--camera N`).
 - [ ] Dedos emissores por dedo (hoje: ponta do indicador); gestos dedicados (pinça = grab, palma = spawn).
 - [ ] `isf-gradient.isf` sem glow de dedo (pipeline ISF não recebe o bloco).

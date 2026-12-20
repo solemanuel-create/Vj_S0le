@@ -555,9 +555,20 @@ public sealed class TrackingModule : IModule
     {
         var flat = HandLandmarkCore.TryParse(args);
         if (flat == null) return;
+        // Fase 24.5 — tracking.mirror: espelha X na ingestão (selfieMode do
+        // MediaPipe) para o tracking inteiro casar com prévia espelhada.
+        if (Settings.Mirror) HandLandmarkCore.MirrorX(flat);
         Interlocked.Exchange(ref _handFlat, flat);
         _handStampMs = Environment.TickCount64;
     }
+
+    /// <summary>Fonte de câmera que o hand tracking consome (a mesma do
+    /// frame forwarding — HD User Facing). O RenderModule usa para o
+    /// snapshot u_finger_video: o vídeo da câmera de tracking dentro dos
+    /// retângulos de dedo, independente da última layer desenhada.
+    /// Null até a fonte resolver ou se o forwarding falhou.</summary>
+    public IMediaSource? HandCameraSource =>
+        Source == "hand_osc" && !_handFwFailed ? _handFwSource : null;
 
     public void UpdateFromHandOsc(double deltaTime)
     {
