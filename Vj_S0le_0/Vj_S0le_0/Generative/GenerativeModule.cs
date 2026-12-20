@@ -310,29 +310,25 @@ void main(){
   gl_FragColor = vec4(clamp(col,0.0,1.0), u_alpha);
 }";
 
-    // GEOMETRY v4 (2026-12-18, [IA-devin]) — redesign pos-feedback do
-    // usuario: v3 era "confuso, embutido feio, sem coerencia". Licao de
-    // design VJ: hierarquia clara > quantidade de elementos. Composicao
-    // em 3 planos de profundidade:
-    //  CAMPO  (fundo): Flower of Life / trama Metatron — reticulado
-    //    hexagonal axial (i^2+ij+j^2<=2), linhas douradas finas e lentas,
-    //    a geometria sagrada andina como textura de fundo.
-    //  PALCO  (meio): grade retrô em perspectiva — convergencia no
-    //    horizonte, scroll com o grave, bem mais dim que na v2.
-    //  HEROI  (frente): TESSERACT 4D->3D->2D — 16 vertices por bits,
-    //    32 arestas, rotacao em 3 planos 4D, perspectiva real pela
-    //    coordenada w (arestas mais perto em w brilham mais). E o unico
-    //    elemento grande e brilhante — o hipercubo pedido.
-    //  FX: anel de batida + pulso kinect (contrato), piso de energia,
-    //    vinheta. Nebula fbm subliminar.
-    // Paleta UNIFICADA: um hue evolui com LOW (ouro->carmesim->turquesa)
-    // e todos os elementos usam offsets pequenos da mesma rampa — nada
-    // de 7 pal() coloridas diferentes. Largura de linha e glow
-    // consistentes = uma unica "mão" de desenho.
-    // Contrato de bandas: LOW=cor/hue+respiracao, MID=fragmentacao de
-    // arestas + velocidade, HI=distorcao (wobble), beat_phase=anel.
-    // GLSL 120: sem bitwise, loops com bounds constantes, ASCII puro
-    // (o marshal OpenGL falha com nao-ASCII dentro da string).
+    // GEOMETRY v5 (2026-12-20, [IA-devin]) — Metatron como protagonista.
+    // Pedido do usuario: "um metatron geometrico... LOW com cor, MID com
+    // escala e HI com quantidade de circulos do metatron". Referencias:
+    // eskdale.net flower-of-life ("glowing points where the circles
+    // cross" — nos = glow) e ISF "Fruit of Life to Metatron". Descoberta:
+    // a norma Eisenstein i^2+ij+j^2 tem patamares 1->7 circulos (Seed of
+    // Life), 3->13 (METATRON proper), 4->19 (Flower of Life) — HI
+    // quantiza entre eles. Composicao:
+    //  HEROI:  Metatron — aneis que respiram em sequencia + arestas
+    //    forward + glow nos pontos de cruzamento (intersecao real).
+    //  ACENTO: tesseract 4D demovido a secundario (menor, dim).
+    //  CAMPO:  grade retro em perspectiva (dim) + nebula subliminar.
+    // Contrato de bandas (pedido explicito): LOW=cor/hue+brilho,
+    // MID=escala do padrao (fs), HI=quantidade de circulos (maxN),
+    // beat_phase=anel+flare nos nos. Larguras compensadas por lw
+    // (u_scale) E por fs (tamanho do padrao) = nitidez em qualquer zoom.
+    // GLSL 120: sem bitwise, loops com bounds constantes, ASCII puro.
+    // Historico: v4 = hierarquia campo/palco/heroi; v3 = tesseract+
+    // fractais (rejeitada: confusa); v2 = synthwave.
     private const string GeometrySource = @"#version 120
 " + CommonUniforms + @"
 float sdSeg(vec2 p, vec2 a, vec2 b){
@@ -384,48 +380,67 @@ void main(){
   float neb = gfbm(p0 * 1.9 + vec2(t * 0.025, -t * 0.018));
   col += ramp(hue + 0.55, 0.5) * neb * 0.06;
 
-  // ================= CAMPO: FLOWER OF LIFE (fundo sagrado) ===============
-  // Reticulado hexagonal axial i^2+ij+j^2<=2 -> 19 circulos; arestas so
-  // nos 3 sentidos forward -> trama do Cubo de Metatron. Linhas finas,
-  // douradas, rotacao lentissima ? textura, nao protagonista.
-  float fs = 0.115 + lowC * 0.010;
-  float frot = t * 0.045 + u_seed * 0.01;
+  // ================= HEROI: METATRON (geometria sagrada) ==================
+  // Flower of Life / Cubo de Metatron como PROTAGONISTA (pedido do
+  // usuario 2026-12-20). Contrato de bandas pedido:
+  //   LOW  -> cor (hue + saturacao/brilho do padrao)
+  //   MID  -> escala (fs menor = padrao abre/zoom)
+  //   HI   -> QUANTIDADE DE CIRCULOS: norma Eisenstein i^2+ij+j^2 tem
+  //           patamares 1(7 circulos=Seed of Life) -> 3(13=METATRON) ->
+  //           4(19=Flower of Life). HI baixo = seed, medio = metatron,
+  //           alto = flower completo. Transicoes dramaticas = psicodelico.
+  // Circulos respiram em sequencia (hash por centro) e os nos de
+  // cruzamento (ponto medio da aresta = intersecao real dos circulos,
+  // como em eskdale.net flower-of-life) ganham glow que flare no beat.
+  float maxN = hiD < 0.35 ? 1.0 : (hiD < 0.70 ? 3.0 : 4.0);
+  float fs = 0.105 * (1.0 - midF * 0.40) * (0.85 + lowC * 0.15);
+  float frot = t * 0.05 + u_seed * 0.01;
   float cs = cos(frot), sn = sin(frot);
   vec2 fuv = vec2(cs * p0.x - sn * p0.y, sn * p0.x + cs * p0.y) / fs
-           - vec2(0.0, 1.4); // campo deslocado p/ baixo ? heroi no centro
-  float field = 0.0;
-  float ringW = (0.0055 + u_detail * 0.002) * lw;
+           - vec2(0.0, 0.4);
+  float meta = 0.0;
+  float nodes = 0.0;
+  // largura em unidades fuv: 1 fuv = fs p0 -> compensa zoom (lw) e o
+  // tamanho do padrao (fs) para manter ~mesma espessura em pixels.
+  float ringW = (0.0055 + u_detail * 0.002) * lw * (0.115 / max(fs, 0.03));
+  float di[3]; float dj[3];
+  di[0]=1.0; dj[0]=0.0; di[1]=1.0; dj[1]=-1.0; di[2]=0.0; dj[2]=1.0;
   for (int i = -2; i <= 2; i++)
   {
     for (int j = -2; j <= 2; j++)
     {
       float nrm = float(i * i + i * j + j * j);
-      if (nrm > 2.0) continue;
+      if (nrm > maxN) continue;
+      float h1 = ghash(vec2(float(i * 5 + j * 11), 2.9));
+      float breathe = 0.55 + 0.45 * sin(t * (0.5 + h1 * 0.9) + h1 * 6.2831);
       vec2 cc = vec2(float(i) + 0.5 * float(j), 0.8660254 * float(j));
       float dr = abs(length(fuv - cc) - 1.0);
       float ringL = 1.0 - smoothstep(ringW * 0.4, ringW, dr);
-      float edgeOn = step(ghash(vec2(float(i * 5 + j * 11), 2.9)), 1.0 - midF * 0.35);
-      field = max(field, ringL * edgeOn);
-      float di[3]; float dj[3];
-      di[0]=1.0; dj[0]=0.0; di[1]=1.0; dj[1]=-1.0; di[2]=0.0; dj[2]=1.0;
+      float edgeOn = step(ghash(vec2(float(i * 7 + j * 3), 8.8)), 1.0 - midF * 0.30);
+      meta = max(meta, ringL * edgeOn * breathe);
+      // arestas forward + glow no cruzamento (ponto medio)
       for (int k = 0; k < 3; k++)
       {
         int ni = i + int(di[k]); int nj = j + int(dj[k]);
         float nn = float(ni * ni + ni * nj + nj * nj);
-        if (nn > 2.0) continue;
+        if (nn > maxN) continue;
+        float h1n = ghash(vec2(float(ni * 5 + nj * 11), 2.9));
+        float breatheN = 0.55 + 0.45 * sin(t * (0.5 + h1n * 0.9) + h1n * 6.2831);
         vec2 nc = vec2(float(ni) + 0.5 * float(nj), 0.8660254 * float(nj));
         float dd = sdSeg(fuv, cc, nc);
         float lineL = 1.0 - smoothstep(ringW * 0.4, ringW, dd);
-        float lOn = step(ghash(vec2(float(i * 7 + j * 3 + k), 8.8)), 1.0 - midF * 0.35);
-        field = max(field, lineL * lOn * 0.75);
+        float lOn = step(ghash(vec2(float(i * 7 + j * 3 + k), 8.8)), 1.0 - midF * 0.30);
+        meta = max(meta, lineL * lOn * min(breathe, breatheN) * 0.75);
+        // no de cruzamento: intersecao real dos dois circulos
+        float dn = length(fuv - (cc + nc) * 0.5);
+        float nodeR = 0.045 * lw * (0.115 / max(fs, 0.03));
+        nodes = max(nodes, smoothstep(nodeR, 0.0, dn) * min(breathe, breatheN));
       }
     }
   }
-  // Campo Metatron fica SEMPRE como fundo do hipercubo (fade suave so
-  // no nucleo exato) e em cor COMPLEMENTAR ao heroi (hue+0.5 = inversao
-  // de matiz): o olho separa fundo sagrado x protagonista sem competir.
-  field *= smoothstep(0.30, 0.85, length(p0)) * 0.70;
-  col += ramp(hue + 0.5, 0.65) * field * (0.55 + lowC * 0.4 + R(u_beat) * 0.2);
+  // LOW=cor: matiz do heroi salta com o grave; nos brilham no beat.
+  col += ramp(hue, 1.0) * meta * (0.85 + lowC * 0.55 + R(u_beat) * 0.25);
+  col += ramp(hue + 0.08, 1.0) * nodes * (0.5 + lowC * 0.6 + beatEnv * 0.8);
 
   // ================= PALCO: GRADE EM PERSPECTIVA (meio-termo) =============
   // Horizonte baixo, linhas convergindo, scroll com o grave. Dim ?
@@ -443,14 +458,15 @@ void main(){
   gridI *= 0.85 + 0.3 * sin(p0.y * 30.0 + t * 5.0) * hiD;
   col += ramp(hue + 0.30, 0.4) * gridI * 0.5 * (0.55 + 0.45 * R(u_audio_high));
 
-  // ================= HEROI: TESSERACT 4D ==================================
-  // O hipercubo ? unico elemento grande/brilhante. MID acelera a
-  // rotacao 4D e fragmenta arestas; HI faz wobble; LOW pulsa a escala.
-  float tr = 0.34 + R(u_audio_mid) * 0.4 + u_audio_mid_n * 0.8;
+  // ================= ACENTO 4D: TESSERACT (secundario) ===================
+  // O hipercubo pedido antes - agora ACCENTE de profundidade atras do
+  // Metatron: menor, mais dim, rotacao propria. MID acelera a rotacao
+  // 4D e fragmenta arestas; HI faz wobble; LOW pulsa a escala.
+  float tr = 0.30 + R(u_audio_mid) * 0.35 + u_audio_mid_n * 0.7;
   float ta = t * tr, tb = t * tr * 0.63 + 1.1, tc = t * tr * 0.41 + 2.3;
   float wob = hiD;
-  float pulse = 1.0 + R(u_beat) * 0.12 + beatEnv * 0.06;
-  float tsize = (0.40 + R(u_audio_low) * 0.05) * (0.75 + 0.25 * clamp(u_scale, 0.5, 2.0));
+  float pulse = 1.0 + R(u_beat) * 0.10 + beatEnv * 0.05;
+  float tsize = (0.28 + R(u_audio_low) * 0.04) * (0.75 + 0.25 * clamp(u_scale, 0.5, 2.0));
 
   vec2 pv = kaleido(p0, u_symmetry); // heroi honra o controle de simetria
 
@@ -491,8 +507,8 @@ void main(){
   float halo = 0.0;
   for (int i = 0; i < 16; i += 3)
     halo += smoothstep(0.10 * lw, 0.0, length(pv - TP[i]));
-  col += ramp(hue + 0.15, 0.7) * halo * 0.05;
-  col += ramp(hue, 1.0) * tessW * (1.15 + R(u_audio_high) * 0.45);
+  col += ramp(hue + 0.35, 0.8) * halo * 0.04;
+  col += ramp(hue + 0.20, 0.9) * tessW * (0.55 + R(u_audio_high) * 0.3);
 
   // ================= FX (contrato) =======================================
   // anel de batida que expande uma vez por compasso

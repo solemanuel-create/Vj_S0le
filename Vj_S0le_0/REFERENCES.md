@@ -1957,3 +1957,21 @@ Nenhum código externo foi incorporado.
 - [PresentMon — README-ConsoleApplication.md](https://github.com/GameTechDev/PresentMon/blob/main/README-ConsoleApplication.md): documenta `--timed seconds`, `--terminate_after_timed`, `--output_file` e as colunas de latência. O binário local `PresentMon_x64.exe` da NVIDIA FrameViewSDK aceita `--timed`/`--terminate_after_timed`, mas rejeitou `--v2_metrics`/`--write_display_metadata` (voltou ao help); com apenas as flags suportadas terminou com `exit=1` e sem CSV. Sem UAC/elevação autorizada, a medição objetiva segue pendente.
 - [Microsoft — EnumDisplaySettingsW](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-enumdisplaysettingsw): `ENUM_CURRENT_SETTINGS` devolve `dmPelsWidth`, `dmPelsHeight` e `dmDisplayFrequency` em pixels físicos, sem DPI virtualization. Aplicado somente para confirmar `DISPLAY5 = 1920×1080@60 Hz` (console `DISPLAY1 = 1920×1080@144 Hz`) antes do Gate A.
 - [Resolume — índice de suporte](https://resolume.com/support/en/projection-mapping): o URL tentado devolveu o índice geral, não um artigo de projection mapping; o índice aponta Advanced Output, Output Transformation, Input Maps, Slice Routing e Edge Blending como conceitos análogos. Nada ali sugeriu mudança no harness local; o mapeamento de quads no projetor físico permanece com o artista.
+
+---
+
+## 🧊 GEOMETRY v5 — Cubo de Metatron protagonista (2026-12-20)
+
+Pedido do usuário: "um metatron geométrico... LOW com cor, MID com escala e HI com quantidade de círculos do metatron". Complementa a pesquisa de 2026-12-18 (tesseract/Metatron).
+
+| Fonte | Tipo | O que foi observado | Link |
+|---|---|---|---|
+| **Eskdale — The Flower of Life, Drawn Live in WebGL** | Técnica/artigo | Flower of Life = 19 círculos no reticulado hexagonal; "the glowing points are where the circles cross" — **os nós de cruzamento são os pontos de interseção reais dos círculos adjacentes** (ponto médio da aresta no nosso lattice). Cada círculo é "um shader que desenha um anel brilhante e o varre" — draw-on progressivo. Adotado: glow nos midpoints das arestas + respiração por círculo. | https://eskdale.net/flower-of-life |
+| **ISF.video — Fruit of Life to Metatron (vdmo)** | Shader ISF | Transição generativa Fruit of Life → Metatron's Cube — confirma que as duas figuras são a mesma trama em estágios de densidade. | https://editor.isf.video/shaders/68597085932476001a3a58a1 |
+| **Matemática — norma de Eisenstein** | Derivação própria | `i²+ij+j²` assume só {0,1,3,4,7,...}: **não existe norma 2**. Patamares: ≤1→7 círculos (Seed of Life), ≤3→**13 (Metatron proper)**, ≤4→19 (Flower of Life). Isso dá 3 estados dramatizados para o HI sem loops variáveis. | — |
+
+**Decisões:**
+- **HI = quantidade de círculos** via `maxN` ∈ {1,3,4} — transições Seed→Metatron→Flower, cada salto é um "momento" psicodélico.
+- **MID = escala**: `fs` encolhe com médios → padrão abre (zoom na mandala).
+- **LOW = cor**: hue salta com grave + brilho dos nós.
+- Tesseract permanece como **acento 4D** (o pedido de hipercubo não foi descartado, só rebaixado na hierarquia).

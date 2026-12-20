@@ -13,6 +13,13 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 | **Branch/Commits locais** | `main`; commits `[IA-devin]` da rodada: `db64aed`…`db87da7`, `fb9e9a9`, `643e0e5`, `5e1b9ca` + playlist (ver `git log`). Confirme com `git log` antes de continuar. |
 | **Status** | Build Debug+Release 0 avisos/0 erros; suíte **259/259**. `bin/Release` destravado (dotnet.exe elevados mortos via UAC). **WIP do usuário preservado:** `Vj_S0le_0/projects/exemplo-shader-trio-reativo.vjs0le.json` (M) e `Vj_S0le_0/projects/backups/` (??) — não commitar. Seções abaixo são histórico por data; o estado vivo é `git status` + `DIAGNOSTICO_2026-12-18.md`. |
 
+### 2026-12-20 — `[IA-devin]` GEOMETRY v5: Cubo de Metatron protagonista
+
+- **Pedido:** "metatron geométrico, LOW=cor, MID=escala, HI=quantidade de círculos, psicodélico". Referências: eskdale.net ("glowing points where the circles cross") + ISF "Fruit of Life to Metatron".
+- **Insight-chave:** norma Eisenstein `i²+ij+j²` → patamares **1=7 círculos (Seed), 3=13 (METATRON), 4=19 (Flower)** — HI quantiza entre eles. Círculos respiram por hash; glow nos pontos de cruzamento (ponto médio da aresta = interseção real).
+- **Hierarquia v5:** Metatron=herói · tesseract=acento 4D dim · grade+nebula=campo. `u_symmetry` não se aplica (trama já é 6-fold).
+- **Armadilha repetida:** `"` e não-ASCII dentro da string GLSL quebram o build/marshal — sanitizar SEMPRE antes de compilar (`Circulos "respiram"` quebrou o C# uma vez).
+
 ### 2026-12-20 — `[IA-devin]` GEOMETRY v4.1 + depth-fog sync + commit do WIP opencode
 
 - **Commit `2c4ee3e` `[IA-opencode]`:** a sessão opencode deixou WIP completo e não-commitado (ganho de análise `AudioInputGain` + `CalibrationTrim` LOW 0.12/MID 0.48/HI 0.45 medido com a guitarra no Studio 24c + testes + ADR). Verificado build 0/0 e suíte **312/312** e commitado com o prefixo original — a sondagem/equalização de bandas pedida já estava feita e documentada.
