@@ -13,6 +13,15 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 | **Branch/Commits locais** | `main`; commits `[IA-devin]` da rodada: `db64aed`…`db87da7`, `fb9e9a9`, `643e0e5`, `5e1b9ca` + playlist (ver `git log`). Confirme com `git log` antes de continuar. |
 | **Status** | Build Debug+Release 0 avisos/0 erros; suíte **312/312**. `bin/Release` destravado (dotnet.exe elevados mortos via UAC). **WIP do usuário preservado:** `Vj_S0le_0/projects/exemplo-shader-trio-reativo.vjs0le.json` (M) e `Vj_S0le_0/projects/backups/` (??) — não commitar. Seções abaixo são histórico por data; o estado vivo é `git status` + `DIAGNOSTICO_2026-12-18.md`. |
 
+### 2026-12-20 — `[IA-devin]` Câmera OFF → imagem congelada (fix 3 camadas)
+
+- **Queixa:** "função de ligar/desligar câmera — quando desligo fica a imagem da HD User Facing congelada". `CameraOff_Click` já removia layers + `Release`→`Close()`, mas o frame sobrevivia em 3 pontos.
+- **Causa:** (1) `WebcamMediaSource.Close()`/`KinectMediaSource.Close()` não zeravam `_latest`/`_newFrame`/`_w`/`_h` (NDI já fazia certo); (2) `DrawLayer` compunha textura cacheada por `src.Id` sem checar `State`; (3) `_genVideoSrc` nunca invalidado → snapshot `u_video` + `u_cam_on` congelados.
+- **Fix:** `Close()` das 2 sources zera buffer/dims; `DrawLayer` e `EnsureGenVideoFrame` ignoram `MediaSourceState.Unloaded` (snapshot limpa `_genVideoSrc` → uniforms neutros). `Faulted`/`Ended` preservados (retry e hold-last-frame intencionais).
+- **Refs:** OBS #6692/#11881, DistroAV #1330, vMix — fonte OFF = preto/nada, nunca frame velho (REFERENCES.md).
+- **Verificado:** `MediaSourceCloseContractTests` (4), suíte **327/327** Debug+Release, build 0/0.
+- **Pendente:** validação visual — OFF deve sumir com a imagem (shader/generativo voltam a `u_video_on=0`).
+
 ### 2026-12-20 — `[IA-devin]` "GENERATIVE não funciona" = layering, não render
 
 - **Queixa:** "os shaiders de GENERATIVE não funcionam". Prova empírica (não chute): smoke generativo 9/9 modos `nonblack≈100%` + **screenshot da janela** (`tools/cap_screen.ps1` novo — captura rect via user32 + grade de pixels via PIL) mostrou o mode noise renderizando verde com shader off, e **zero generativo** com `chakana.fs` ligado.

@@ -573,6 +573,15 @@ public sealed class KinectMediaSource : IMediaSource
             _process = null;
             State = MediaSourceState.Unloaded;
         }
+        // Mesmo contrato do WebcamMediaSource/NdiMediaSource: fonte fechada
+        // zera o frame — PixelsBgra/HasFrame nao podem responder "vivo".
+        lock (_frameGate)
+        {
+            _latest = null;
+            _newFrame = false;
+            _w = 0;
+            _h = 0;
+        }
     }
 
     public void Dispose() => Close();

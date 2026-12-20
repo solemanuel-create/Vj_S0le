@@ -2021,3 +2021,12 @@ Pedido: replicar o efeito do vídeo "Finger Tracking TouchDesigner VFX" (nichola
 |---|---|---|---|
 | **Khronos Community — "If statements in shaders" (GClements)** | Fórum oficial Khronos | Branch em shader só custa quando fragmentos vizinhos divergem; condições baseadas em **uniform** são triviais (driver pode até compilar duas versões). Valida o gate `if (u_video_on > 0.5)` — uniform ⇒ fluxo uniforme ⇒ sem divergência. | https://community.khronos.org/t/if-statements-in-shaders-confused-by-results/73518 |
 | **OpenGL.org Pipeline — "New Texture Functions with Awkward Names"** | Artigo clássico (Cass Everitt) | `texture2D` dentro de fluxo de controle **não-uniforme** tem derivadas indefinidas (artefatos de mip). Nosso caso é seguro porque a condição é uniform — mas o artigo documenta exatamente o limite que respeitamos. | https://www.opengl.org/pipeline/article/vol001_5/ |
+
+## 📷 Fonte de captura OFF — frame congelado (2026-12-20)
+
+| Fonte | Tipo | O que foi observado | Link |
+|---|---|---|---|
+| **OBS Studio PR #11881** — "Fix bug with last frame showing on video restart" | Issue/PR oficial | Bug reconhecido upstream: frame cacheado aparecendo após desativar/reativar fonte é tratado como defeito — a expectativa da comunidade é fonte desativada não exibir frame velho. | https://github.com/obsproject/obs-studio/pull/11881 |
+| **OBS Studio issue #6692** — "Sources with Video Delay show stillframe when re-enabled" | Issue oficial | Discussão conclui que ao reabilitar fonte o correto é "all-black image, or simply an image of alpha=0 ... until fresh frames are available" — nunca frame de antes do disable. | https://github.com/obsproject/obs-studio/issues/6692 |
+| **DistroAV PR #1330** — "Keep Last Received Frame/Timeout" | PR merged | Manter último frame ao perder sinal é funcionalidade **opt-in** (checkbox); o default do ecossistema é limpar o frame quando o sender desconecta. | https://github.com/DistroAV/DistroAV/pull/1330 |
+| **vMix forum** — "Go blank instead of freeze frame on input lost" | Fórum de usuário VJ | Perda de sinal em vMix/Blackmagic vai a **preto** por padrão; freeze frame é exceção configurável no driver. Confirma a convenção para capture ao vivo. | https://forums.vmix.com/posts/t18858-Go-blank-instead-of-freeze-frame-on-input-lost |

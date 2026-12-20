@@ -578,6 +578,18 @@ public sealed class WebcamMediaSource : IMediaSource
         _stopped = true;
         CleanupCapture();
         State = MediaSourceState.Unloaded;
+        // Fonte fechada nao pode continuar servindo o ultimo frame — sem
+        // isto PixelsBgra/HasFrame respondiam "vivo" para sempre e o render
+        // (textura cacheada + _genVideoSrc) compunha a imagem congelada
+        // depois do OFF (referência: OBS #6692 / vMix — fonte desativada
+        // vai a preto/nada, nunca frame velho).
+        lock (_frameGate)
+        {
+            _latest = null;
+            _newFrame = false;
+            _w = 0;
+            _h = 0;
+        }
     }
 
     private void CleanupCapture()

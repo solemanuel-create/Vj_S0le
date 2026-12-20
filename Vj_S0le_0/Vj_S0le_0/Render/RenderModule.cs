@@ -3266,6 +3266,14 @@ void main()
         if (_genVideoFailed || ViewportWidth <= 0 || ViewportHeight <= 0) return 0u;
         var src = _genVideoSrc;
         if (src == null) return 0u;
+        // Fonte descarregada (botão OFF / Release): o objeto pode continuar
+        // referenciado aqui com a textura do último frame — sem este guard o
+        // snapshot u_video (e a fusão u_cam_on) ficava congelado para sempre.
+        if (src.State == MediaSourceState.Unloaded)
+        {
+            _genVideoSrc = null;
+            return 0u;
+        }
         // Mesmo frame + mesma fonte: o snapshot ja' foi renderizado neste
         // Render() — reusa sem redraw (varios passes/passes de shader por
         // frame chamam isto; antes cada um re-blitava a midia).
@@ -4990,6 +4998,10 @@ void main()
 
     private void DrawLayer(OpenGL gl, IMediaSource src, float alpha, LayerData? data = null)
     {
+        // Fonte Unloaded (Close/OFF ou ainda não aberta): a textura cacheada
+        // por src.Id guardaria o último frame para sempre — fonte morta não
+        // compõe imagem (mesma regra do EnsureGenVideoFrame acima).
+        if (src.State == MediaSourceState.Unloaded) return;
         var tex = GetOrCreateTexture(src);
         EnsureTextureData(gl, tex, src);
 

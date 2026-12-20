@@ -2238,3 +2238,19 @@ Renderizar uma imagem estática de 160×90 por shader em FBO compartilhado, com 
 **Consequências:** `FxExclusivityTests` (4 testes) congela a exclusão nos dois sentidos e via SelectMode. `tools/cap_screen.ps1` + `tools/win_rects.ps1` ficam como ferramenta de diagnóstico visual (captura de janela + retângulo) — foi o que permitiu provar a causa sem depender de descrição do usuário.
 
 **Status:** Aceito.
+
+## 2026-12-20 — Fix: fonte de captura OFF não pode servir frame congelado
+
+**Contexto:** "função de ligar/desligar câmera — quando desligo fica a imagem da HD User Facing congelada". `CameraOff_Click` já removia as layers da cena ativa, limpava wall sources e chamava `MediaModule.Release`→`Close()` — mas o frame continuava visível.
+
+**Causa raiz (3 furos):** (1) `WebcamMediaSource.Close()`/`KinectMediaSource.Close()` não zeravam `_latest`/`_newFrame`/`_w`/`_h` — `PixelsBgra` e `HasFrame` respondiam "vivo" indefinidamente (NdiMediaSource já implementava o padrão correto); (2) `RenderModule.DrawLayer` compunha a textura cacheada por `src.Id` sem verificar `State` — fonte morta desenhava o último frame; (3) `_genVideoSrc` nunca era invalidado — `EnsureGenVideoFrame` re-renderizava o snapshot `u_video` do objeto morto a cada frame, mantendo `u_video_on=1` e `u_cam_on=1` (fusão câmera→shader) apontando para imagem congelada.
+
+**Decisão:** correção em duas camadas, espelhando o contrato que o NDI já seguia: (a) sources de captura zeram o buffer no `Close()`; (b) o render trata `MediaSourceState.Unloaded` como "sem frame" — `DrawLayer` retorna cedo e `EnsureGenVideoFrame` limpa `_genVideoSrc` (uniforms voltam a neutro). `Faulted`/`Missing`/`Ended` **não** foram tocados: fonte em retry automático ou vídeo terminado segurar o último frame é degradação graciosa intencional.
+
+**Alternativas rejeitadas:** (a) apagar a textura de `_layerTex` no Release — a chave é `src.Id` (uri), que volta a existir ao reabrir; apagar criaria re-upload desnecessário e não cobre `_genVideoSrc`; (b) timeout de "frame velho" estilo DistroAV keep-last-frame — o OFF é explícito, não perda de sinal; não há motivo para reter; (c) só mexer no `_genVideoSrc` — deixaria a layer de câmera congelada em qualquer outro caminho de composição.
+
+**Trade-offs:** estado `Unloaded` também é o inicial pré-`Open()` — nesses casos a textura nunca existiu (W=0 → early return idêntico ao de hoje), então o guard só muda o caso "fechado com histórico". `MediaSourceState.Ended` (vídeo terminado) continua exibindo o último frame — comportamento de hold-last-frame preservado.
+
+**Consequências:** `MediaSourceCloseContractTests` congela o contrato "Close zera buffer" nas 3 sources de captura; guards de render verificados por smoke/manual. Comportamento resultante = referência de mercado: fonte desligada → nada/preto, nunca frame velho.
+
+**Status:** Aceito.
