@@ -388,23 +388,18 @@ public sealed class ShaderModule : IModule
     /// Off/sem ativo recomeça do primeiro shader válido — NÃO de
     /// Settings.File: preferir o arquivo persistido prendia o ciclo no
     /// último item da lista quando ele era o ativo (bug "S só alterna
-    /// video-pointcloud"). Entries com ParseError são pulados.
-    /// direction &lt; 0 (Fase 24.3, gesto punho ESQ) percorre a lista ao
-    /// contrário: último válido -> off -> primeiro válido.</summary>
-    public string Cycle(int direction = 1)
+    /// video-pointcloud"). Entries com ParseError são pulados.</summary>
+    public string Cycle()
     {
         if (_entries.Count == 0)
             return $"sem shaders em {Directory}";
 
         var index = _active != null ? _entries.IndexOf(_active) : -1;
-        var backward = direction < 0;
 
         if (!Enabled || index < 0)
         {
-            var pick = backward
-                ? _entries.LastOrDefault(e => e.ParseError == null)
-                : _entries.FirstOrDefault(e => e.ParseError == null);
-            if (pick == null)
+            var first = _entries.FirstOrDefault(e => e.ParseError == null);
+            if (first == null)
             {
                 Settings.Enabled = false;
                 _project.MarkDirty("shader");
@@ -412,24 +407,8 @@ public sealed class ShaderModule : IModule
                 _logger.Info("[Shader] off (nenhum shader válido na biblioteca)");
                 return "shader off (nenhum válido na biblioteca)";
             }
-            Activate(pick, persist: true);
-            return $"shader on {pick.FileName} ({_entries.Count} na lib)";
-        }
-
-        if (backward)
-        {
-            for (var i = index - 1; i >= 0; i--)
-            {
-                var entry = _entries[i];
-                if (entry.ParseError != null) continue;
-                Activate(entry, persist: true);
-                return $"shader {entry.FileName}";
-            }
-            Settings.Enabled = false;
-            _project.MarkDirty("shader");
-            Revision++;
-            _logger.Info("[Shader] off");
-            return "shader off";
+            Activate(first, persist: true);
+            return $"shader on {first.FileName} ({_entries.Count} na lib)";
         }
 
         for (var i = index + 1; i < _entries.Count; i++)

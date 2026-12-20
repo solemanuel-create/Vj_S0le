@@ -71,28 +71,6 @@ public sealed class TrackingModule : IModule
     private long _handStampMs;
     private float _smoothedTipLX, _smoothedTipLY, _smoothedTipRX, _smoothedTipRY;
     private float _smoothedPinchL, _smoothedPinchR;
-    private float _smoothedAngL, _smoothedAngR;
-    // Gesto "punho" direcional: mao DIR = proximo shader/modo, mao ESQ =
-    // anterior (Fase 24.3). ~300ms fechado + cooldown 1,5s.
-    private double _fistMsL, _fistMsR;
-    private long _gestureCooldownUntil;
-    private int _gestureDir;
-    // Gesto "girar a mao" (Fase 24.4): roll pulso->metacarpal medio sai da
-    // baseline capturada quando a mao aparece; >~46° por ~120ms dispara o
-    // ciclo (ESQ=anterior, DIR=proximo — mesma convencao do punho). Rearma
-    // ao voltar a <~20° da baseline.
-    private float _rollBaseL = float.NaN, _rollBaseR = float.NaN;
-    private bool _rollArmedL = true, _rollArmedR = true;
-    private double _rollMsL, _rollMsR;
-    // Fase 24.3 — dados visuais por dedo p/ overlay GL: esqueleto completo
-    // (21 landmarks mao, espaco GL y-up) e satelites dos dedos 1..3
-    // (medio/anelar/minimo — o indicador ja' tem o retangulo principal).
-    private readonly float[] _skelL = new float[HandLandmarkCore.LandmarkCount * 2];
-    private readonly float[] _skelR = new float[HandLandmarkCore.LandmarkCount * 2];
-    private readonly float[] _satL = new float[9];   // dedos 1..3: x,y,ang
-    private readonly float[] _satR = new float[9];
-    private bool _skelLValid, _skelRValid;
-    private int _satMaskL, _satMaskR;
 
     // hand_osc frame forwarding: o app é dono da câmera (webcam:* já é
     // single-owner via MediaModule — a mesma fonte alimenta layers de
@@ -111,8 +89,6 @@ public sealed class TrackingModule : IModule
     private byte[]? _handFwLastPixels;
     private bool _handFwFailed;
     private int _handFwSeq;
-    private bool _handFwWarned;
-    private int _fingerLogTick;
     private double _handFwAccum;
     private readonly byte[] _handFwBgr = new byte[HandFwPayload];
 
@@ -570,10 +546,7 @@ public sealed class TrackingModule : IModule
             FingerOnLeft = FingerOnRight = false;
             ApplySmoothed(0f, 0f, 0.5f, 0.5f, 0f, 0f);
             _bus.UpdateEmpty(_frameDt);
-            var st = flat == null ? "hand_osc:waiting" : "hand_osc:stale";
-            if (st != Status)
-                _logger.Info($"[Tracking] {Status} -> {st}");
-            Status = st;
+            Status = flat == null ? "hand_osc:waiting" : "hand_osc:stale";
             return;
         }
 
@@ -588,48 +561,14 @@ public sealed class TrackingModule : IModule
         var motion = Math.Clamp((float)Math.Sqrt(dx * dx + dy * dy) * 8f, 0f, 1f);
 
         ApplySmoothed(s.Presence, motion, s.CenterX, s.CenterY, s.HandLeft, s.HandRight);
-        // Pontas dos dedos (k=0.72 — Fase 24.3: resposta mais agil que os
-        // 0.6 anteriores; o smoothing global de settings nao cobre estes).
-        const float k = 0.72f;
+        // Pontas dos dedos (suavizadas leve — gesto é rápido).
+        const float k = 0.6f;
         _smoothedTipLX = Lerp(_smoothedTipLX, s.TipLX, k);
         _smoothedTipLY = Lerp(_smoothedTipLY, s.TipLY, k);
         _smoothedTipRX = Lerp(_smoothedTipRX, s.TipRX, k);
         _smoothedTipRY = Lerp(_smoothedTipRY, s.TipRY, k);
         _smoothedPinchL = Lerp(_smoothedPinchL, s.PinchLeft, k);
         _smoothedPinchR = Lerp(_smoothedPinchR, s.PinchRight, k);
-        _smoothedAngL = Lerp(_smoothedAngL, s.IndexAngleL, k);
-        _smoothedAngR = Lerp(_smoothedAngR, s.IndexAngleR, k);
-
-        // Cache visual: esqueleto 21 lm + satelites dos dedos 1..3.
-        CacheHandVisuals(flat, s.HasLeft, 3, _skelL, _satL, ref _skelLValid, ref _satMaskL, s.ExtMaskLeft);
-        CacheHandVisuals(flat, s.HasRight, 3 + HandLandmarkCore.ArgsPerHand, _skelR, _satR, ref _skelRValid, ref _satMaskR, s.ExtMaskRight);
-
-        // Gesto punho direcional: DIR = proximo, ESQ = anterior. ~300ms.
-        var fistL = s.HasLeft && s.ExtLeft == 0;
-        var fistR = s.HasRight && s.ExtRight == 0;
-        _fistMsL = fistL ? _fistMsL + deltaTime * 1000.0 : 0;
-        _fistMsR = fistR ? _fistMsR + deltaTime * 1000.0 : 0;
-        if (Environment.TickCount64 > _gestureCooldownUntil)
-        {
-            if (_fistMsR > 300)
-            {
-                _gestureDir = 1;
-                _gestureCooldownUntil = Environment.TickCount64 + 1500;
-                _fistMsR = 0;
-                _logger.Info("[Tracking] gesture: fist R -> next");
-            }
-            else if (_fistMsL > 300)
-            {
-                _gestureDir = -1;
-                _gestureCooldownUntil = Environment.TickCount64 + 1500;
-                _fistMsL = 0;
-                _logger.Info("[Tracking] gesture: fist L -> prev");
-            }
-        }
-
-        // Gesto roll (girar a mao) — mesmo barramento de _gestureDir.
-        UpdateRollSide(s.HasLeft, 3, ref _rollBaseL, ref _rollArmedL, ref _rollMsL, -1, flat);
-        UpdateRollSide(s.HasRight, 3 + HandLandmarkCore.ArgsPerHand, ref _rollBaseR, ref _rollArmedR, ref _rollMsR, 1, flat);
 
         // Barramento: centro de palma combinado como item de ocupação
         // (mesma aproximação do esqueleto kinect — sem bounding box).
@@ -640,13 +579,7 @@ public sealed class TrackingModule : IModule
         }
         else _bus.UpdateEmpty(_frameDt);
 
-        var newStatus = $"hand_osc:{s.HandCount}hand";
-        if (newStatus != Status)
-            _logger.Info($"[Tracking] {Status} -> {newStatus} p={Presence:F2} m={Motion:F2} b={BlobCount}");
-        Status = newStatus;
-        if ((FingerOnLeft || FingerOnRight) && _fingerLogTick++ % 60 == 0)
-            _logger.Info($"[Tracking] finger L=({FingerTipLX:F2},{FingerTipLY:F2}) on={FingerOnLeft} " +
-                         $"R=({FingerTipRX:F2},{FingerTipRY:F2}) on={FingerOnRight} pinch=({FingerPinchLeftSm:F2},{FingerPinchRightSm:F2})");
+        Status = $"hand_osc:{s.HandCount}hand";
     }
 
     // ---- frame forwarding p/ o sidecar (app dono da câmera) ---------------
@@ -663,19 +596,10 @@ public sealed class TrackingModule : IModule
             {
                 _handFwSource = _media.Resolve(ResolveWebcamUri());
                 _handFwLastPixels = null;
-                _logger.Info($"[Tracking] hand fw source={_handFwSource?.Uri} state={_handFwSource?.State}");
             }
             if (_handFwSource is not { State: MediaSourceState.Ready } src
                 || src.PixelsBgra is not { } px || px.Length == 0)
-            {
-                if (!_handFwWarned && _handFwSource?.State == MediaSourceState.Ready
-                    && _handFwSource.PixelsBgra == null)
-                {
-                    _handFwWarned = true;
-                    _logger.Warn($"[Tracking] hand fw: fonte '{_handFwSource.Uri}' Ready mas PixelsBgra null");
-                }
                 return;
-            }
             if (ReferenceEquals(px, _handFwLastPixels)) return;
             _handFwLastPixels = px;
             DownsampleBgraToBgr(px, src.Width, src.Height, _handFwBgr);
@@ -744,119 +668,8 @@ public sealed class TrackingModule : IModule
     public float FingerTipRY => _smoothedTipRY;
     public float FingerPinchLeftSm => _smoothedPinchL;
     public float FingerPinchRightSm => _smoothedPinchR;
-    public float FingerAngleLeft => _smoothedAngL;
-    public float FingerAngleRight => _smoothedAngR;
-
-    /// <summary>Consome o pulso do gesto punho/roll: +1 = proximo (mao DIR),
-    /// -1 = anterior (mao ESQ), 0 = nenhum. Uma vez por disparo.</summary>
-    public int ConsumeCycleGesture()
-    {
-        var d = _gestureDir;
-        _gestureDir = 0;
-        return d;
-    }
-
-    /// <summary>Fase 24.4 — pinça polegar↔indicador vira controle de escala:
-    /// mão neutra/aberta = 1.0× (nada muda), pinça progressiva aproxima de
-    /// 2.0×. Multiplica u_scale nos .fs e no generativo. Sem mão = 1.0.</summary>
-    public float FingerScaleFactor
-    {
-        get
-        {
-            if (!FingerOnLeft && !FingerOnRight) return 1f;
-            var pinch = Math.Max(FingerOnLeft ? _smoothedPinchL : 0f,
-                                 FingerOnRight ? _smoothedPinchR : 0f);
-            return 1f + Math.Clamp(pinch, 0f, 1f);
-        }
-    }
-
-    /// <summary>Detecta o gesto "girar" de um lado: captura a baseline de
-    /// roll na entrada da mão e dispara quando o ângulo se afasta o bastante
-    /// (com histerese de rearme). dir: -1 ESQ (anterior), +1 DIR (próximo).</summary>
-    private void UpdateRollSide(bool present, int off, ref float rollBase, ref bool armed,
-        ref double rollMs, int dir, ReadOnlySpan<float> flat)
-    {
-        if (!present)
-        {
-            rollBase = float.NaN; armed = true; rollMs = 0;
-            return;
-        }
-        var roll = HandLandmarkCore.RollAngle(flat, off);
-        if (float.IsNaN(rollBase)) { rollBase = roll; return; }
-        var ad = MathF.Abs(AngDiff(roll, rollBase));
-        if (!armed)
-        {
-            if (ad < 0.35f) armed = true;
-            rollMs = 0;
-            return;
-        }
-        if (ad > 0.8f)
-        {
-            rollMs += _frameDt * 1000.0;
-            if (rollMs > 120 && Environment.TickCount64 > _gestureCooldownUntil)
-            {
-                _gestureDir = dir;
-                _gestureCooldownUntil = Environment.TickCount64 + 1500;
-                armed = false;
-                rollMs = 0;
-                _logger.Info($"[Tracking] gesture: roll {(dir > 0 ? "R" : "L")} -> {(dir > 0 ? "next" : "prev")}");
-            }
-        }
-        else rollMs = 0;
-    }
-
-    private static float AngDiff(float a, float b)
-    {
-        var d = a - b;
-        const float twoPi = MathF.PI * 2f;
-        while (d > MathF.PI) d -= twoPi;
-        while (d < -MathF.PI) d += twoPi;
-        return d;
-    }
     public bool FingerOnLeft { get; private set; }
     public bool FingerOnRight { get; private set; }
-
-    /// <summary>Esqueleto da mao ESQ: 42 floats (21 landmarks × x,y em
-    /// espaço GL, y para cima) ou null sem mao presente/stale. Consumido
-    /// pelo overlay GL quando tracking.show_skeleton está ligado.</summary>
-    public float[]? SkeletonLeft => _skelLValid ? _skelL : null;
-    public float[]? SkeletonRight => _skelRValid ? _skelR : null;
-
-    /// <summary>Satelites por dedo (Fase 24.3): 9 floats por mao — dedos
-    /// 1..3 (medio, anelar, minimo) × (x, y, angulo rad y-up). O indicador
-    /// fica de fora: já é o retângulo principal. SatelliteMask* diz quais
-    /// dos 3 dedos estão estendidos (bit i = dedo i+1).</summary>
-    public float[]? SatelliteTipsLeft => _skelLValid ? _satL : null;
-    public float[]? SatelliteTipsRight => _skelRValid ? _satR : null;
-    public int SatelliteMaskLeft => _skelLValid ? _satMaskL : 0;
-    public int SatelliteMaskRight => _skelRValid ? _satMaskR : 0;
-
-    /// <summary>Preenche esqueleto (21 lm GL) + satelites (dedos 1..3) de
-    /// uma mão a partir do flat OSC. off = 3 (ESQ) ou 3+ArgsPerHand (DIR).</summary>
-    private static void CacheHandVisuals(ReadOnlySpan<float> flat, bool present, int off,
-        float[] skel, float[] sat, ref bool valid, ref int mask, int extMask)
-    {
-        if (!present)
-        {
-            valid = false; mask = 0;
-            return;
-        }
-        valid = true;
-        mask = 0;
-        for (var lm = 0; lm < HandLandmarkCore.LandmarkCount; lm++)
-        {
-            skel[lm * 2] = flat[off + lm * 2];
-            skel[lm * 2 + 1] = 1f - flat[off + lm * 2 + 1];
-        }
-        for (var f = 1; f <= 3; f++)
-        {
-            var si = (f - 1) * 3;
-            HandLandmarkCore.FingerTipGL(flat, off, f, out var tx, out var ty);
-            sat[si] = tx; sat[si + 1] = ty;
-            sat[si + 2] = HandLandmarkCore.FingerAngle(flat, off, f);
-            if (((extMask >> f) & 1) != 0) mask |= 1 << (f - 1);
-        }
-    }
 
     private void SendMidiIfDue(double deltaTime)
     {
@@ -917,10 +730,6 @@ public sealed class TrackingModule : IModule
         _smoothedCx = _smoothedCy = 0.5f;
         _prevCx = 0.5f; _prevCy = 0.5f;
         FingerOnLeft = FingerOnRight = false;
-        _skelLValid = _skelRValid = false;
-        _satMaskL = _satMaskR = 0;
-        _fistMsL = _fistMsR = 0;
-        _gestureDir = 0;
         _smoothedPinchL = _smoothedPinchR = 0f;
         _smoothedTipLX = _smoothedTipLY = _smoothedTipRX = _smoothedTipRY = 0.5f;
         _bus.Reset();

@@ -186,10 +186,7 @@ def main() -> int:
                         result.hand_landmarks, result.handedness or []):
                     label = handed[0].category_name if handed else ""
                     buf = buf_l if label == "Left" else buf_r
-                    # NormalizedLandmarkList (.landmark) ou list[NormalizedLandmark]
-                    # direto, conforme a versao do mediapipe.
-                    pts = getattr(hand_lm, "landmark", hand_lm)
-                    for i, pt in enumerate(pts[:N_LM]):
+                    for i, pt in enumerate(hand_lm.landmark[:N_LM]):
                         x = 1.0 - pt.x if args.mirror else pt.x
                         buf[i * 2] = x
                         buf[i * 2 + 1] = pt.y

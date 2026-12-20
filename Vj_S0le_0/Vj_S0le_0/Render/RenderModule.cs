@@ -421,7 +421,6 @@ void main()
     private bool _probeShaderRequested;
     private int _probeShaderMinRevision = -1;
     private int _shaderFrame;
-    private int _fingerDiagTick;
     private float _shaderLastTime = -1f;
 
     /// <summary>Center-pixel sample taken after drawing the active shader.</summary>
@@ -1283,10 +1282,6 @@ void main()
             {
                 DrawMedia(gl);
                 DrawProgramEffects(gl);
-                // Fase 24.3 — overlay de mãos (esqueleto/satélites): dentro
-                // do passe de conteúdo, então aparece em shader, generativo
-                // e modo só-vídeo (composition FBO -> program out).
-                DrawHandOverlay(gl);
             }
 
             if (compBound)
@@ -2162,9 +2157,7 @@ void main()
         SetShaderUniform(gl, "u_time", time);
         SetShaderUniform(gl, "u_delta", delta);
         SetShaderUniform(gl, "u_alpha", alpha);
-        // Fase 24.4 — pinça polegar↔indicador escala o efeito (1×..2×).
-        var fingerScale = _renderingShaderThumbnail ? 1f : (_tracking?.FingerScaleFactor ?? 1f);
-        SetShaderUniform(gl, "u_scale", (float)(fxScale * fingerScale));
+        SetShaderUniform(gl, "u_scale", (float)fxScale);
         SetShaderUniform(gl, "u_symmetry", (float)Math.Clamp(fxSym, 1.0, 8.0));
         SetShaderUniform(gl, "u_color", (float)fxColor);
         SetShaderUniform(gl, "u_detail", (float)Math.Clamp(fxDetail, 0.1, 4.0));
@@ -2237,10 +2230,6 @@ void main()
         SetShaderUniform(gl, "u_finger_ry", tr?.FingerTipRY ?? 0.5f);
         SetShaderUniform(gl, "u_finger_pinch_l", tr?.FingerPinchLeftSm ?? 0f);
         SetShaderUniform(gl, "u_finger_pinch_r", tr?.FingerPinchRightSm ?? 0f);
-        SetShaderUniform(gl, "u_finger_ang_l", tr?.FingerAngleLeft ?? 0f);
-        SetShaderUniform(gl, "u_finger_ang_r", tr?.FingerAngleRight ?? 0f);
-        // Fase 24.3 — espelho do vídeo dentro do retângulo (tracking.finger_flip).
-        SetShaderUniform(gl, "u_finger_flip", tr?.Settings.FingerFlip == true ? 1f : 0f);
         // u_video: snapshot of the last media layer (same feed generative
         // modes sample) — webcam/NDI/kinect/video all arrive here as the
         // displayed frame, letterboxed. u_video_on flags a live feed.
@@ -2268,10 +2257,6 @@ void main()
             }
         }
         SetShaderUniform(gl, "u_video_on", videoTex != 0 ? 1f : 0f);
-        // Diagnóstico Fase 24.4 — vídeo no retângulo do dedo: loga a cada
-        // ~4 s com dedo ativo se a textura de vídeo está viva.
-        if (tr != null && (tr.FingerOnLeft || tr.FingerOnRight) && (++_fingerDiagTick % 120) == 0)
-            _logger.Info($"[Diag] finger-video tex={videoTex} src={_genVideoSrc?.GetType().Name ?? "null"} failed={_genVideoFailed} flip={tr.Settings.FingerFlip}");
         if (!_renderingShaderThumbnail) BindDepthTexture(gl);
         // u_cam_on: só fontes de câmera (webcam/NDI/Kinect) — a fusão
         // câmera↔shader dos .fs usa este sinal, não o feed de arquivo.
@@ -2515,9 +2500,6 @@ void main()
             "u_kinect_cx", "u_kinect_cy",
             "u_tracking_presence", "u_tracking_motion", "u_tracking_cx", "u_tracking_cy",
             "u_tracking_hand_l", "u_tracking_hand_r", "u_tracking_blobs",
-            "u_finger_l_on", "u_finger_r_on", "u_finger_lx", "u_finger_ly",
-            "u_finger_rx", "u_finger_ry", "u_finger_pinch_l", "u_finger_pinch_r",
-            "u_finger_ang_l", "u_finger_ang_r", "u_finger_flip",
             "u_sig_energy", "u_sig_density", "u_sig_speed", "u_sig_coherence", "u_sig_ambient",
             "u_sig_zone[0]", "u_sig_zone[1]", "u_sig_zone[2]",
             "u_sig_zone[3]", "u_sig_zone[4]", "u_sig_zone[5]",
@@ -2977,9 +2959,7 @@ void main()
         for (var i = 0; i < AudioModule.LogBandCount; i++)
             SetU($"u_bands[{i}]", logBands != null && i < logBands.Length ? Math.Clamp(logBands[i] * react, 0f, 1f) : 0f);
         SetU("u_seed", (float)(settings.Seed + seedOffset));
-        // Fase 24.4 — pinça polegar↔indicador escala o efeito (1×..2×).
-        var genFingerScale = _tracking?.FingerScaleFactor ?? 1f;
-        SetU("u_scale", (float)Math.Clamp((scaleOverride ?? settings.Scale) * genFingerScale, 0.1, 16.0));
+        SetU("u_scale", (float)Math.Clamp(scaleOverride ?? settings.Scale, 0.1, 16.0));
         SetU("u_speed", (float)Math.Clamp(settings.Speed, 0.05, 8.0));
         SetU("u_trail", (float)Math.Clamp(settings.Trail, 0.80, 0.985));
         // legacy projects (pre-new-params) deserialize missing doubles as 0
@@ -3006,17 +2986,6 @@ void main()
         SetU("u_tracking_hand_l", tr?.HandLeftUp ?? 0f);
         SetU("u_tracking_hand_r", tr?.HandRightUp ?? 0f);
         SetU("u_tracking_blobs", tr?.BlobCount ?? 0);
-        SetU("u_finger_l_on", tr != null && tr.FingerOnLeft ? 1f : 0f);
-        SetU("u_finger_r_on", tr != null && tr.FingerOnRight ? 1f : 0f);
-        SetU("u_finger_lx", tr?.FingerTipLX ?? 0.5f);
-        SetU("u_finger_ly", tr?.FingerTipLY ?? 0.5f);
-        SetU("u_finger_rx", tr?.FingerTipRX ?? 0.5f);
-        SetU("u_finger_ry", tr?.FingerTipRY ?? 0.5f);
-        SetU("u_finger_pinch_l", tr?.FingerPinchLeftSm ?? 0f);
-        SetU("u_finger_pinch_r", tr?.FingerPinchRightSm ?? 0f);
-        SetU("u_finger_ang_l", tr?.FingerAngleLeft ?? 0f);
-        SetU("u_finger_ang_r", tr?.FingerAngleRight ?? 0f);
-        SetU("u_finger_flip", tr?.Settings.FingerFlip == true ? 1f : 0f);
         var bus = tr?.Bus;
         SetU("u_sig_energy", bus?.EnergyE.Value ?? 0f);
         SetU("u_sig_density", bus?.DensityE.Value ?? 0f);
@@ -3073,8 +3042,6 @@ void main()
         _genProgram = program;
         foreach (var kv in uniforms) _genUniforms[kv.Key] = kv.Value;
         gen.SetCompileResult(true, "");
-        _logger?.Info($"[Generative] finger uniforms: l_on loc={(_genUniforms.TryGetValue("u_finger_l_on", out var fl) ? fl : -99)} " +
-                      $"lx loc={(_genUniforms.TryGetValue("u_finger_lx", out var fx) ? fx : -99)} names={uniforms.Count}");
     }
 
     /// <summary>
@@ -3131,9 +3098,6 @@ void main()
                 "u_kinect_cx", "u_kinect_cy",
                 "u_tracking_presence", "u_tracking_motion", "u_tracking_cx", "u_tracking_cy",
                 "u_tracking_hand_l", "u_tracking_hand_r", "u_tracking_blobs",
-                "u_finger_l_on", "u_finger_r_on", "u_finger_lx", "u_finger_ly",
-                "u_finger_rx", "u_finger_ry", "u_finger_pinch_l", "u_finger_pinch_r",
-                "u_finger_ang_l", "u_finger_ang_r", "u_finger_flip",
                 "u_sig_energy", "u_sig_density", "u_sig_speed", "u_sig_coherence", "u_sig_ambient",
                 "u_seed", "u_scale", "u_speed", "u_trail", "u_detail", "u_color", "u_react", "u_symmetry", "u_prev",
                 "u_video", "u_video_on"
@@ -4653,99 +4617,6 @@ void main()
         var bottom = mask.Polygon.Max(point => point.Y);
         return (Math.Clamp(left, 0, 1), Math.Clamp(top, 0, 1),
             Math.Clamp(right, 0, 1), Math.Clamp(bottom, 0, 1));
-    }
-
-    // ---- Fase 24.3 — overlay de mãos (hand_osc) -------------------------
-    // Esqueleto (21 landmarks, tracking.show_skeleton) + retângulos
-    // satélite nos dedos médio/anelar/mínimo estendidos — o indicador já
-    // tem o retângulo principal com vídeo. Fixed-function GL, coords NDC
-    // com correção de aspecto (unidades de meia-altura, y para cima).
-
-    // Conexões MediaPipe Hands (pulso->ponta por dedo + arco da palma).
-    private static readonly int[] HandBones =
-    {
-        0,1, 1,2, 2,3, 3,4,          // polegar
-        0,5, 5,6, 6,7, 7,8,          // indicador
-        5,9, 9,10, 10,11, 11,12,     // médio
-        9,13, 13,14, 14,15, 15,16,   // anelar
-        13,17, 17,18, 18,19, 19,20,  // mínimo
-        0,17                         // base do mínimo
-    };
-
-    private void DrawHandOverlay(OpenGL gl)
-    {
-        var tr = _tracking;
-        if (tr == null) return;
-        // Fase 24.4 — esqueleto só em modo só-câmera (sem shader/generativo);
-        // satélites por dedo só fazem sentido junto dos retângulos de dedo.
-        var fxActive = _shader is { Enabled: true } || _generative is { Enabled: true };
-        var showSkel = tr.Settings.ShowSkeleton && !fxActive;
-        var skelL = showSkel ? tr.SkeletonLeft : null;
-        var skelR = showSkel ? tr.SkeletonRight : null;
-        var satL = fxActive ? tr.SatelliteTipsLeft : null;
-        var satR = fxActive ? tr.SatelliteTipsRight : null;
-        if (!showSkel && satL == null && satR == null) return;
-        var ar = ViewportHeight > 0 ? (float)ViewportWidth / ViewportHeight : 1f;
-
-        gl.UseProgram(0);
-        gl.Disable(OpenGL.GL_TEXTURE_2D);
-        gl.MatrixMode(OpenGL.GL_PROJECTION);
-        gl.LoadIdentity();
-        gl.MatrixMode(OpenGL.GL_MODELVIEW);
-        gl.LoadIdentity();
-
-        if (showSkel)
-        {
-            DrawSkeleton(gl, skelL, 0.35f, 0.85f, 1.0f);
-            DrawSkeleton(gl, skelR, 1.0f, 0.55f, 0.15f);
-        }
-        DrawSatellites(gl, satL, tr.SatelliteMaskLeft, ar, 0.35f, 0.85f, 1.0f);
-        DrawSatellites(gl, satR, tr.SatelliteMaskRight, ar, 1.0f, 0.55f, 0.15f);
-        gl.Enable(OpenGL.GL_TEXTURE_2D);
-    }
-
-    private static void DrawSkeleton(OpenGL gl, float[]? skel, float r, float g, float b)
-    {
-        if (skel == null) return;
-        gl.Color(r, g, b, 0.8f);
-        gl.Begin(OpenGL.GL_LINES);
-        for (var i = 0; i < HandBones.Length; i += 2)
-        {
-            var a = HandBones[i] * 2;
-            var c = HandBones[i + 1] * 2;
-            gl.Vertex(skel[a] * 2f - 1f, skel[a + 1] * 2f - 1f);
-            gl.Vertex(skel[c] * 2f - 1f, skel[c + 1] * 2f - 1f);
-        }
-        gl.End();
-    }
-
-    /// <summary>Mini-retângulos rotacionados nas pontas dos dedos
-    /// médio/anelar/mínimo estendidos (sat[i*3..] = x,y,ang y-up; mask bit
-    /// i). Mesma linguagem visual do retângulo principal, ~55% do tamanho.</summary>
-    private static void DrawSatellites(OpenGL gl, float[]? sat, int mask, float ar,
-        float r, float g, float b)
-    {
-        if (sat == null) return;
-        const float hw = 0.030f, hh = 0.016f;
-        for (var f = 0; f < 3; f++)
-        {
-            if (((mask >> f) & 1) == 0) continue;
-            var si = f * 3;
-            var fx = sat[si]; var fy = sat[si + 1]; var ang = sat[si + 2];
-            var c = (float)Math.Cos(ang); var sn = (float)Math.Sin(ang);
-            gl.Color(r * 0.7f, g * 0.7f, b * 0.7f, 0.9f);
-            gl.Begin(OpenGL.GL_QUADS);
-            for (var k = 0; k < 4; k++)
-            {
-                var sx = (k == 1 || k == 2) ? hw : -hw;
-                var sy = k >= 2 ? hh : -hh;
-                var rx = sx * c - sy * sn;
-                var ry = sx * sn + sy * c;
-                gl.Vertex((fx - 0.5f) * 2f + rx * 2f / ar,
-                          (fy - 0.5f) * 2f + ry * 2f);
-            }
-            gl.End();
-        }
     }
 
     private static void DrawAdvancedTestCard(OpenGL gl)

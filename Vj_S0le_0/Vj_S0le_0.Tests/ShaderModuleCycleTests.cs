@@ -99,23 +99,4 @@ void main() {}
         Assert.Equal("shader off", shader.Cycle());
         Assert.StartsWith("shader on a.fs", shader.Cycle());
     }
-
-    [Fact]
-    public void Cycle_Backward_RunsReverseRound()
-    {
-        // Fase 24.3 — gesto punho ESQ: direction < 0 percorre ao contrário.
-        var shader = Create(("a.fs", FsSource), ("b.fs", FsSource), ("c.fs", FsSource));
-
-        // off -> backward ativa o ÚLTIMO válido (c.fs), não o primeiro.
-        Assert.StartsWith("shader on c.fs", shader.Cycle(-1));
-        Assert.Equal("c.fs", shader.ActiveFile);
-
-        Assert.Equal("shader b.fs", shader.Cycle(-1));
-        Assert.Equal("shader a.fs", shader.Cycle(-1));
-        Assert.Equal("shader off", shader.Cycle(-1));
-        Assert.False(shader.Enabled);
-
-        // off -> backward recomeça do último válido de novo.
-        Assert.StartsWith("shader on c.fs", shader.Cycle(-1));
-    }
 }

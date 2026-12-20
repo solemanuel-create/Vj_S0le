@@ -79,10 +79,8 @@ public class HandLandmarkCoreTests
         // centro da palma ~ cx, cy invertido (img y-down -> GL y-up)
         Assert.InRange(s.CenterX, 0.2f, 0.4f);
         Assert.InRange(s.CenterY, 0.4f, 0.6f);
-        // 4 dedos estendidos (polegar não conta) -> blobs=4, mask=0b1111
+        // 4 dedos estendidos (polegar não conta) -> blobs=4
         Assert.Equal(4, s.BlobCount);
-        Assert.Equal(0b1111, s.ExtMaskLeft);
-        Assert.Equal(4, s.ExtLeft);
         // mão aberta: pinch baixo, hand alto
         Assert.True(s.PinchLeft < 0.3f);
         Assert.True(s.HandLeft > 0.7f);
@@ -113,55 +111,5 @@ public class HandLandmarkCoreTests
         Assert.Equal(0.5f, s.CenterX, 3);
         Assert.True(s.PinchRight < 0.3f);
         Assert.Equal(8, s.BlobCount);
-        Assert.Equal(0b1111, s.ExtMaskRight);
-    }
-
-    [Fact]
-    public void Compute_FistHand_ExtMaskZero()
-    {
-        // Punho: todas as pontas na altura dos PIPs -> nenhum dedo estendido.
-        var lm = OpenHand();
-        foreach (var t in new[] { 8, 12, 16, 20 })
-        {
-            lm[t * 2 + 1] = lm[(t - 2) * 2 + 1]; // tip.y = pip.y (fechado)
-        }
-        var s = HandLandmarkCore.Compute(HandLandmarkCore.TryParse(Args(1, true, false, lm))!);
-        Assert.Equal(0, s.ExtMaskLeft);
-        Assert.Equal(0, s.ExtLeft);
-    }
-
-    [Fact]
-    public void Compute_PartialFingers_MaskBitsPerFinger()
-    {
-        // Só indicador + mínimo estendidos -> mask = bit0 | bit3 = 0b1001.
-        var lm = OpenHand();
-        // fecha médio (12) e anelar (16): tip.y = pip.y
-        lm[12 * 2 + 1] = lm[10 * 2 + 1];
-        lm[16 * 2 + 1] = lm[14 * 2 + 1];
-        var s = HandLandmarkCore.Compute(HandLandmarkCore.TryParse(Args(1, true, false, lm))!);
-        Assert.Equal(0b1001, s.ExtMaskLeft);
-        Assert.Equal(2, s.ExtLeft);
-    }
-
-    [Fact]
-    public void RollAngle_TracksHandRotation()
-    {
-        // Pulso (0,0.8) -> metacarpal médio (9) em (0,0.6): vetor "para cima"
-        // na imagem (y-down) => roll ~ +90° em espaço y-up GL.
-        var lm = new float[PerHand];
-        lm[0 * 2] = 0.5f; lm[0 * 2 + 1] = 0.8f;   // pulso
-        lm[9 * 2] = 0.5f; lm[9 * 2 + 1] = 0.6f;   // metacarpal médio
-        var up = HandLandmarkCore.RollAngle(lm, 0);
-        Assert.InRange(up, 1.4f, 1.75f); // ~pi/2
-
-        // Gira a mão 90° no plano: metacarpal à direita do pulso -> roll ~0.
-        lm[9 * 2] = 0.7f; lm[9 * 2 + 1] = 0.8f;
-        var side = HandLandmarkCore.RollAngle(lm, 0);
-        Assert.InRange(side, -0.2f, 0.2f);
-
-        // E 180°: metacarpal abaixo do pulso -> roll ~ -90°.
-        lm[9 * 2] = 0.5f; lm[9 * 2 + 1] = 1.0f;
-        var down = HandLandmarkCore.RollAngle(lm, 0);
-        Assert.InRange(down, -1.75f, -1.4f);
     }
 }

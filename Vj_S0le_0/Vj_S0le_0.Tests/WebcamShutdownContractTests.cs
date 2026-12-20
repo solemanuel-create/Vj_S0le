@@ -9,10 +9,8 @@ namespace Vj_S0le_0.Tests;
 /// de WindowsRuntimeBufferExtensions.CopyTo, reproduzido 2/2 depois que o smoke
 /// restaura a cena) depende de objetos WinRT e de um callback em voo, que nao
 /// podem ser instanciados no host de testes. Estes testes fixam no codigo-fonte
-/// as condicoes que impedem a recorrencia: early-return no callback, ordem
-/// StopAsync -> unsubscribe -> dispose e leitura do buffer via
-/// IMemoryBufferByteAccess (o DataReader.ReadBytes também fazia AV dentro do
-/// marshal WinRT com câmeras virtuais EOS/NDI — crash 0xC0000005 em 20/12).
+/// as tres condicoes que impedem a recorrencia: early-return no callback, ordem
+/// StopAsync -> unsubscribe -> dispose e leitura do buffer via DataReader.
 /// </summary>
 public class WebcamShutdownContractTests
 {
@@ -68,15 +66,13 @@ public class WebcamShutdownContractTests
     }
 
     [Fact]
-    public void BufferFramesUseMemoryBufferByteAccessNotWinRtReaders()
+    public void BufferFramesUseDataReaderInsteadOfRuntimeBufferCopyTo()
     {
         var source = Source();
 
-        Assert.Contains("IMemoryBufferByteAccess", source);
-        Assert.Contains("Marshal.Copy(ptr, data, 0, (int)length)", source);
-        Assert.DoesNotContain("DataReader.FromBuffer(bufferFrame.Buffer)", source);
-        Assert.DoesNotContain("bufferReader.ReadBytes(data)", source);
+        Assert.Contains("DataReader.FromBuffer(bufferFrame.Buffer)", source);
+        Assert.Contains("bufferReader.ReadBytes(data)", source);
         Assert.DoesNotContain("bufferFrame.Buffer.ToArray()", source);
-        Assert.Contains("using System.Runtime.InteropServices;", source);
+        Assert.Contains("using Windows.Storage.Streams;", source);
     }
 }

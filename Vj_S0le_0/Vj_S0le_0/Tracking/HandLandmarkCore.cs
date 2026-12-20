@@ -48,10 +48,7 @@ public static class HandLandmarkCore
         public float HandLeft, HandRight;   // abertura da mão (1-pinch)
         public float PinchLeft, PinchRight; // 0 = aberta, 1 = pinçada
         public int BlobCount;               // dedos estendidos (0..8)
-        public int ExtLeft, ExtRight;       // dedos estendidos por mao (0..4) — gesto punho
-        public int ExtMaskLeft, ExtMaskRight; // bit i (0..3) = dedo i estendido (indicador..minimo)
         public float TipLX, TipLY, TipRX, TipRY; // ponta do indicador (espaço GL)
-        public float IndexAngleL, IndexAngleR;   // angulo do indicador (rad, y-up GL)
     }
 
     /// <summary>Converte args OSC (float/double/int) para float[] flat;
@@ -91,26 +88,15 @@ public static class HandLandmarkCore
         else { s.CenterX = s.CenterY = 0.5f; }
 
         s.Presence = Math.Clamp(s.HandCount * 0.7f, 0f, 1f);
-        if (s.HasLeft)
-        {
-            s.PinchLeft = Pinch(a, 3); s.HandLeft = 1f - s.PinchLeft;
-            s.TipLX = LmX(a, 3, 8); s.TipLY = 1f - LmY(a, 3, 8);
-            s.ExtMaskLeft = ExtendedMask(a, 3);
-            s.ExtLeft = PopCount(s.ExtMaskLeft);
-            s.IndexAngleL = IndexAngle(a, 3);
-        }
-        if (s.HasRight)
-        {
-            s.PinchRight = Pinch(a, 3 + ArgsPerHand); s.HandRight = 1f - s.PinchRight;
-            s.TipRX = LmX(a, 3 + ArgsPerHand, 8); s.TipRY = 1f - LmY(a, 3 + ArgsPerHand, 8);
-            s.ExtMaskRight = ExtendedMask(a, 3 + ArgsPerHand);
-            s.ExtRight = PopCount(s.ExtMaskRight);
-            s.IndexAngleR = IndexAngle(a, 3 + ArgsPerHand);
-        }
+        if (s.HasLeft) { s.PinchLeft = Pinch(a, 3); s.HandLeft = 1f - s.PinchLeft; s.TipLX = LmX(a, 3, 8); s.TipLY = 1f - LmY(a, 3, 8); }
+        if (s.HasRight) { s.PinchRight = Pinch(a, 3 + ArgsPerHand); s.HandRight = 1f - s.PinchRight; s.TipRX = LmX(a, 3 + ArgsPerHand, 8); s.TipRY = 1f - LmY(a, 3 + ArgsPerHand, 8); }
 
         // "Blobs" = dedos estendidos no total (mesma escala de contagem do
         // webcam_motion: consumidores tratam como número de alvos).
-        s.BlobCount = s.ExtLeft + s.ExtRight;
+        int ext = 0;
+        if (s.HasLeft) ext += ExtendedFingers(a, 3);
+        if (s.HasRight) ext += ExtendedFingers(a, 3 + ArgsPerHand);
+        s.BlobCount = ext;
         return s;
     }
 
@@ -142,61 +128,11 @@ public static class HandLandmarkCore
         return Math.Clamp((0.45f - rel) / 0.35f, 0f, 1f);
     }
 
-    /// <summary>Angulo do dedo indicador (metacarpal→ponta) em radianos,
-    /// ja convertido para espaco y-up (positivo = anti-horario na tela).</summary>
-    private static float IndexAngle(ReadOnlySpan<float> a, int off)
+    private static int ExtendedFingers(ReadOnlySpan<float> a, int off)
     {
-        var dx = LmX(a, off, 8) - LmX(a, off, 5);
-        var dy = LmY(a, off, 5) - LmY(a, off, 8); // img y-down -> y-up
-        return MathF.Atan2(dy, dx);
-    }
-
-    /// <summary>Bitmask dos 4 dedos estendidos: bit i = dedo i
-    /// (0=indicador, 1=medio, 2=anelar, 3=minimo). Polegar fica fora —
-    /// sua extensao nao segue a regra ponta>pip.</summary>
-    private static int ExtendedMask(ReadOnlySpan<float> a, int off)
-    {
-        var mask = 0;
-        for (var i = 0; i < Fingers.Length; i++)
-            if (LmY(a, off, Fingers[i].Tip) < LmY(a, off, Fingers[i].Pip) - 0.01f) mask |= 1 << i;
-        return mask;
-    }
-
-    private static int PopCount(int v)
-    {
-        var c = 0;
-        while (v != 0) { v &= v - 1; c++; }
-        return c;
-    }
-
-    /// <summary>Posição (x,y em espaço GL, y para cima) da ponta do dedo
-    /// i (0=indicador..3=mínimo) da mão no offset dado. Uso interno do
-    /// TrackingModule p/ satélites por dedo — lê direto do flat OSC.</summary>
-    public static void FingerTipGL(ReadOnlySpan<float> a, int off, int finger, out float x, out float y)
-    {
-        var tip = Fingers[Math.Clamp(finger, 0, Fingers.Length - 1)].Tip;
-        x = LmX(a, off, tip);
-        y = 1f - LmY(a, off, tip);
-    }
-
-    /// <summary>Ângulo (rad, y-up) do metacarpal→ponta do dedo i — rotação
-    /// do satélite correspondente.</summary>
-    public static float FingerAngle(ReadOnlySpan<float> a, int off, int finger)
-    {
-        var f = Fingers[Math.Clamp(finger, 0, Fingers.Length - 1)];
-        var mcp = f.Tip switch { 8 => 5, 12 => 9, 16 => 13, _ => 17 };
-        var dx = LmX(a, off, f.Tip) - LmX(a, off, mcp);
-        var dy = LmY(a, off, mcp) - LmY(a, off, f.Tip);
-        return MathF.Atan2(dy, dx);
-    }
-
-    /// <summary>Ângulo de "roll" da mão (rad, y-up GL): direção pulso(0)→
-    /// metacarpal médio(9) no plano da imagem. Girar a mão muda este
-    /// ângulo — base do gesto "girar = trocar shader" (Fase 24.4).</summary>
-    public static float RollAngle(ReadOnlySpan<float> a, int off)
-    {
-        var dx = LmX(a, off, 9) - LmX(a, off, 0);
-        var dy = LmY(a, off, 0) - LmY(a, off, 9); // img y-down -> y-up
-        return MathF.Atan2(dy, dx);
+        var count = 0;
+        foreach (var (tip, pip) in Fingers)
+            if (LmY(a, off, tip) < LmY(a, off, pip) - 0.01f) count++;
+        return count;
     }
 }
