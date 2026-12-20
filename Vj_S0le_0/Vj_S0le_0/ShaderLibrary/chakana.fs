@@ -83,6 +83,13 @@ float sdEllipse(vec2 p, vec2 ab)
 
 float sdCircle(vec2 p, float r) { return length(p) - r; }
 
+// Box SDF centrada na origem, meio-tamanho b (iq).
+float sdBox(vec2 p, vec2 b)
+{
+    vec2 d = abs(p) - b;
+    return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
+}
+
 // Pre-Columbian frog, front view (Moche stirrup-spout effigy grammar):
 // plump seated body, bulging eyes, wide mouth arc, folded haunches with
 // webbed feet, ochre spotted dorsum, inflating throat sac. Returns
@@ -174,6 +181,9 @@ vec2 frogSDF(vec2 p, float breathe, float blink, float croak, float throat,
 }
 
 // Stepped cross SDF (3 levels: outer/mid/inner square rings + arm widths).
+// v3 (2026-12-20): cantos degraus de verdade — cada nivel perde 2 degraus
+// por canto (notches quadrados subtraidos), o que le como a silhueta
+// escalonada da chakana real em vez de quadrados concentricos lisos.
 // Returns vec2(distance, levelIndex 0..2).
 vec2 chakanaSDF(vec2 p, float scale, float burstPunch)
 {
@@ -197,6 +207,21 @@ vec2 chakanaSDF(vec2 p, float scale, float burstPunch)
         vec2 qInner = abs(p) - vec2(halfSize - arm);
         float dInner = length(max(qInner, 0.0)) + min(max(qInner.x, qInner.y), 0.0);
         float d = max(dOuter, -dInner);
+        // Degraus do canto: 2 cortes quadrados por canto (8 subtracoes).
+        // notch1 maior mais externo, notch2 menor — a silhueta vira escada.
+        float n1 = arm * 1.15;
+        float n2 = arm * 0.55;
+        float c1 = halfSize - n1 * 0.35;
+        float c2 = halfSize - n1 - n2 * 0.4;
+        for (int sx = -1; sx <= 1; sx += 2)
+        {
+            for (int sy = -1; sy <= 1; sy += 2)
+            {
+                vec2 corner = vec2(float(sx), float(sy));
+                d = max(d, -sdBox(p - corner * c1, vec2(n1)));
+                d = max(d, -sdBox(p - corner * c2, vec2(n2)));
+            }
+        }
         if (d < bestDist) { bestDist = d; bestLevel = float(i); }
     }
     return vec2(bestDist, bestLevel);
@@ -358,6 +383,11 @@ void main()
     vec3 col2 = vec3(u_audio_bands[9], u_audio_bands[10], u_audio_bands[11]) * 1.5;
     vec3 levelTint = chak.y < 0.5 ? col0 : (chak.y < 1.5 ? col1 : col2);
     levelTint = clamp(levelTint, 0.0, 1.5);
+    // Pachas sonoras (2026-12-20): cada degrau responde a SUA banda
+    // normalizada — exterior=Ukhu Pacha (LOW), medio=Kay Pacha (MID),
+    // interior=Hanan Pacha (HI). Nivel quieto esmaece, nao some.
+    float pacha = chak.y < 0.5 ? u_audio_low_n : (chak.y < 1.5 ? u_audio_mid_n : u_audio_high_n);
+    levelTint *= 0.45 + pacha * 1.1;
     vec3 gold = vec3(1.0, 0.82, 0.45);
     vec3 chakraCol = mix(gold * 0.85, levelTint + gold * 0.35, 0.45);
 
@@ -394,6 +424,20 @@ void main()
     col += gold * ticks * (0.25 + beatEnv * 0.9 + u_audio_burst * 0.8) * mS;
     col += gold * (1.0 - smoothstep(0.0, 0.16, abs(dChakana))) * 0.35 * mS
          * (0.4 + u_audio_amp);
+
+    // Olho central (motivo dos qirus Tiwanaku, 2026-12-20): anel + pupila
+    // que "olha" na direcao do som (centroid = brilho espectral) e
+    // pisca com o beat. So aparece quando a chakana esta em cena.
+    float eyeR = 0.060 * s;
+    float eyeD = sdCircle(pc, eyeR);
+    float eyeRing = 1.0 - smoothstep(0.006, 0.0, abs(eyeD - 0.014));
+    float lookX = (u_audio_centroid - 0.5) * 0.05 * s;
+    float pupilD = sdCircle(pc - vec2(lookX, 0.0), eyeR * 0.38);
+    float eyeFill = 1.0 - smoothstep(0.006, 0.0, pupilD);
+    // so' dentro do corpo da cruz (sem anel flutuando fora do icone)
+    float inCh = 1.0 - smoothstep(-0.01, 0.03, dChakana);
+    col = mix(col, gold * 1.3, eyeRing * mS * inCh * (0.5 + u_audio_amp * 0.5));
+    col = mix(col, vec3(0.08, 0.05, 0.10), eyeFill * mS * inCh * (0.75 + beatEnv * 0.25));
 
     // Onset/beat sparkle on the icon.
     col += vec3(1.0, 0.95, 0.85) * (u_onset * 0.5 + u_beat * 0.3)

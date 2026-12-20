@@ -1975,3 +1975,19 @@ Pedido do usuário: "um metatron geométrico... LOW com cor, MID com escala e HI
 - **MID = escala**: `fs` encolhe com médios → padrão abre (zoom na mandala).
 - **LOW = cor**: hue salta com grave + brilho dos nós.
 - Tesseract permanece como **acento 4D** (o pedido de hipercubo não foi descartado, só rebaixado na hierarquia).
+
+## 🛕 CHAKANA v3 — degraus, pachas sonoras e olho Tiwanaku (2026-12-20)
+
+Pedido: "aprimorar só o shader CHAKANA". Fontes novas sobre a iconografia:
+
+| Fonte | Tipo | O que foi observado | Link |
+|---|---|---|---|
+| **Saberes geométricos en la Chakana andina (RIMCI 2025)** | Paper | Construção formal: 5 quadrados em cruz → quadrado dos pontos médios → círculo circunscrito; **20 ângulos retos** de precisão milenar; sem explicação histórica do método (possível precursor de Pitágoras). | https://doi.org/10.21017/rimci.1129 |
+| **seiyaku.com — Chakana Cross** | Referência | 3 degraus = **Hanan Pacha / Kay Pacha / Ukhu Pacha** (3 mundos andinos); furo central = portal entre níveis / "olho de deus"; 12 pontos = 12 meses; 4 braços = direções/elementos/Southern Cross. | https://seiyaku.com/customs/crosses/chakana.html |
+| **Wikipedia — Chakana** | Enciclopédia | Símbolo de 4.000 anos (Chavín→Tiwanaku→Wari→Inca); **qirus Tiwanaku trazem motivo de olho central**, às vezes verticalmente dividido; "one of the most ubiquitous, if least understood elements in Tiwanaku iconography" (Kolata). | https://en.wikipedia.org/wiki/Chakana |
+| **fotw.info — Chakana** | Vexilologia | Contorno canônico = linha de **12 segmentos em ângulo reto** (convexos e côncavos), 2 eixos de simetria; forma mais elegante = quadrado + 2 retângulos inscritos em círculo. | https://www.fotw.info/flags/xi'ch.html |
+
+**Decisões:**
+- **Degraus nos cantos** (2 cortes `sdBox` por canto por nível) em vez de arestas escalonadas integrais — aproxima a silhueta em custo aceitável (~24 evals).
+- **Mapeamento bandas↔pachas** estende o contrato LOW=cor do shader: cada nível responde à SUA banda normalizada (Ukhu=LOW, Kay=MID, Hanan=HI) — coerente com a cosmologia de 3 mundos.
+- **Olho central** = motivo documentado dos qirus Tiwanaku; pupila segue `u_audio_centroid` (brilho espectral = "direção do som").

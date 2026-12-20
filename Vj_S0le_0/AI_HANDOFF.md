@@ -11,7 +11,17 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 | **Data/Sessao** | 2026-12-18 (GEOMETRY v3: tesseract 4D + Metatron; antes: playlist de pasta schema v29 — Fase 22 fechada; P1-8 WASAPI, P0-1, P1-3 NV12 pitch, UX chips) |
 | **Fase Atual** | Diagnóstico consolidado em `DIAGNOSTICO_2026-12-18.md`. Software com fases 0-22 mapeadas (FX/Shaders por camada = Fase 23, proposta); pendências P0 (gates físicos) e P1/P2 (código/estrutura). P1-5/P1-10/P1-6/P1-4/P1-8/P1-3 concluídos; **Fase 22 completa** (audio_enabled + sync_offset + playlist_dir). |
 | **Branch/Commits locais** | `main`; commits `[IA-devin]` da rodada: `db64aed`…`db87da7`, `fb9e9a9`, `643e0e5`, `5e1b9ca` + playlist (ver `git log`). Confirme com `git log` antes de continuar. |
-| **Status** | Build Debug+Release 0 avisos/0 erros; suíte **259/259**. `bin/Release` destravado (dotnet.exe elevados mortos via UAC). **WIP do usuário preservado:** `Vj_S0le_0/projects/exemplo-shader-trio-reativo.vjs0le.json` (M) e `Vj_S0le_0/projects/backups/` (??) — não commitar. Seções abaixo são histórico por data; o estado vivo é `git status` + `DIAGNOSTICO_2026-12-18.md`. |
+| **Status** | Build Debug+Release 0 avisos/0 erros; suíte **312/312**. `bin/Release` destravado (dotnet.exe elevados mortos via UAC). **WIP do usuário preservado:** `Vj_S0le_0/projects/exemplo-shader-trio-reativo.vjs0le.json` (M) e `Vj_S0le_0/projects/backups/` (??) — não commitar. Seções abaixo são histórico por data; o estado vivo é `git status` + `DIAGNOSTICO_2026-12-18.md`. |
+
+### 2026-12-20 — `[IA-devin]` CHAKANA v3: degraus reais + Pachas sonoras + olho Tiwanaku
+
+- **Pedido:** "aprimorar só o shader CHAKANA". Pesquisa (regra de ouro): paper RIMCI 2025 (construção: 5 quadrados em cruz + quadrado dos pontos médios + círculo circunscrito, 20 ângulos retos), seiyaku.com (3 degraus = Hanan/Kay/Ukhu Pacha, 12 pontos, furo central = olho de deus), Wikipedia (qirus Tiwanaku com olho central), fotw (contorno zigzag de 12 segmentos).
+- **Implementado em `ShaderLibrary/chakana.fs` (só .fs, sem rebuild de código):**
+  - `chakanaSDF`: cada nível perde **2 degraus por canto** (8 `sdBox` subtraídos — notch externo `arm*1.15` + interno `arm*0.55`) → silhueta escalonada real em vez de quadrados concêntricos lisos.
+  - **Pachas sonoras:** o tint de cada nível agora é modulada pela banda normalizada correspondente — exterior=Ukhu/LOW, médio=Kay/MID, interior=Hanan/HI (`levelTint *= 0.45 + pacha*1.1`). Nível quieto esmaece, não some.
+  - **Olho central** (motivo dos qirus): anel dourado + pupila escura que "olha" na direção do `u_audio_centroid`, com `inCh` mask (só dentro do corpo da cruz) e `mS` fade com o morph. Brilha com amp/beat.
+- **Custo:** ~24 sdBox extras por pixel só no ramo chakana — `fps_avg≈29` mantido (medido no smoke real com `--shader=chakana.fs --audio`).
+- **Verificado:** `compile ok chakana.fs` no hardware (GL 4.6 Intel UHD), suíte **312/312**, build Debug+Release 0/0. Frog↔chakana morph, chaos MID, hiWob e camera fusion intactos.
 
 ### 2026-12-20 — `[IA-devin]` GEOMETRY v5: Cubo de Metatron protagonista
 
