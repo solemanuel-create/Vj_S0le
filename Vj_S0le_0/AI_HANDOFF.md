@@ -8,10 +8,20 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 
 | Campo | Valor |
 |-------|-------|
-| **Data/Sessao** | 2026-12-20 (**REVERT TOTAL → `5493be5`** + **FIX uniforms mortos nos .fs** (14 nomes no registro) + **OTIM generative** (gates u_video_on) + **FIX "generative não funciona" = layering**: shader .fs cobre generativo com quad opaco → exclusividade explícita `DisableExclusivePeer` + skip do passe no render. Todo o trabalho 24.2–24.7 segue REVERTIDO nos arquivos — só no histórico git. App+sidecar na versão 320×240 — reiniciar juntos) |
+| **Data/Sessao** | 2026-12-20 (**GEOMETRY AA**: anti-aliasing por footprint de pixel no modo geometry — `gfbmBand` (FBM limitado por banda, iq) + pisos `fwidth` em todas as larguras de traço + horizonte/grade AA'd. Só `GeometrySource` tocado. Suíte **330/330**. + REVERT TOTAL → `5493be5` + FIX uniforms mortos + OTIM generative + FIX exclusividade FX + FIX câmera OFF congelada — ver entradas abaixo) |
 | **Fase Atual** | Diagnóstico consolidado em `DIAGNOSTICO_2026-12-18.md`. Software com fases 0-22 mapeadas (FX/Shaders por camada = Fase 23, proposta); pendências P0 (gates físicos) e P1/P2 (código/estrutura). P1-5/P1-10/P1-6/P1-4/P1-8/P1-3 concluídos; **Fase 22 completa** (audio_enabled + sync_offset + playlist_dir). |
 | **Branch/Commits locais** | `main`; commits `[IA-devin]` da rodada: `db64aed`…`db87da7`, `fb9e9a9`, `643e0e5`, `5e1b9ca` + playlist (ver `git log`). Confirme com `git log` antes de continuar. |
 | **Status** | Build Debug+Release 0 avisos/0 erros; suíte **312/312**. `bin/Release` destravado (dotnet.exe elevados mortos via UAC). **WIP do usuário preservado:** `Vj_S0le_0/projects/exemplo-shader-trio-reativo.vjs0le.json` (M) e `Vj_S0le_0/projects/backups/` (??) — não commitar. Seções abaixo são histórico por data; o estado vivo é `git status` + `DIAGNOSTICO_2026-12-18.md`. |
+
+### 2026-12-20 — `[IA-devin]` GEOMETRY: anti-aliasing por footprint de pixel
+
+- **Queixa:** "não deveria pixelar aos shaders quando mexo com a escala — verificar o SHAIDER GEOMETRY e aprimorar coerentemente para não se pixelar; aprimorar escala, detalhe e simetria".
+- **Causa:** larguras de traço fixas em unidades de mundo (`ringW`, `edgeW`, anel de batida, pulso kinect, grade) + `step`/`gfbm` cru — com `u_scale` alto cada traço cai abaixo de ~1px de tela → ruído sub-pixel (aliasing de SDF/line rendering).
+- **Fix (só `GeometrySource`):** `gfbmBand` (FBM limitado por banda — técnica iq: octavas com feature < ~1px são atenuadas via `smoothstep` sobre `fwidth`, soma normalizada); `fpx = fwidth(p0.x)+fwidth(p0.y)` = pegada de pixel/unidade — pisos `max(largura, fpx*1.5)` em anéis Metatron (`fpxF=fpx/fs` no espaço do padrão), tesseract (`ew`), anel de batida e pulso kinect (`fwidth(dist)*0.75`); horizonte `step`→`smoothstep` ~1px; grade usa `fwidth(gridD)*0.75` (frequência explode com z→0). Larguras que já compensavam `u_scale`/`u_detail` preservadas — pisos só atuam abaixo do pixel.
+- **Refs:** iq band-limiting (`iquilezles.org/.../bandlimiting`), pkh.me SDF AA (`blog.pkh.me/p/44`), redblobgames msdf fwidth — em REFERENCES.md. ADR em DECISIONS.md.
+- **Pegadinha:** comentário GLSL dentro de const `@"..."` C# **não pode ter aspas literais** (`"pixelado"` quebrou o build com CS1022 em cadeia — corrigido removendo as aspas).
+- **Verificado:** smoke generativo 9/9 `compile ok` + probe geometry `nonblack=100% lit=2304/2304`; `GeometryAntiAliasingContractTests` (3); suíte **330/330** Debug+Release, build 0/0.
+- **Pendente:** validação visual — subir SCALE no geometry e confirmar traços suaves (sem serrilhar) em vez de pixelados.
 
 ### 2026-12-20 — `[IA-devin]` Câmera OFF → imagem congelada (fix 3 camadas)
 

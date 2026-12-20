@@ -2030,3 +2030,11 @@ Pedido: replicar o efeito do vídeo "Finger Tracking TouchDesigner VFX" (nichola
 | **OBS Studio issue #6692** — "Sources with Video Delay show stillframe when re-enabled" | Issue oficial | Discussão conclui que ao reabilitar fonte o correto é "all-black image, or simply an image of alpha=0 ... until fresh frames are available" — nunca frame de antes do disable. | https://github.com/obsproject/obs-studio/issues/6692 |
 | **DistroAV PR #1330** — "Keep Last Received Frame/Timeout" | PR merged | Manter último frame ao perder sinal é funcionalidade **opt-in** (checkbox); o default do ecossistema é limpar o frame quando o sender desconecta. | https://github.com/DistroAV/DistroAV/pull/1330 |
 | **vMix forum** — "Go blank instead of freeze frame on input lost" | Fórum de usuário VJ | Perda de sinal em vMix/Blackmagic vai a **preto** por padrão; freeze frame é exceção configurável no driver. Confirma a convenção para capture ao vivo. | https://forums.vmix.com/posts/t18858-Go-blank-instead-of-freeze-frame-on-input-lost |
+
+## 📐 Anti-aliasing de SDF/traços — footprint de pixel (2026-12-20)
+
+| Fonte | Tipo | O que foi observado | Link |
+|---|---|---|---|
+| **Inigo Quilez — "Band limiting"** | Artigo técnico (iq) | Filtragem analítica de sinais procedurais: desativar progressivamente octavas/detalhes cuja feature fica abaixo da resolução de tela elimina o aliasing na fonte — aplicado no `gfbmBand` (peso `smoothstep` por `fwidth` propagado com o doubling). | https://iquilezles.org/www/articles/bandlimiting/bandlimiting.htm |
+| **pkh.me — "Perfecting anti-aliasing on signed distance functions"** | Artigo técnico | SDF com gradiente 1 permite transição de ~1px centrada na borda; largura de transição proporcional à pegada do pixel (`fwidth(d)`) — base dos pisos de largura e do horizonte `smoothstep`. | http://blog.pkh.me/p/44-perfecting-anti-aliasing-on-signed-distance-functions.html |
+| **redblobgames — "SDF antialiasing"** | Artigo técnico | Confirma a fórmula prática: `aa_px / px_per_unit` dá a largura em unidades de mundo — equivalente ao nosso `fpx`/`fpxF` (unidades por pixel invertidas). | https://www.redblobgames.com/blog/2024-09-22-sdf-antialiasing/ |

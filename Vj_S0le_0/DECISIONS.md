@@ -2254,3 +2254,17 @@ Renderizar uma imagem estática de 160×90 por shader em FBO compartilhado, com 
 **Consequências:** `MediaSourceCloseContractTests` congela o contrato "Close zera buffer" nas 3 sources de captura; guards de render verificados por smoke/manual. Comportamento resultante = referência de mercado: fonte desligada → nada/preto, nunca frame velho.
 
 **Status:** Aceito.
+
+## 2026-12-20 — Geometry: anti-aliasing por footprint de pixel (SDF/line AA)
+
+**Contexto:** usuário reportou que o modo `geometry` (Metatron) "pixelava" ao aumentar `u_scale` — traços e ruído caíam abaixo de ~1px de tela e viravam sparkle/serrilhado.
+
+**Decisão:** AA no espaço do shader via derivadas (`fwidth`), técnica padrão de SDF/line rendering: (a) `gfbmBand` — FBM limitado por banda no estilo iq: cada octava cuja feature fica menor que ~1px de tela é atenuada por `smoothstep` sobre `fwidth(p)`, com a soma normalizada para preservar energia; (b) pisos de largura `max(largura_mundo, footprint_px * k)` — `k=1.5` para traços contínuos, `k=0.75`/`1.2` para anéis finos — calculados por região de coordenadas (`fpx` em `p0`, `fpxF=fpx/fs` no espaço do padrão Metatron, `fwidth(gridD)` local na grade perspectiva); (c) `step` duro do horizonte → `smoothstep` de ~1px. Escopo cirúrgico: **somente `GeometrySource`** — nenhum outro modo generativo ou `.fs` tocado.
+
+**Alternativas rejeitadas:** (a) MSAA/supersampling global — custo de fill-rate em todos os modos para resolver um modo só; (b) aumentar todas as larguras fixas — borra o traço em escala normal e não resolve o ruído (o problema é largura < pixel, não largura em si); (c) `fwidth` direto no `smoothstep` da linha (`smoothstep(w+fwidth,-w)`) — válido para SDF com gradiente 1, mas nossos "SDFs" são `length`-based com fator de escala; o piso de largura é mais previsível e preserva a aparência validada; (d) reescrever o modo — proibido pela regra de ouro (não estragar o validado).
+
+**Trade-offs:** em zoom extremo os traços ficam levemente mais grossos que o "ideal matemático" (visualmente = AA correto); o piso raramente atua em escala normal. `gfbmBand` custa ~5 `fwidth`+`smoothstep` extras por pixel — desprezível vs. os ~50 `sdSeg` do Metatron.
+
+**Consequências:** `GeometryAntiAliasingContractTests` (3) congela `gfbmBand`, os pisos `fwidth` e a proibição do `step` duro do horizonte. Demais modos generativos e shaders `.fs` **não** recebem AA nesta fase — se a queixa de pixelado aparecer neles, o padrão está pronto para replicar.
+
+**Status:** Aceito.

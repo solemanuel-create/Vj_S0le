@@ -364,6 +364,22 @@ vec3 ramp(float h, float sat){
   return pal(h, vec3(0.5), vec3(0.5),
              vec3(1.0, 0.74, 0.38), vec3(0.35, 0.05, 0.18)) * (0.55 + 0.45 * sat);
 }
+// FBM limitado por banda (tecnica iq): cada octava cuja feature fica
+// menor que ~1px de tela e' atenuada — sem isso o zoom (u_scale) transforma
+// o ruido em sparkle pixelado. fp propaga com o doubling 2.03 como manda
+// a referencia; a soma e' normalizada p/ nao escurecer a nebulosa.
+float gfbmBand(vec2 p){
+  float fp = fwidth(p.x) + fwidth(p.y);
+  float v = 0.0, a = 0.5, norm = 0.0;
+  for (int i = 0; i < 5; i++){
+    float w = 1.0 - smoothstep(0.40, 0.90, fp * pow(2.03, float(i)));
+    v += a * w * gnoise(p);
+    norm += a * w;
+    p = p * 2.03 + vec2(17.3, 9.1);
+    a *= 0.55;
+  }
+  return v / max(norm, 1e-3);
+}
 void main(){
   vec2 uv = gl_FragCoord.xy / u_resolution;
   vec2 aspect = vec2(u_resolution.x/u_resolution.y, 1.0);
@@ -380,13 +396,17 @@ void main(){
   // zoom afasta (scale grande = padrao denso = borrado/moire). lw faz
   // todas as larguras manterem ~mesma espessura em pixels de tela.
   float lw = clamp(u_scale, 0.5, 6.0);
+  // Pegada de pixel por espaco de coordenadas (unidades/pixel, ~isotropico):
+  // nenhuma largura de traco pode ficar abaixo de ~1.5px — abaixo disso o
+  // traco vira ruido sub-pixel (o pixelado do zoom/escala).
+  float fpx = fwidth(p0.x) + fwidth(p0.y);
 
   // matiz unico que evolui devagar + salta com o grave
   float hue = u_color + t * 0.010 + lowC * 0.45;
   vec3 col = vec3(0.005, 0.009, 0.028); // fundo indigo andino profundo
 
   // ================= NEBULA (subliminar, ~5% de presenca) ================
-  float neb = gfbm(p0 * 1.9 + vec2(t * 0.025, -t * 0.018));
+  float neb = gfbmBand(p0 * 1.9 + vec2(t * 0.025, -t * 0.018));
   col += ramp(hue + 0.55, 0.5) * neb * 0.06;
 
   // ================= HEROI: METATRON (geometria sagrada) ==================
@@ -407,11 +427,15 @@ void main(){
   float cs = cos(frot), sn = sin(frot);
   vec2 fuv = vec2(cs * p0.x - sn * p0.y, sn * p0.x + cs * p0.y) / fs
            - vec2(0.0, 0.4);
+  // fuv = p0/fs -> pegada de pixel no espaco do padrao (rotacao e' isometria).
+  float fpxF = fpx / max(fs, 0.03);
   float meta = 0.0;
   float nodes = 0.0;
   // largura em unidades fuv: 1 fuv = fs p0 -> compensa zoom (lw) e o
   // tamanho do padrao (fs) para manter ~mesma espessura em pixels.
   float ringW = (0.0055 + u_detail * 0.002) * lw * (0.115 / max(fs, 0.03));
+  // Piso de AA: largura efetiva nunca abaixo de ~1.5px de tela (fpxF).
+  float rw = max(ringW, fpxF * 1.5);
   float di[3]; float dj[3];
   di[0]=1.0; dj[0]=0.0; di[1]=1.0; dj[1]=-1.0; di[2]=0.0; dj[2]=1.0;
   for (int i = -2; i <= 2; i++)
@@ -428,7 +452,7 @@ void main(){
       if (edgeOn > 0.5)
       {
         float dr = abs(length(fuv - cc) - 1.0);
-        float ringL = 1.0 - smoothstep(ringW * 0.4, ringW, dr);
+        float ringL = 1.0 - smoothstep(rw * 0.4, rw, dr);
         meta = max(meta, ringL * breathe);
       }
       // arestas forward + glow no cruzamento (ponto medio)
@@ -445,12 +469,12 @@ void main(){
         if (lOn > 0.5)
         {
           float dd = sdSeg(fuv, cc, nc);
-          float lineL = 1.0 - smoothstep(ringW * 0.4, ringW, dd);
+          float lineL = 1.0 - smoothstep(rw * 0.4, rw, dd);
           meta = max(meta, lineL * min(breathe, breatheN) * 0.75);
         }
         // no de cruzamento: intersecao real dos dois circulos
         float dn = length(fuv - (cc + nc) * 0.5);
-        float nodeR = 0.045 * lw * (0.115 / max(fs, 0.03));
+        float nodeR = max(0.045 * lw * (0.115 / max(fs, 0.03)), fpxF * 1.2);
         nodes = max(nodes, smoothstep(nodeR, 0.0, dn) * min(breathe, breatheN));
       }
     }
@@ -463,14 +487,19 @@ void main(){
   // Horizonte baixo, linhas convergindo, scroll com o grave. Dim ?
   // da profundidade sem competir com o heroi.
   float horizon = 0.10;
-  float below = step(p0.y, horizon);
+  // Horizonte com transicao de ~1px (era step duro = linha de aliasing).
+  float below = smoothstep(horizon + fpx * 0.4, horizon - fpx * 0.4, p0.y);
   float z = max(horizon - p0.y, 0.0015);
   float spacing = 0.30 - u_detail * 0.04;
   float scroll = t * (0.22 + lowC * 0.30 + R(u_audio_low) * 0.15);
   float lx = abs(fract(p0.x / (z * spacing) + 0.5) - 0.5);
   float lz = abs(fract((z + scroll) / spacing + 0.5) - 0.5);
   float gridD = min(lx, lz);
-  float gridI = smoothstep(min(0.30, 0.09 * lw), 0.0, gridD) * below;
+  // AA local: a largura efetiva nunca fica abaixo do footprint do pixel —
+  // gridD ja carrega a frequencia real (perspectiva z->0 explode perto do
+  // horizonte), entao fwidth(gridD) e' o termo correto aqui.
+  float gw = max(min(0.30, 0.09 * lw), fwidth(gridD) * 0.75);
+  float gridI = smoothstep(gw, 0.0, gridD) * below;
   gridI *= (0.35 + 0.65 * clamp(z * 2.2, 0.0, 1.0)) * smoothstep(1.5, 0.5, length(p0));
   gridI *= 0.85 + 0.3 * sin(p0.y * 30.0 + t * 5.0) * hiD;
   col += ramp(hue + 0.30, 0.4) * gridI * 0.5 * (0.55 + 0.45 * R(u_audio_high));
@@ -504,7 +533,7 @@ void main(){
     TW[i] = rv.w;
   }
   float tessW = 0.0;
-  float edgeW = (0.013 + u_detail * 0.004) * lw;
+  float ew = max((0.013 + u_detail * 0.004) * lw, fpx * 1.5);
   for (int i = 0; i < 16; i++)
   {
     for (int k = 0; k < 4; k++)
@@ -516,7 +545,7 @@ void main(){
       float edgeOn = step(ghash(vec2(float(i * 4 + k), 7.7)), 1.0 - midF * 0.5);
       float wAvg = (TW[i] + TW[j]) * 0.5;
       float bright = 0.45 + 0.55 * smoothstep(-1.4, 1.4, wAvg);
-      float line = 1.0 - smoothstep(edgeW * 0.3, edgeW, d);
+      float line = 1.0 - smoothstep(ew * 0.3, ew, d);
       tessW = max(tessW, line * edgeOn * bright);
     }
   }
@@ -532,12 +561,16 @@ void main(){
   if (u_beat_phase > 0.001)
   {
     float beatR = u_beat_phase * 1.3;
-    float br = smoothstep(0.045 * lw, 0.0, abs(length(p0) - beatR));
+    float bd = abs(length(p0) - beatR);
+    float bw = max(0.045 * lw, fwidth(bd) * 0.75);
+    float br = smoothstep(bw, 0.0, bd);
     col += vec3(0.6, 0.8, 1.0) * br * (0.10 + beatEnv * 0.5);
   }
   col += ramp(hue + 0.05, 1.0) * R(u_beat) * 0.15 * tessW;
   // kinect/tracking: anel de pulso corporal
-  float pulseRing = smoothstep(0.02 * lw, 0.0, abs(length(p0) - (0.3 + k_energy()*0.4))) * k_energy();
+  float prd = abs(length(p0) - (0.3 + k_energy()*0.4));
+  float pw = max(0.02 * lw, fwidth(prd) * 0.75);
+  float pulseRing = smoothstep(pw, 0.0, prd) * k_energy();
   col += vec3(0.4, 0.7, 1.0) * pulseRing * 0.15;
 
   // piso de energia p/ nunca morrer em silencio + vinheta
