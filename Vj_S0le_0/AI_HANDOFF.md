@@ -8,80 +8,10 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 
 | Campo | Valor |
 |-------|-------|
-| **Data/Sessao** | 2026-12-20 (Fase 24.5: `tracking.mirror` selfieMode + `u_finger_video` = câmera de tracking garantida no retângulo; antes: Fase 24.4 pinça→escala/roll→shader `8d1069f`) |
+| **Data/Sessao** | 2026-12-20 (**REVERT TOTAL 24.5–24.7 → estado validado 24.4 `8d1069f`**: usuário reportou "parâmetros dos shaders não funcionam" e rejeitou toda a sequência; ordem de reverter tudo. App+sidecar devem rodar a versão 24.4 — mmap 320×240 `Local\VjSoleHandFrames`. Trabalho revertido permanece no histórico git p/ reaproveitamento futuro em fase opt-in própria) |
 | **Fase Atual** | Diagnóstico consolidado em `DIAGNOSTICO_2026-12-18.md`. Software com fases 0-22 mapeadas (FX/Shaders por camada = Fase 23, proposta); pendências P0 (gates físicos) e P1/P2 (código/estrutura). P1-5/P1-10/P1-6/P1-4/P1-8/P1-3 concluídos; **Fase 22 completa** (audio_enabled + sync_offset + playlist_dir). |
 | **Branch/Commits locais** | `main`; commits `[IA-devin]` da rodada: `db64aed`…`db87da7`, `fb9e9a9`, `643e0e5`, `5e1b9ca` + playlist (ver `git log`). Confirme com `git log` antes de continuar. |
-| **Status** | Build Debug+Release 0 avisos/0 erros; suíte **323/323** (Debug e Release). Zumbi PID 27224 eliminado em 2026-12-20 — `bin/Release` livre. **WIP do usuário preservado:** `Vj_S0le_0/projects/exemplo-shader-trio-reativo.vjs0le.json` (M) e `Vj_S0le_0/projects/backups/` (??) — não commitar. Seções abaixo são histórico por data; o estado vivo é `git status` + `DIAGNOSTICO_2026-12-18.md`. |
-
-### 2026-12-20 — `[IA-devin]` REVERT 24.7: visual de dedo desfeito — volta ao validado pós-24.6
-
-- **Motivo:** usuário rejeitou a sequência 24.7 inteira — alterei shaders validados em massa sem estudo prévio (violação da regra de ouro). Ordem expressa: "refazer tudo primeiro estudando o projeto sem estragar o que já está pronto e validado".
-- **Feito:** `git checkout f1eb747` em `ShaderLibrary/`, `GenerativeModule.cs`, `RenderModule.cs`, `ProjectDocument.cs`, `MainWindow.Tracking.cs`, `MainWindow.xaml`, `ProjectDocumentTests.cs` — restaura EXATAMENTE o visual pós-24.6: retângulo rounded-box, vídeo da câmera dentro do retângulo, glow de retângulo, satélites quad, gate `fingerActive`, sem `finger_invert`/botão INVERT. **Esqueleto com juntas em círculos MANTIDO** (era o fix do "não parece esqueleto", dentro do estado f1eb747).
-- **Mantido (infra invisível):** mmap 640×480 + nome versionado, sidecar min_tracking 0.4 + fix handedness, hold 250 ms.
-- **Pendente (NÃO implementado):** refazer esferas/inversão como fase própria — primeiro estudar shader a shader o que cada um faz com `u_finger_*`/`u_video`, propor modo opt-in sem tocar no default. Candidatos: `tracking.finger_mode` (rect|sphere) + `finger_invert` como settings separados.
-- **Verificado:** build Release 0/0, suíte 323/323, app reiniciado.
-
-### 2026-12-20 — `[IA-devin]` FASE 24.7d: INVERT como opção explícita (botão + setting)
-
-- **Feedback:** "shaders estão diferentes, não queria; quero opção clara/prática/coerente para inverter" — a inversão da 24.7 tinha virado comportamento default sem toggle.
-- **Implementado:** `tracking.finger_invert` (ProjectDocument, round-trip no teste) + botão **INVERT** no TRACKING (mesmo padrão FLIP/SKEL/MIRROR) + `u_finger_invert` nos 12 blocos GLSL e nos 2 caminhos de uniform do RenderModule. OFF = shader cheio + câmera na esfera (padrão validado); ON = câmera cheia + shader na esfera (~22% fora).
-- **Lição registrada:** mudança de composição visual default SEM toggle gera retrabalho — efeitos "modos" devem nascer como opção.
-
-### 2026-12-20 — `[IA-devin]` FIX 24.7c: shader sempre visível (22% fora) + hold 250ms
-
-- **Sintoma:** "não funciona nenhum shader, você está estragando tudo" — usuário ciclou TODOS os shaders e via só a câmera.
-- **Causa:** dupla. (a) Design da 24.7: shader 100% dentro das esferas → sem mãos = câmera pura ( MediaPipe dropa 0↔1 mão a cada ~2 s em condições limítrofes — confirmado no log). (b) Dropouts reais do MediaPipe sem suavização.
-- **Fix:** `mix(cam, col, max(m, 0.22))` nos 12 blocos GLSL — shader ~22% presente fora das esferas (câmera dominante, inversão preservada dentro); `HandHoldMs=250` em `UpdateFromHandOsc` — frames 0-hand dentro da janela retornam cedo mantendo FingerOn/esqueleto/gestos (padrão Lag CHOP do TouchDesigner).
-- **Verificado:** build Release 0/0, suíte 323/323, app reiniciado (PID 25896).
-
-### 2026-12-20 — `[IA-devin]` FIX 24.7b: u_finger_video só renderizava com dedo ativo
-
-- **Sintoma:** "como faço para inverter? não aparece imagem da HD User Facing" — a inversão já era o default da 24.7, mas a câmera não aparecia.
-- **Causa raiz:** `EnsureFingerVideoFrame` era gateado por `fingerActive`/`FingerOn*` nos 3 call sites — otimização da 24.5 ("só paga o blit com mão"). Com a base invertida isso quebrou: sem mão → `u_finger_video_on=0` → fallback `u_video` (última layer ≠ câmera) → câmera sumia. **Lição:** mudar a semântica de um uniform (de "janela no dedo" para "base fullscreen") exige revisitar TODOS os gates que assumiam o uso antigo.
-- **Fix:** gate removido — snapshot renderiza sempre que o programa declara `u_finger_video` (custo: 1 blit de câmera/frame, mesma classe do `u_video` que já roda sempre). Build Release 0/0, suíte 323/323.
-- **Efeito colateral intencional:** sem mãos na cena a tela = câmera pura (shader invisível até a esfera aparecer) — coerente com "fora da esfera = vídeo".
-
-### 2026-12-20 — `[IA-devin]` FASE 24.7: ESFERAS + COMPOSIÇÃO INVERTIDA + min_tracking 0.4
-
-- **Pedidos:** "não capta as duas mãos; vídeo da HD User Facing não aparece no retângulo; inverter o efeito — retângulo com shader, fora dele o vídeo; trocar retângulos por esferas como controles futuristas, com coerência estética".
-- **Implementado (GLSL, 12 blocos):** `fingerInsideF`/`fingerInside` → SDF circular `rad=0.022+open*0.075`; glow inline `.fs` e `fingerHand` generativo box→círculo; satélites C# quads→`GL_TRIANGLE_FAN`. **Inversão:** `fingerVideo`/`fingerGlow` agora fazem `col = mix(cam, col, m)` — câmera fullscreen como base, shader dentro da esfera. `u_finger_flip` ignorado na base (mirror = `tracking.mirror`). Sem vídeo → early return (shader cheio).
-- **2 mãos:** `--min-tracking` default 0.5→0.4 no sidecar (presença+tracking). Se ainda falhar: mãos sobrepostas/perto do borde do frame são limite físico do MediaPipe — documentado.
-- **Atenção p/ validação:** a esfera mostra o shader "cru" — shaders muito escuros ficam discretos dentro da esfera; se quiser mais presença, candidato = boost de saturação/bright dentro da máscara (não implementado).
-- **Verificado:** build Debug/Release 0/0, suíte 323/323. App+sidecar reiniciados.
-
-### 2026-12-20 — `[IA-devin]` SONDA AO VIVO: esqueleto c/ círculos + diagnóstico "vídeo sumiu"
-
-- **Sonda:** screenshot da janela via `tools/probe_screen.ps1` (PrintWindow/CopyFromScreen) + análise CV em Python (máscaras de cor do esqueleto + erosão 3×3 p/ detectar blobs de junta). Script fica em `tools/` (não commitado se quiser manter local — commitado como ferramenta de diagnóstico).
-- **"Esqueleto não parece esqueleto":** `GL_POINTS`+`glPointSize(5)` não renderizou pontos visíveis neste driver/contexto — substituído por **círculos `GL_TRIANGLE_FAN`** (~10 px Ø, `jx=0.0055, jy=0.0095` compensando aspect 16:9). Análise CV confirmou blobs de junta (19 blobs >8 px após erosão).
-- **"Vídeo sumiu do retângulo":** diagnóstico — o gesto `fist L -> prev` às 17:16:38 desligou o shader (`[Shader] off`); **sem shader/generativo ativo não existem retângulos** (só esqueleto+câmera). Com shader ON o pipeline `u_finger_video` estava são (`fv=9 cam=webcam:HD User Facing failed=False`). Pedir ao usuário reativar o shader p/ confirmar.
-- **Tracking 2 mãos confirmado ao vivo:** log mostra `hand_osc:2hand` várias vezes + `finger L=..on=True R=..on=True` simultâneos — o bump 640×480 funcionou.
-- **Ruído observado:** contagem de mãos oscila 0↔1↔2 frame a frame (normal MediaPipe em limite de confiança); se incomodar, candidato a smooth temporal (não implementado — mascararia causa).
-
-### 2026-12-20 — `[IA-devin]` FIX: mmap stale matava o tracking após bump 640×480
-
-- **Sintoma:** "agora não acontece nada" — tracking inteiro morto após a Fase 24.6.
-- **Causa raiz (confirmada empiricamente):** o sidecar Python **cria** o named mmap se ausente (`mmap.mmap(-1, size, tagname)`). O processo antigo (PID 28884, 320×240) deixou o objeto `Local\VjSoleHandFrames` vivo no tamanho velho; o app novo fez `CreateOrOpen` e **abriu o objeto stale** (capacidade pedida é ignorada quando o objeto existe); o Python novo pedia 921616 bytes num objeto de 230416 → `PermissionError WinError 5`. Prova: `mmap.mmap` com tamanho velho abria, com novo negava.
-- **Fix:** nome do mapa versionado com as dimensões — `Local\VjSoleHandFrames_640x480` em `TrackingModule.HandFwMapName` e `MMAP_NAME` do sidecar. Stale objects de outras resoluções passam a ser simplesmente ignorados.
-- **Regra prática p/ próximas mudanças de resolução/IPC:** mudar o sufixo do nome do mapa junto com as dimensões; **reiniciar app + sidecar juntos** (processos python antigos não recarregam código).
-- **Estado:** app (PID 5400) + sidecar (PID 14356) reiniciados e estáveis com o novo nome; logs em `tools/handtrack/sidecar_*.log` (não commitados).
-
-### 2026-12-20 — `[IA-devin]` FASE 24.6: ESQUELETO PONTO+LINHA, RETÂNGULO ARREDONDADO, 640×480
-
-- **Pedidos:** "esqueleto de ponto e linhas só no vídeo HD User Facing; shaders ligados → esqueleto some e ficam os retângulos; otimizar/polir o efeito dentro dos retângulos; tracking às vezes só reconhece uma mão".
-- **Esqueleto:** gate `ShowSkeleton && !fxActive` da 24.4 já garante "só câmera" (SkeletonLeft/Right só existem com `hand_osc`). Adicionado `GL_POINTS` 5px nos 21 landmarks em `DrawSkeleton` (`gl.PointSize(5)` → `1` depois).
-- **Polish retângulo:** SDF `fingerInside`/`fingerInsideF` virou rounded-box (`cr = min(size*0.30, 0.010)`) nos 11 `.fs` + generativo — cantos arredondados proporcionais à abertura.
-- **2 mãos:** mmap do frame forwarding 320×240→**640×480** (`HandFwW/H` em TrackingModule + `MMAP_W/H` no `hand_track_osc.py`). Custo equivalente: `DownsampleBgraToBgr` lê cada pixel da fonte 1×; só o payload mmap cresce (~230 KB→~900 KB). **Atenção:** sidecar e app precisam estar na MESMA versão — rodar `hand_track_osc.py` antigo com app novo (ou vice-versa) faz o Python rejeitar o frame (`w/h` divergem) e o tracking morre em `waiting`.
-- **Verificado:** build Debug 0/0, suíte **323/323**. Push `8d1069f..2d85010` + este commit.
-- **Pendente:** validação visual (esqueleto c/ pontos, cantos arredondados, 2 mãos simultâneas); Release rebuild com app fechado.
-
-### 2026-12-20 — `[IA-devin]` FASE 24.5: MIRROR DO TRACKING + VÍDEO GARANTIDO NO RETÂNGULO
-
-- **Pedidos:** "o vídeo da HD User Facing deve aparecer dentro do retângulo" + "opção para inverter toda a opção de handtracking". O bug aberto da 24.4 ("vídeo não aparece no retângulo") tinha causa raiz: o retângulo amostrava `u_video` = **última layer desenhada** — se não era a câmera, não havia vídeo.
-- **`u_finger_video` (novo sampler + `_on`):** `TrackingModule.HandCameraSource` expõe `_handFwSource` (a mesma fonte do mmap/frame forwarding = `ResolveWebcamUri`). `RenderModule.EnsureFingerVideoFrame` renderiza essa fonte em FBO viewport-size próprio (sem prev, cache `_renderTick`), **só quando `FingerOnLeft||FingerOnRight`** — zero custo sem mão. `.fs`: unidade GL 3; generativo: unidade 2. GLSL: `on>0.5` → câmera de tracking; `on=0` → fallback `u_video` (comportamento antigo intacto). **Pegadinha:** `DrawLayer` escreve `_genVideoSrc` como side-effect — salvar/restaurar em `EnsureFingerVideoFrame` ou `u_video`/`u_cam_on` quebram.
-- **`tracking.mirror` (selfieMode):** `HandLandmarkCore.MirrorX` faz `x'=1-x` nos 84 floats de landmarks dentro de `SetHandFrame` (thread OscIn) — UM ponto de inversão cobre Compute, esqueleto, satélites, roll, pinch, `u_tracking_*` e `u_finger_*`. Handedness NÃO troca (rótulo = mão real do usuário). Referente: MediaPipe `selfieMode` (PR #6340). Botão **MIRROR** no painel TRACKING; `finger_flip` (FLIP) segue independente (só o vídeo dentro do retângulo).
-- **Sidecar:** `--mirror` do `hand_track_osc.py` só faz sentido com `--source camera`; no modo `--source app` o espelho agora é do app — não usar os dois juntos (duplo flip).
-- **Verificado:** build Debug 0/0, suíte **323/323** (+MirrorX, +round-trip mirror). **Release destravado:** zumbi elevado PID 27224 morto via `taskkill` com `-Verb RunAs` (UAC); `dotnet test -c Release` → **323/323**, build Release 0/0. App reaberto (PID 2184) para validação visual.
-- **Pendente:** validação visual do usuário (vídeo no retângulo agora independe da layer ativa; MIRROR pra câmera espelhada); `isf-gradient.isf` segue sem bloco de dedo; `--smoke-*` com hand real pendente.
+| **Status** | Build Debug+Release 0 avisos/0 erros; suíte **312/312**. `bin/Release` destravado (dotnet.exe elevados mortos via UAC). **WIP do usuário preservado:** `Vj_S0le_0/projects/exemplo-shader-trio-reativo.vjs0le.json` (M) e `Vj_S0le_0/projects/backups/` (??) — não commitar. Seções abaixo são histórico por data; o estado vivo é `git status` + `DIAGNOSTICO_2026-12-18.md`. |
 
 ### 2026-12-20 — `[IA-devin]` FASE 24.4: PINÇA→ESCALA + GESTO GIRAR + ESQUELETO SÓ-CÂMERA
 

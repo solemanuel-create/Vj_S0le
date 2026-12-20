@@ -245,12 +245,6 @@ uniform float u_finger_ang_r;
 uniform sampler2D u_video;
 uniform float u_video_on;
 uniform float u_finger_flip;
-// Fase 24.5 — u_finger_video: snapshot dedicado da câmera de tracking
-// (HD User Facing). Quando on>0.5 o retângulo de dedo mostra ESSA fonte,
-// não o u_video da última layer; on=0 -> fallback u_video (comportamento
-// anterior preservado).
-uniform sampler2D u_finger_video;
-uniform float u_finger_video_on;
 // Sinais v2 (2026-12-16): bandas normalizadas + fase de compasso — os
 // modos generativos tambem recebem; papéis LOW=cor / MID=fragmentação /
 // HI=distorção onde aplicável (contrato visual do projeto).
@@ -321,9 +315,8 @@ float fingerInside(vec2 fc, vec2 fp, float ang, float open, float on, float ar){
   vec2 d = (fc - fp) * vec2(ar, 1.0);
   float size = (0.025 + open * 0.15) * 0.82;
   vec2 rd = rot2(d, -ang);
-  float cr = min(size * 0.30, 0.010);
-  vec2 q = abs(rd) - vec2(size, size * 0.55) + cr;
-  float sd = length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - cr;
+  vec2 q = abs(rd) - vec2(size, size * 0.55);
+  float sd = length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0);
   return 1.0 - smoothstep(-0.006, 0.006, sd);
 }
 // fingerGlow agora recebe col por referencia: dentro do retangulo o
@@ -332,7 +325,7 @@ float fingerInside(vec2 fc, vec2 fp, float ang, float open, float on, float ar){
 void fingerGlow(inout vec3 col){
   vec2 fc = gl_FragCoord.xy / max(u_resolution, vec2(1.0));
   float ar = u_resolution.x / max(u_resolution.y, 1.0);
-  if (u_video_on > 0.5 || u_finger_video_on > 0.5)
+  if (u_video_on > 0.5)
   {
     float openL = clamp(1.0 - u_finger_pinch_l, 0.0, 1.0);
     float openR = clamp(1.0 - u_finger_pinch_r, 0.0, 1.0);
@@ -341,9 +334,7 @@ void fingerGlow(inout vec3 col){
     if (m > 0.001)
     {
       vec2 fuv = vec2(mix(fc.x, 1.0 - fc.x, u_finger_flip), fc.y);
-      vec3 fvx = u_finger_video_on > 0.5 ? texture2D(u_finger_video, clamp(fuv, 0.001, 0.999)).rgb
-                                        : texture2D(u_video, clamp(fuv, 0.001, 0.999)).rgb;
-      col = mix(col, fvx, clamp(m, 0.0, 1.0) * 0.94);
+      col = mix(col, texture2D(u_video, clamp(fuv, 0.001, 0.999)).rgb, clamp(m, 0.0, 1.0) * 0.94);
     }
   }
   col += fingerHand(vec2(u_finger_lx,u_finger_ly), u_finger_ang_l, u_finger_pinch_l, u_finger_l_on, vec3(0.35,0.85,1.0), ar, fc)

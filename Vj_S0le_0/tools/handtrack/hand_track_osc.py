@@ -5,7 +5,7 @@ Dois modos de entrada de video:
 
   --source app (DEFAULT): le frames do MemoryMappedFile
       Local\\VjSoleHandFrames que o APP publica (header 16B:
-      magic 'HSF1' + w + h + seq int32, payload BGR 640x480).
+      magic 'HSF1' + w + h + seq int32, payload BGR 320x240).
       Vantagem: o app continua dono da camera — a layer webcam:*/camera
       pode mostrar a imagem E o tracking funciona ao mesmo tempo.
       Requer o app aberto com tracking fonte "hand: osc".
@@ -60,12 +60,8 @@ DEFAULT_MODEL = (Path(os.environ.get("LOCALAPPDATA", Path.home()))
                  / "VjSole0" / "hand_landmarker.task")
 
 # Contrato do mmap publicado pelo TrackingModule (TrackingModule.cs).
-# Fase 24.6: 640x480 — melhor recall de 2 mãos que 320x240.
-# Nome versionado com as dimensoes (ver TrackingModule.HandFwMapName):
-# mmap stale de outra resolucao teria tamanho diferente e o Windows
-# negaria o open com WinError 5.
-MMAP_NAME = r"Local\VjSoleHandFrames_640x480"
-MMAP_W, MMAP_H = 640, 480
+MMAP_NAME = r"Local\VjSoleHandFrames"
+MMAP_W, MMAP_H = 320, 240
 MMAP_HEADER = 16
 MMAP_SIZE = MMAP_HEADER + MMAP_W * MMAP_H * 3
 MMAP_MAGIC = 0x31465348  # 'HSF1'
@@ -85,7 +81,7 @@ def ensure_model(path: Path) -> Path:
 
 
 def iter_app_frames():
-    """Yield (bgr ndarray 480x640x3) whenever the app publishes a new seq."""
+    """Yield (bgr ndarray 240x320x3) whenever the app publishes a new seq."""
     mm = mmap.mmap(-1, MMAP_SIZE, tagname=MMAP_NAME)
     last_seq = -1
     try:
@@ -132,11 +128,7 @@ def main() -> int:
                     help="espelha x (quando a preview e' espelhada)")
     ap.add_argument("--model", default=str(DEFAULT_MODEL))
     ap.add_argument("--min-detection", type=float, default=0.5)
-    # Fase 24.7: min-tracking 0.5 -> 0.4 — o threshold de presenca/tracking
-    # derrubava a 2a mao quando ela estava menor/distante ("so reconhece
-    # uma"). 0.4 e' o valor que o ecossistema MediaPipe usa p/ recall de
-    # multi-mao; custo = um pouco mais de jitter em maos limítrofes.
-    ap.add_argument("--min-tracking", type=float, default=0.4)
+    ap.add_argument("--min-tracking", type=float, default=0.5)
     args = ap.parse_args()
 
     model_path = ensure_model(Path(args.model))
@@ -190,13 +182,8 @@ def main() -> int:
             n_hands = 0
             has_l = has_r = 0
             if result.hand_landmarks:
-                # zip() pararia na lista mais curta: se handedness vier
-                # incompleta, a mao extra sumia ("so reconhece uma"). Itera
-                # por indice e tolera handedness ausente (label="" -> Right,
-                # mesmo fallback de antes).
-                handed_list = result.handedness or []
-                for hi, hand_lm in enumerate(result.hand_landmarks):
-                    handed = handed_list[hi] if hi < len(handed_list) else []
+                for hand_lm, handed in zip(
+                        result.hand_landmarks, result.handedness or []):
                     label = handed[0].category_name if handed else ""
                     buf = buf_l if label == "Left" else buf_r
                     # NormalizedLandmarkList (.landmark) ou list[NormalizedLandmark]

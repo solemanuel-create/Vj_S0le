@@ -78,15 +78,6 @@ public partial class MainWindow
         RefreshTrackingPanel();
     }
 
-    private void TrackingMirror_Click(object sender, RoutedEventArgs e)
-    {
-        var t = _tracking;
-        if (t == null) return;
-        t.Settings.Mirror = !t.Settings.Mirror;
-        _project?.MarkDirty("tracking");
-        RefreshTrackingPanel();
-    }
-
     private void TrackingSmooth_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (_syncingTrackingUi || _tracking == null || TrackingSmoothSlider == null) return;
@@ -125,11 +116,6 @@ public partial class MainWindow
             {
                 TrackingSkelBtn.Style = (Style)FindResource(s.ShowSkeleton ? "SegBtnOn" : "SegBtn");
                 if (TrackingSkelBtnText != null) TrackingSkelBtnText.Text = s.ShowSkeleton ? "SKEL ON" : "SKEL";
-            }
-            if (TrackingMirrorBtn != null)
-            {
-                TrackingMirrorBtn.Style = (Style)FindResource(s.Mirror ? "SegBtnOn" : "SegBtn");
-                if (TrackingMirrorBtnText != null) TrackingMirrorBtnText.Text = s.Mirror ? "MIRROR ON" : "MIRROR";
             }
         }
         finally { _syncingTrackingUi = false; }

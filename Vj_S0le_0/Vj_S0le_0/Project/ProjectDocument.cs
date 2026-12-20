@@ -782,14 +782,6 @@ public sealed class TrackingSettings
     /// Útil em modo só-vídeo para ver o que o MediaPipe está vendo.</summary>
     [JsonPropertyName("show_skeleton")]
     public bool ShowSkeleton { get; set; }
-
-    /// <summary>Fase 24.5 — espelha o eixo X de todos os landmarks OSC
-    /// (equivale ao selfieMode do MediaPipe): posições, esqueleto,
-    /// satélites, pontas de dedo e sinais u_tracking_* espelham juntos,
-    /// casando com uma prévia de câmera espelhada. Handedness não troca —
-    /// o rótulo continua sendo a mão real do usuário.</summary>
-    [JsonPropertyName("mirror")]
-    public bool Mirror { get; set; }
 }
 
 /// <summary>

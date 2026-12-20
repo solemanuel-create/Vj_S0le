@@ -69,7 +69,6 @@ public sealed class TrackingModule : IModule
     // na thread OscIn — guardados como referência imutável e lidos no Update.
     private float[]? _handFlat;
     private long _handStampMs;
-    private long _lastHandSeenMs;
     private float _smoothedTipLX, _smoothedTipLY, _smoothedTipRX, _smoothedTipRY;
     private float _smoothedPinchL, _smoothedPinchR;
     private float _smoothedAngL, _smoothedAngR;
@@ -99,19 +98,12 @@ public sealed class TrackingModule : IModule
     // single-owner via MediaModule — a mesma fonte alimenta layers de
     // câmera). O sidecar Python NÃO abre a webcam (UVC é exclusivo): ele
     // lê frames prontos do MemoryMappedFile Local\VjSoleHandFrames —
-    // header 16B (magic 'HSF1', w, h, seq int32) + payload BGR.
-    // Fase 24.6: 320x240 -> 640x480 — a 320x240 o MediaPipe perdia a 2ª
-    // mão (mãos pequenas/distantes); 640x480 melhora o recall de 2 mãos
-    // com custo CPU equivalente (o downsample lê cada pixel da fonte 1x
-    // independente da resolução de saída).
-    private const int HandFwW = 640;
-    private const int HandFwH = 480;
+    // header 16B (magic 'HSF1', w, h, seq int32) + payload BGR 320x240.
+    private const int HandFwW = 320;
+    private const int HandFwH = 240;
     private const int HandFwPayload = HandFwW * HandFwH * 3;
     private const int HandFwHeader = 16;
-    // Nome versionado com as dimensoes: um mmap stale de outra resolucao
-    // (processo antigo ainda vivo) tem tamanho diferente e o Windows nega
-    // o open com WinError 5 — com o sufixo, versoes mistas nunca colidem.
-    private const string HandFwMapName = @"Local\VjSoleHandFrames_640x480";
+    private const string HandFwMapName = @"Local\VjSoleHandFrames";
     private const double HandFwInterval = 1.0 / 30.0;
     private MemoryMappedFile? _handFwMmf;
     private MemoryMappedViewAccessor? _handFwView;
@@ -557,33 +549,15 @@ public sealed class TrackingModule : IModule
     /// perdida (sidecar travou/câmera tampada).</summary>
     private const long HandStaleMs = 750;
 
-    /// <summary>Fase 24.7b — hold de presença: o MediaPipe oscila
-    /// 0<->1 mão a cada ~2 s em condições limítrofes (mão pequena, perto
-    /// do limite do frame, oclusão). Convenção TouchDesigner (Lag CHOP):
-    /// segurar a última pose por ~250 ms cobre dropouts curtos sem
-    /// "piscar" a esfera; mão que sai de vez some após a janela.</summary>
-    private const long HandHoldMs = 250;
-
     /// <summary>Chamado pela thread OscIn quando chega /vj/hand/lm.
     /// Barato: parse + troca de referência; a matemática fica no Update.</summary>
     public void SetHandFrame(IReadOnlyList<object> args)
     {
         var flat = HandLandmarkCore.TryParse(args);
         if (flat == null) return;
-        // Fase 24.5 — tracking.mirror: espelha X na ingestão (selfieMode do
-        // MediaPipe) para o tracking inteiro casar com prévia espelhada.
-        if (Settings.Mirror) HandLandmarkCore.MirrorX(flat);
         Interlocked.Exchange(ref _handFlat, flat);
         _handStampMs = Environment.TickCount64;
     }
-
-    /// <summary>Fonte de câmera que o hand tracking consome (a mesma do
-    /// frame forwarding — HD User Facing). O RenderModule usa para o
-    /// snapshot u_finger_video: o vídeo da câmera de tracking dentro dos
-    /// retângulos de dedo, independente da última layer desenhada.
-    /// Null até a fonte resolver ou se o forwarding falhou.</summary>
-    public IMediaSource? HandCameraSource =>
-        Source == "hand_osc" && !_handFwFailed ? _handFwSource : null;
 
     public void UpdateFromHandOsc(double deltaTime)
     {
@@ -604,15 +578,6 @@ public sealed class TrackingModule : IModule
         }
 
         var s = HandLandmarkCore.Compute(flat);
-        // Hold de presença (ver HandHoldMs): frame com 0 mãos dentro da
-        // janela mantém o estado anterior — não atualiza FingerOn,
-        // esqueleto, gestos nem status.
-        if (s.HandCount == 0)
-        {
-            if (Environment.TickCount64 - _lastHandSeenMs <= HandHoldMs)
-                return;
-        }
-        else _lastHandSeenMs = Environment.TickCount64;
         FingerOnLeft = s.HasLeft;
         FingerOnRight = s.HasRight;
         Frames++;
@@ -740,7 +705,7 @@ public sealed class TrackingModule : IModule
         return _handFwView;
     }
 
-    /// <summary>BGRA -> BGR 640x480 por média de blocos (mesmo padrão do
+    /// <summary>BGRA -> BGR 320x240 por média de blocos (mesmo padrão do
     /// DownsampleToGrey, mas mantendo cor para o MediaPipe).</summary>
     private static void DownsampleBgraToBgr(byte[] px, int w, int h, byte[] dst)
     {

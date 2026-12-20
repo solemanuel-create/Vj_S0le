@@ -144,44 +144,6 @@ public class HandLandmarkCoreTests
     }
 
     [Fact]
-    public void MirrorX_FlipsLandmarkX_KeepsYAndBlocks()
-    {
-        // Fase 24.5 — tracking.mirror (selfieMode): x' = 1 - x nos 21
-        // landmarks de CADA bloco de mão; y e os escalares (nHands/hasL/
-        // hasR) intactos. Handedness não troca — só a posição espelha.
-        var lmL = OpenHand(cx: 0.3f, cy: 0.4f);
-        var lmR = OpenHand(cx: 0.7f, cy: 0.6f);
-        var flat = HandLandmarkCore.TryParse(Args(2, true, true, lmL, lmR))!;
-        var before = (float[])flat.Clone();
-
-        HandLandmarkCore.MirrorX(flat);
-
-        // Escalares intactos.
-        Assert.Equal(before[0], flat[0]);
-        Assert.Equal(before[1], flat[1]);
-        Assert.Equal(before[2], flat[2]);
-        for (var h = 0; h < 2; h++)
-        {
-            var off = 3 + h * PerHand;
-            for (var i = 0; i < PerHand; i++)
-            {
-                var idx = off + i;
-                if (i % 2 == 0)
-                    Assert.Equal(1f - before[idx], flat[idx], 5);
-                else
-                    Assert.Equal(before[idx], flat[idx], 5);
-            }
-        }
-        // E o Compute sobre o flat espelhado reflete a posição invertida:
-        // ponta do indicador ESQ era x=0.3 -> 0.7; DIR era 0.7 -> 0.3.
-        // (O centro médio das duas mãos simétricas segue 0.5 — não serve.)
-        var s = HandLandmarkCore.Compute(flat);
-        Assert.Equal(0.7f, s.TipLX, 3);
-        Assert.Equal(0.3f, s.TipRX, 3);
-        Assert.True(s.HasLeft && s.HasRight); // handedness não troca
-    }
-
-    [Fact]
     public void RollAngle_TracksHandRotation()
     {
         // Pulso (0,0.8) -> metacarpal médio (9) em (0,0.6): vetor "para cima"

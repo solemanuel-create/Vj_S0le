@@ -473,17 +473,6 @@ void main()
     // frame anterior para u_video_prev — shaders medem movimento real.
     private int _genVideoTick = -1;
     private IMediaSource? _genVideoTickSrc;
-    // Fase 24.5 — u_finger_video: snapshot dedicado da câmera de tracking
-    // (TrackingModule.HandCameraSource — HD User Facing), usado dentro dos
-    // retângulos de dedo quando presente. Sem prev-texture (não há
-    // frame-diff aqui) e só renderiza com dedo ativo.
-    private readonly uint[] _fingerVideoFbo = new uint[1];
-    private readonly uint[] _fingerVideoTex = new uint[1];
-    private int _fingerVideoW;
-    private int _fingerVideoH;
-    private long _fingerVideoTick = -1;
-    private IMediaSource? _fingerVideoTickSrc;
-    private bool _fingerVideoFailed;
     private int _renderTick;
 
     // Per-layer generative clips (schema v22): a layer with LayerData.GenMode
@@ -2278,31 +2267,11 @@ void main()
                 gl.ActiveTexture(OpenGL.GL_TEXTURE0);
             }
         }
-        // Fase 24.5 — u_finger_video: a câmera de tracking (HD User Facing)
-        // dentro do retângulo de dedo, mesmo quando u_video é outra layer.
-        // Unidade 3 (0=prev, 1=video, 2=video_prev). Sem dedo ativo o
-        // snapshot nem renderiza — u_finger_video_on fica 0 e o shader cai
-        // no fallback u_video (mesmo comportamento de antes).
-        var fingerVideoTex = 0u;
-        var fingerActive = tr != null && (tr.FingerOnLeft || tr.FingerOnRight);
-        if (!_renderingShaderThumbnail && fingerActive
-            && _shaderUniforms.TryGetValue("u_finger_video", out var fvLoc) && fvLoc >= 0)
-        {
-            fingerVideoTex = EnsureFingerVideoFrame(gl);
-            gl.ActiveTexture(OpenGL.GL_TEXTURE3);
-            gl.BindTexture(OpenGL.GL_TEXTURE_2D, fingerVideoTex);
-            gl.Uniform1(fvLoc, fingerVideoTex != 0 ? 3 : 0);
-            // EnsureFingerVideoFrame -> DrawLayer troca o program bound;
-            // mesmo motivo do rebind após u_video acima.
-            gl.UseProgram(_shaderProgram);
-            gl.ActiveTexture(OpenGL.GL_TEXTURE0);
-        }
-        SetShaderUniform(gl, "u_finger_video_on", fingerVideoTex != 0 ? 1f : 0f);
         SetShaderUniform(gl, "u_video_on", videoTex != 0 ? 1f : 0f);
         // Diagnóstico Fase 24.4 — vídeo no retângulo do dedo: loga a cada
         // ~4 s com dedo ativo se a textura de vídeo está viva.
         if (tr != null && (tr.FingerOnLeft || tr.FingerOnRight) && (++_fingerDiagTick % 120) == 0)
-            _logger.Info($"[Diag] finger-video tex={videoTex} fv={fingerVideoTex} cam={_tracking?.HandCameraSource?.Uri ?? "null"} src={_genVideoSrc?.GetType().Name ?? "null"} failed={_genVideoFailed} flip={tr.Settings.FingerFlip}");
+            _logger.Info($"[Diag] finger-video tex={videoTex} src={_genVideoSrc?.GetType().Name ?? "null"} failed={_genVideoFailed} flip={tr.Settings.FingerFlip}");
         if (!_renderingShaderThumbnail) BindDepthTexture(gl);
         // u_cam_on: só fontes de câmera (webcam/NDI/Kinect) — a fusão
         // câmera↔shader dos .fs usa este sinal, não o feed de arquivo.
@@ -2549,7 +2518,6 @@ void main()
             "u_finger_l_on", "u_finger_r_on", "u_finger_lx", "u_finger_ly",
             "u_finger_rx", "u_finger_ry", "u_finger_pinch_l", "u_finger_pinch_r",
             "u_finger_ang_l", "u_finger_ang_r", "u_finger_flip",
-            "u_finger_video", "u_finger_video_on",
             "u_sig_energy", "u_sig_density", "u_sig_speed", "u_sig_coherence", "u_sig_ambient",
             "u_sig_zone[0]", "u_sig_zone[1]", "u_sig_zone[2]",
             "u_sig_zone[3]", "u_sig_zone[4]", "u_sig_zone[5]",
@@ -2640,12 +2608,6 @@ void main()
         // program feed rendered into _genVideoFbo — one extra quad blit,
         // skipped entirely for modes without the uniform.
         var videoTex = uniforms.ContainsKey("u_video") ? EnsureGenVideoFrame(gl) : 0u;
-        // Fase 24.5 — u_finger_video: mesma ideia, mas a fonte é a câmera
-        // de tracking (HD User Facing), não a última layer. Só renderiza
-        // com dedo ativo para não pagar um blit por frame sem mão.
-        var fingerTex = uniforms.ContainsKey("u_finger_video")
-            && _tracking is { FingerOnLeft: true } or { FingerOnRight: true }
-            ? EnsureFingerVideoFrame(gl) : 0u;
 
         var time = (float)_genClock.Elapsed.TotalSeconds;
         var delta = _genLastTime < 0f ? 0f : Math.Max(0f, time - _genLastTime);
@@ -2673,8 +2635,7 @@ void main()
         gl.Disable(OpenGL.GL_TEXTURE_2D);
         SetGenerativeUniforms(gl, time, delta, alpha,
             ViewportWidth, ViewportHeight, low, mid, high, gen.Settings,
-            hasPrev: false, seedOffset: seedOffset, uniforms: uniforms,
-            videoTex: videoTex, fingerVideoTex: fingerTex);
+            hasPrev: false, seedOffset: seedOffset, uniforms: uniforms, videoTex: videoTex);
         DrawFullscreenQuad(gl);
         gl.Enable(OpenGL.GL_TEXTURE_2D);
         gl.UseProgram(0);
@@ -2809,9 +2770,6 @@ void main()
         _beatPulse = Math.Max(0f, _beatPulse - delta * 3.5f);
 
         var videoTex = entry.Uniforms.ContainsKey("u_video") ? EnsureGenVideoFrame(gl) : 0u;
-        var fingerTex = entry.Uniforms.ContainsKey("u_finger_video")
-            && _tracking is { FingerOnLeft: true } or { FingerOnRight: true }
-            ? EnsureFingerVideoFrame(gl) : 0u;
 
         var restoreFbo = new int[1];
         var restoreVp = new int[4];
@@ -2845,7 +2803,7 @@ void main()
             SetGenerativeUniforms(gl, time, delta, 1f,
                 target.W, target.H, low, mid, high, settings,
                 hasPrev: false, seedOffset: StableSeedOffset(key), scaleOverride: effect?.Scale ?? data.GenScale,
-                uniforms: entry.Uniforms, videoTex: videoTex, fingerVideoTex: fingerTex);
+                uniforms: entry.Uniforms, videoTex: videoTex);
             DrawFullscreenQuad(gl);
             gl.Enable(OpenGL.GL_TEXTURE_2D);
             gl.UseProgram(0);
@@ -2972,7 +2930,7 @@ void main()
         int width, int height, float low, float mid, float high,
         GenerativeSettings settings, bool hasPrev, int seedOffset = 0,
         IReadOnlyDictionary<string, int>? uniforms = null, uint videoTex = 0,
-        uint fingerVideoTex = 0, double? scaleOverride = null)
+        double? scaleOverride = null)
     {
         var u = uniforms ?? _genUniforms;
         void SetU(string name, float value)
@@ -3079,17 +3037,6 @@ void main()
             SetU("u_video_on", videoTex != 0 ? 1f : 0f);
             gl.ActiveTexture(OpenGL.GL_TEXTURE0);
         }
-        // Fase 24.5 — u_finger_video (unidade 2 aqui; no caminho .fs é a 3):
-        // câmera de tracking dentro do retângulo de dedo. on=0 -> o shader
-        // cai no u_video de sempre.
-        if (u.TryGetValue("u_finger_video", out var fvLoc) && fvLoc >= 0)
-        {
-            gl.ActiveTexture(OpenGL.GL_TEXTURE2);
-            gl.BindTexture(OpenGL.GL_TEXTURE_2D, fingerVideoTex);
-            gl.Uniform1(fvLoc, fingerVideoTex != 0 ? 2 : 0);
-            SetU("u_finger_video_on", fingerVideoTex != 0 ? 1f : 0f);
-            gl.ActiveTexture(OpenGL.GL_TEXTURE0);
-        }
     }
 
     /// <summary>Per-mode generative program cache for wall per-cell overrides.</summary>
@@ -3187,7 +3134,6 @@ void main()
                 "u_finger_l_on", "u_finger_r_on", "u_finger_lx", "u_finger_ly",
                 "u_finger_rx", "u_finger_ry", "u_finger_pinch_l", "u_finger_pinch_r",
                 "u_finger_ang_l", "u_finger_ang_r", "u_finger_flip",
-                "u_finger_video", "u_finger_video_on",
                 "u_sig_energy", "u_sig_density", "u_sig_speed", "u_sig_coherence", "u_sig_ambient",
                 "u_seed", "u_scale", "u_speed", "u_trail", "u_detail", "u_color", "u_react", "u_symmetry", "u_prev",
                 "u_video", "u_video_on"
@@ -3337,7 +3283,6 @@ void main()
         _genFboH = 0;
         _genReadIndex = 0;
         DeleteGenVideoTarget(gl);
-        DeleteFingerVideoTarget(gl);
     }
 
     /// <summary>
@@ -3473,121 +3418,6 @@ void main()
         _genVideoH = 0;
         _genVideoTick = -1;
         _genVideoTickSrc = null;
-    }
-
-    /// <summary>
-    /// Fase 24.5 — snapshot da câmera de tracking (HD User Facing) para
-    /// u_finger_video: o retângulo de dedo mostra SEMPRE a câmera que
-    /// alimenta o hand tracking, mesmo quando u_video é outra layer
-    /// (arquivo/vídeo). Mesma técnica do EnsureGenVideoFrame (DrawLayer
-    /// resolve BGRA/NV12 + fit/letterbox), mas sem u_video_prev e com a
-    /// fonte vinda de TrackingModule.HandCameraSource — nunca da "última
-    /// layer". DrawLayer escreve _genVideoSrc como efeito colateral;
-    /// salvamos e restauramos para não contaminar u_video/u_cam_on.
-    /// Retorna o texture id ou 0 sem câmera/hand tracking.
-    /// </summary>
-    private uint EnsureFingerVideoFrame(OpenGL gl)
-    {
-        if (_fingerVideoFailed || ViewportWidth <= 0 || ViewportHeight <= 0) return 0u;
-        var src = _tracking?.HandCameraSource;
-        if (src == null || src.State != MediaSourceState.Ready) return 0u;
-        if (_renderTick == _fingerVideoTick && ReferenceEquals(src, _fingerVideoTickSrc)
-            && _fingerVideoTex[0] != 0)
-            return _fingerVideoTex[0];
-        var savedVideoSrc = _genVideoSrc;
-        try
-        {
-            if (_fingerVideoFbo[0] == 0 || _fingerVideoW != ViewportWidth || _fingerVideoH != ViewportHeight)
-            {
-                var allocationFbo = new int[1];
-                gl.GetInteger(OpenGL.GL_FRAMEBUFFER_BINDING_EXT, allocationFbo);
-                DeleteFingerVideoTarget(gl);
-                gl.GenTextures(1, _fingerVideoTex);
-                gl.GenFramebuffersEXT(1, _fingerVideoFbo);
-                gl.BindTexture(OpenGL.GL_TEXTURE_2D, _fingerVideoTex[0]);
-                gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_MIN_FILTER, OpenGL.GL_LINEAR);
-                gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_MAG_FILTER, OpenGL.GL_LINEAR);
-                gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_WRAP_S, OpenGL.GL_CLAMP_TO_EDGE);
-                gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_WRAP_T, OpenGL.GL_CLAMP_TO_EDGE);
-                gl.TexImage2D(OpenGL.GL_TEXTURE_2D, 0, OpenGL.GL_RGBA8,
-                    ViewportWidth, ViewportHeight, 0, OpenGL.GL_RGBA, OpenGL.GL_UNSIGNED_BYTE, IntPtr.Zero);
-                gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, _fingerVideoFbo[0]);
-                gl.FramebufferTexture2DEXT(OpenGL.GL_FRAMEBUFFER_EXT, OpenGL.GL_COLOR_ATTACHMENT0_EXT,
-                    OpenGL.GL_TEXTURE_2D, _fingerVideoTex[0], 0);
-                var status = gl.CheckFramebufferStatusEXT(OpenGL.GL_FRAMEBUFFER_EXT);
-                gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, (uint)allocationFbo[0]);
-                if (status != OpenGL.GL_FRAMEBUFFER_COMPLETE_EXT)
-                {
-                    _logger.Warn($"[Render] Finger video FBO incomplete (status=0x{status:X})");
-                    DeleteFingerVideoTarget(gl);
-                    _fingerVideoFailed = true;
-                    return 0u;
-                }
-                _fingerVideoW = ViewportWidth;
-                _fingerVideoH = ViewportHeight;
-            }
-
-            var prevFbo = new int[1];
-            var prevVp = new int[4];
-            var scissorOn = gl.IsEnabled(OpenGL.GL_SCISSOR_TEST);
-            gl.GetInteger(OpenGL.GL_FRAMEBUFFER_BINDING_EXT, prevFbo);
-            gl.GetInteger(OpenGL.GL_VIEWPORT, prevVp);
-            try
-            {
-                gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, _fingerVideoFbo[0]);
-                gl.Viewport(0, 0, _fingerVideoW, _fingerVideoH);
-                if (scissorOn) gl.Disable(OpenGL.GL_SCISSOR_TEST);
-                gl.ClearColor(0f, 0f, 0f, 0f);
-                gl.Clear(OpenGL.GL_COLOR_BUFFER_BIT);
-                gl.MatrixMode(OpenGL.GL_PROJECTION);
-                gl.LoadIdentity();
-                gl.MatrixMode(OpenGL.GL_MODELVIEW);
-                gl.LoadIdentity();
-                DrawLayer(gl, src, 1f);
-            }
-            finally
-            {
-                gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, (uint)prevFbo[0]);
-                gl.Viewport(prevVp[0], prevVp[1], prevVp[2], prevVp[3]);
-                if (scissorOn) gl.Enable(OpenGL.GL_SCISSOR_TEST);
-                gl.MatrixMode(OpenGL.GL_PROJECTION);
-                gl.LoadIdentity();
-                gl.MatrixMode(OpenGL.GL_MODELVIEW);
-                gl.LoadIdentity();
-            }
-            _fingerVideoTick = _renderTick;
-            _fingerVideoTickSrc = src;
-            return _fingerVideoTex[0];
-        }
-        catch (Exception ex)
-        {
-            _logger.Warn($"[Render] finger video frame failed: {ex.Message}");
-            _fingerVideoFailed = true;
-            DeleteFingerVideoTarget(gl);
-            return 0u;
-        }
-        finally
-        {
-            _genVideoSrc = savedVideoSrc;
-        }
-    }
-
-    private void DeleteFingerVideoTarget(OpenGL gl)
-    {
-        if (_fingerVideoFbo[0] != 0)
-        {
-            gl.DeleteFramebuffersEXT(1, _fingerVideoFbo);
-            _fingerVideoFbo[0] = 0;
-        }
-        if (_fingerVideoTex[0] != 0)
-        {
-            gl.DeleteTextures(1, _fingerVideoTex);
-            _fingerVideoTex[0] = 0;
-        }
-        _fingerVideoW = 0;
-        _fingerVideoH = 0;
-        _fingerVideoTick = -1;
-        _fingerVideoTickSrc = null;
     }
 
     private void ProbeGenerative(OpenGL gl)
@@ -4887,28 +4717,6 @@ void main()
             gl.Vertex(skel[c] * 2f - 1f, skel[c + 1] * 2f - 1f);
         }
         gl.End();
-        // Fase 24.6 — esqueleto "ponto e linha": junta em cada um dos 21
-        // landmarks. GL_POINTS depende de glPointSize, que o driver pode
-        // ignorar (pontos invisiveis -> "nao parece esqueleto"); circulo
-        // via TRIANGLE_FAN renderiza sempre, com tamanho deterministico.
-        // rx/ry compensam o aspect do viewport (16:9 tipico) p/ ciculos redondos.
-        const float jx = 0.0055f, jy = 0.0095f;
-        const int seg = 8;
-        gl.Color(r, g, b, 0.95f);
-        for (var lm = 0; lm < Tracking.HandLandmarkCore.LandmarkCount; lm++)
-        {
-            var i = lm * 2;
-            var cx = skel[i] * 2f - 1f;
-            var cy = skel[i + 1] * 2f - 1f;
-            gl.Begin(OpenGL.GL_TRIANGLE_FAN);
-            gl.Vertex(cx, cy);
-            for (var s = 0; s <= seg; s++)
-            {
-                var a = s * (float)(Math.PI * 2.0 / seg);
-                gl.Vertex(cx + (float)Math.Cos(a) * jx, cy + (float)Math.Sin(a) * jy);
-            }
-            gl.End();
-        }
     }
 
     /// <summary>Mini-retângulos rotacionados nas pontas dos dedos

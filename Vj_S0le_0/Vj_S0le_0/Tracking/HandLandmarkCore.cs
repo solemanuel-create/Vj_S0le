@@ -190,24 +190,6 @@ public static class HandLandmarkCore
         return MathF.Atan2(dy, dx);
     }
 
-    /// <summary>Espelha o eixo X dos 21 landmarks de cada mão presente no
-    /// flat OSC (tracking.mirror — Fase 24.5). Equivale ao selfieMode do
-    /// MediaPipe: x' = 1 - x. Y, handedness (rótulos ESQ/DIR do detector)
-    /// e a contagem de mãos não mudam — só a posição na tela espelha, para
-    /// casar com uma prévia de câmera espelhada (estilo selfie).</summary>
-    public static void MirrorX(float[] a)
-    {
-        for (var h = 0; h < 2; h++)
-        {
-            var off = 3 + h * ArgsPerHand;
-            for (var lm = 0; lm < LandmarkCount; lm++)
-            {
-                var i = off + lm * 2;
-                if (i + 1 < a.Length) a[i] = 1f - a[i];
-            }
-        }
-    }
-
     /// <summary>Ângulo de "roll" da mão (rad, y-up GL): direção pulso(0)→
     /// metacarpal médio(9) no plano da imagem. Girar a mão muda este
     /// ângulo — base do gesto "girar = trocar shader" (Fase 24.4).</summary>
