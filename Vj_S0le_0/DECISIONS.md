@@ -2181,3 +2181,17 @@ Renderizar uma imagem estática de 160×90 por shader em FBO compartilhado, com 
 **Consequências:** `AudioInputGainTests`, `AudioReactiveCalibrationTests` e `AudioReactiveUniformTests` cobrem ganho, piso, guarda de pico e janelas; suíte Release 312/312, build 0/0. Sonda de confirmação (25 s, 4298 blocos): LOW 100%, MID 99%, HIGH 96% dentro das janelas. Nenhum shader, DMX/Art-Net, render, projeto aprovado ou arquivo de iluminação foi tocado. Validação visual no projetor segue com o artista. Fontes em `REFERENCES.md`.
 
 **Status:** Aceito (validação visual pendente).
+
+## 2026-12-20 — Fase 24: Hand Tracking via sidecar OSC (MediaPipe Hands)
+
+**Contexto:** o usuário pediu hand tracking estilo "Finger Tracking TouchDesigner VFX" (nicholaspjm): landmarks por dedo dirigindo shaders, ligável/desligável, primeiro com a webcam HD User Facing e depois Kinect, reativo ao som, sem quebrar o validado. O app já possuía pipeline de tracking (`u_tracking_*`, blob tracking, kinect skeleton/depth) e um módulo OSC completo (RX `:9001` + TX), mas nenhum caminho produzia granularidade de dedos.
+
+**Decisão:** sidecar Python (`tools/handtrack/hand_track_osc.py`) com MediaPipe Hands + OpenCV enviando `/vj/hand/lm` (87 floats: nHands, hasL/R, 21×(x,y) por mão) via UDP para o listener OSC existente; `TrackingModule` ganha a fonte `hand_osc` que deriva os mesmos sinais normalizados das outras fontes (presença, movimento, centroide, mãos, blobs=dedos estendidos) + novos uniforms `u_finger_*` (ponta do indicador e pinch por mão) consumidos por um bloco glow injetado nos 11 shaders `.fs`.
+
+**Alternativas rejeitadas:** (a) MediaPipe.NET in-process — binding .NET existe mas exige runtime nativo MediaPipe + GPU; adiciona ~centenas de MB de binários nativos ao deploy e acopla falhas de driver ao processo de VJ; (b) ONNX Runtime in-process — viável mas exige integrar palm detection + landmark models + NMS/preprocess (~500 linhas de pipeline ML) para um resultado equivalente ao sidecar; (c) app enviar frames ao sidecar via shared memory — resolve o conflito de câmera exclusiva mas adiciona protocolo de frames (mmap + sincronização) sem ganho para a v1; (d) aproximar dedos com blob tracking existente — impreciso demais para o efeito de "dedo emissor" do referente.
+
+**Trade-offs:** a câmera pertence ao sidecar — se o app também abrir a mesma webcam como layer de vídeo, há conflito de device exclusivo (documentado; a resposta coerente é usar a webcam dedicada ao tracking e Kinect/NDI/vídeo para imagem, ou a iteração futura de forwarding de frames). Requer Python + `pip install -r tools/handtrack/requirements.txt` na máquina de show — mitigado por ser opcional (tracking off = neutro) e instalável uma vez. Latência OSC (~1 frame UDP local) é imperceptível para VJ.
+
+**Consequências:** zero código de inferência no app; todo o parse/matemática fica em `HandLandmarkCore` puro testado; sinais `u_tracking_*` alimentam shaders e generativo sem edição; `u_finger_*` é aditivo (uniform ausente = no-op). `isf-gradient.isf` não recebeu o bloco glow (pipeline ISF separada) — registrado como pendência. Validação visual com câmera real pendente; fonte "Kinect" é só outro `--camera N` no mesmo sidecar.
+
+**Status:** Aceito (validação visual pendente).

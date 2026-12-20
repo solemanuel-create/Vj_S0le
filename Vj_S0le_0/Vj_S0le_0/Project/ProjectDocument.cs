@@ -751,8 +751,10 @@ public sealed class TrackingSettings
     public bool Enabled { get; set; }
 
     /// <summary>"kinect_skeleton" (corpo via bridge v1), "webcam_motion"
-    /// (movimento por câmera) ou "kinect_depth" (Fase 17: sinais de
-    /// profundidade do stream kinect:* em cena — nunca abre hardware novo).</summary>
+    /// (movimento por câmera), "kinect_depth" (Fase 17: sinais de
+    /// profundidade do stream kinect:* em cena) ou "hand_osc" (Fase 24:
+    /// landmarks MediaPipe Hands via OSC /vj/hand/lm — sidecar
+    /// tools/handtrack/hand_track_osc.py; requer módulo OSC ligado).</summary>
     [JsonPropertyName("source")]
     public string Source { get; set; } = "kinect_skeleton";
 

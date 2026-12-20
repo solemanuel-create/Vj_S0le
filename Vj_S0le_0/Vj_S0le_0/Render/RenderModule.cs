@@ -2219,6 +2219,17 @@ void main()
         SetShaderUniform(gl, "u_sig_ambient", bus?.AmbientE.Value ?? 0f);
         for (var zi = 0; zi < Tracking.SignalBusCore.Zones; zi++)
             SetShaderUniform(gl, $"u_sig_zone[{zi}]", bus?.ZoneE[zi].Value ?? 0f);
+        // Hand tracking (Fase 24): ponta do indicador + pinch por mão.
+        // Coordenadas em espaço GL (0..1, y para cima); u_finger_*_on = 0
+        // quando a mão não está presente — shaders devem multiplicar por ele.
+        SetShaderUniform(gl, "u_finger_l_on", tr != null && tr.FingerOnLeft ? 1f : 0f);
+        SetShaderUniform(gl, "u_finger_r_on", tr != null && tr.FingerOnRight ? 1f : 0f);
+        SetShaderUniform(gl, "u_finger_lx", tr?.FingerTipLX ?? 0.5f);
+        SetShaderUniform(gl, "u_finger_ly", tr?.FingerTipLY ?? 0.5f);
+        SetShaderUniform(gl, "u_finger_rx", tr?.FingerTipRX ?? 0.5f);
+        SetShaderUniform(gl, "u_finger_ry", tr?.FingerTipRY ?? 0.5f);
+        SetShaderUniform(gl, "u_finger_pinch_l", tr?.FingerPinchLeftSm ?? 0f);
+        SetShaderUniform(gl, "u_finger_pinch_r", tr?.FingerPinchRightSm ?? 0f);
         // u_video: snapshot of the last media layer (same feed generative
         // modes sample) — webcam/NDI/kinect/video all arrive here as the
         // displayed frame, letterboxed. u_video_on flags a live feed.

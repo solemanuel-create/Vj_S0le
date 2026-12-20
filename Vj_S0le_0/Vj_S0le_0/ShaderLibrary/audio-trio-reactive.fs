@@ -91,6 +91,15 @@ uniform float u_scale;
 uniform float u_symmetry;
 uniform float u_color;
 uniform float u_detail;
+uniform float u_finger_l_on;
+uniform float u_finger_r_on;
+uniform float u_finger_lx;
+uniform float u_finger_ly;
+uniform float u_finger_rx;
+uniform float u_finger_ry;
+uniform float u_finger_pinch_l;
+uniform float u_finger_pinch_r;
+
 
 vec2 fxKaleido(vec2 p, float seg)
 {
@@ -269,5 +278,21 @@ void main()
     float fxLum = dot(col, vec3(0.299, 0.587, 0.114));
     col = mix(vec3(fxLum), col, clamp(u_detail * 0.5 + 0.5, 0.2, 2.5));
     col = fxHue(col, (u_color - 0.5) * 2.0);
+    // Finger emitters (hand tracking OSC /vj/hand/lm): glow na ponta do
+    // indicador de cada mao; u_finger_*_on zera sem a mao presente.
+    {
+        vec2 fc = gl_FragCoord.xy / max(u_resolution, vec2(1.0));
+        float ar = u_resolution.x / max(u_resolution.y, 1.0);
+        vec2 fpL = vec2(u_finger_lx, u_finger_ly);
+        vec2 fpR = vec2(u_finger_rx, u_finger_ry);
+        float dL = length((fc - fpL) * vec2(ar, 1.0));
+        float dR = length((fc - fpR) * vec2(ar, 1.0));
+        float pulse = 0.75 + 0.25 * sin(u_time * 6.0);
+        float glowL = u_finger_l_on * smoothstep(0.09, 0.0, dL) * (0.55 + 0.45 * u_finger_pinch_l) * pulse;
+        float glowR = u_finger_r_on * smoothstep(0.09, 0.0, dR) * (0.55 + 0.45 * u_finger_pinch_r) * (1.4 - 0.4 * pulse);
+        col += vec3(0.35, 0.85, 1.00) * glowL;
+        col += vec3(1.00, 0.55, 0.15) * glowR;
+    }
+
 gl_FragColor = vec4(col, u_alpha);
 }

@@ -1292,10 +1292,11 @@
                                         </Button>
                                         <ComboBox x:Name="TrackingSourceCombo" Width="112" FontSize="12" Margin="0,0,6,0"
                                                   VerticalAlignment="Center" SelectionChanged="TrackingSource_SelectionChanged"
-                                                  ToolTip="Fonte dos sinais: kinect_skeleton (corpo via Kinect v1), webcam_motion (diferença de frames na câmera do palco) ou kinect_depth (Fase 17: presença/movimento por profundidade do stream kinect:* já em cena — ex.: camada kinect:rawdepth)">
+                                                  ToolTip="Fonte dos sinais: kinect: body (corpo via Kinect v1), webcam: motion (diferença de frames), kinect: depth (profundidade do stream kinect:* em cena) ou hand: osc (landmarks MediaPipe via sidecar tools/handtrack — exige python + OSC ligado)">
                                             <ComboBoxItem Content="kinect: body" Tag="kinect_skeleton"/>
                                             <ComboBoxItem Content="webcam: motion" Tag="webcam_motion"/>
                                             <ComboBoxItem Content="kinect: depth" Tag="kinect_depth"/>
+                                            <ComboBoxItem Content="hand: osc" Tag="hand_osc"/>
                                         </ComboBox>
                                         <ComboBox x:Name="TrackingMidiCombo" Width="86" FontSize="12"
                                                   VerticalAlignment="Center" SelectionChanged="TrackingMidi_SelectionChanged"

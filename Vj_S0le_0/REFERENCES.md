@@ -1991,3 +1991,19 @@ Pedido: "aprimorar só o shader CHAKANA". Fontes novas sobre a iconografia:
 - **Degraus nos cantos** (2 cortes `sdBox` por canto por nível) em vez de arestas escalonadas integrais — aproxima a silhueta em custo aceitável (~24 evals).
 - **Mapeamento bandas↔pachas** estende o contrato LOW=cor do shader: cada nível responde à SUA banda normalizada (Ukhu=LOW, Kay=MID, Hanan=HI) — coerente com a cosmologia de 3 mundos.
 - **Olho central** = motivo documentado dos qirus Tiwanaku; pupila segue `u_audio_centroid` (brilho espectral = "direção do som").
+
+## 🖐️ Fase 24 — Hand Tracking via OSC + MediaPipe (2026-12-20)
+
+Pedido: replicar o efeito do vídeo "Finger Tracking TouchDesigner VFX" (nicholaspjm — MediaPipe Hands → VFX por dedo). Fontes consultadas:
+
+| Fonte | Tipo | O que foi observado | Link |
+|---|---|---|---|
+| **nicholaspjm — Finger Tracking TouchDesigner VFX** | Vídeo/tutorial | MediaPipe Hands (extensão TD) → 21 landmarks/mão → cada fingertip vira emissor de VFX (partículas/traços seguem o dedo). Referência visual do efeito pedido. | https://www.youtube.com/watch?v=om4VRC4TU_o |
+| **MediaPipe Hands (Google)** | Documentação | 21 landmarks normalizados (x,y,z) por mão + handedness; palma = média de {0,5,9,13,17}; pinch = distância polegar(4)↔indicador(8) normalizada pelo tamanho da mão. | https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker |
+| **mediapipe2osc / Handmate-OSC** | Projetos community | Padrão consagrado p/ VJ: processo sidecar detecta mãos e envia landmarks por OSC — desacopla inferência pesada do app de VJ (mesma arquitetura adotada aqui). | https://github.com/olivebarra/mediapipe2osc , https://github.com/fullofcaffeine/Handmate-OSC |
+| **MediaPipe.NET (cosyneco)** | Biblioteca .NET | Existe binding C# mas exige runtime nativo MediaPipe + GPU — pesado e frágil no pipeline WPF/OpenGL do app; rejeitado em favor do sidecar OSC (ver DECISIONS.md). | https://github.com/cosyneco/MediaPipe.NET |
+
+**Decisões:**
+- **Sidecar Python + OSC** em vez de inferência in-process: zero deps nativas no app, isolamento total (a câmera pertence ao sidecar — não pode ser a mesma source de vídeo aberta pelo app ao mesmo tempo), reuso do listener OSC `:9001` já existente.
+- **Sinais derivados no app** (`HandLandmarkCore`): pinch, dedos estendidos, centro de palma — o Python fica "burro" (só landmarks crus), toda a semântica VJ fica testável em C#.
+- **y invertido no parse** para casar com `gl_FragCoord`/`u_tracking_cy`.

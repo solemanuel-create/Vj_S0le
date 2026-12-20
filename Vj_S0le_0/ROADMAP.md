@@ -706,6 +706,24 @@ Implementada como modo `rotoscope` no `GenerativeModule`, com linhas que "respir
 
 Feedback permanece global por depender do FBO compartilhado. Ver `DECISIONS.md` e `REFERENCES.md`.
 
+---
+
+### Fase 24 — Hand Tracking (landmarks → shaders)
+
+**Status:** implementação no software; validação visual com câmera real pendente.
+
+- [x] Fonte `hand_osc` no TRACKING: sidecar MediaPipe Hands (`tools/handtrack/hand_track_osc.py`) envia `/vj/hand/lm` (87 floats) para o listener OSC do app.
+- [x] `HandLandmarkCore` puro: parse + pinch + dedos estendidos + centro de palma + ponta do indicador (testado, 6 casos).
+- [x] Sinais derivados alimentam `u_tracking_*` existentes — todos os shaders/modos reagem sem edição.
+- [x] Uniforms `u_finger_*` (8) + glow de dedo emissor nos 11 shaders `.fs`.
+- [x] Ligar/desligar: toggle TRACKING existente + seleção de fonte; OSC liga sozinho ao escolher `hand: osc`.
+- [ ] Validação visual HD User Facing (primeiro alvo do usuário) e depois Kinect/outra câmera (`--camera N`).
+- [ ] Dedos emissores por dedo (hoje: ponta do indicador); gestos dedicados (pinça = grab, palma = spawn).
+- [ ] `isf-gradient.isf` sem glow de dedo (pipeline ISF não recebe o bloco).
+- [ ] Opcional: botão na UI para lançar/encerrar o sidecar Python sem terminal.
+
+---
+
 ## Backlog
 
 ### Ideias Fora de Escopo (MVP)

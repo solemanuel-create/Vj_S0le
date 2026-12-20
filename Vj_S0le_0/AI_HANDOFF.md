@@ -8,10 +8,23 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 
 | Campo | Valor |
 |-------|-------|
-| **Data/Sessao** | 2026-12-18 (GEOMETRY v3: tesseract 4D + Metatron; antes: playlist de pasta schema v29 — Fase 22 fechada; P1-8 WASAPI, P0-1, P1-3 NV12 pitch, UX chips) |
+| **Data/Sessao** | 2026-12-20 (Fase 24: Hand Tracking via OSC/MediaPipe — fonte `hand_osc`, uniforms `u_finger_*`, glow dedo emissor nos 11 `.fs`; antes: faders globais em todos os efeitos `d200772`) |
 | **Fase Atual** | Diagnóstico consolidado em `DIAGNOSTICO_2026-12-18.md`. Software com fases 0-22 mapeadas (FX/Shaders por camada = Fase 23, proposta); pendências P0 (gates físicos) e P1/P2 (código/estrutura). P1-5/P1-10/P1-6/P1-4/P1-8/P1-3 concluídos; **Fase 22 completa** (audio_enabled + sync_offset + playlist_dir). |
 | **Branch/Commits locais** | `main`; commits `[IA-devin]` da rodada: `db64aed`…`db87da7`, `fb9e9a9`, `643e0e5`, `5e1b9ca` + playlist (ver `git log`). Confirme com `git log` antes de continuar. |
 | **Status** | Build Debug+Release 0 avisos/0 erros; suíte **312/312**. `bin/Release` destravado (dotnet.exe elevados mortos via UAC). **WIP do usuário preservado:** `Vj_S0le_0/projects/exemplo-shader-trio-reativo.vjs0le.json` (M) e `Vj_S0le_0/projects/backups/` (??) — não commitar. Seções abaixo são histórico por data; o estado vivo é `git status` + `DIAGNOSTICO_2026-12-18.md`. |
+
+### 2026-12-20 — `[IA-devin]` FASE 24: HAND TRACKING via OSC + MediaPipe
+
+- **Pedido:** "implementar handtracking para ligar/desligar aproveitando shaders e HD User Facing, depois Kinect; avisar quando ligar Kinect; reativo com som; sem estragar o validado". Referente: vídeo nicholaspjm "Finger Tracking TouchDesigner VFX" (MediaPipe 21 landmarks → VFX).
+- **Arquitetura (ADR em DECISIONS.md):** sidecar Python `tools/handtrack/hand_track_osc.py` (MediaPipe Hands + OpenCV + python-osc) abre a câmera e envia `/vj/hand/lm` → listener OSC `:9001` do app. **Zero dependência nativa no app** — nada de MediaPipe.NET/ONNX; isolamento total do render (regra vídeo×luz preservada: OSC já é canal de sinais).
+- **Contrato OSC:** 87 floats — `nHands, hasL, hasR` + bloco ESQ 21×(x,y) + bloco DIR. Parse/matemática em `Tracking/HandLandmarkCore.cs` (puro, testado). y sai invertido p/ espaço GL.
+- **Sinais:** `TrackingModule.UpdateFromHandOsc` deriva presence/motion/cx/cy/handL(open=1-pinch)/handR/blobs(dedos estendidos 0–8) → **mesmos `u_tracking_*`** → reatividade imediata em TODOS os shaders e modos generativos sem edição de GLSL. Stale >750 ms → decai p/ neutro.
+- **Dedos:** uniforms novos `u_finger_l_on/r_on/lx/ly/rx/ry/pinch_l/pinch_r` no `DrawShader`; bloco glow injetado nos 11 `.fs` (ESQ ciano, DIR âmbar, `smoothstep` radial com correção de aspect, pinch intensifica). `isf-gradient.isf` fora (pipeline ISF separada).
+- **UI:** combo TRACKING ganhou `hand: osc`; selecionar a fonte **liga o módulo OSC automaticamente** (listener só sobe com `Osc.Enabled`). Toggle ON/OFF existente controla tudo.
+- **Sidecar:** `--camera N --mirror --host --port --fps`; envia pacote zero ao sair. **Deps:** `pip install -r tools/handtrack/requirements.txt` (mediapipe/opencv/numpy/python-osc — instalação era pendente no fechamento).
+- **Pegadinha resolvida:** `List<object>.AddRange(float[])` não covaria — args chegavam com layout errado nos testes; `foreach Add` explícito.
+- **Verificado:** build Debug+Release 0/0, suíte **318/318** (6 novos `HandLandmarkCoreTests`), `compile ok` ×11 `.fs` no hardware.
+- **Pendente:** validação visual real (HD User Facing primeiro — dizer ao usuário qual `--camera N` usar; a câmera do sidecar é exclusiva, não pode ser a mesma layer de vídeo se o app também a abrir); gestos dedicados; isf-gradient; botão UI p/ lançar sidecar.
 
 ### 2026-12-20 — `[IA-devin]` FADERS GLOBAIS: ajustes do efeito valem p/ shaders tb
 

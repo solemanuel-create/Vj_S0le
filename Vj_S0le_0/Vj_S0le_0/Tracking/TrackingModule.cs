@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Threading;
 using Vj_S0le_0.Core;
 using Vj_S0le_0.Kinect;
 using Vj_S0le_0.Media;
@@ -61,6 +63,13 @@ public sealed class TrackingModule : IModule
     private double _tickAccum;
     private double _midiAccum;
     private int[]? _lastMidiVals;
+
+    // hand_osc (Fase 24): landmarks MediaPipe chegando via OSC /vj/hand/lm
+    // na thread OscIn — guardados como referência imutável e lidos no Update.
+    private float[]? _handFlat;
+    private long _handStampMs;
+    private float _smoothedTipLX, _smoothedTipLY, _smoothedTipRX, _smoothedTipRY;
+    private float _smoothedPinchL, _smoothedPinchR;
 
     public TrackingModule(ProjectModule project, ILogger logger, KinectModule kinect,
         MediaModule media, MidiModule? midi = null)
@@ -141,6 +150,9 @@ public sealed class TrackingModule : IModule
             case "synthetic":
                 // Smoke/test: keep injected values (already smoothed).
                 Status = "synthetic";
+                break;
+            case "hand_osc":
+                UpdateFromHandOsc();
                 break;
             default:
                 Status = $"source-unavailable:{Source}";
@@ -481,6 +493,84 @@ public sealed class TrackingModule : IModule
         _logger.Info($"[Tracking] webcam retarget uri='{uri ?? "auto"}'");
     }
 
+    // ---- hand_osc: landmarks MediaPipe via OSC ---------------------------
+    // O sidecar tools/handtrack/hand_track_osc.py abre a câmera (HD User
+    // Facing primeiro; Kinect depois) e envia /vj/hand/lm a ~30 Hz na porta
+    // OSC in. Aqui só consumimos: presença/movimento/centroide/mãos/blobs
+    // alimentam os mesmos uniforms u_tracking_* de sempre — todos os shaders
+    // reagem sem nenhuma edição. Os extras de dedo viram u_finger_*.
+
+    /// <summary>Frame máximo sem pacote OSC novo antes de considerar a mão
+    /// perdida (sidecar travou/câmera tampada).</summary>
+    private const long HandStaleMs = 750;
+
+    /// <summary>Chamado pela thread OscIn quando chega /vj/hand/lm.
+    /// Barato: parse + troca de referência; a matemática fica no Update.</summary>
+    public void SetHandFrame(IReadOnlyList<object> args)
+    {
+        var flat = HandLandmarkCore.TryParse(args);
+        if (flat == null) return;
+        Interlocked.Exchange(ref _handFlat, flat);
+        _handStampMs = Environment.TickCount64;
+    }
+
+    public void UpdateFromHandOsc()
+    {
+        var flat = Interlocked.CompareExchange(ref _handFlat, null, null);
+        var age = Environment.TickCount64 - _handStampMs;
+        var fresh = flat != null && _handStampMs != 0 && age <= HandStaleMs;
+        if (!fresh)
+        {
+            FingerOnLeft = FingerOnRight = false;
+            ApplySmoothed(0f, 0f, 0.5f, 0.5f, 0f, 0f);
+            _bus.UpdateEmpty(_frameDt);
+            Status = flat == null ? "hand_osc:waiting" : "hand_osc:stale";
+            return;
+        }
+
+        var s = HandLandmarkCore.Compute(flat);
+        FingerOnLeft = s.HasLeft;
+        FingerOnRight = s.HasRight;
+        Frames++;
+        BlobCount = s.BlobCount;
+
+        float dx = s.CenterX - _prevCx, dy = s.CenterY - _prevCy;
+        _prevCx = s.CenterX; _prevCy = s.CenterY;
+        var motion = Math.Clamp((float)Math.Sqrt(dx * dx + dy * dy) * 8f, 0f, 1f);
+
+        ApplySmoothed(s.Presence, motion, s.CenterX, s.CenterY, s.HandLeft, s.HandRight);
+        // Pontas dos dedos (suavizadas leve — gesto é rápido).
+        const float k = 0.6f;
+        _smoothedTipLX = Lerp(_smoothedTipLX, s.TipLX, k);
+        _smoothedTipLY = Lerp(_smoothedTipLY, s.TipLY, k);
+        _smoothedTipRX = Lerp(_smoothedTipRX, s.TipRX, k);
+        _smoothedTipRY = Lerp(_smoothedTipRY, s.TipRY, k);
+        _smoothedPinchL = Lerp(_smoothedPinchL, s.PinchLeft, k);
+        _smoothedPinchR = Lerp(_smoothedPinchR, s.PinchRight, k);
+
+        // Barramento: centro de palma combinado como item de ocupação
+        // (mesma aproximação do esqueleto kinect — sem bounding box).
+        if (s.Presence > 0f)
+        {
+            _busItems[0] = new SignalItem { X = s.CenterX, Y = s.CenterY, Area = 0.15f };
+            _bus.Update(_frameDt, s.Presence, _busItems.AsSpan(0, 1), s.CenterX, s.CenterY, true);
+        }
+        else _bus.UpdateEmpty(_frameDt);
+
+        Status = $"hand_osc:{s.HandCount}hand";
+    }
+
+    /// <summary>Ponta do indicador ESQ (espaço GL, y para cima). Uso com
+    /// FingerOnLeft — coordenada inválida quando a mão não está presente.</summary>
+    public float FingerTipLX => _smoothedTipLX;
+    public float FingerTipLY => _smoothedTipLY;
+    public float FingerTipRX => _smoothedTipRX;
+    public float FingerTipRY => _smoothedTipRY;
+    public float FingerPinchLeftSm => _smoothedPinchL;
+    public float FingerPinchRightSm => _smoothedPinchR;
+    public bool FingerOnLeft { get; private set; }
+    public bool FingerOnRight { get; private set; }
+
     private void SendMidiIfDue(double deltaTime)
     {
         var ch = Settings.MidiChannel;
@@ -539,6 +629,9 @@ public sealed class TrackingModule : IModule
         _smoothedPresence = _smoothedMotion = _smoothedHandL = _smoothedHandR = 0f;
         _smoothedCx = _smoothedCy = 0.5f;
         _prevCx = 0.5f; _prevCy = 0.5f;
+        FingerOnLeft = FingerOnRight = false;
+        _smoothedPinchL = _smoothedPinchR = 0f;
+        _smoothedTipLX = _smoothedTipLY = _smoothedTipRX = _smoothedTipRY = 0.5f;
         _bus.Reset();
         BlobCount = 0;
         Status = Enabled ? "waiting" : "off";

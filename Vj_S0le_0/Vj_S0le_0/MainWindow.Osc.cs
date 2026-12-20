@@ -81,6 +81,16 @@ public partial class MainWindow
                 Dispatcher.Invoke(() => gen.SetEnabled(on));
                 return true;
             }
+            case "/vj/hand/lm" or "/vj/hand/landmarks":
+            {
+                // Hand tracking (Fase 24): stream de landmarks MediaPipe do
+                // sidecar tools/handtrack — dados, não comando; barato na
+                // thread OscIn (parse + troca de referência).
+                var tracking = _tracking;
+                if (tracking == null) return false;
+                tracking.SetHandFrame(args);
+                return true;
+            }
             case "/vj/cinema/play":
             case "/vj/cinema/pause":
             case "/vj/cinema/stop":

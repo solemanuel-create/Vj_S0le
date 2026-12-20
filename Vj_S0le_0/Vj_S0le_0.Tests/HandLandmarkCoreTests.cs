@@ -1,0 +1,115 @@
+using System;
+using System.Collections.Generic;
+using Vj_S0le_0.Tracking;
+using Xunit;
+
+namespace Vj_S0le_0.Tests;
+
+/// <summary>
+/// Fase 24 — HandLandmarkCore: parse do layout OSC /vj/hand/lm (87 floats)
+/// e derivação dos sinais u_tracking_*/u_finger_* a partir dos landmarks.
+/// </summary>
+public class HandLandmarkCoreTests
+{
+    private const int PerHand = HandLandmarkCore.ArgsPerHand;
+
+    /// <summary>Monta args no layout do sidecar: nHands, hasL, hasR,
+    /// bloco ESQ (42), bloco DIR (42).</summary>
+    private static List<object> Args(int nHands, bool hasL, bool hasR,
+        float[]? lmL = null, float[]? lmR = null)
+    {
+        var a = new List<object> { (float)nHands, hasL ? 1f : 0f, hasR ? 1f : 0f };
+        foreach (var v in lmL ?? new float[PerHand]) a.Add(v);
+        foreach (var v in lmR ?? new float[PerHand]) a.Add(v);
+        return a;
+    }
+
+    /// <summary>Mão sintética "aberta": pulso (0.5,0.8), knuckles y=0.6,
+    /// pontas y=0.4 (esticadas p/ cima no espaço imagem y-para-baixo).</summary>
+    private static float[] OpenHand(float cx = 0.5f, float cy = 0.5f)
+    {
+        var a = new float[PerHand];
+        void Lm(int i, float x, float y) { a[i * 2] = x; a[i * 2 + 1] = y; }
+        Lm(0, cx, cy + 0.2f);          // pulso
+        // índice: 5(mcp) 6(pip) 7(dip) 8(tip); médio 9..12; anelar 13..16; mínimo 17..20
+        int[] mcps = { 5, 9, 13, 17 };
+        int[] tips = { 8, 12, 16, 20 };
+        int[] pips = { 6, 10, 14, 18 };
+        foreach (var m in mcps) Lm(m, cx, cy);
+        foreach (var p in pips) Lm(p, cx, cy - 0.05f);
+        foreach (var t in tips) Lm(t, cx, cy - 0.15f);
+        Lm(4, cx - 0.1f, cy - 0.05f); // polegar longe do indicador -> mão aberta
+        return a;
+    }
+
+    [Fact]
+    public void Parse_RejectsShortMessage()
+    {
+        Assert.Null(HandLandmarkCore.TryParse(new List<object> { 1f, 1f }));
+        Assert.Null(HandLandmarkCore.TryParse(null!));
+    }
+
+    [Fact]
+    public void Parse_AcceptsFullLayout()
+    {
+        var flat = HandLandmarkCore.TryParse(Args(1, true, false, OpenHand()));
+        Assert.NotNull(flat);
+        Assert.Equal(HandLandmarkCore.MinArgs, flat!.Length);
+    }
+
+    [Fact]
+    public void Compute_NoHands_IsNeutral()
+    {
+        var s = HandLandmarkCore.Compute(HandLandmarkCore.TryParse(Args(0, false, false))!);
+        Assert.Equal(0, s.HandCount);
+        Assert.Equal(0f, s.Presence);
+        Assert.False(s.HasLeft);
+        Assert.False(s.HasRight);
+    }
+
+    [Fact]
+    public void Compute_OneOpenHand_HasPresenceCenterAndExtendedFingers()
+    {
+        var lm = OpenHand(cx: 0.3f, cy: 0.4f);
+        var s = HandLandmarkCore.Compute(HandLandmarkCore.TryParse(Args(1, true, false, lm))!);
+        Assert.True(s.HasLeft);
+        Assert.False(s.HasRight);
+        Assert.Equal(1, s.HandCount);
+        Assert.True(s.Presence > 0.6f && s.Presence <= 1f);
+        // centro da palma ~ cx, cy invertido (img y-down -> GL y-up)
+        Assert.InRange(s.CenterX, 0.2f, 0.4f);
+        Assert.InRange(s.CenterY, 0.4f, 0.6f);
+        // 4 dedos estendidos (polegar não conta) -> blobs=4
+        Assert.Equal(4, s.BlobCount);
+        // mão aberta: pinch baixo, hand alto
+        Assert.True(s.PinchLeft < 0.3f);
+        Assert.True(s.HandLeft > 0.7f);
+        // ponta do indicador = lm8 -> (0.3, 1-0.25)=0.75 em y GL
+        Assert.Equal(0.3f, s.TipLX, 3);
+        Assert.Equal(0.75f, s.TipLY, 3);
+    }
+
+    [Fact]
+    public void Compute_PinchedHand_HasHighPinchLowOpenness()
+    {
+        var lm = OpenHand();
+        // junta polegar (lm4) na ponta do indicador (lm8): pinch ~1
+        lm[4 * 2] = lm[8 * 2];
+        lm[4 * 2 + 1] = lm[8 * 2 + 1];
+        var s = HandLandmarkCore.Compute(HandLandmarkCore.TryParse(Args(1, true, false, lm))!);
+        Assert.True(s.PinchLeft > 0.8f, $"pinch={s.PinchLeft}");
+        Assert.True(s.HandLeft < 0.3f);
+    }
+
+    [Fact]
+    public void Compute_TwoHands_AveragesCenter()
+    {
+        var l = OpenHand(cx: 0.25f, cy: 0.5f);
+        var r = OpenHand(cx: 0.75f, cy: 0.5f);
+        var s = HandLandmarkCore.Compute(HandLandmarkCore.TryParse(Args(2, true, true, l, r))!);
+        Assert.Equal(2, s.HandCount);
+        Assert.Equal(0.5f, s.CenterX, 3);
+        Assert.True(s.PinchRight < 0.3f);
+        Assert.Equal(8, s.BlobCount);
+    }
+}

@@ -38,6 +38,14 @@ public partial class MainWindow
         if (string.Equals(_tracking.Settings.Source, src, StringComparison.OrdinalIgnoreCase)) return;
         _tracking.Settings.Source = src;
         _tracking.RetargetCamera(null);
+        // hand_osc depende do listener OSC (porta in) — liga o módulo se
+        // estiver off para o sidecar já ter para onde enviar.
+        if (src == "hand_osc" && _osc != null && !_osc.Settings.Enabled)
+        {
+            _osc.Settings.Enabled = true;
+            _osc.RestartReceiver();
+            StatusText.Text = "Status: hand tracking precisa de OSC — módulo OSC ligado";
+        }
         _project?.MarkDirty("tracking");
         RefreshTrackingPanel();
     }
