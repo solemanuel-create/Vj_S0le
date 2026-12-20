@@ -414,10 +414,14 @@ void main(){
       float h1 = ghash(vec2(float(i * 5 + j * 11), 2.9));
       float breathe = 0.55 + 0.45 * sin(t * (0.5 + h1 * 0.9) + h1 * 6.2831);
       vec2 cc = vec2(float(i) + 0.5 * float(j), 0.8660254 * float(j));
-      float dr = abs(length(fuv - cc) - 1.0);
-      float ringL = 1.0 - smoothstep(ringW * 0.4, ringW, dr);
       float edgeOn = step(ghash(vec2(float(i * 7 + j * 3), 8.8)), 1.0 - midF * 0.30);
-      meta = max(meta, ringL * edgeOn * breathe);
+      // edgeOn==0 -> contribuicao 0 garantida: pula length/smoothstep.
+      if (edgeOn > 0.5)
+      {
+        float dr = abs(length(fuv - cc) - 1.0);
+        float ringL = 1.0 - smoothstep(ringW * 0.4, ringW, dr);
+        meta = max(meta, ringL * breathe);
+      }
       // arestas forward + glow no cruzamento (ponto medio)
       for (int k = 0; k < 3; k++)
       {
@@ -427,10 +431,14 @@ void main(){
         float h1n = ghash(vec2(float(ni * 5 + nj * 11), 2.9));
         float breatheN = 0.55 + 0.45 * sin(t * (0.5 + h1n * 0.9) + h1n * 6.2831);
         vec2 nc = vec2(float(ni) + 0.5 * float(nj), 0.8660254 * float(nj));
-        float dd = sdSeg(fuv, cc, nc);
-        float lineL = 1.0 - smoothstep(ringW * 0.4, ringW, dd);
         float lOn = step(ghash(vec2(float(i * 7 + j * 3 + k), 8.8)), 1.0 - midF * 0.30);
-        meta = max(meta, lineL * lOn * min(breathe, breatheN) * 0.75);
+        // lOn==0 -> meta inalterado: pula sdSeg (o eval mais caro do loop).
+        if (lOn > 0.5)
+        {
+          float dd = sdSeg(fuv, cc, nc);
+          float lineL = 1.0 - smoothstep(ringW * 0.4, ringW, dd);
+          meta = max(meta, lineL * min(breathe, breatheN) * 0.75);
+        }
         // no de cruzamento: intersecao real dos dois circulos
         float dn = length(fuv - (cc + nc) * 0.5);
         float nodeR = 0.045 * lw * (0.115 / max(fs, 0.03));
@@ -545,8 +553,12 @@ void main(){
   float t = u_time * u_speed + u_seed * 0.149;
   float drive = clamp(R(u_audio_level)*0.8 + R(u_beat)*1.8 + R(u_onset)*1.0 + k_energy()*0.6 + k_beat()*0.8 + t_drive()*1.2, 0.0, 3.0);
   vec2 home = (cell + 0.5) / cells;
-  vec3 vid = texture2D(u_video, clamp(home, 0.0, 1.0)).rgb;
-  float luma = dot(vid, vec3(0.299,0.587,0.114));
+  // u_video_on=0: pula o fetch — vid/luma so' alimentam mixes gated por ele.
+  vec3 vid = vec3(0.0); float luma = 0.0;
+  if (u_video_on > 0.5) {
+    vid = texture2D(u_video, clamp(home, 0.0, 1.0)).rgb;
+    luma = dot(vid, vec3(0.299,0.587,0.114));
+  }
   float h1 = ghash(cell + u_seed);
   float h2 = ghash(cell + u_seed*1.7 + vec2(13.7,7.1));
   float h3 = ghash(cell*0.37 + u_seed + vec2(5.1,2.3));
@@ -772,32 +784,38 @@ void main(){
   vec2 q = p + warp*warpAmt;
 
   // --- REAL ROTOSCOPY: Sobel 8-tap sobre o frame ao vivo -----------------
-  vec2 texel = 1.4 / u_resolution; // leve dilatação = linha mais grossa
-  vec3 acc = vec3(0.0); float lsum = 0.0; float lv[8];
-  // 8 vizinhos: TL,T,TR,L,R,BL,B,BR — acumula cor local p/ tinta + fill
-  vec2 o[8];
-  o[0]=vec2(-1,-1); o[1]=vec2(0,-1); o[2]=vec2(1,-1); o[3]=vec2(-1,0);
-  o[4]=vec2(1,0);  o[5]=vec2(-1,1); o[6]=vec2(0,1);  o[7]=vec2(1,1);
-  for(int i=0;i<8;i++){
-    vec3 s = texture2D(u_video, clamp(suv + o[i]*texel, 0.001, 0.999)).rgb;
-    lv[i] = luma(s); acc += s; lsum += lv[i];
-  }
-  vec3 sc = texture2D(u_video, clamp(suv,0.001,0.999)).rgb;
-  float lC = luma(sc);
-  acc += sc; lsum += lC;
-  vec3 localPaint = acc / 9.0;   // cor média local -> tinta do contorno
-  float lTL=lv[0],lT=lv[1],lTR=lv[2],lL=lv[3],lR=lv[4],lBL=lv[5],lB=lv[6],lBR=lv[7];
-  // Sobel completo (kernels Gx/Gy)
-  float gx = (lTR + 2.0*lR + lBR) - (lTL + 2.0*lL + lBL);
-  float gy = (lBL + 2.0*lB + lBR) - (lTL + 2.0*lT + lTR);
-  float edge = length(vec2(gx, gy));
-  float edgeInk = smoothstep(0.10, 0.34 + (1.0-u_detail)*0.08 + midF*0.06, edge) * u_video_on;
-  // shimmer de traço à mão (detalhe) — evita linha digital dura
-  edgeInk *= 0.88 + 0.24 * gnoise(uv * u_resolution * 0.30 + vec2(t*0.8, -t*0.5));
+  // u_video_on=0: nenhum consumidor usa os taps (edgeInk/localPaint/
+  // localPoster entram em mixes multiplicados por u_video_on) — pular os
+  // 9 fetches/pixel sem mudar o pixel final.
+  vec3 localPaint = vec3(0.0); float edgeInk = 0.0; vec3 localPoster = vec3(0.0);
+  if (u_video_on > 0.5) {
+    vec2 texel = 1.4 / u_resolution; // leve dilatação = linha mais grossa
+    vec3 acc = vec3(0.0); float lsum = 0.0; float lv[8];
+    // 8 vizinhos: TL,T,TR,L,R,BL,B,BR — acumula cor local p/ tinta + fill
+    vec2 o[8];
+    o[0]=vec2(-1,-1); o[1]=vec2(0,-1); o[2]=vec2(1,-1); o[3]=vec2(-1,0);
+    o[4]=vec2(1,0);  o[5]=vec2(-1,1); o[6]=vec2(0,1);  o[7]=vec2(1,1);
+    for(int i=0;i<8;i++){
+      vec3 s = texture2D(u_video, clamp(suv + o[i]*texel, 0.001, 0.999)).rgb;
+      lv[i] = luma(s); acc += s; lsum += lv[i];
+    }
+    vec3 sc = texture2D(u_video, clamp(suv,0.001,0.999)).rgb;
+    float lC = luma(sc);
+    acc += sc; lsum += lC;
+    localPaint = acc / 9.0;   // cor média local -> tinta do contorno
+    float lTL=lv[0],lT=lv[1],lTR=lv[2],lL=lv[3],lR=lv[4],lBL=lv[5],lB=lv[6],lBR=lv[7];
+    // Sobel completo (kernels Gx/Gy)
+    float gx = (lTR + 2.0*lR + lBR) - (lTL + 2.0*lL + lBL);
+    float gy = (lBL + 2.0*lB + lBR) - (lTL + 2.0*lT + lTR);
+    float edge = length(vec2(gx, gy));
+    edgeInk = smoothstep(0.10, 0.34 + (1.0-u_detail)*0.08 + midF*0.06, edge);
+    // shimmer de traço à mão (detalhe) — evita linha digital dura
+    edgeInk *= 0.88 + 0.24 * gnoise(uv * u_resolution * 0.30 + vec2(t*0.8, -t*0.5));
 
-  // fill posterizado LOCAL (a cor da vizinhança, não a global)
-  float levels = 3.0 + floor(u_detail*3.0);
-  vec3 localPoster = floor(localPaint * levels + 0.5) / levels;
+    // fill posterizado LOCAL (a cor da vizinhança, não a global)
+    float levels = 3.0 + floor(u_detail*3.0);
+    localPoster = floor(localPaint * levels + 0.5) / levels;
+  }
 
   // layered procedural contour lines (sempre presentes — traço de pincel)
   float contour = 0.0;

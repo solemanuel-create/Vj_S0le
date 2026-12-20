@@ -2209,3 +2209,18 @@ Renderizar uma imagem estática de 160×90 por shader em FBO compartilhado, com 
 **Consequências:** teste de regressão `Every_Shader_Uniform_The_Renderer_Sets_Is_Registered` varre RenderModule.cs e falha o build se um uniform setado deixar de estar registrado — a classe de bug não volta. Generativo (`TryBuildGenerativeProgram`) auditado: completo, sem alteração. `u_audio_bands[12]`/`u_sig_zone[6]` casam com `LogBandCount`/`Zones`.
 
 **Status:** Aceito.
+
+## 2026-12-20 — Otimização generativa: gates de vídeo + branch culling (output idêntico)
+
+**Contexto:** diagnóstico dos 9 modos generativos a pedido do usuário. Auditoria de uniforms: prelude comum declara ~50 uniforms, todos registrados e escritos por `SetGenerativeUniforms` — **nenhum morto** (ao contrário do bug dos `.fs`). Restavam custos desperdiçados por pixel.
+
+**Decisão:** três otimizações com **output bit-a-bit idêntico**:
+1. `particles`: `texture2D(u_video)` só quando `u_video_on>0.5` (vid/luma só alimentam mixes já gated por ele).
+2. `rotoscope`: bloco Sobel 8-tap + cor local (9 fetches/px) dentro de `if (u_video_on>0.5)` com defaults zero — todos os consumidores multiplicam por `u_video_on`.
+3. `geometry` (Metatron): `edgeOn`/`lOn` (step hashes) calculados antes; `length`/`sdSeg`/`smoothstep` pulados quando a máscara é 0 — contribuição era 0 garantida.
+
+**Por que é seguro:** condições sobre `u_video_on` são **uniform** (mesmo valor em todos os fragmentos) → sem divergência de warp e derivadas de textura bem definidas (referências em REFERENCES.md). Branch culling em máscaras `step()` só pula trabalho cuja contribuição era matematicamente zero.
+
+**Alternativas rejeitadas:** (a) reescrever loops Metatron com early-exit/LOD dinâmico — muda output, exige validação visual; (b) remover uniforms declarados-não-usados (`u_audio_rms`, `u_bpm`, `u_delta`, `u_sig_*`) — custo zero (compiler strip), manter = superfície de contrato para modos futuros; (c) "corrigir" o hemisfério do pointcloud (`phi` limita a meia-esfera) — observação registrada, mas é estética validada, não bug confirmado.
+
+**Status:** Aceito.

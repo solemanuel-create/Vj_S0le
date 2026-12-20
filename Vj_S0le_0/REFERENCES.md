@@ -2014,3 +2014,10 @@ Pedido: replicar o efeito do vídeo "Finger Tracking TouchDesigner VFX" (nichola
 |---|---|---|---|
 | **Khronos — Uniform (GLSL) wiki** | Documentação oficial | Locations de uniform são **por program object**: cada uniform que se pretende escrever precisa de `glGetUniformLocation` naquele programa; nome não consultado nunca pode ser setado (o `glUniform` resultante é no-op silencioso). Exatamente a classe de bug encontrada: 14 uniforms declarados e usados nos `.fs` mas ausentes da lista de registro. | https://wikis.khronos.org/opengl/Uniform_(GLSL) |
 | **Khronos — GLSL: common mistakes** | Documentação oficial | `glGetUniformLocation` retorna -1 para uniform inexistente/otimizado; drivers removem uniforms não usados — por isso a lista de registro deve cobrir todo nome que o renderer escreve, e uniforms declarados-e-não-usados simplesmente não custam nada. | https://wikis.khronos.org/opengl/GLSL_:_common_mistakes |
+
+## ⚙️ Otimização generativa — fetches condicionais e branch culling (2026-12-20)
+
+| Fonte | Tipo | O que foi observado | Link |
+|---|---|---|---|
+| **Khronos Community — "If statements in shaders" (GClements)** | Fórum oficial Khronos | Branch em shader só custa quando fragmentos vizinhos divergem; condições baseadas em **uniform** são triviais (driver pode até compilar duas versões). Valida o gate `if (u_video_on > 0.5)` — uniform ⇒ fluxo uniforme ⇒ sem divergência. | https://community.khronos.org/t/if-statements-in-shaders-confused-by-results/73518 |
+| **OpenGL.org Pipeline — "New Texture Functions with Awkward Names"** | Artigo clássico (Cass Everitt) | `texture2D` dentro de fluxo de controle **não-uniforme** tem derivadas indefinidas (artefatos de mip). Nosso caso é seguro porque a condição é uniform — mas o artigo documenta exatamente o limite que respeitamos. | https://www.opengl.org/pipeline/article/vol001_5/ |
