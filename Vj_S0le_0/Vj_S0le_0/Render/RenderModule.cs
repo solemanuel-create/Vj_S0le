@@ -2278,14 +2278,14 @@ void main()
                 gl.ActiveTexture(OpenGL.GL_TEXTURE0);
             }
         }
-        // Fase 24.5 — u_finger_video: a câmera de tracking (HD User Facing)
-        // dentro do retângulo de dedo, mesmo quando u_video é outra layer.
-        // Unidade 3 (0=prev, 1=video, 2=video_prev). Sem dedo ativo o
-        // snapshot nem renderiza — u_finger_video_on fica 0 e o shader cai
-        // no fallback u_video (mesmo comportamento de antes).
+        // Fase 24.5/24.7 — u_finger_video: snapshot da câmera de tracking
+        // (HD User Facing). Com a composição invertida da 24.7 a câmera é
+        // a BASE em tela cheia — o snapshot precisa renderizar SEMPRE que
+        // o shader declara o uniform, não só com dedo ativo (sem mão a
+        // base continuava caindo no u_video e a câmera sumia).
+        // Unidade 3 (0=prev, 1=video, 2=video_prev).
         var fingerVideoTex = 0u;
-        var fingerActive = tr != null && (tr.FingerOnLeft || tr.FingerOnRight);
-        if (!_renderingShaderThumbnail && fingerActive
+        if (!_renderingShaderThumbnail
             && _shaderUniforms.TryGetValue("u_finger_video", out var fvLoc) && fvLoc >= 0)
         {
             fingerVideoTex = EnsureFingerVideoFrame(gl);
@@ -2640,11 +2640,11 @@ void main()
         // program feed rendered into _genVideoFbo — one extra quad blit,
         // skipped entirely for modes without the uniform.
         var videoTex = uniforms.ContainsKey("u_video") ? EnsureGenVideoFrame(gl) : 0u;
-        // Fase 24.5 — u_finger_video: mesma ideia, mas a fonte é a câmera
-        // de tracking (HD User Facing), não a última layer. Só renderiza
-        // com dedo ativo para não pagar um blit por frame sem mão.
+        // Fase 24.5/24.7 — u_finger_video: mesma ideia, mas a fonte é a
+        // câmera de tracking (HD User Facing). Com a base invertida da
+        // 24.7 o snapshot é necessário sempre que o modo declara o
+        // uniform — não só com dedo ativo.
         var fingerTex = uniforms.ContainsKey("u_finger_video")
-            && _tracking is { FingerOnLeft: true } or { FingerOnRight: true }
             ? EnsureFingerVideoFrame(gl) : 0u;
 
         var time = (float)_genClock.Elapsed.TotalSeconds;
@@ -2810,7 +2810,6 @@ void main()
 
         var videoTex = entry.Uniforms.ContainsKey("u_video") ? EnsureGenVideoFrame(gl) : 0u;
         var fingerTex = entry.Uniforms.ContainsKey("u_finger_video")
-            && _tracking is { FingerOnLeft: true } or { FingerOnRight: true }
             ? EnsureFingerVideoFrame(gl) : 0u;
 
         var restoreFbo = new int[1];

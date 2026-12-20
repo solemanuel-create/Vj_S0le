@@ -13,6 +13,13 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 | **Branch/Commits locais** | `main`; commits `[IA-devin]` da rodada: `db64aed`…`db87da7`, `fb9e9a9`, `643e0e5`, `5e1b9ca` + playlist (ver `git log`). Confirme com `git log` antes de continuar. |
 | **Status** | Build Debug+Release 0 avisos/0 erros; suíte **323/323** (Debug e Release). Zumbi PID 27224 eliminado em 2026-12-20 — `bin/Release` livre. **WIP do usuário preservado:** `Vj_S0le_0/projects/exemplo-shader-trio-reativo.vjs0le.json` (M) e `Vj_S0le_0/projects/backups/` (??) — não commitar. Seções abaixo são histórico por data; o estado vivo é `git status` + `DIAGNOSTICO_2026-12-18.md`. |
 
+### 2026-12-20 — `[IA-devin]` FIX 24.7b: u_finger_video só renderizava com dedo ativo
+
+- **Sintoma:** "como faço para inverter? não aparece imagem da HD User Facing" — a inversão já era o default da 24.7, mas a câmera não aparecia.
+- **Causa raiz:** `EnsureFingerVideoFrame` era gateado por `fingerActive`/`FingerOn*` nos 3 call sites — otimização da 24.5 ("só paga o blit com mão"). Com a base invertida isso quebrou: sem mão → `u_finger_video_on=0` → fallback `u_video` (última layer ≠ câmera) → câmera sumia. **Lição:** mudar a semântica de um uniform (de "janela no dedo" para "base fullscreen") exige revisitar TODOS os gates que assumiam o uso antigo.
+- **Fix:** gate removido — snapshot renderiza sempre que o programa declara `u_finger_video` (custo: 1 blit de câmera/frame, mesma classe do `u_video` que já roda sempre). Build Release 0/0, suíte 323/323.
+- **Efeito colateral intencional:** sem mãos na cena a tela = câmera pura (shader invisível até a esfera aparecer) — coerente com "fora da esfera = vídeo".
+
 ### 2026-12-20 — `[IA-devin]` FASE 24.7: ESFERAS + COMPOSIÇÃO INVERTIDA + min_tracking 0.4
 
 - **Pedidos:** "não capta as duas mãos; vídeo da HD User Facing não aparece no retângulo; inverter o efeito — retângulo com shader, fora dele o vídeo; trocar retângulos por esferas como controles futuristas, com coerência estética".
