@@ -2224,3 +2224,17 @@ Renderizar uma imagem estática de 160×90 por shader em FBO compartilhado, com 
 **Alternativas rejeitadas:** (a) reescrever loops Metatron com early-exit/LOD dinâmico — muda output, exige validação visual; (b) remover uniforms declarados-não-usados (`u_audio_rms`, `u_bpm`, `u_delta`, `u_sig_*`) — custo zero (compiler strip), manter = superfície de contrato para modos futuros; (c) "corrigir" o hemisfério do pointcloud (`phi` limita a meia-esfera) — observação registrada, mas é estética validada, não bug confirmado.
 
 **Status:** Aceito.
+
+## 2026-12-20 — FX program layers exclusivos: generativo × shader .fs
+
+**Contexto:** usuário reportou "os shaders de GENERATIVE não funcionam". Diagnóstico cirúrgico com prova visual (captura da janela via `tools/cap_screen.ps1` + grade de pixels): o generativo renderiza corretamente (smoke 9/9 modos nonblack≈100%; screenshot dedicado mostrou o modo noise visível), mas `DrawProgramEffects` desenha generativo → shader `.fs` em sequência, e o shader escreve um **quad opaco sem blending** — com ambos `enabled`, o generativo nunca aparece. O projeto do usuário estava exatamente nesse estado (`shader.enabled=true`, `generative.enabled=false` mas o toggle G ligava generativo "no escuro").
+
+**Decisão:** exclusividade explícita entre as duas camadas de FX de tela cheia. `DisableExclusivePeer` (Action) em `GenerativeModule` e `ShaderModule`, wired em `MainWindow` — qualquer caminho que ligue um desliga o outro (SetEnabled, SelectMode, Activate, forceEnable/Initialize). Além disso `DrawProgramEffects` pula o passe generativo quando o shader está ativo (mesmos pixels — o quad opaco já cobria tudo — com economia de GPU) e zera `_genLastTime` para o `u_delta` não explodir na retomada.
+
+**Alternativas rejeitadas:** (a) trocar a ordem de desenho (generativo por cima) — só espelha o problema: o shader é o FX "final" do pipeline e há casos validados de shader sobre generativo/mídia; (b) blend alpha real entre as camadas — o shader não usa GL_BLEND, `u_alpha` é consumido dentro do GLSL; introduzir blending mudaria o visual validado de todos os `.fs`; (c) apenas documentar "shader cobre generativo" — não corrige a UX: o usuário liga G e nada muda; (d) exclusividade só nos toggles de UI — cues, SelectMode, Activate, --generative e forceEnable continuariam criando o estado invisível.
+
+**Trade-offs:** quem usava os dois ligados (estado possível via doc/cues) perde o passe generativo escondido — que já era invisível, então **zero perda visual**; o único custo era GPU desperdiçada, agora economizada. `ToggleVideoOnly` passa a restaurar só o shader quando ambos estavam ligados (era o único visível — restauração pixel-exata). Faders "Ajustes do efeito" seguem dirigindo ambos (`DrawShader` lê `GenerativeSettings` sem depender de `Enabled`).
+
+**Consequências:** `FxExclusivityTests` (4 testes) congela a exclusão nos dois sentidos e via SelectMode. `tools/cap_screen.ps1` + `tools/win_rects.ps1` ficam como ferramenta de diagnóstico visual (captura de janela + retângulo) — foi o que permitiu provar a causa sem depender de descrição do usuário.
+
+**Status:** Aceito.

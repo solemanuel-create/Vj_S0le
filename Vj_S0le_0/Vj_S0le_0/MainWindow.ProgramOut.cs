@@ -688,7 +688,9 @@ public partial class MainWindow
         }
 
         if (_videoOnlyShaderWasOn) _shader?.SetEnabled(true);
-        if (_videoOnlyGenWasOn) _generative?.SetEnabled(true);
+        // Com os dois ligados o shader cobriria o generativo de qualquer
+        // forma — restaura só o shader (era o que aparecia na tela).
+        if (_videoOnlyGenWasOn && !_videoOnlyShaderWasOn) _generative?.SetEnabled(true);
         RefreshGenerativePanel();
         var shaderTag = _shader?.Enabled == true ? $"shader:{_shader.ActiveFile ?? "on"}" : null;
         var genTag = _generative?.Enabled == true ? $"gen:{_generative.Mode}" : null;

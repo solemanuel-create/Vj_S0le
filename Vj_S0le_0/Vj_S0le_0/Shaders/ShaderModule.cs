@@ -81,6 +81,12 @@ public sealed class ShaderModule : IModule
         Directory = directoryOverride ?? System.IO.Path.Combine(AppContext.BaseDirectory, "shaders");
     }
 
+    /// <summary>Host-wired hook fired whenever a shader turns on. The
+    /// generative layer underneath is never visible (opaque fullscreen
+    /// quad), so the host keeps the two FX layers exclusive — o que se
+    /// liga é o que se vê.</summary>
+    public Action? DisableExclusivePeer { get; set; }
+
     public void Initialize()
     {
         try
@@ -92,6 +98,7 @@ public sealed class ShaderModule : IModule
             if (_forceEnable && !Settings.Enabled)
             {
                 Settings.Enabled = true;
+                DisableExclusivePeer?.Invoke();
                 _project.MarkDirty("shader");
             }
 
@@ -370,6 +377,7 @@ public sealed class ShaderModule : IModule
         {
             Settings.File = entry.FileName;
             Settings.Enabled = true;
+            DisableExclusivePeer?.Invoke();
             _project.MarkDirty("shader");
         }
         _logger.Info($"[Shader] active={entry.FileName} name=\"{entry.Name}\" isf={entry.IsIsf}"
@@ -378,6 +386,7 @@ public sealed class ShaderModule : IModule
 
     public void SetEnabled(bool enabled, bool markDirty = true)
     {
+        if (enabled) DisableExclusivePeer?.Invoke();
         Settings.Enabled = enabled;
         if (markDirty) _project.MarkDirty("shader");
         if (enabled && _active == null && _entries.Count > 0)

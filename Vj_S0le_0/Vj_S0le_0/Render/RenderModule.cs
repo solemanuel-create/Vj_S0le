@@ -3681,10 +3681,18 @@ void main()
     /// </summary>
     private void DrawProgramEffects(OpenGL gl)
     {
+        // O shader .fs escreve um quad opaco por cima — com os dois ligados
+        // só o shader era visível. Pulamos o passe generativo (mesmos pixels,
+        // menos GPU) e resetamos o relógio p/ não herdar um u_delta gigante
+        // ao religar. A exclusão nos módulos evita o estado via UI.
+        if (_shader is { Enabled: true })
+        {
+            _genLastTime = -1f;
+            DrawShader(gl, _shader);
+            return;
+        }
         if (_generative is { Enabled: true } generative)
             DrawGenerative(gl, generative);
-        if (_shader is { Enabled: true } shader)
-            DrawShader(gl, shader);
     }
 
     /// <summary>

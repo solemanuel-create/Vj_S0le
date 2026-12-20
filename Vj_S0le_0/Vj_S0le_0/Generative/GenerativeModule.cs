@@ -36,6 +36,12 @@ public sealed class GenerativeModule : IModule
     public string ActiveLog { get; private set; } = "";
     public int Revision { get; private set; }
 
+    /// <summary>Host-wired hook fired whenever generative turns on. The
+    /// shader .fs draws an opaque fullscreen quad on top, so generative
+    /// underneath is never visible — the host uses this to keep the two FX
+    /// layers exclusive (o que se liga é o que se vê).</summary>
+    public Action? DisableExclusivePeer { get; set; }
+
     public void Initialize()
     {
         try
@@ -44,6 +50,7 @@ public sealed class GenerativeModule : IModule
             if (_forceEnable && !Settings.Enabled)
             {
                 Settings.Enabled = true;
+                DisableExclusivePeer?.Invoke();
                 _project.MarkDirty("generative");
             }
             if (Settings.Enabled) Revision++;
@@ -69,6 +76,7 @@ public sealed class GenerativeModule : IModule
     {
         var normalized = NormalizeMode(mode);
         if (!IsValidMode(normalized)) return false;
+        DisableExclusivePeer?.Invoke();
         if (Mode == normalized && Settings.Enabled) return true;
         Settings.Mode = normalized;
         Settings.Enabled = true;
@@ -107,6 +115,7 @@ public sealed class GenerativeModule : IModule
 
     public void SetEnabled(bool enabled, bool markDirty = true)
     {
+        if (enabled) DisableExclusivePeer?.Invoke();
         if (Settings.Enabled == enabled) return;
         Settings.Enabled = enabled;
         if (enabled) Revision++;

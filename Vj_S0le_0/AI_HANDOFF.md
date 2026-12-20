@@ -8,10 +8,20 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 
 | Campo | Valor |
 |-------|-------|
-| **Data/Sessao** | 2026-12-20 (**REVERT TOTAL → `5493be5`** + **FIX uniforms mortos nos .fs** (14 nomes no registro) + **OTIM generative** (gates u_video_on em particles/rotoscope + branch culling no Metatron — output idêntico). Diagnóstico generative: plumbing saudável, sem uniforms mortos. Todo o trabalho 24.2–24.7 segue REVERTIDO nos arquivos — só no histórico git. App+sidecar na versão 320×240 — reiniciar juntos) |
+| **Data/Sessao** | 2026-12-20 (**REVERT TOTAL → `5493be5`** + **FIX uniforms mortos nos .fs** (14 nomes no registro) + **OTIM generative** (gates u_video_on) + **FIX "generative não funciona" = layering**: shader .fs cobre generativo com quad opaco → exclusividade explícita `DisableExclusivePeer` + skip do passe no render. Todo o trabalho 24.2–24.7 segue REVERTIDO nos arquivos — só no histórico git. App+sidecar na versão 320×240 — reiniciar juntos) |
 | **Fase Atual** | Diagnóstico consolidado em `DIAGNOSTICO_2026-12-18.md`. Software com fases 0-22 mapeadas (FX/Shaders por camada = Fase 23, proposta); pendências P0 (gates físicos) e P1/P2 (código/estrutura). P1-5/P1-10/P1-6/P1-4/P1-8/P1-3 concluídos; **Fase 22 completa** (audio_enabled + sync_offset + playlist_dir). |
 | **Branch/Commits locais** | `main`; commits `[IA-devin]` da rodada: `db64aed`…`db87da7`, `fb9e9a9`, `643e0e5`, `5e1b9ca` + playlist (ver `git log`). Confirme com `git log` antes de continuar. |
 | **Status** | Build Debug+Release 0 avisos/0 erros; suíte **312/312**. `bin/Release` destravado (dotnet.exe elevados mortos via UAC). **WIP do usuário preservado:** `Vj_S0le_0/projects/exemplo-shader-trio-reativo.vjs0le.json` (M) e `Vj_S0le_0/projects/backups/` (??) — não commitar. Seções abaixo são histórico por data; o estado vivo é `git status` + `DIAGNOSTICO_2026-12-18.md`. |
+
+### 2026-12-20 — `[IA-devin]` "GENERATIVE não funciona" = layering, não render
+
+- **Queixa:** "os shaiders de GENERATIVE não funcionam". Prova empírica (não chute): smoke generativo 9/9 modos `nonblack≈100%` + **screenshot da janela** (`tools/cap_screen.ps1` novo — captura rect via user32 + grade de pixels via PIL) mostrou o mode noise renderizando verde com shader off, e **zero generativo** com `chakana.fs` ligado.
+- **Causa raiz:** `DrawProgramEffects` desenha generativo → shader `.fs`; o shader escreve quad **opaco sem GL_BLEND** → generativo nunca visível com ambos `enabled`. Estado do projeto do usuário era exatamente esse (`shader.enabled=true`). Os toggles eram independentes — ligar G "funcionava" mas não mudava nada na tela.
+- **Fix:** exclusividade explícita — `Action? DisableExclusivePeer` em `GenerativeModule`/`ShaderModule`, wired em `MainWindow` (~linha 2205): qualquer enable (SetEnabled/SelectMode/Activate/forceEnable) desliga o peer. `DrawProgramEffects` agora pula o passe generativo quando shader ativo (mesmos pixels, menos GPU) + `_genLastTime=-1` evita `u_delta` gigante na retomada. `ToggleVideoOnly` restaura só o shader se ambos estavam ligados (era o único visível — restauração pixel-exata).
+- **Cobertura:** menu Efeitos, teclas G/S (Cycle→SelectMode/Activate), botões de modo, cues `generative.mode`, `--generative`/`--shader`, forceEnable dos smokes — todos passam pelos métodos instrumentados.
+- **Pegadinhas:** (1) `SelectMode` tem early-return com mesmo modo — peer-kill fica ANTES dele p/ re-seleção explícita também resolver; (2) `ShaderModule.SetEnabled` não tem early-return — peer-kill só dispara em `enabled==true`, sem recursão; (3) faders FX leem `GenerativeSettings` sem depender de `Enabled` — seguem dirigindo o shader ativo.
+- **Verificado:** `FxExclusivityTests` (4 novos), suíte **323/323** Debug+Release, build 0/0.
+- **Pendente:** validação visual do usuário (ligar G com shader ativo deve mostrar generativo E desligar o shader automaticamente — status bar reflete).
 
 ### 2026-12-20 — `[IA-devin]` FASE 24: HAND TRACKING via OSC + MediaPipe
 

@@ -2201,6 +2201,11 @@ public partial class MainWindow : System.Windows.Window
             : _shaderDirArg;
         _shader = new ShaderModule(_project, _logger, shaderDir, _shaderArg, forceEnable: _shaderArg != null);
         _generative = new GenerativeModule(_project, _logger, forceEnable: _generativeArg || _smokeGenerative);
+        // FX exclusivity: o shader .fs cobre a tela com quad opaco — o
+        // generativo ligado junto nunca aparece. Ligar um desliga o outro
+        // (DrawProgramEffects tambem pula o passe generativo nesse caso).
+        _shader.DisableExclusivePeer = () => _generative?.SetEnabled(false);
+        _generative.DisableExclusivePeer = () => _shader?.SetEnabled(false);
         _cinema = new CinemaModule(_project, _scenes, _generative, _logger);
         _midi.ClockPulse += () => _cinema?.OnMidiClock();
         _midi.MtcFrame += sec => _cinema?.OnMtc(sec);
