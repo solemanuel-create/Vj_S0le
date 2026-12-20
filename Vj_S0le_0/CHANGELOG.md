@@ -4,6 +4,10 @@ Historico de mudancas no formato Keep a Changelog.
 
 ## [Unreleased]
 
+### Fixed
+
+- **`--smoke-scenes` com transição longa (`[IA-opencode]`, 2026-12-20):** o harness usava deadline fixo de 2 s no reset e no switch; com `transition_ms=5000` do projeto aprovado abortava em `timeout:active=1:phase=Crossfade` antes do probe de `t≈0,4–0,6`. `SceneSmokeTimeoutMs` agora deriva o timeout de `TransitionMs` (mínimo 2 s, margem 1 s e clamp contra overflow), sem tocar em cenas/render/áudio/DMX/shaders/projeto. `SceneSmokeTimeoutContractTests` (2 testes) cobre o cálculo e os dois pontos de uso. Reprodução real: `scenes=ok:scenes=2:switch_ms=2,6:preset=ok:bank=1:crossfade=px=0,0,102:t=0,40`; suíte Release **304/304**; regressões `--smoke-shader`, `--smoke-webcam` e `--smoke-generative` ok. ADR em `DECISIONS.md`, fontes em `REFERENCES.md`.
+
 ### Verified
 
 - Splitter 2×2 validado pelo operador com duas telas e projetor usando cartão numerado.

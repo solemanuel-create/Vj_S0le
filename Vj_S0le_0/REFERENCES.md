@@ -1943,3 +1943,10 @@ Nenhum código externo foi incorporado.
 - [Microsoft — DecodePixelWidth](https://learn.microsoft.com/en-us/dotnet/api/system.windows.media.imaging.bitmapimage.decodepixelwidth) documenta imagens dimensionadas na decodificação. Aqui as imagens já são renderizadas em 160×90.
 
 - [Microsoft — Text trimming](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/advanced/how-to-enable-text-trimming) mostra o uso de reticências para textos limitados. Os cartões usam nomes de arquivo com largura fixa.
+
+## 2026-12-20 — Timeout do smoke de cenas
+
+- [Playwright — Locators/auto-waiting](https://playwright.dev/docs/locators#automatic-waiting): locators são o mecanismo de auto-waiting/retry; cada ação volta a consultar o estado atual em vez de assumir um intervalo fixo. Aplicado como princípio: o smoke continua pesquisando `ActiveSceneIndex`/`Transitioning` e só usa o prazo como rede de segurança.
+- [Microsoft — Task.WaitAsync(TimeSpan)](https://learn.microsoft.com/en-us/dotnet/api/system.threading.tasks.task.waitasync?view=net-9.0): documenta timeout explícito quando a operação não termina. Não adotamos a API (o smoke é poll síncrono em UI/GL), mas o contrato observado justifica derivar o prazo da duração da operação em vez de chutar um valor.
+- [OBS Studio — issue #11914](https://github.com/obsproject/obs-studio/issues/11914): relato confirmado de troca de cenas antes do fim de uma transição com duração configurada; reforça que o smoke não deve competir com a duração da transição. Não há correção upstream aplicável ao harness local.
+- Sem resultado aplicável nesta varredura: websearch HTTP 402, MDN `transitionend` 404, busca de código do GitHub exigiu login, grep.app 429 e fórum Resolume 403. Registrado para cumprir a regra de ouro; nenhum deles sugeria uma correção melhor que o prazo derivado de `TransitionMs`.

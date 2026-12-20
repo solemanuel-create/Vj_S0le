@@ -83,6 +83,19 @@ public partial class MainWindow
         }
     }
 
+    /// <summary>
+    /// Deadline do smoke de cenas. Uma transição configurada no projeto pode
+    /// durar mais que os 2 s do harness antigo; o probe de crossfade só é
+    /// capturado em t≈0,4–0,6, então um deadline fixo abortava antes da amostra.
+    /// </summary>
+    private static int SceneSmokeTimeoutMs(int transitionMs)
+    {
+        const int minTimeoutMs = 2000;
+        const int marginMs = 1000;
+        var withMargin = transitionMs <= 0 ? minTimeoutMs : (long)transitionMs + marginMs;
+        return (int)Math.Min(Math.Max(withMargin, minTimeoutMs), int.MaxValue);
+    }
+
     private void RunSceneSmoke()
     {
         _smokeScenesDone = true;
@@ -112,7 +125,7 @@ public partial class MainWindow
             File.Copy(png, Path.Combine(bankDir, "bank-a.png"), overwrite: true);
             _scenes.ScanMediaBank(bankDir);
 
-            _scenesSmokeDeadline = DateTimeOffset.UtcNow.AddSeconds(2);
+            _scenesSmokeDeadline = DateTimeOffset.UtcNow.AddMilliseconds(SceneSmokeTimeoutMs(_scenes.TransitionMs));
             _smokeScenesStatus = "pending";
             if (_scenes.ActiveSceneIndex != 0)
             {
@@ -137,7 +150,7 @@ public partial class MainWindow
     private void StartSceneSwitchSmoke()
     {
         _scenesSmokeStage = 2;
-        _scenesSmokeDeadline = DateTimeOffset.UtcNow.AddSeconds(2);
+        _scenesSmokeDeadline = DateTimeOffset.UtcNow.AddMilliseconds(SceneSmokeTimeoutMs(_scenes?.TransitionMs ?? 0));
         _smokeScenesStatus = "pending";
         _render?.ResetCrossfadeProbe();
         _scenes?.SwitchTo(1);

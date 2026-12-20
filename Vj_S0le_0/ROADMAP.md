@@ -22,6 +22,12 @@ Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 - [x] Smoke generativo real 2/2: 9/9 modos, `pointcloud` com `lit=283/2304` (era `px=0,0,0`), `generative=ok`, sem `WARN`/`ERROR` novos. Regressões `--smoke-shader` e `--smoke-webcam` ok.
 - [x] `bin/Release` original recompilado e smoke generativo confirmado no executável canônico (mesma confirmação da Fatia 2).
 
+### Smoke de cenas — deadline alinhado à transição (2026-12-20)
+- [x] `SceneSmokeTimeoutMs` deriva o prazo de `TransitionMs` (mínimo 2 s, margem 1 s) no reset e no switch; o poll continua esperando o estado observável primeiro (ADR em `DECISIONS.md`, fontes em `REFERENCES.md`).
+- [x] `SceneSmokeTimeoutContractTests` (2 testes) congela o cálculo e impede voltar ao `AddSeconds(2)`; suíte Release **304/304**, build Debug/Release 0 avisos/0 erros.
+- [x] Reprodução no projeto isolado com `transition_ms=5000`: `scenes=ok:scenes=2:switch_ms=2,6:preset=ok:bank=1:crossfade=px=0,0,102:t=0,40`; antes: `scenes timeout:active=1:phase=Crossfade`.
+- [x] Regressões `--smoke-shader` (`shader=ok`), `--smoke-webcam` (`gate=pass:faults=0`) e `--smoke-generative` (9/9 modos, `generative=ok`) sem alterar render/áudio/DMX/shaders/projeto aprovado.
+
 ### Composição por layer e escala de shader (2026-12-15)
 - [x] Tornar o seletor `FX DA LAYER` visível em cada linha da fonte e expor a ordem FRENTE/FUNDO; diferenciar do FX GLOBAL.
 - [x] Persistir escala generativa por layer, com draft de Preview/Take, independente do enquadramento da mídia e do FX global.

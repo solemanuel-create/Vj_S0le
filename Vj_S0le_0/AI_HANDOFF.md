@@ -894,6 +894,7 @@ Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
 - Adicionar uma amostra visual de teste com linhas horizontais/verticais para detectar pitch incorreto na saída do render em CI/smoke.
 - Considerar arraste vertical direto na lista para reordenar quando a lista de layers crescer; manter botões FRENTE/FUNDO como alternativa acessível.
 - Adicionar presets de escala por shader após o artista calibrar valores em projeção real.
+- Fazer o runner de smokes calcular `--smoke-seconds` mínimo a partir de `transition_ms × 2` quando o reset de cena for necessário, para uma transição muito longa não terminar em `pending` por orçamento de tempo curto.
 
 ### Áudio → shader: captura fiel, latência e sinais normalizados — 2026-12-16
 - **Pedido:** aprimorar os shaders para o efeito reativo e a sincronia com o som que entra do **Studio 24c**, sem estragar as últimas melhorias e sem misturar iluminação e video.
@@ -904,7 +905,7 @@ Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
 - **Isolamento mantido:** nenhum arquivo de Lighting/DMX tocado; `AudioReactiveUniforms` (contrato v2) intacto; schema do projeto sem campos novos; `audio-trio-reactive.fs` (calibrado pelo artista) intacto.
 - **Validação:** build Debug 0/0; suíte **240/240**; `--smoke-audio` ok no hardware real (`Input open 'Linha (Studio 24c)' rate=48000 ch=1 buffers=4x256 device_rates=48k/44.1k`, `persist=ok`, shutdown clean); `--smoke-shader` ok (`compile ok` nos dois shaders). ADR em `DECISIONS.md`; fontes em `REFERENCES.md`.
 - **Pendente do artista:** (1) confirmar a **taxa da DAW** — se estiver em 44,1 kHz, o driver ainda resampleia (MME não expõe a taxa nativa; ver `KNOWN_ISSUES.md`); (2) decidir se quer migrar a captura para **WASAPI** (dá para ler a taxa nativa do endpoint e cortar o resample); (3) calibrar os limiares do shader usando `u_audio_*_n` (auto-range) em vez de valores absolutos, para o shader não quebrar quando o ganho da mesa mudar.
-- **Achado colateral (pré-existente, NÃO é desta fatia):** o smoke `--smoke-scenes` termina em `scenes timeout:active=1:phase=Crossfade` mesmo com 15 s. Confirmado por `git stash` que o mesmo timeout ocorre **sem** as mudanças desta fatia (HEAD `bb8b179`). O switch de cena é pedido (`switch requested 0->1`) mas a fase fica em `Crossfade` — ou o smoke espera um estado que a cena não sinaliza, ou a crossfade não conclui. Não mexi em cenas/crossfade; fica como backlog de investigação.
+- **Achado colateral (pré-existente; resolvido em 2026-12-20 por `[IA-opencode]`):** o smoke `--smoke-scenes` terminava em `scenes timeout:active=1:phase=Crossfade` mesmo com 15 s. Confirmado por `git stash` que o timeout ocorria sem as mudanças daquela fatia (HEAD `bb8b179`). Causa raiz: `MainWindow.Smokes.cs` usava prazo fixo de 2 s enquanto o projeto persiste `transition_ms=5000` e o probe só amostra em `t≈0,4–0,6`. Corrigido no harness com `SceneSmokeTimeoutMs` (mínimo 2 s + margem 1 s), sem tocar em cenas/crossfade/render/DMX/shaders/projeto. Ver `DECISIONS.md`, `REFERENCES.md`, `ROADMAP.md` e o registro no `CHANGELOG.md`.
 
 ### Composição por layer — 2026-12-15
 - Novo pedido: escala de shader individual, descobrir seleção de shader, compor sobre vídeo local/HD User Facing e escolher frente/fundo como em Photoshop/Resolume.

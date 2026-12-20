@@ -2139,3 +2139,17 @@ O receptor OSC agenda mensagens futuras na atualização do aplicativo. Mensagen
 Renderizar uma imagem estática de 160×90 por shader em FBO compartilhado, com cartão de teste e tempo fixo. A captura ocorre apenas com a biblioteca aberta, no máximo a cada 200 ms. A seleção não modifica a composição até Aplicar. O cartão não reproduz sinais de câmera, áudio ou tracking do show. A prévia usa o compilador existente e os erros ficam visíveis na biblioteca.
 
 - A prévia usa níveis de áudio simulados e determinísticos para tornar shaders reativos visíveis sem depender de entrada de áudio.
+
+## 2026-12-20 — Deadline do smoke de cenas segue a transição configurada
+
+**Contexto:** `--smoke-scenes` usava `AddSeconds(2)` tanto no reset quanto no switch. O projeto aprovado persiste `transition_ms=5000`; `SceneModule.Update` só encerra `Phase=Crossfade` após essa duração, e `ProbeCrossfade` amostra em `t≈0,4–0,6` (2–3 s). O smoke abortava em `timeout:active=1:phase=Crossfade` apesar de o switch ter sido pedido.
+
+**Decisão:** manter a correção restrita ao harness (`MainWindow.Smokes.cs`). `SceneSmokeTimeoutMs(transitionMs)` usa `max(2000, transitionMs + 1000)`, com clamp em `int.MaxValue`, e os dois deadlines passam a usar `AddMilliseconds(...)`. O poll continua verificando primeiro o estado observável (`ActiveSceneIndex`/`Transitioning`); o deadline é apenas rede de segurança.
+
+**Alternativas rejeitadas:** (a) trocar o fixo 2 s por 6 s — funcionaria só neste projeto e voltaria a errar para qualquer outro `transition_ms`; (b) mudar `SceneModule`/`RenderModule` ou o projeto aprovado para reduzir a transição — alteraria comportamento de show validado e o contrato visual; (c) reescrever o smoke com `Task.WaitAsync` — o fluxo é um poll na thread de UI/GL, não uma task assíncrona; aproveitamos apenas o princípio de timeout explícito compatível com a operação.
+
+**Trade-offs:** a margem de 1 s cobre a janela do probe e atrasos de frame; o mínimo de 2 s preserva o comportamento das transições curtas já validadas. Projetos com transição muito longa podem exigir `--smoke-seconds` maior — isso é configuração do teste, não do show.
+
+**Consequências:** `SceneSmokeTimeoutContractTests` congela o cálculo e os dois pontos de uso; nenhum uniform, shader, provedor de áudio, dispositivo DMX ou arquivo de projeto foi alterado. Fontes em `REFERENCES.md`.
+
+**Status:** Aceito.
