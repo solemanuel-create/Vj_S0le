@@ -13,6 +13,12 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 | **Branch/Commits locais** | `main`; commits `[IA-devin]` da rodada: `db64aed`…`db87da7`, `fb9e9a9`, `643e0e5`, `5e1b9ca` + playlist (ver `git log`). Confirme com `git log` antes de continuar. |
 | **Status** | Build Debug+Release 0 avisos/0 erros; suíte **323/323** (Debug e Release). Zumbi PID 27224 eliminado em 2026-12-20 — `bin/Release` livre. **WIP do usuário preservado:** `Vj_S0le_0/projects/exemplo-shader-trio-reativo.vjs0le.json` (M) e `Vj_S0le_0/projects/backups/` (??) — não commitar. Seções abaixo são histórico por data; o estado vivo é `git status` + `DIAGNOSTICO_2026-12-18.md`. |
 
+### 2026-12-20 — `[IA-devin]` FASE 24.7d: INVERT como opção explícita (botão + setting)
+
+- **Feedback:** "shaders estão diferentes, não queria; quero opção clara/prática/coerente para inverter" — a inversão da 24.7 tinha virado comportamento default sem toggle.
+- **Implementado:** `tracking.finger_invert` (ProjectDocument, round-trip no teste) + botão **INVERT** no TRACKING (mesmo padrão FLIP/SKEL/MIRROR) + `u_finger_invert` nos 12 blocos GLSL e nos 2 caminhos de uniform do RenderModule. OFF = shader cheio + câmera na esfera (padrão validado); ON = câmera cheia + shader na esfera (~22% fora).
+- **Lição registrada:** mudança de composição visual default SEM toggle gera retrabalho — efeitos "modos" devem nascer como opção.
+
 ### 2026-12-20 — `[IA-devin]` FIX 24.7c: shader sempre visível (22% fora) + hold 250ms
 
 - **Sintoma:** "não funciona nenhum shader, você está estragando tudo" — usuário ciclou TODOS os shaders e via só a câmera.

@@ -68,6 +68,7 @@ uniform float u_finger_pinch_r;
 uniform float u_finger_ang_l;
 uniform float u_finger_ang_r;
 uniform float u_finger_flip;
+uniform float u_finger_invert;
 uniform sampler2D u_finger_video;
 uniform float u_finger_video_on;
 
@@ -109,14 +110,24 @@ void fingerVideo(inout vec3 col){
     float ar = u_resolution.x / max(u_resolution.y, 1.0);
     float openL = clamp(1.0 - u_finger_pinch_l, 0.0, 1.0);
     float openR = clamp(1.0 - u_finger_pinch_r, 0.0, 1.0);
-    vec3 cam = u_finger_video_on > 0.5 ? texture2D(u_finger_video, clamp(fc, 0.001, 0.999)).rgb
-                                     : texture2D(u_video, clamp(fc, 0.001, 0.999)).rgb;
     float m = fingerInsideF(fc, vec2(u_finger_lx,u_finger_ly), openL, u_finger_l_on, ar)
             + fingerInsideF(fc, vec2(u_finger_rx,u_finger_ry), openR, u_finger_r_on, ar);
-    // Shader nunca fica 100% invisivel: fora das esferas fica a ~22%
-    // de presenca (camera continua dominante) — sem mao na cena a tela
-    // nao vira "so' camera" e o shader continua reagindo ao audio.
-    col = mix(cam, col, clamp(max(m, 0.22), 0.0, 1.0));
+    if (u_finger_invert > 0.5)
+    {
+        // INVERT (botao INVERT do TRACKING): camera e' a base fullscreen
+        // e o shader aparece DENTRO da esfera; ~22% de presenca fora p/
+        // o shader nao morrer sem mao na cena.
+        vec3 cam = u_finger_video_on > 0.5 ? texture2D(u_finger_video, clamp(fc, 0.001, 0.999)).rgb
+                                         : texture2D(u_video, clamp(fc, 0.001, 0.999)).rgb;
+        col = mix(cam, col, clamp(max(m, 0.22), 0.0, 1.0));
+        return;
+    }
+    // Padrao: shader em tela cheia, video da camera dentro da esfera.
+    if (m <= 0.001) return;
+    vec2 fuv = vec2(mix(fc.x, 1.0 - fc.x, u_finger_flip), fc.y);
+    vec3 fvx = u_finger_video_on > 0.5 ? texture2D(u_finger_video, clamp(fuv, 0.001, 0.999)).rgb
+                                      : texture2D(u_video, clamp(fuv, 0.001, 0.999)).rgb;
+    col = mix(col, fvx, clamp(m, 0.0, 1.0) * 0.94);
 }
 
 void main()

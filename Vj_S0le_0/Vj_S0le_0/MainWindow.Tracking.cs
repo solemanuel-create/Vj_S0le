@@ -87,6 +87,15 @@ public partial class MainWindow
         RefreshTrackingPanel();
     }
 
+    private void TrackingInvert_Click(object sender, RoutedEventArgs e)
+    {
+        var t = _tracking;
+        if (t == null) return;
+        t.Settings.FingerInvert = !t.Settings.FingerInvert;
+        _project?.MarkDirty("tracking");
+        RefreshTrackingPanel();
+    }
+
     private void TrackingSmooth_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (_syncingTrackingUi || _tracking == null || TrackingSmoothSlider == null) return;
@@ -130,6 +139,11 @@ public partial class MainWindow
             {
                 TrackingMirrorBtn.Style = (Style)FindResource(s.Mirror ? "SegBtnOn" : "SegBtn");
                 if (TrackingMirrorBtnText != null) TrackingMirrorBtnText.Text = s.Mirror ? "MIRROR ON" : "MIRROR";
+            }
+            if (TrackingInvertBtn != null)
+            {
+                TrackingInvertBtn.Style = (Style)FindResource(s.FingerInvert ? "SegBtnOn" : "SegBtn");
+                if (TrackingInvertBtnText != null) TrackingInvertBtnText.Text = s.FingerInvert ? "INVERT ON" : "INVERT";
             }
         }
         finally { _syncingTrackingUi = false; }

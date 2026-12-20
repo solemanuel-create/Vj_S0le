@@ -2224,6 +2224,14 @@ Renderizar uma imagem estática de 160×90 por shader em FBO compartilhado, com 
 
 **Status:** Aceito (validação visual pendente).
 
+## 2026-12-20 — Fase 24.7d: INVERT vira opção explícita (revisão da 24.7)
+
+**Contexto:** o usuário rejeitou a inversão como default ("os shaders estão diferentes, não queria isso") e pediu "opção clara, prática e coerente". Lição: efeitos de composição visual não devem mudar o default validado sem toggle.
+
+**Decisão:** `tracking.finger_invert` (default **OFF**) + botão INVERT no TRACKING + `u_finger_invert` nos 12 blocos GLSL. OFF restaura o comportamento validado (shader cheio + vídeo da câmera dentro da esfera); ON ativa a composição invertida (câmera cheia + shader na esfera, ~22% de presença fora). As esferas da 24.7 permanecem nos dois modos — são o "controle" pedido; o que muda é só o que fica dentro/fora.
+
+**Status:** Aceito.
+
 ## 2026-12-20 — Fase 24.7: esferas de controle + composição invertida
 
 **Contexto:** pedido explícito do usuário após ver a Fase 24.6: "trocar os retângulos por esferas que capturem os dedos como controles futuristas que mudam de shader; inverter o efeito — o retângulo fica com o shader e fora dele o vídeo da HD User Facing; coerência estética". Referência pesquisada: ecossistema TouchDesigner/MediaPipe usa **esferas/campos suaves nas pontas dos dedos** como controles visuais (metaballs, fingertip spheres) — a esfera é a forma canônica, não o retângulo.
