@@ -13,6 +13,13 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 | **Branch/Commits locais** | `main`; commits `[IA-devin]` da rodada: `db64aed`…`db87da7`, `fb9e9a9`, `643e0e5`, `5e1b9ca` + playlist (ver `git log`). Confirme com `git log` antes de continuar. |
 | **Status** | Build Debug+Release 0 avisos/0 erros; suíte **312/312**. `bin/Release` destravado (dotnet.exe elevados mortos via UAC). **WIP do usuário preservado:** `Vj_S0le_0/projects/exemplo-shader-trio-reativo.vjs0le.json` (M) e `Vj_S0le_0/projects/backups/` (??) — não commitar. Seções abaixo são histórico por data; o estado vivo é `git status` + `DIAGNOSTICO_2026-12-18.md`. |
 
+### 2026-12-20 — `[IA-devin]` Fix sidecar: crash no 1º frame com mão
+
+- **Sintoma:** "não acontece nada" nos finger modes — investigação mostrou **nenhum processo python rodando**; ao subir o sidecar ele crashava em `hand_lm.landmark`.
+- **Causa:** mediapipe 0.10.35 retorna `hand_landmarks` como `List[List[NormalizedLandmark]]` — cada `hand_lm` já É a lista de 21 pontos (dataclass com `.x/.y/.z`), sem `.landmark`. O código foi escrito para a API protobuf antiga.
+- **Fix:** iterar `hand_lm` direto + `handedness` por índice tolerando lista mais curta (mesma correção da 24.6, que o revert tinha desfeito).
+- **Verificado:** sidecar estável, mmap seq avançando, OSC tx ok. Pendente: validação visual dos 3 finger modes com mão real.
+
 ### 2026-12-20 — `[IA-devin]` FASE 24.8: finger modes glow/orbe/portal
 
 - **Pedido:** "implementar a opção de HandTracking com as esferas e não retângulos" — desta vez opt-in (o usuário escolheu "as duas como opções" e "só shaders .fs" após clarificação).

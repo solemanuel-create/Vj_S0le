@@ -182,11 +182,16 @@ def main() -> int:
             n_hands = 0
             has_l = has_r = 0
             if result.hand_landmarks:
-                for hand_lm, handed in zip(
-                        result.hand_landmarks, result.handedness or []):
+                # mediapipe 0.10.x: hand_landmarks = lista de listas de
+                # NormalizedLandmark (ja' e' a lista de 21 pontos — sem
+                # .landmark). handedness pode vir mais curto: itera por
+                # indice para nao descartar mao extra silenciosamente.
+                handed_list = result.handedness or []
+                for hi, hand_lm in enumerate(result.hand_landmarks):
+                    handed = handed_list[hi] if hi < len(handed_list) else []
                     label = handed[0].category_name if handed else ""
                     buf = buf_l if label == "Left" else buf_r
-                    for i, pt in enumerate(hand_lm.landmark[:N_LM]):
+                    for i, pt in enumerate(hand_lm[:N_LM]):
                         x = 1.0 - pt.x if args.mirror else pt.x
                         buf[i * 2] = x
                         buf[i * 2 + 1] = pt.y
