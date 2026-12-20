@@ -13,6 +13,13 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 | **Branch/Commits locais** | `main`; commits `[IA-devin]` da rodada: `db64aed`…`db87da7`, `fb9e9a9`, `643e0e5`, `5e1b9ca` + playlist (ver `git log`). Confirme com `git log` antes de continuar. |
 | **Status** | Build Debug+Release 0 avisos/0 erros; suíte **259/259**. `bin/Release` destravado (dotnet.exe elevados mortos via UAC). **WIP do usuário preservado:** `Vj_S0le_0/projects/exemplo-shader-trio-reativo.vjs0le.json` (M) e `Vj_S0le_0/projects/backups/` (??) — não commitar. Seções abaixo são histórico por data; o estado vivo é `git status` + `DIAGNOSTICO_2026-12-18.md`. |
 
+### 2026-12-20 — `[IA-devin]` GEOMETRY v4.1 + depth-fog sync + commit do WIP opencode
+
+- **Commit `2c4ee3e` `[IA-opencode]`:** a sessão opencode deixou WIP completo e não-commitado (ganho de análise `AudioInputGain` + `CalibrationTrim` LOW 0.12/MID 0.48/HI 0.45 medido com a guitarra no Studio 24c + testes + ADR). Verificado build 0/0 e suíte **312/312** e commitado com o prefixo original — a sondagem/equalização de bandas pedida já estava feita e documentada.
+- **GEOMETRY v4.1:** fix de borrão — larguras de linha × `lw=clamp(u_scale,0.5,6)` (linhas afinavam em p0-space com zoom out); Flower of Life virou fundo permanente do tesseract em **matiz complementar** (`hue+0.5`); `tsize` responde a `u_scale`.
+- **depth-fog.fs:** único shader sem bandas `_n` — adicionado contrato completo (LOW fog, MID ripples, HI chroma-shift, beat flash, onset flicker). Auditoria: demais 10 shaders e 9 modos generativos já usam `u_beat`/kinect; `_n`/`beat_phase` são opt-in por declaração de uniform.
+- **Lição:** em shaders com `p0=(uv-0.5)*aspect*u_scale*2`, largura de linha em unidades p0 precisa escalar com `u_scale` para manter espessura em pixels — senão zoom out = moiré/borrão.
+
 ### 2026-12-18 — `[IA-devin]` GEOMETRY v4: redesign com hierarquia (v3 rejeitada)
 
 - **Feedback do usuário na v3:** "muito confuso, embutido feio, sem coerência". Diagnóstico de design: 7 elementos competindo no mesmo plano visual = sopa. v4 = **subtração + hierarquia**: CAMPO (Flower of Life ouro, fundo, fade radial) → PALCO (grade retrô dim) → HERÓI (tesseract 4D único protagonista) → FX (anel/pulso). Removidos: platônicos, Sierpinski, mandala, nebula forte.

@@ -1,28 +1,46 @@
 // Depth fog. Enable Kinect rawdepth in the scene and select kinect_depth tracking.
+// Contrato reativo completo (2026-12-20): LOW=densidade/calor do fog,
+// MID=velocidade das ripples, HI=distorcao cromatica, beat_phase=flash,
+// onset=flicker. As bandas normalizadas (_n) sao as calibradas de palco.
 uniform vec2 u_resolution;
 uniform float u_time;
 uniform float u_alpha;
 uniform sampler2D u_depth;
 uniform float u_depth_on;
 uniform float u_audio_low;
+uniform float u_audio_low_n;
+uniform float u_audio_mid_n;
+uniform float u_audio_high_n;
 uniform float u_audio_symmetry;
 uniform float u_audio_scale;
 uniform float u_audio_speed;
 uniform float u_audio_burst;
 uniform float u_audio_amp;
 uniform float u_audio_hue;
+uniform float u_onset;
+uniform float u_beat_phase;
 uniform float u_audio_bands[12];
 void main()
 {
     vec2 uv = gl_FragCoord.xy / max(u_resolution, vec2(1.0));
     float nearValue = texture2D(u_depth, uv).r * u_depth_on;
-    float fog = smoothstep(0.05, 0.8, nearValue);
+    // LOW manda na cobertura do fog: grave denso = nevoa fechando.
+    float fogGate = clamp(nearValue + u_audio_low_n * 0.35 + u_audio_low * 0.15, 0.0, 1.0);
+    float fog = smoothstep(0.05, 0.8, fogGate);
     vec3 cold = vec3(0.03, 0.12, 0.25);
     vec3 warm = vec3(0.95, 0.40, 0.10);
-    vec3 col = mix(cold, warm, clamp(nearValue + u_audio_low * 0.2, 0.0, 1.0));
-    float ripple = 0.5 + 0.5 * sin(length(uv - 0.5) * 24.0 * max(u_audio_scale, 0.1)
-        - u_time * max(u_audio_speed, 0.1) + u_audio_symmetry);
-    col *= 0.8 + 0.2 * ripple * clamp(u_audio_amp + u_audio_burst + u_audio_bands[0], 0.0, 1.0);
-    col = mix(col, col.bgr, clamp(u_audio_hue, 0.0, 1.0) * 0.25);
+    vec3 col = mix(cold, warm, clamp(nearValue + u_audio_low_n * 0.45 + u_audio_low * 0.2, 0.0, 1.0));
+    // MID acelera as ripples; HI ondula o raio da onda (distorcao).
+    float midSpd = max(u_audio_speed, 0.1) * (0.6 + u_audio_mid_n * 1.4);
+    float wob = sin(uv.y * 18.0 + u_time * 2.0) * u_audio_high_n * 0.12;
+    float ripple = 0.5 + 0.5 * sin((length(uv - 0.5) + wob) * 24.0 * max(u_audio_scale, 0.1)
+        - u_time * midSpd + u_audio_symmetry);
+    col *= 0.8 + 0.2 * ripple * clamp(u_audio_amp + u_audio_burst + u_audio_bands[0] + u_audio_mid_n * 0.3, 0.0, 1.0);
+    // HI: fracao de channel-shift proporcional a distorcao.
+    col = mix(col, col.bgr, clamp(u_audio_hue + u_audio_high_n * 0.5, 0.0, 1.0) * 0.25);
+    // flash de compasso + flicker de onset (transientes).
+    float flash = u_beat_phase > 0.001 ? (1.0 - u_beat_phase) : 0.0;
+    col += vec3(0.5, 0.7, 1.0) * flash * fog * 0.25;
+    col *= 1.0 + u_onset * 0.35 * fog;
     gl_FragColor = vec4(col * fog, u_alpha);
 }

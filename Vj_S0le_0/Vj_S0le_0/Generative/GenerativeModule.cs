@@ -370,6 +370,11 @@ void main(){
   float midF  = clamp(u_audio_mid * 0.7 + u_audio_mid_n * 0.9, 0.0, 1.0);
   float hiD   = clamp(u_audio_high * 0.9 + u_audio_high_n, 0.0, 1.2);
   float beatEnv = u_beat_phase > 0.001 ? (1.0 - u_beat_phase) : u_beat;
+  // Compensacao de largura de linha: p0 escala com u_scale, entao uma
+  // linha de largura fixa em espaco p0 fica mais fina na tela quando o
+  // zoom afasta (scale grande = padrao denso = borrado/moire). lw faz
+  // todas as larguras manterem ~mesma espessura em pixels de tela.
+  float lw = clamp(u_scale, 0.5, 6.0);
 
   // matiz unico que evolui devagar + salta com o grave
   float hue = u_color + t * 0.010 + lowC * 0.45;
@@ -389,7 +394,7 @@ void main(){
   vec2 fuv = vec2(cs * p0.x - sn * p0.y, sn * p0.x + cs * p0.y) / fs
            - vec2(0.0, 1.4); // campo deslocado p/ baixo ? heroi no centro
   float field = 0.0;
-  float ringW = 0.0055 + u_detail * 0.002;
+  float ringW = (0.0055 + u_detail * 0.002) * lw;
   for (int i = -2; i <= 2; i++)
   {
     for (int j = -2; j <= 2; j++)
@@ -416,9 +421,11 @@ void main(){
       }
     }
   }
-  // o campo some perto do centro p/ o heroi respirar (radial fade)
-  field *= smoothstep(0.55, 1.15, length(p0)) * 0.55;
-  col += ramp(hue + 0.10, 0.6) * field * (0.5 + lowC * 0.4 + R(u_beat) * 0.2);
+  // Campo Metatron fica SEMPRE como fundo do hipercubo (fade suave so
+  // no nucleo exato) e em cor COMPLEMENTAR ao heroi (hue+0.5 = inversao
+  // de matiz): o olho separa fundo sagrado x protagonista sem competir.
+  field *= smoothstep(0.30, 0.85, length(p0)) * 0.70;
+  col += ramp(hue + 0.5, 0.65) * field * (0.55 + lowC * 0.4 + R(u_beat) * 0.2);
 
   // ================= PALCO: GRADE EM PERSPECTIVA (meio-termo) =============
   // Horizonte baixo, linhas convergindo, scroll com o grave. Dim ?
@@ -431,7 +438,7 @@ void main(){
   float lx = abs(fract(p0.x / (z * spacing) + 0.5) - 0.5);
   float lz = abs(fract((z + scroll) / spacing + 0.5) - 0.5);
   float gridD = min(lx, lz);
-  float gridI = smoothstep(0.09, 0.0, gridD) * below;
+  float gridI = smoothstep(min(0.30, 0.09 * lw), 0.0, gridD) * below;
   gridI *= (0.35 + 0.65 * clamp(z * 2.2, 0.0, 1.0)) * smoothstep(1.5, 0.5, length(p0));
   gridI *= 0.85 + 0.3 * sin(p0.y * 30.0 + t * 5.0) * hiD;
   col += ramp(hue + 0.30, 0.4) * gridI * 0.5 * (0.55 + 0.45 * R(u_audio_high));
@@ -443,7 +450,7 @@ void main(){
   float ta = t * tr, tb = t * tr * 0.63 + 1.1, tc = t * tr * 0.41 + 2.3;
   float wob = hiD;
   float pulse = 1.0 + R(u_beat) * 0.12 + beatEnv * 0.06;
-  float tsize = 0.40 + R(u_audio_low) * 0.05;
+  float tsize = (0.40 + R(u_audio_low) * 0.05) * (0.75 + 0.25 * clamp(u_scale, 0.5, 2.0));
 
   vec2 pv = kaleido(p0, u_symmetry); // heroi honra o controle de simetria
 
@@ -464,7 +471,7 @@ void main(){
     TW[i] = rv.w;
   }
   float tessW = 0.0;
-  float edgeW = 0.013 + u_detail * 0.004;
+  float edgeW = (0.013 + u_detail * 0.004) * lw;
   for (int i = 0; i < 16; i++)
   {
     for (int k = 0; k < 4; k++)
@@ -483,7 +490,7 @@ void main(){
   // halo suave atras do heroi (profundidade sem poluir)
   float halo = 0.0;
   for (int i = 0; i < 16; i += 3)
-    halo += smoothstep(0.10, 0.0, length(pv - TP[i]));
+    halo += smoothstep(0.10 * lw, 0.0, length(pv - TP[i]));
   col += ramp(hue + 0.15, 0.7) * halo * 0.05;
   col += ramp(hue, 1.0) * tessW * (1.15 + R(u_audio_high) * 0.45);
 
@@ -492,12 +499,12 @@ void main(){
   if (u_beat_phase > 0.001)
   {
     float beatR = u_beat_phase * 1.3;
-    float br = smoothstep(0.045, 0.0, abs(length(p0) - beatR));
+    float br = smoothstep(0.045 * lw, 0.0, abs(length(p0) - beatR));
     col += vec3(0.6, 0.8, 1.0) * br * (0.10 + beatEnv * 0.5);
   }
   col += ramp(hue + 0.05, 1.0) * R(u_beat) * 0.15 * tessW;
   // kinect/tracking: anel de pulso corporal
-  float pulseRing = smoothstep(0.02, 0.0, abs(length(p0) - (0.3 + k_energy()*0.4))) * k_energy();
+  float pulseRing = smoothstep(0.02 * lw, 0.0, abs(length(p0) - (0.3 + k_energy()*0.4))) * k_energy();
   col += vec3(0.4, 0.7, 1.0) * pulseRing * 0.15;
 
   // piso de energia p/ nunca morrer em silencio + vinheta
