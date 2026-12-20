@@ -2153,3 +2153,17 @@ Renderizar uma imagem estática de 160×90 por shader em FBO compartilhado, com 
 **Consequências:** `SceneSmokeTimeoutContractTests` congela o cálculo e os dois pontos de uso; nenhum uniform, shader, provedor de áudio, dispositivo DMX ou arquivo de projeto foi alterado. Fontes em `REFERENCES.md`.
 
 **Status:** Aceito.
+
+## 2026-12-20 — Fase 13 concluída; Gate A aberto
+
+**Contexto:** o resumo do `ROADMAP.md` (alterado em `f98d24b`) dizia que a Fase 13 estava pendente de validação de ping-pong com vídeo real, mas a seção detalhada da fase, `KNOWN_ISSUES.md` e o commit `6f5ca40` registram essa validação em 2026-12-09 com mp4 real (NV12 512×910, 1–6 s, speed 2×, ~75 s ao vivo + 40 s de smoke, zero faults), reforçada em 2026-12-18 com persistência de IN/OUT. Registrei o conflito e aguardei o humano, conforme a regra Multi-IA.
+
+**Decisão:** o artista confirmou que a validação existente é suficiente. A Fase 13 passa a constar como concluída no resumo; o próximo gate físico é o Gate A (saída/projetor). Nenhum código de `IVideoTransport`, `MediaFoundationVideoSource`, render, áudio, shader, DMX ou projeto aprovado foi alterado.
+
+**Alternativas rejeitadas:** (a) reabrir a validação de 2026-12-09 como insuficiente sem nova evidência — não havia regressão relatada; (b) alterar o projeto aprovado para forçar um novo ping-pong — risco desnecessário ao show validado; (c) seguir direto para Gate E/Kinect sem fechar a contradição documental — deixaria o roadmap incoerente para a próxima IA.
+
+**Trade-offs:** o encerramento é documental e preserva o histórico: a validação antiga continua com data, hardware e números no `KNOWN_ISSUES.md`. O Gate A fica como próximo item porque o Windows já expõe `DISPLAY5` a 1920×1080@60 Hz e o harness `--program-out` está pronto; a medição objetiva de scanout/input-to-photon segue pendente quando houver PresentMon com permissão ETW ou fotodiodo.
+
+**Consequências:** `ROADMAP.md`, `AI_HANDOFF.md`, `CHANGELOG.md` e `PHYSICAL_GATES.md` passam a refletir o estado escolhido. Revalidação software do Gate A em 2026-12-20: `program-out on \\.\DISPLAY5 1920x1080`, `p50_ms=12,62:p95_ms=24,50:samples=940`, `fps_avg=30,91`, `app_exit=0`, `shutdown clean`, sem `ERROR`/Fatal. O PresentMon local encerrou com `exit=1` e não gerou CSV; não houve elevação de privilégio sem autorização.
+
+**Status:** Aceito.

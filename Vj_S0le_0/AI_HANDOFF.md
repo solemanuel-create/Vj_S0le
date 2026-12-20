@@ -843,6 +843,8 @@ Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
 
 - **Interop DMX/QLC+ e SL3000 (2026-12-15):** pendências resolvidas em ADR-012 e ADR SL3000; outputs de rede mapeados corretamente, ArtPoll não bloqueia a UI, janela rolável, e tag direta `sl3000` usa raw DMX. Build Release limpo e suíte 222/222; abertura do .qxw no QLC+ e validação física final permanecem gates externos.
 
+- **Conflito documental — Fase 13 / ping-pong (2026-12-20, `[IA-opencode]`):** no resumo do `ROADMAP.md` (alterado em `f98d24b`) a Fase 13 ficou como "pendente só hardware: validar ping-pong com vídeo real", mas a seção detalhada da Fase 13 e o commit `6f5ca40` registram essa validação em 2026-12-09 com mp4 real (NV12 512×910, região 1–6 s, speed 2×, ~75 s ao vivo + 40 s de smoke, zero faults). `KNOWN_ISSUES.md` também registra o smoke verde. Não alterei nenhum dos dois trechos sem decisão humana: ou o resumo passa a dizer "concluído", ou a validação antiga é reaberta como insuficiente para o equipamento atual. **RESOLVIDO em 2026-12-20:** o artista escolheu manter a validação de 2026-12-09 como suficiente e encerrar a Fase 13; o resumo do `ROADMAP.md` foi alinhado à seção detalhada (ADR em `DECISIONS.md`). A mesma decisão abriu o Gate A para a próxima validação física; nenhum código de transporte/render foi alterado.
+
 ### I7 — split MainWindow.xaml.cs (continuacao, fatia 15)
 - `// handlers` era na verdade o bloco CINE: transporte, TAP, cues, setlist → `MainWindow.Cinema.cs`. Restam: PROGRAM OUT (~619), Output transform (~234) e o corpo principal (~6260: boot, smokes, GL draw, NDI/video/kinect/midi/piano/wall, project open/save).
 
@@ -895,6 +897,7 @@ Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
 - Considerar arraste vertical direto na lista para reordenar quando a lista de layers crescer; manter botões FRENTE/FUNDO como alternativa acessível.
 - Adicionar presets de escala por shader após o artista calibrar valores em projeção real.
 - Fazer o runner de smokes calcular `--smoke-seconds` mínimo a partir de `transition_ms × 2` quando o reset de cena for necessário, para uma transição muito longa não terminar em `pending` por orçamento de tempo curto.
+- Atualizar `tools/gate-a-latency.ps1` para aceitar `-DataDir`/`-Project`/`-PresentMonPath` (evita migrar o projeto aprovado) e trocar `--terminate_after_ten_seconds` por `--timed N --terminate_after_timed`; o binário de PresentMon deste host não aceita as flags v2 do serviço Intel e termina com `exit=1` sem CSV.
 
 ### Áudio → shader: captura fiel, latência e sinais normalizados — 2026-12-16
 - **Pedido:** aprimorar os shaders para o efeito reativo e a sincronia com o som que entra do **Studio 24c**, sem estragar as últimas melhorias e sem misturar iluminação e video.

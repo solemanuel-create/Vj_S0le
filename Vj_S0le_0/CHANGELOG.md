@@ -4,6 +4,10 @@ Historico de mudancas no formato Keep a Changelog.
 
 ## [Unreleased]
 
+### Changed
+
+- **Fase 13 concluída; Gate A aberto (`[IA-opencode]`, 2026-12-20):** o artista confirmou que o ping-pong com vídeo real validado em 2026-12-09 (e reforçado em 2026-12-18) é suficiente; o resumo do `ROADMAP.md` foi alinhado à seção detalhada, encerrando o conflito documental registrado em `AI_HANDOFF.md`. Nenhum código de transporte/render/áudio/DMX/shader/projeto aprovado foi alterado. Gate A revalidado em Release com projeto isolado: `program-out on \\.\DISPLAY5 1920x1080` (confirmado 60 Hz), `latency=p50_ms=12,62:p95_ms=24,50:samples=940`, `fps_avg=30,91`, `app_exit=0`, `shutdown clean`, sem `ERROR`/Fatal. PresentMon local encerrou `exit=1` sem CSV; medição de scanout/input-to-photon e inspeção visual no projetor seguem com o artista. ADR em `DECISIONS.md`, fontes em `REFERENCES.md`, checklist em `PHYSICAL_GATES.md`.
+
 ### Fixed
 
 - **`--smoke-scenes` com transição longa (`[IA-opencode]`, 2026-12-20):** o harness usava deadline fixo de 2 s no reset e no switch; com `transition_ms=5000` do projeto aprovado abortava em `timeout:active=1:phase=Crossfade` antes do probe de `t≈0,4–0,6`. `SceneSmokeTimeoutMs` agora deriva o timeout de `TransitionMs` (mínimo 2 s, margem 1 s e clamp contra overflow), sem tocar em cenas/render/áudio/DMX/shaders/projeto. `SceneSmokeTimeoutContractTests` (2 testes) cobre o cálculo e os dois pontos de uso. Reprodução real: `scenes=ok:scenes=2:switch_ms=2,6:preset=ok:bank=1:crossfade=px=0,0,102:t=0,40`; suíte Release **304/304**; regressões `--smoke-shader`, `--smoke-webcam` e `--smoke-generative` ok. ADR em `DECISIONS.md`, fontes em `REFERENCES.md`.
