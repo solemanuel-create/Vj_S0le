@@ -113,7 +113,10 @@ void fingerVideo(inout vec3 col){
                                      : texture2D(u_video, clamp(fc, 0.001, 0.999)).rgb;
     float m = fingerInsideF(fc, vec2(u_finger_lx,u_finger_ly), openL, u_finger_l_on, ar)
             + fingerInsideF(fc, vec2(u_finger_rx,u_finger_ry), openR, u_finger_r_on, ar);
-    col = mix(cam, col, clamp(m, 0.0, 1.0));
+    // Shader nunca fica 100% invisivel: fora das esferas fica a ~22%
+    // de presenca (camera continua dominante) — sem mao na cena a tela
+    // nao vira "so' camera" e o shader continua reagindo ao audio.
+    col = mix(cam, col, clamp(max(m, 0.22), 0.0, 1.0));
 }
 
 void main()

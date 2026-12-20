@@ -69,6 +69,7 @@ public sealed class TrackingModule : IModule
     // na thread OscIn — guardados como referência imutável e lidos no Update.
     private float[]? _handFlat;
     private long _handStampMs;
+    private long _lastHandSeenMs;
     private float _smoothedTipLX, _smoothedTipLY, _smoothedTipRX, _smoothedTipRY;
     private float _smoothedPinchL, _smoothedPinchR;
     private float _smoothedAngL, _smoothedAngR;
@@ -556,6 +557,13 @@ public sealed class TrackingModule : IModule
     /// perdida (sidecar travou/câmera tampada).</summary>
     private const long HandStaleMs = 750;
 
+    /// <summary>Fase 24.7b — hold de presença: o MediaPipe oscila
+    /// 0<->1 mão a cada ~2 s em condições limítrofes (mão pequena, perto
+    /// do limite do frame, oclusão). Convenção TouchDesigner (Lag CHOP):
+    /// segurar a última pose por ~250 ms cobre dropouts curtos sem
+    /// "piscar" a esfera; mão que sai de vez some após a janela.</summary>
+    private const long HandHoldMs = 250;
+
     /// <summary>Chamado pela thread OscIn quando chega /vj/hand/lm.
     /// Barato: parse + troca de referência; a matemática fica no Update.</summary>
     public void SetHandFrame(IReadOnlyList<object> args)
@@ -596,6 +604,15 @@ public sealed class TrackingModule : IModule
         }
 
         var s = HandLandmarkCore.Compute(flat);
+        // Hold de presença (ver HandHoldMs): frame com 0 mãos dentro da
+        // janela mantém o estado anterior — não atualiza FingerOn,
+        // esqueleto, gestos nem status.
+        if (s.HandCount == 0)
+        {
+            if (Environment.TickCount64 - _lastHandSeenMs <= HandHoldMs)
+                return;
+        }
+        else _lastHandSeenMs = Environment.TickCount64;
         FingerOnLeft = s.HasLeft;
         FingerOnRight = s.HasRight;
         Frames++;

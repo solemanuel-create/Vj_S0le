@@ -13,6 +13,13 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 | **Branch/Commits locais** | `main`; commits `[IA-devin]` da rodada: `db64aed`…`db87da7`, `fb9e9a9`, `643e0e5`, `5e1b9ca` + playlist (ver `git log`). Confirme com `git log` antes de continuar. |
 | **Status** | Build Debug+Release 0 avisos/0 erros; suíte **323/323** (Debug e Release). Zumbi PID 27224 eliminado em 2026-12-20 — `bin/Release` livre. **WIP do usuário preservado:** `Vj_S0le_0/projects/exemplo-shader-trio-reativo.vjs0le.json` (M) e `Vj_S0le_0/projects/backups/` (??) — não commitar. Seções abaixo são histórico por data; o estado vivo é `git status` + `DIAGNOSTICO_2026-12-18.md`. |
 
+### 2026-12-20 — `[IA-devin]` FIX 24.7c: shader sempre visível (22% fora) + hold 250ms
+
+- **Sintoma:** "não funciona nenhum shader, você está estragando tudo" — usuário ciclou TODOS os shaders e via só a câmera.
+- **Causa:** dupla. (a) Design da 24.7: shader 100% dentro das esferas → sem mãos = câmera pura ( MediaPipe dropa 0↔1 mão a cada ~2 s em condições limítrofes — confirmado no log). (b) Dropouts reais do MediaPipe sem suavização.
+- **Fix:** `mix(cam, col, max(m, 0.22))` nos 12 blocos GLSL — shader ~22% presente fora das esferas (câmera dominante, inversão preservada dentro); `HandHoldMs=250` em `UpdateFromHandOsc` — frames 0-hand dentro da janela retornam cedo mantendo FingerOn/esqueleto/gestos (padrão Lag CHOP do TouchDesigner).
+- **Verificado:** build Release 0/0, suíte 323/323, app reiniciado (PID 25896).
+
 ### 2026-12-20 — `[IA-devin]` FIX 24.7b: u_finger_video só renderizava com dedo ativo
 
 - **Sintoma:** "como faço para inverter? não aparece imagem da HD User Facing" — a inversão já era o default da 24.7, mas a câmera não aparecia.

@@ -333,7 +333,8 @@ void fingerGlow(inout vec3 col){
     float openR = clamp(1.0 - u_finger_pinch_r, 0.0, 1.0);
     float m = fingerInside(fc, vec2(u_finger_lx,u_finger_ly), openL, u_finger_l_on, ar)
             + fingerInside(fc, vec2(u_finger_rx,u_finger_ry), openR, u_finger_r_on, ar);
-    col = mix(cam, col, clamp(m, 0.0, 1.0));
+    // Shader nunca 100% invisivel: ~22% de presenca fora das esferas.
+    col = mix(cam, col, clamp(max(m, 0.22), 0.0, 1.0));
   }
   col += fingerHand(vec2(u_finger_lx,u_finger_ly), u_finger_ang_l, u_finger_pinch_l, u_finger_l_on, vec3(0.35,0.85,1.0), ar, fc)
        + fingerHand(vec2(u_finger_rx,u_finger_ry), u_finger_ang_r, u_finger_pinch_r, u_finger_r_on, vec3(1.0,0.55,0.15), ar, fc);
