@@ -1282,6 +1282,10 @@ void main()
             {
                 DrawMedia(gl);
                 DrawProgramEffects(gl);
+                // Fase 24.3 — overlay de mãos (esqueleto/satélites): dentro
+                // do passe de conteúdo, então aparece em shader, generativo
+                // e modo só-vídeo (composition FBO -> program out).
+                DrawHandOverlay(gl);
             }
 
             if (compBound)
@@ -2232,6 +2236,8 @@ void main()
         SetShaderUniform(gl, "u_finger_pinch_r", tr?.FingerPinchRightSm ?? 0f);
         SetShaderUniform(gl, "u_finger_ang_l", tr?.FingerAngleLeft ?? 0f);
         SetShaderUniform(gl, "u_finger_ang_r", tr?.FingerAngleRight ?? 0f);
+        // Fase 24.3 — espelho do vídeo dentro do retângulo (tracking.finger_flip).
+        SetShaderUniform(gl, "u_finger_flip", tr?.Settings.FingerFlip == true ? 1f : 0f);
         // u_video: snapshot of the last media layer (same feed generative
         // modes sample) — webcam/NDI/kinect/video all arrive here as the
         // displayed frame, letterboxed. u_video_on flags a live feed.
@@ -2504,7 +2510,7 @@ void main()
             "u_tracking_hand_l", "u_tracking_hand_r", "u_tracking_blobs",
             "u_finger_l_on", "u_finger_r_on", "u_finger_lx", "u_finger_ly",
             "u_finger_rx", "u_finger_ry", "u_finger_pinch_l", "u_finger_pinch_r",
-            "u_finger_ang_l", "u_finger_ang_r",
+            "u_finger_ang_l", "u_finger_ang_r", "u_finger_flip",
             "u_sig_energy", "u_sig_density", "u_sig_speed", "u_sig_coherence", "u_sig_ambient",
             "u_sig_zone[0]", "u_sig_zone[1]", "u_sig_zone[2]",
             "u_sig_zone[3]", "u_sig_zone[4]", "u_sig_zone[5]",
@@ -3001,6 +3007,7 @@ void main()
         SetU("u_finger_pinch_r", tr?.FingerPinchRightSm ?? 0f);
         SetU("u_finger_ang_l", tr?.FingerAngleLeft ?? 0f);
         SetU("u_finger_ang_r", tr?.FingerAngleRight ?? 0f);
+        SetU("u_finger_flip", tr?.Settings.FingerFlip == true ? 1f : 0f);
         var bus = tr?.Bus;
         SetU("u_sig_energy", bus?.EnergyE.Value ?? 0f);
         SetU("u_sig_density", bus?.DensityE.Value ?? 0f);
@@ -3117,7 +3124,7 @@ void main()
                 "u_tracking_hand_l", "u_tracking_hand_r", "u_tracking_blobs",
                 "u_finger_l_on", "u_finger_r_on", "u_finger_lx", "u_finger_ly",
                 "u_finger_rx", "u_finger_ry", "u_finger_pinch_l", "u_finger_pinch_r",
-                "u_finger_ang_l", "u_finger_ang_r",
+                "u_finger_ang_l", "u_finger_ang_r", "u_finger_flip",
                 "u_sig_energy", "u_sig_density", "u_sig_speed", "u_sig_coherence", "u_sig_ambient",
                 "u_seed", "u_scale", "u_speed", "u_trail", "u_detail", "u_color", "u_react", "u_symmetry", "u_prev",
                 "u_video", "u_video_on"
@@ -4637,6 +4644,94 @@ void main()
         var bottom = mask.Polygon.Max(point => point.Y);
         return (Math.Clamp(left, 0, 1), Math.Clamp(top, 0, 1),
             Math.Clamp(right, 0, 1), Math.Clamp(bottom, 0, 1));
+    }
+
+    // ---- Fase 24.3 — overlay de mãos (hand_osc) -------------------------
+    // Esqueleto (21 landmarks, tracking.show_skeleton) + retângulos
+    // satélite nos dedos médio/anelar/mínimo estendidos — o indicador já
+    // tem o retângulo principal com vídeo. Fixed-function GL, coords NDC
+    // com correção de aspecto (unidades de meia-altura, y para cima).
+
+    // Conexões MediaPipe Hands (pulso->ponta por dedo + arco da palma).
+    private static readonly int[] HandBones =
+    {
+        0,1, 1,2, 2,3, 3,4,          // polegar
+        0,5, 5,6, 6,7, 7,8,          // indicador
+        5,9, 9,10, 10,11, 11,12,     // médio
+        9,13, 13,14, 14,15, 15,16,   // anelar
+        13,17, 17,18, 18,19, 19,20,  // mínimo
+        0,17                         // base do mínimo
+    };
+
+    private void DrawHandOverlay(OpenGL gl)
+    {
+        var tr = _tracking;
+        if (tr == null) return;
+        var showSkel = tr.Settings.ShowSkeleton;
+        var skelL = tr.SkeletonLeft; var skelR = tr.SkeletonRight;
+        var satL = tr.SatelliteTipsLeft; var satR = tr.SatelliteTipsRight;
+        if (!showSkel && satL == null && satR == null) return;
+        var ar = ViewportHeight > 0 ? (float)ViewportWidth / ViewportHeight : 1f;
+
+        gl.UseProgram(0);
+        gl.Disable(OpenGL.GL_TEXTURE_2D);
+        gl.MatrixMode(OpenGL.GL_PROJECTION);
+        gl.LoadIdentity();
+        gl.MatrixMode(OpenGL.GL_MODELVIEW);
+        gl.LoadIdentity();
+
+        if (showSkel)
+        {
+            DrawSkeleton(gl, skelL, 0.35f, 0.85f, 1.0f);
+            DrawSkeleton(gl, skelR, 1.0f, 0.55f, 0.15f);
+        }
+        DrawSatellites(gl, satL, tr.SatelliteMaskLeft, ar, 0.35f, 0.85f, 1.0f);
+        DrawSatellites(gl, satR, tr.SatelliteMaskRight, ar, 1.0f, 0.55f, 0.15f);
+        gl.Enable(OpenGL.GL_TEXTURE_2D);
+    }
+
+    private static void DrawSkeleton(OpenGL gl, float[]? skel, float r, float g, float b)
+    {
+        if (skel == null) return;
+        gl.Color(r, g, b, 0.8f);
+        gl.Begin(OpenGL.GL_LINES);
+        for (var i = 0; i < HandBones.Length; i += 2)
+        {
+            var a = HandBones[i] * 2;
+            var c = HandBones[i + 1] * 2;
+            gl.Vertex(skel[a] * 2f - 1f, skel[a + 1] * 2f - 1f);
+            gl.Vertex(skel[c] * 2f - 1f, skel[c + 1] * 2f - 1f);
+        }
+        gl.End();
+    }
+
+    /// <summary>Mini-retângulos rotacionados nas pontas dos dedos
+    /// médio/anelar/mínimo estendidos (sat[i*3..] = x,y,ang y-up; mask bit
+    /// i). Mesma linguagem visual do retângulo principal, ~55% do tamanho.</summary>
+    private static void DrawSatellites(OpenGL gl, float[]? sat, int mask, float ar,
+        float r, float g, float b)
+    {
+        if (sat == null) return;
+        const float hw = 0.030f, hh = 0.016f;
+        for (var f = 0; f < 3; f++)
+        {
+            if (((mask >> f) & 1) == 0) continue;
+            var si = f * 3;
+            var fx = sat[si]; var fy = sat[si + 1]; var ang = sat[si + 2];
+            var c = (float)Math.Cos(ang); var sn = (float)Math.Sin(ang);
+            gl.Color(r * 0.7f, g * 0.7f, b * 0.7f, 0.9f);
+            gl.Begin(OpenGL.GL_QUADS);
+            for (var k = 0; k < 4; k++)
+            {
+                var sx = (k == 1 || k == 2) ? hw : -hw;
+                var sy = k >= 2 ? hh : -hh;
+                var rx = sx * c - sy * sn;
+                var ry = sx * sn + sy * c;
+                gl.Vertex((fx - 0.5f) * 2f + rx * 2f / ar,
+                          (fy - 0.5f) * 2f + ry * 2f);
+            }
+            gl.End();
+        }
     }
 
     private static void DrawAdvancedTestCard(OpenGL gl)

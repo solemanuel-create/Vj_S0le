@@ -60,6 +60,24 @@ public partial class MainWindow
         }
     }
 
+    private void TrackingFlip_Click(object sender, RoutedEventArgs e)
+    {
+        var t = _tracking;
+        if (t == null) return;
+        t.Settings.FingerFlip = !t.Settings.FingerFlip;
+        _project?.MarkDirty("tracking");
+        RefreshTrackingPanel();
+    }
+
+    private void TrackingSkel_Click(object sender, RoutedEventArgs e)
+    {
+        var t = _tracking;
+        if (t == null) return;
+        t.Settings.ShowSkeleton = !t.Settings.ShowSkeleton;
+        _project?.MarkDirty("tracking");
+        RefreshTrackingPanel();
+    }
+
     private void TrackingSmooth_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (_syncingTrackingUi || _tracking == null || TrackingSmoothSlider == null) return;
@@ -88,6 +106,16 @@ public partial class MainWindow
                 TrackingSmoothSlider.Value = Math.Clamp(s.Smoothing, 0.0, 0.95);
                 if (TrackingSmoothText != null)
                     TrackingSmoothText.Text = TrackingSmoothSlider.Value.ToString("0.00", CultureInfo.InvariantCulture);
+            }
+            if (TrackingFlipBtn != null)
+            {
+                TrackingFlipBtn.Style = (Style)FindResource(s.FingerFlip ? "SegBtnOn" : "SegBtn");
+                if (TrackingFlipBtnText != null) TrackingFlipBtnText.Text = s.FingerFlip ? "FLIP ON" : "FLIP";
+            }
+            if (TrackingSkelBtn != null)
+            {
+                TrackingSkelBtn.Style = (Style)FindResource(s.ShowSkeleton ? "SegBtnOn" : "SegBtn");
+                if (TrackingSkelBtnText != null) TrackingSkelBtnText.Text = s.ShowSkeleton ? "SKEL ON" : "SKEL";
             }
         }
         finally { _syncingTrackingUi = false; }

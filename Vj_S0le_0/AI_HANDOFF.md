@@ -8,10 +8,23 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 
 | Campo | Valor |
 |-------|-------|
-| **Data/Sessao** | 2026-12-20 (Fase 24: Hand Tracking via OSC/MediaPipe — fonte `hand_osc`, uniforms `u_finger_*`, glow dedo emissor nos 11 `.fs`; antes: faders globais em todos os efeitos `d200772`) |
+| **Data/Sessao** | 2026-12-20 (Fase 24.3: vídeo nos retângulos de dedo via `u_video`, `finger_flip`, esqueleto `show_skeleton`, satélites por dedo, punho direcional E/D; antes: Fase 24.2 hand tracking funcional `38ce7fe`) |
 | **Fase Atual** | Diagnóstico consolidado em `DIAGNOSTICO_2026-12-18.md`. Software com fases 0-22 mapeadas (FX/Shaders por camada = Fase 23, proposta); pendências P0 (gates físicos) e P1/P2 (código/estrutura). P1-5/P1-10/P1-6/P1-4/P1-8/P1-3 concluídos; **Fase 22 completa** (audio_enabled + sync_offset + playlist_dir). |
 | **Branch/Commits locais** | `main`; commits `[IA-devin]` da rodada: `db64aed`…`db87da7`, `fb9e9a9`, `643e0e5`, `5e1b9ca` + playlist (ver `git log`). Confirme com `git log` antes de continuar. |
 | **Status** | Build Debug+Release 0 avisos/0 erros; suíte **312/312**. `bin/Release` destravado (dotnet.exe elevados mortos via UAC). **WIP do usuário preservado:** `Vj_S0le_0/projects/exemplo-shader-trio-reativo.vjs0le.json` (M) e `Vj_S0le_0/projects/backups/` (??) — não commitar. Seções abaixo são histórico por data; o estado vivo é `git status` + `DIAGNOSTICO_2026-12-18.md`. |
+
+### 2026-12-20 — `[IA-devin]` FASE 24.3: VÍDEO NOS DEDOS + ESQUELETO + GESTOS
+
+- **Pedido:** "dentro dos retângulos apareça o vídeo da HD User Facing + opção inverter; aprimorar sensibilidade agregando os dedos; em modo só vídeo ver o esqueleto das mãos".
+- **Vídeo no retângulo:** `u_video` (snapshot letterboxed da última camada de mídia — a webcam) preenche o interior do retângulo do dedo; borda glow preservada via máscara inset 0.82. `.fs`: função `fingerVideo`/`fingerInsideF` injetada antes do `gl_FragColor` nos 11 arquivos; generativo: `fingerGlow` virou `void fingerGlow(inout vec3 col)` (mix vídeo dentro + glow fora) — **armadilha:** comentário GLSL com `"aspas"` quebra a verbatim string C# (`@"..."`) — usar só ASCII sem aspas dentro das strings GLSL. `depth-fog.fs` ganhou decls `u_video`/`u_video_on`/`u_finger_flip`.
+- **Flip:** `tracking.finger_flip` → `u_finger_flip` (`fuv.x = mix(fc.x, 1-fc.x, flip)`). Botões **FLIP**/**SKEL** no painel TRACKING (`TrackingFlip_Click`/`TrackingSkel_Click` + `SyncTrackingUi`).
+- **Esqueleto:** `tracking.show_skeleton` → `RenderModule.DrawHandOverlay` (fixed-function, NDC com correção de aspecto `ar`) — `HandBones` = 21 conexões MediaPipe; cores por mão iguais aos retângulos.
+- **Satélites:** dedos médio/anelar/mínimo estendidos ganham mini-retângulo rotacionado na própria ponta (`ExtMaskLeft/Right` bitmask em `HandLandmarkCore.Signals`, `FingerTipGL`/`FingerAngle` helpers, cache `_satL/_satR` em `TrackingModule`, `DrawSatellites` no Render). Indicador = retângulo principal.
+- **Gesto direcional:** `ConsumeCycleGesture()` retorna int (-1 ESQ/ant, +1 DIR/prox); `Cycle(int direction=1)` em ShaderModule (rodada reversa último→off→primeiro) e GenerativeModule (`Modes[^1]` ao ligar de off). GlDraw consome a direção.
+- **Sensibilidade:** k das pontas/pinças/ângulos 0.6→0.72.
+- **Pegadinhas:** `float[]?` → `ReadOnlySpan<float>` no `CacheHandVisuals` (warning CS8604); smoke generative `fail` por pointcloud/feedback escuros é PRÉ-EXISTENTE sem Kinect (AI_HANDOFF linha ~81) — validar por `compile ok` ×9.
+- **Verificado:** build Debug 0/0, suíte **321/321** (+3 testes), `compile ok` ×11 `.fs` e ×9 modos.
+- **Pendente:** validação visual do usuário (vídeo no retângulo depende de haver camada de mídia — sem layer `u_video_on=0` e fica só o glow); Kinect como fonte de vídeo nos retângulos (mesmo `u_video`); polegar como 5º satélite (detecção de extensão do polegar é diferente — não implementado).
 
 ### 2026-12-20 — `[IA-devin]` FASE 24: HAND TRACKING via OSC + MediaPipe
 

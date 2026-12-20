@@ -37,6 +37,9 @@ uniform float u_finger_pinch_l;
 uniform float u_finger_pinch_r;
 uniform float u_finger_ang_l;
 uniform float u_finger_ang_r;
+uniform float u_finger_flip;
+uniform sampler2D u_video;
+uniform float u_video_on;
 
 
 vec2 fxKaleido(vec2 p, float seg)
@@ -57,6 +60,31 @@ vec3 fxHue(vec3 c, float a)
 }
 
 vec2 rot2(vec2 p, float a){ float c=cos(a), s=sin(a); return vec2(c*p.x-s*p.y, s*p.x+c*p.y); }
+
+// Fase 24.3 — video da webcam dentro do retangulo do dedo: mesma mascara
+// interna do bloco finger (inset p/ a borda glow continuar visivel).
+// u_video_on < 0.5 = sem camada de midia -> so' o glow de sempre.
+float fingerInsideF(vec2 fc, vec2 fp, float ang, float open, float on, float ar){
+    if (on < 0.5) return 0.0;
+    vec2 d = (fc - fp) * vec2(ar, 1.0);
+    float size = (0.025 + open * 0.15) * 0.82;
+    vec2 rd = rot2(d, -ang);
+    vec2 q = abs(rd) - vec2(size, size * 0.55);
+    float sd = length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0);
+    return 1.0 - smoothstep(-0.006, 0.006, sd);
+}
+void fingerVideo(inout vec3 col){
+    if (u_video_on < 0.5) return;
+    vec2 fc = gl_FragCoord.xy / max(u_resolution, vec2(1.0));
+    float ar = u_resolution.x / max(u_resolution.y, 1.0);
+    float openL = clamp(1.0 - u_finger_pinch_l, 0.0, 1.0);
+    float openR = clamp(1.0 - u_finger_pinch_r, 0.0, 1.0);
+    float m = fingerInsideF(fc, vec2(u_finger_lx,u_finger_ly), u_finger_ang_l, openL, u_finger_l_on, ar)
+            + fingerInsideF(fc, vec2(u_finger_rx,u_finger_ry), u_finger_ang_r, openR, u_finger_r_on, ar);
+    if (m <= 0.001) return;
+    vec2 fuv = vec2(mix(fc.x, 1.0 - fc.x, u_finger_flip), fc.y);
+    col = mix(col, texture2D(u_video, clamp(fuv, 0.001, 0.999)).rgb, clamp(m, 0.0, 1.0) * 0.94);
+}
 
 void main()
 {
@@ -113,6 +141,8 @@ void main()
         col += vec3(0.35, 0.85, 1.00) * (glowL + edgeL);
         col += vec3(1.00, 0.55, 0.15) * (glowR + edgeR);
     }
+
+    fingerVideo(col);
 
     gl_FragColor = vec4(col * fog, u_alpha);
 }

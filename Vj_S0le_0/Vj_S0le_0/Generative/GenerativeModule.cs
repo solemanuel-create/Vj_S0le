@@ -80,18 +80,20 @@ public sealed class GenerativeModule : IModule
         return true;
     }
 
-    public string Cycle()
+    /// <summary>Cicla modos; direction &lt; 0 (Fase 24.3, punho ESQ)
+    /// percorre ao contrário: último modo -> off -> primeiro.</summary>
+    public string Cycle(int direction = 1)
     {
         if (!Enabled || ActiveSource == null)
         {
-            var first = Modes[0];
-            SelectMode(first);
-            return $"generative on {first}";
+            var pick = direction < 0 ? Modes[^1] : Modes[0];
+            SelectMode(pick);
+            return $"generative on {pick}";
         }
 
         var index = Array.IndexOf(Modes, Mode);
-        var next = index + 1;
-        if (next >= Modes.Length || index < 0)
+        var next = index + (direction < 0 ? -1 : 1);
+        if (next < 0 || next >= Modes.Length || index < 0)
         {
             Settings.Enabled = false;
             Revision++;
@@ -236,6 +238,13 @@ uniform float u_finger_pinch_l;
 uniform float u_finger_pinch_r;
 uniform float u_finger_ang_l;
 uniform float u_finger_ang_r;
+// Fase 24.3 — vídeo da webcam dentro do retângulo do dedo (u_video é o
+// snapshot da camada de mídia, letterboxed como na tela) + opção de
+// espelhar. Modos que já declaravam u_video/u_video_on no próprio fonte
+// tiveram a declaração removida — o prelude agora cobre todos.
+uniform sampler2D u_video;
+uniform float u_video_on;
+uniform float u_finger_flip;
 // Sinais v2 (2026-12-16): bandas normalizadas + fase de compasso — os
 // modos generativos tambem recebem; papéis LOW=cor / MID=fragmentação /
 // HI=distorção onde aplicável (contrato visual do projeto).
@@ -299,10 +308,36 @@ vec3 fingerHand(vec2 fp, float ang, float pinch, float on, vec3 col, float ar, v
   acc += col * edge * (0.45 + 0.55 * open);
   return acc;
 }
-vec3 fingerGlow(){
+// Fase 24.3 — mascara interna do retangulo (mesma formula do fingerHand,
+// com leve inset para a borda glow do shader continuar visivel).
+float fingerInside(vec2 fc, vec2 fp, float ang, float open, float on, float ar){
+  if (on < 0.5) return 0.0;
+  vec2 d = (fc - fp) * vec2(ar, 1.0);
+  float size = (0.025 + open * 0.15) * 0.82;
+  vec2 rd = rot2(d, -ang);
+  vec2 q = abs(rd) - vec2(size, size * 0.55);
+  float sd = length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0);
+  return 1.0 - smoothstep(-0.006, 0.006, sd);
+}
+// fingerGlow agora recebe col por referencia: dentro do retangulo o
+// video da webcam (u_video no mesmo ponto de tela — janela no dedo)
+// substitui o fundo; fora continua o glow/borda aditivo de sempre.
+void fingerGlow(inout vec3 col){
   vec2 fc = gl_FragCoord.xy / max(u_resolution, vec2(1.0));
   float ar = u_resolution.x / max(u_resolution.y, 1.0);
-  return fingerHand(vec2(u_finger_lx,u_finger_ly), u_finger_ang_l, u_finger_pinch_l, u_finger_l_on, vec3(0.35,0.85,1.0), ar, fc)
+  if (u_video_on > 0.5)
+  {
+    float openL = clamp(1.0 - u_finger_pinch_l, 0.0, 1.0);
+    float openR = clamp(1.0 - u_finger_pinch_r, 0.0, 1.0);
+    float m = fingerInside(fc, vec2(u_finger_lx,u_finger_ly), u_finger_ang_l, openL, u_finger_l_on, ar)
+            + fingerInside(fc, vec2(u_finger_rx,u_finger_ry), u_finger_ang_r, openR, u_finger_r_on, ar);
+    if (m > 0.001)
+    {
+      vec2 fuv = vec2(mix(fc.x, 1.0 - fc.x, u_finger_flip), fc.y);
+      col = mix(col, texture2D(u_video, clamp(fuv, 0.001, 0.999)).rgb, clamp(m, 0.0, 1.0) * 0.94);
+    }
+  }
+  col += fingerHand(vec2(u_finger_lx,u_finger_ly), u_finger_ang_l, u_finger_pinch_l, u_finger_l_on, vec3(0.35,0.85,1.0), ar, fc)
        + fingerHand(vec2(u_finger_rx,u_finger_ry), u_finger_ang_r, u_finger_pinch_r, u_finger_r_on, vec3(1.0,0.55,0.15), ar, fc);
 }
 ";
@@ -345,7 +380,7 @@ void main(){
   col += R(u_kinect_motion) * 0.12 * vec3(0.4,0.7,1.0) + R(u_kinect_peak) * 0.08 * vec3(1.0,0.6,0.3);
   col += R(u_beat) * 0.12 * vec3(1.0,0.9,0.7) * ridges;
   col *= 0.85 + 0.35*clamp(A()+k_energy()*0.5, 0.0, 1.5);
-  col += fingerGlow();
+  fingerGlow(col);
   gl_FragColor = vec4(clamp(col,0.0,1.0), u_alpha);
 }";
 
@@ -565,14 +600,12 @@ void main(){
   // piso de energia p/ nunca morrer em silencio + vinheta
   col *= 0.78 + 0.32 * clamp(A() + k_energy() * 0.4, 0.0, 1.4);
   col *= 1.0 - smoothstep(0.9, 1.7, length(p0)) * 0.4;
-  col += fingerGlow();
+  fingerGlow(col);
   gl_FragColor = vec4(clamp(col, 0.0, 1.0), u_alpha);
 }";
 
     private const string ParticlesSource = @"#version 120
 " + CommonUniforms + @"
-uniform sampler2D u_video;
-uniform float u_video_on;
 void main(){
   vec2 uv = gl_FragCoord.xy / u_resolution;
   vec2 aspect = vec2(u_resolution.x/u_resolution.y, 1.0);
@@ -617,7 +650,7 @@ void main(){
   col += vec3(1.0,0.92,0.75) * R(u_beat) * 0.45 * (dotp+glow);
   col += pal(u_color+h3, vec3(0.5), vec3(0.5), vec3(1.0,0.7,0.4), vec3(0.3,0.2,0.2)) * glow * 0.6;
   float aout = clamp(dotp + glow*0.6, 0.0, 1.0) * gate * u_alpha;
-  col += fingerGlow();
+  fingerGlow(col);
   gl_FragColor = vec4(clamp(col,0.0,1.4), aout);
 }";
 
@@ -684,7 +717,7 @@ void main(){
   col = mix(col, col*col*(3.0-2.0*col), 0.25); // gentle contrast
   // dithering: quebra o banding das trilhas longas (otimização visual)
   col += (ghash(uv * u_resolution + fract(t) * 91.7) - 0.5) * 0.018;
-  col += fingerGlow();
+  fingerGlow(col);
   gl_FragColor = vec4(clamp(col,0.0,1.0), 1.0);
 }";
 
@@ -771,7 +804,7 @@ void main(){
   float glow=0.75 + R(u_audio_low)*0.45 + R(u_audio_mid)*0.25 + R(u_audio_high)*0.18 + k_energy()*0.5 + R(u_beat)*0.35 + R(u_kinect_peak)*0.25;
   col *= glow;
   col *= 1.0 - smoothstep(0.9,1.6,r)*0.45;
-  col += fingerGlow();
+  fingerGlow(col);
   gl_FragColor=vec4(clamp(col,0.0,1.0),u_alpha);
 }";
 
@@ -786,8 +819,6 @@ void main(){
     // e pipeline Visualz edgeDetect+watercolor.
     private const string RotoscopeSource = @"#version 120
 " + CommonUniforms + @"
-uniform sampler2D u_video;
-uniform float u_video_on;
 float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
 float noise(vec2 p){ vec2 i=floor(p); vec2 f=fract(p); vec2 u=f*f*(3.0-2.0*f);
   return mix(mix(hash(i),hash(i+vec2(1,0)),u.x), mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),u.x), u.y); }
@@ -894,7 +925,7 @@ void main(){
   col += drops * pal(u_color+0.2+R(u_audio_mid)*0.2 + lowC*0.1, vec3(0.6,0.35,0.25), vec3(0.3,0.25,0.2), vec3(1.0,1.0,0.6), vec3(0.0,0.15,0.1)) * 0.35;
   col += grain;
   col *= 0.96 - 0.10*length(p)*0.4;
-  col += fingerGlow();
+  fingerGlow(col);
   gl_FragColor = vec4(clamp(col,0.0,1.0), u_alpha);
 }";
 
@@ -939,7 +970,7 @@ void main(){
   col += grid*0.03*(0.5+zone);
   col += silhouette*mix(cA,cB,0.3)*(0.35+energy*0.5);
   col += R(u_kinect_peak) * 0.08 * vec3(0.6,0.9,1.0);
-  col += fingerGlow();
+  fingerGlow(col);
   gl_FragColor = vec4(clamp(col,0.0,1.0), u_alpha);
 }";
 
@@ -972,7 +1003,7 @@ void main(){
   col += R(u_beat)*0.15*ridge*vec3(1.0,0.9,0.8);
   float vig = 1.0 - smoothstep(0.6, 1.5, length(p)*0.8);
   col *= 0.45 + 0.55*vig;
-  col += fingerGlow();
+  fingerGlow(col);
   gl_FragColor = vec4(clamp(col,0.0,1.0), u_alpha);
 }";
 
@@ -1054,7 +1085,7 @@ void main(){
   float inten = disk * depthFade * (0.55 + 0.75*nearBoost) * (0.6 + 0.5*h1);
   col += pcol * inten * (0.7 + 0.6*R(u_audio_high));
   col += pcol * R(u_beat) * disk * depthFade * 0.5;
-  col += fingerGlow();
+  fingerGlow(col);
 
   gl_FragColor = vec4(clamp(col,0.0,1.3),
       clamp(disk*depthFade*u_alpha*0.9 + neb*0.05*u_alpha, 0.0, 1.0));

@@ -1319,6 +1319,16 @@
                                             <ComboBoxItem Content="midi ch 15" Tag="14"/>
                                             <ComboBoxItem Content="midi ch 16" Tag="15"/>
                                         </ComboBox>
+                                        <Button x:Name="TrackingFlipBtn" Style="{StaticResource SegBtn}" Padding="8,2" Margin="6,0,0,0"
+                                                Click="TrackingFlip_Click"
+                                                ToolTip="Fase 24.3: espelha o vídeo da webcam dentro dos retângulos de dedo (hand: osc)">
+                                            <TextBlock x:Name="TrackingFlipBtnText" Text="FLIP" FontSize="12" FontWeight="Bold"/>
+                                        </Button>
+                                        <Button x:Name="TrackingSkelBtn" Style="{StaticResource SegBtn}" Padding="8,2" Margin="6,0,0,0"
+                                                Click="TrackingSkel_Click"
+                                                ToolTip="Fase 24.3: mostra o esqueleto das mãos (21 landmarks) por cima do vídeo — útil em modo só-vídeo">
+                                            <TextBlock x:Name="TrackingSkelBtnText" Text="SKEL" FontSize="12" FontWeight="Bold"/>
+                                        </Button>
                                     </StackPanel>
                                     <DockPanel Margin="0,5,0,0">
                                         <TextBlock Text="SMOOTH" Style="{StaticResource Mono}" FontSize="12"

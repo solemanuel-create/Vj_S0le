@@ -64,14 +64,15 @@ public partial class MainWindow
         FeedLtcDemo(dt);
         FeedLocalAudio(dt);
         _modules.UpdateAll(dt);
-        // Gesto punho (hand_osc): cicla o programa ativo — shader da
-        // biblioteca se ligado, senao o modo generativo.
-        if (_tracking?.ConsumeCycleGesture() == true)
+        // Gesto punho direcional (hand_osc, Fase 24.3): punho DIR =
+        // próximo shader/modo, punho ESQ = anterior.
+        var gestureDir = _tracking?.ConsumeCycleGesture() ?? 0;
+        if (gestureDir != 0)
         {
-            var cycled = _shader is { Enabled: true } ? _shader.Cycle()
-                       : _generative is { Enabled: true } ? _generative.Cycle()
+            var cycled = _shader is { Enabled: true } ? _shader.Cycle(gestureDir)
+                       : _generative is { Enabled: true } ? _generative.Cycle(gestureDir)
                        : "nada ativo";
-            StatusText.Text = "Status: gesto punho -> " + cycled;
+            StatusText.Text = $"Status: gesto punho {(gestureDir > 0 ? "R->prox" : "L->ant")} -> " + cycled;
         }
         var renderSw = System.Diagnostics.Stopwatch.StartNew();
         _modules.RenderAll();

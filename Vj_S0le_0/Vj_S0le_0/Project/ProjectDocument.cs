@@ -771,6 +771,17 @@ public sealed class TrackingSettings
     /// body motion to synth/VJ params without touching code.</summary>
     [JsonPropertyName("midi_channel")]
     public int MidiChannel { get; set; } = -1;
+
+    /// <summary>Fase 24.3 — espelha o vídeo da webcam dentro dos retângulos
+    /// de dedo (u_finger_flip nos shaders/generativo). OFF = imagem direta.</summary>
+    [JsonPropertyName("finger_flip")]
+    public bool FingerFlip { get; set; }
+
+    /// <summary>Fase 24.3 — desenha o esqueleto das mãos (21 landmarks,
+    /// linhas GL) por cima do vídeo/shaders quando a fonte é hand_osc.
+    /// Útil em modo só-vídeo para ver o que o MediaPipe está vendo.</summary>
+    [JsonPropertyName("show_skeleton")]
+    public bool ShowSkeleton { get; set; }
 }
 
 /// <summary>
