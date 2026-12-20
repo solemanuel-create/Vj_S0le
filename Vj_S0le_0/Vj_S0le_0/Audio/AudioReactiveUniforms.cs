@@ -39,6 +39,17 @@ public static class AudioReactiveUniforms
     /// frequency bins from 30 Hz to 20 kHz.</summary>
     public const int LogBandCount = 12;
 
+    /// <summary>
+    /// Ajuste de palco medido em 2026-12-20 com a guitarra no Studio 24c
+    /// (gain=3, FFT 2048): LOW 0,12x, MID 0,48x, HIGH 0,45x. Aplicado pelo
+    /// AudioModule às bandas antes do gate/auto-range e do Compute. A soma da
+    /// energia dos bins da banda LOW passava de 1 (p90=1,78), saturando o
+    /// boost em 1,0 e apagando a dinâmica do `u_audio_symmetry`. Estes trims
+    /// centralizam p10..p90 nas janelas calibradas de `audio-trio-reactive.fs`
+    /// sem alterar as curvas de boost nem o contrato dos uniforms.
+    /// </summary>
+    public static readonly float[] CalibrationTrim = { 0.12f, 0.48f, 0.45f };
+
     /// <summary>Perceptual boost on the Low band so bass notes have visible
     /// impact on `u_audio_symmetry` even on quiet input (guitar body, kick
     /// in sparse mixes). pow(0.6) lifts small values, ×1.5 pushes the result

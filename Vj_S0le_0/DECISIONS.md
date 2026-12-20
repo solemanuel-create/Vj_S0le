@@ -2167,3 +2167,17 @@ Renderizar uma imagem estática de 160×90 por shader em FBO compartilhado, com 
 **Consequências:** `ROADMAP.md`, `AI_HANDOFF.md`, `CHANGELOG.md` e `PHYSICAL_GATES.md` passam a refletir o estado escolhido. Revalidação software do Gate A em 2026-12-20: `program-out on \\.\DISPLAY5 1920x1080`, `p50_ms=12,62:p95_ms=24,50:samples=940`, `fps_avg=30,91`, `app_exit=0`, `shutdown clean`, sem `ERROR`/Fatal. O PresentMon local encerrou com `exit=1` e não gerou CSV; não houve elevação de privilégio sem autorização.
 
 **Status:** Aceito.
+
+## 2026-12-20 — Guitarra fraca no Studio 24c: ganho de análise, piso monotônico e trims por banda
+
+**Contexto:** o artista tocou guitarra na entrada 1 do Studio 24c com o ganho físico baixo e os shaders não reagiam. A sonda isolada media `CH0 rms≈0,000083 / pico≈0,000385`; com o AGC anterior (`want=0,18/rms`, teto `6×`) o sinal amplificado ficava em `~0,0005`, abaixo dos pisos visuais dos shaders. `Settings.Gain=3` só alimentava o overlay. O artista rejeitou nova investigação de hardware/LEDs: a correção deve ser de software, restrita a vídeo/áudio.
+
+**Decisão:** (1) `AudioInputGain` passa a medir o bloco cru, aplica `Settings.Gain` à análise e permite até `4096×` com piso absoluto `1e-5`, guarda de pico `0,95` e suavização preservada (`0,03` por bloco); o LTC continua vendo o sinal original. (2) O piso de ruído é mínimo monotônico (`min(floor, rms)`): entradas mais silenciosas o reduzem; notas sustentadas nunca o elevam. (3) Sonda de equalização com 5157 blocos/30 s (WASAPI, FFT 2048 idêntica ao app, CH0) mostrou LOW com uniforme saturado em 1,0 por 99% do tempo porque a soma de energia dos bins passava de 1 (`p90=1,78`); MID 74% e HIGH 81% dentro das janelas. Aplicados trims `LOW 0,12× / MID 0,48× / HIGH 0,45×` em `AudioReactiveUniforms.CalibrationTrim`, depois do gate e antes do auto-range/Compute.
+
+**Alternativas rejeitadas:** (a) continuar no ganho físico — o artista já girou o knob e o sinal medido não mudou, além de ser domínio de hardware; (b) elevar o piso durante execução como no protótipo — com ~86 blocos/s ele convergia para o RMS da nota em ~10 s e zerava a sensibilidade; (c) normalizar a energia por número de bins e recalibrar todos os shaders de uma vez — mais correto estruturalmente, mas mudaria o significado de todas as bandas para todas as fontes e o show validado; fica como proposta; (d) alterar as janelas dos shaders — o artista pediu equalizar as bandas, não mudar o contrato visual.
+
+**Trade-offs:** os trims são calibração de palco para esta guitarra/interface/gain, não constants universais; outra fonte pode exigir valores diferentes. As curvas `pow(0,6)×1,5` e o conjunto completo de uniforms (`u_audio_symmetry/scale/speed/burst/amp/hue/bands[12]`) permanecem intactos. O piso monotônico pode ficar baixo após um silêncio, mas `DesiredGain` compara o nível do bloco contra `max(floor, 1e-5)×1,5`, impedindo que rumor vire energia visual.
+
+**Consequências:** `AudioInputGainTests`, `AudioReactiveCalibrationTests` e `AudioReactiveUniformTests` cobrem ganho, piso, guarda de pico e janelas; suíte Release 312/312, build 0/0. Sonda de confirmação (25 s, 4298 blocos): LOW 100%, MID 99%, HIGH 96% dentro das janelas. Nenhum shader, DMX/Art-Net, render, projeto aprovado ou arquivo de iluminação foi tocado. Validação visual no projetor segue com o artista. Fontes em `REFERENCES.md`.
+
+**Status:** Aceito (validação visual pendente).

@@ -113,7 +113,7 @@ public sealed class AudioModule : IModule
     private float _onsetPulse;
     private bool _onsetThisBlock;
     private float _agcGain = 1f;
-    private const float AgcTargetRms = 0.18f;
+    private float _agcFloor = AudioInputGain.AbsoluteFloor;
     private float _pitchHz;
     private float _pitchConf;
     private int _pitchSkip;
@@ -257,16 +257,47 @@ public sealed class AudioModule : IModule
 
         if (block != null)
         {
-            // Auto-gain: normaliza o nivel antes da analise (PCM nao e
-            // reproduzido, entao ganho aqui so afeta metricas/uniforms).
+            // Ganho de entrada: mede o bloco CRU (sem realimentar o AGC),
+            // estima o piso de ruido e normaliza mesmo instrumentos fracos.
+            // Settings.Gain passa a alimentar a analise — antes so afetava
+            // o overlay — e o limite por pico evita clipping no FFT.
+            float rawRms = 0f;
+            float rawPeak = 0f;
+            for (var i = 0; i < count; i++)
+            {
+                var sample = block[i];
+                rawRms += sample * sample;
+                var abs = Math.Abs(sample);
+                if (abs > rawPeak) rawPeak = abs;
+            }
+            rawRms = count > 0 ? MathF.Sqrt(rawRms / count) : 0f;
+
+            var userGain = Math.Clamp((float)Settings.Gain, 0.1f, 10f);
+            float applyGain;
             if (Settings.AutoGain)
             {
-                var cur = Math.Max(_rms, 1e-4f);
-                var want = Math.Clamp(AgcTargetRms / cur, 0.25f, 6f);
+                _agcFloor = AudioInputGain.NextNoiseFloor(_agcFloor, rawRms);
+                var want = AudioInputGain.DesiredGain(rawRms, rawPeak, _agcFloor, Settings.Gain);
+                // Suavização original (0.03 por bloco), preservada: só o
+                // piso de ruído foi simplificado para mínimo monotônico.
                 _agcGain += (want - _agcGain) * 0.03f;
+                applyGain = _agcGain;
             }
-            if (Math.Abs(_agcGain - 1f) > 1e-4f)
-                for (var i = 0; i < count; i++) block[i] *= _agcGain;
+            else
+            {
+                _agcGain = 1f;
+                applyGain = userGain;
+            }
+
+            // LTC continua vendo o sinal de entrada original: timecode e'
+            // referencia de tempo, nao deve ser reforcado pelo AGC visual.
+            var ltcBlock = block;
+            if (Math.Abs(applyGain - 1f) > 1e-4f)
+            {
+                ltcBlock = new float[count];
+                Array.Copy(block, ltcBlock, count);
+                for (var i = 0; i < count; i++) block[i] *= applyGain;
+            }
 
             AppendAnalysis(block, count);
             Analyze();
@@ -278,7 +309,7 @@ public sealed class AudioModule : IModule
             _onsetPulse *= MathF.Exp(-(float)Math.Max(0, deltaTime) * 9f);
             if (_onsetThisBlock) { _onsetPulse = 1f; _onsetThisBlock = false; }
             TickCalibration(deltaTime);
-            _ltc.Feed(block);
+            _ltc.Feed(ltcBlock);
             if (_ltc.LastFrameSample != _ltcEmittedSample && _ltc.LastFrame != null)
             {
                 _ltcEmittedSample = _ltc.LastFrameSample;
@@ -304,6 +335,13 @@ public sealed class AudioModule : IModule
             for (var i = 0; i < _bands.Length; i++) _bands[i] *= g;
         }
 
+        // Equalização de palco (2026-12-20): trims medidos com a guitarra no
+        // Studio 24c. Aplicados depois do gate para não alterar o limiar, e
+        // antes do auto-range/Compute para que todos os consumidores vejam a
+        // mesma banda calibrada. As curvas de boost ficam intactas.
+        for (var i = 0; i < _bands.Length; i++)
+            _bands[i] = Math.Clamp(_bands[i] * AudioReactiveUniforms.CalibrationTrim[i], 0f, 1f);
+
         // Auto-range das bandas (depois do gate: e' o valor que o shader ve)
         // e fase de compasso (so com BPM confiavel).
         UpdateBandRanges();
@@ -315,7 +353,7 @@ public sealed class AudioModule : IModule
         if (_levelLogMs >= 5000)
         {
             _levelLogMs = 0;
-            _logger.Debug($"[Audio] level rms={_rms:F3} lo={_bands[0]:F3} mid={_bands[1]:F3} hi={_bands[2]:F3} onsets={OnsetCount} bpm={_bpm:F0}");
+            _logger.Debug($"[Audio] level rms={_rms:F3} lo={_bands[0]:F3} mid={_bands[1]:F3} hi={_bands[2]:F3} onsets={OnsetCount} bpm={_bpm:F0} agc={_agcGain:F1} floor={_agcFloor:F5}");
         }
         for (var i = 0; i < LogBandCount; i++)
             _logBands[i] = k * _logBands[i] + (1f - k) * _rawLogBands[i];
