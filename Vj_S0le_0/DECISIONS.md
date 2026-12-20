@@ -2282,3 +2282,17 @@ Renderizar uma imagem estática de 160×90 por shader em FBO compartilhado, com 
 **Consequências:** `FingerModeContractTests` (3) + sanitize test congelam o contrato; `ShaderUniformContractTests` já cobre registro/escrita do novo uniform. Default `glow` = zero mudança visual para projetos existentes.
 
 **Status:** Aceito — pendente validação visual do usuário nos 3 modos.
+
+## 2026-12-20 — Hand tracking 640×480 + mmap versionado + min_tracking 0.4
+
+**Contexto:** "só reconhece uma mão" + pedido de sonda. Diagnóstico: o frame forwarding publicava 320×240 — o palm detector do MediaPipe trabalha em ~192×192 e a segunda mão (menor/distante) perdia resolução; `min_tracking=0.5` descartava a presença menor da 2ª mão em silêncio.
+
+**Decisão:** (a) `HandFwW/H` → 640×480 (mesma fonte, downsample por blocos — custo CPU igual, payload ~230→900 KB); (b) **nome do mmap versionado com as dimensões** `Local\VjSoleHandFrames_640x480` nos dois lados — sem isso, um processo antigo com 320×240 criaria o objeto e o `CreateOrOpen` do app abriria o mapa stale (incidente real documentado: Python novo pedia ~900 KB num objeto de ~230 KB → WinError 5 → tracking morto); (c) `min_tracking` default 0.5→0.4 no sidecar; (d) orbe raio 0.034→0.052 nos 11 `.fs`; (e) log throttled `hands=N [labels]` no sidecar como sonda permanente.
+
+**Alternativas rejeitadas:** (a) 1280×720 — payload ~3.6 MB/frame a 30 Hz e downsample proporcional; 640×480 já dobra a área útil e o detector não usa mais que ~256px por eixo internamente; (b) persistência temporal de detecção no sidecar (hold-last-hand) — lida na fase revertida; o flicker residual é limitação do modelo, não do pipeline; (c) baixar `min_detection` — o gargalo era tracking/presença, não detecção inicial.
+
+**Trade-offs:** +~670 KB de payload mmap (irrelevante em memória partilhada local); orbe maior pode cobrir mais do shader em telas pequenas — raio continua modulável por pinch; `min_tracking` 0.4 pode deixar landmarks "fantasmas" curtos quando a mão sai de cena — mitigado pelo decay de 750 ms do app.
+
+**Consequências:** app e sidecar **precisam estar na mesma versão** (o nome do mapa mudou — versões mistas simplesmente não se veem, falha limpa em "waiting" em vez de crash). Sonda `hands=N` permite diagnóstico sem instrumentação extra.
+
+**Status:** Aceito — pendente confirmação visual de `hands=2`.

@@ -203,8 +203,8 @@ void main()
         else
         {
             // Orbe/portal: raio encolhe com o pinch (pinch=1 = controle fechado).
-            float radL = (0.034 - 0.013 * u_finger_pinch_l) * (0.92 + 0.08 * pulse);
-            float radR = (0.034 - 0.013 * u_finger_pinch_r) * (0.92 + 0.08 * pulse);
+            float radL = (0.052 - 0.020 * u_finger_pinch_l) * (0.92 + 0.08 * pulse);
+            float radR = (0.052 - 0.020 * u_finger_pinch_r) * (0.92 + 0.08 * pulse);
             float aaL = max(fwidth(dL) * 0.75, 0.0015);
             float aaR = max(fwidth(dR) * 0.75, 0.0015);
             float mL = u_finger_l_on * smoothstep(radL + aaL, radL - aaL, dL);

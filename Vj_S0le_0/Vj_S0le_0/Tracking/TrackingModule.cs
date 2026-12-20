@@ -75,13 +75,18 @@ public sealed class TrackingModule : IModule
     // hand_osc frame forwarding: o app é dono da câmera (webcam:* já é
     // single-owner via MediaModule — a mesma fonte alimenta layers de
     // câmera). O sidecar Python NÃO abre a webcam (UVC é exclusivo): ele
-    // lê frames prontos do MemoryMappedFile Local\VjSoleHandFrames —
-    // header 16B (magic 'HSF1', w, h, seq int32) + payload BGR 320x240.
-    private const int HandFwW = 320;
-    private const int HandFwH = 240;
+    // lê frames prontos do MemoryMappedFile Local\VjSoleHandFrames_640x480 —
+    // header 16B (magic 'HSF1', w, h, seq int32) + payload BGR 640x480.
+    // 640x480 (era 320x240): o detector de palma do MediaPipe trabalha em
+    // ~192x192 — a 320x240 a segunda mao (menor/distante) perdia resolucao
+    // e nao era detectada. Nome versionado com as dimensoes: um processo
+    // antigo com outro tamanho criaria o objeto stale e o CreateOrOpen
+    // abriria o mapa errado (incidente real — WinError 5 no sidecar).
+    private const int HandFwW = 640;
+    private const int HandFwH = 480;
     private const int HandFwPayload = HandFwW * HandFwH * 3;
     private const int HandFwHeader = 16;
-    private const string HandFwMapName = @"Local\VjSoleHandFrames";
+    private const string HandFwMapName = @"Local\VjSoleHandFrames_640x480";
     private const double HandFwInterval = 1.0 / 30.0;
     private MemoryMappedFile? _handFwMmf;
     private MemoryMappedViewAccessor? _handFwView;
@@ -625,11 +630,11 @@ public sealed class TrackingModule : IModule
             HandFwHeader + HandFwPayload);
         _handFwView = _handFwMmf.CreateViewAccessor(0,
             HandFwHeader + HandFwPayload, MemoryMappedFileAccess.ReadWrite);
-        _logger.Info("[Tracking] hand frame mmap ready Local\\VjSoleHandFrames");
+        _logger.Info("[Tracking] hand frame mmap ready " + HandFwMapName);
         return _handFwView;
     }
 
-    /// <summary>BGRA -> BGR 320x240 por média de blocos (mesmo padrão do
+    /// <summary>BGRA -> BGR 640x480 por média de blocos (mesmo padrão do
     /// DownsampleToGrey, mas mantendo cor para o MediaPipe).</summary>
     private static void DownsampleBgraToBgr(byte[] px, int w, int h, byte[] dst)
     {

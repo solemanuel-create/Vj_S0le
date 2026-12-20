@@ -5,7 +5,7 @@ Dois modos de entrada de video:
 
   --source app (DEFAULT): le frames do MemoryMappedFile
       Local\\VjSoleHandFrames que o APP publica (header 16B:
-      magic 'HSF1' + w + h + seq int32, payload BGR 320x240).
+      magic 'HSF1' + w + h + seq int32, payload BGR 640x480).
       Vantagem: o app continua dono da camera — a layer webcam:*/camera
       pode mostrar a imagem E o tracking funciona ao mesmo tempo.
       Requer o app aberto com tracking fonte "hand: osc".
@@ -60,8 +60,8 @@ DEFAULT_MODEL = (Path(os.environ.get("LOCALAPPDATA", Path.home()))
                  / "VjSole0" / "hand_landmarker.task")
 
 # Contrato do mmap publicado pelo TrackingModule (TrackingModule.cs).
-MMAP_NAME = r"Local\VjSoleHandFrames"
-MMAP_W, MMAP_H = 320, 240
+MMAP_NAME = r"Local\VjSoleHandFrames_640x480"
+MMAP_W, MMAP_H = 640, 480
 MMAP_HEADER = 16
 MMAP_SIZE = MMAP_HEADER + MMAP_W * MMAP_H * 3
 MMAP_MAGIC = 0x31465348  # 'HSF1'
@@ -128,7 +128,9 @@ def main() -> int:
                     help="espelha x (quando a preview e' espelhada)")
     ap.add_argument("--model", default=str(DEFAULT_MODEL))
     ap.add_argument("--min-detection", type=float, default=0.5)
-    ap.add_argument("--min-tracking", type=float, default=0.5)
+    # 0.4 (era 0.5): a segunda mao costuma ter presenca menor — 0.5 a
+    # descartava em silencio e so' uma esfera aparecia (Fase 24.6).
+    ap.add_argument("--min-tracking", type=float, default=0.4)
     args = ap.parse_args()
 
     model_path = ensure_model(Path(args.model))
@@ -164,6 +166,7 @@ def main() -> int:
 
     buf_l = [0.0] * PER_HAND
     buf_r = [0.0] * PER_HAND
+    last_log = 0.0
     period = 1.0 / max(1, args.fps)
     t_start = time.perf_counter()
 
@@ -181,6 +184,7 @@ def main() -> int:
 
             n_hands = 0
             has_l = has_r = 0
+            labels = []
             if result.hand_landmarks:
                 # mediapipe 0.10.x: hand_landmarks = lista de listas de
                 # NormalizedLandmark (ja' e' a lista de 21 pontos — sem
@@ -189,7 +193,8 @@ def main() -> int:
                 handed_list = result.handedness or []
                 for hi, hand_lm in enumerate(result.hand_landmarks):
                     handed = handed_list[hi] if hi < len(handed_list) else []
-                    label = handed[0].category_name if handed else ""
+                    label = handed[0].category_name if handed else "?"
+                    labels.append(label)
                     buf = buf_l if label == "Left" else buf_r
                     for i, pt in enumerate(hand_lm[:N_LM]):
                         x = 1.0 - pt.x if args.mirror else pt.x
@@ -205,6 +210,10 @@ def main() -> int:
                     buf_l = [0.0] * PER_HAND
                 if not has_r:
                     buf_r = [0.0] * PER_HAND
+            # sonda throttled: mostra o que o detector esta vendo de fato
+            if t0 - last_log >= 2.0:
+                last_log = t0
+                print(f"[hand_track_osc] hands={n_hands} {labels}", flush=True)
 
             send(([float(n_hands), float(has_l), float(has_r)]
                   + buf_l + buf_r))
