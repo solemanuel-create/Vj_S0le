@@ -96,8 +96,9 @@ float fingerInsideF(vec2 fc, vec2 fp, float ang, float open, float on, float ar)
     vec2 d = (fc - fp) * vec2(ar, 1.0);
     float size = (0.025 + open * 0.15) * 0.82;
     vec2 rd = rot2(d, -ang);
-    vec2 q = abs(rd) - vec2(size, size * 0.55);
-    float sd = length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0);
+    float cr = min(size * 0.30, 0.010);
+    vec2 q = abs(rd) - vec2(size, size * 0.55) + cr;
+    float sd = length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - cr;
     return 1.0 - smoothstep(-0.006, 0.006, sd);
 }
 void fingerVideo(inout vec3 col){

@@ -13,6 +13,15 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 | **Branch/Commits locais** | `main`; commits `[IA-devin]` da rodada: `db64aed`…`db87da7`, `fb9e9a9`, `643e0e5`, `5e1b9ca` + playlist (ver `git log`). Confirme com `git log` antes de continuar. |
 | **Status** | Build Debug+Release 0 avisos/0 erros; suíte **323/323** (Debug e Release). Zumbi PID 27224 eliminado em 2026-12-20 — `bin/Release` livre. **WIP do usuário preservado:** `Vj_S0le_0/projects/exemplo-shader-trio-reativo.vjs0le.json` (M) e `Vj_S0le_0/projects/backups/` (??) — não commitar. Seções abaixo são histórico por data; o estado vivo é `git status` + `DIAGNOSTICO_2026-12-18.md`. |
 
+### 2026-12-20 — `[IA-devin]` FASE 24.6: ESQUELETO PONTO+LINHA, RETÂNGULO ARREDONDADO, 640×480
+
+- **Pedidos:** "esqueleto de ponto e linhas só no vídeo HD User Facing; shaders ligados → esqueleto some e ficam os retângulos; otimizar/polir o efeito dentro dos retângulos; tracking às vezes só reconhece uma mão".
+- **Esqueleto:** gate `ShowSkeleton && !fxActive` da 24.4 já garante "só câmera" (SkeletonLeft/Right só existem com `hand_osc`). Adicionado `GL_POINTS` 5px nos 21 landmarks em `DrawSkeleton` (`gl.PointSize(5)` → `1` depois).
+- **Polish retângulo:** SDF `fingerInside`/`fingerInsideF` virou rounded-box (`cr = min(size*0.30, 0.010)`) nos 11 `.fs` + generativo — cantos arredondados proporcionais à abertura.
+- **2 mãos:** mmap do frame forwarding 320×240→**640×480** (`HandFwW/H` em TrackingModule + `MMAP_W/H` no `hand_track_osc.py`). Custo equivalente: `DownsampleBgraToBgr` lê cada pixel da fonte 1×; só o payload mmap cresce (~230 KB→~900 KB). **Atenção:** sidecar e app precisam estar na MESMA versão — rodar `hand_track_osc.py` antigo com app novo (ou vice-versa) faz o Python rejeitar o frame (`w/h` divergem) e o tracking morre em `waiting`.
+- **Verificado:** build Debug 0/0, suíte **323/323**. Push `8d1069f..2d85010` + este commit.
+- **Pendente:** validação visual (esqueleto c/ pontos, cantos arredondados, 2 mãos simultâneas); Release rebuild com app fechado.
+
 ### 2026-12-20 — `[IA-devin]` FASE 24.5: MIRROR DO TRACKING + VÍDEO GARANTIDO NO RETÂNGULO
 
 - **Pedidos:** "o vídeo da HD User Facing deve aparecer dentro do retângulo" + "opção para inverter toda a opção de handtracking". O bug aberto da 24.4 ("vídeo não aparece no retângulo") tinha causa raiz: o retângulo amostrava `u_video` = **última layer desenhada** — se não era a câmera, não havia vídeo.

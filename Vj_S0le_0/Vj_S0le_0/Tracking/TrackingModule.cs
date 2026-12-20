@@ -98,9 +98,13 @@ public sealed class TrackingModule : IModule
     // single-owner via MediaModule — a mesma fonte alimenta layers de
     // câmera). O sidecar Python NÃO abre a webcam (UVC é exclusivo): ele
     // lê frames prontos do MemoryMappedFile Local\VjSoleHandFrames —
-    // header 16B (magic 'HSF1', w, h, seq int32) + payload BGR 320x240.
-    private const int HandFwW = 320;
-    private const int HandFwH = 240;
+    // header 16B (magic 'HSF1', w, h, seq int32) + payload BGR.
+    // Fase 24.6: 320x240 -> 640x480 — a 320x240 o MediaPipe perdia a 2ª
+    // mão (mãos pequenas/distantes); 640x480 melhora o recall de 2 mãos
+    // com custo CPU equivalente (o downsample lê cada pixel da fonte 1x
+    // independente da resolução de saída).
+    private const int HandFwW = 640;
+    private const int HandFwH = 480;
     private const int HandFwPayload = HandFwW * HandFwH * 3;
     private const int HandFwHeader = 16;
     private const string HandFwMapName = @"Local\VjSoleHandFrames";
@@ -716,7 +720,7 @@ public sealed class TrackingModule : IModule
         return _handFwView;
     }
 
-    /// <summary>BGRA -> BGR 320x240 por média de blocos (mesmo padrão do
+    /// <summary>BGRA -> BGR 640x480 por média de blocos (mesmo padrão do
     /// DownsampleToGrey, mas mantendo cor para o MediaPipe).</summary>
     private static void DownsampleBgraToBgr(byte[] px, int w, int h, byte[] dst)
     {

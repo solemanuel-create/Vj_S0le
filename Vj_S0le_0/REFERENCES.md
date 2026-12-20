@@ -2015,3 +2015,12 @@ Pedido: replicar o efeito do vídeo "Finger Tracking TouchDesigner VFX" (nichola
 |---|---|---|---|
 | **MediaPipe PR #6340 — selfieMode p/ tasks-vision** | GitHub/PR | Convenção oficial do espelhamento: landmark `x` normalizado vira `x' = 1 - x` quando a prévia é espelhada (selfie); issue #5900 documenta que handedness inverte se a IMAGEM for espelhada — por isso espelhamos só as coordenadas no consumo, mantendo os rótulos ESQ/DIR do detector. | https://github.com/google-ai-edge/mediapipe/pull/6340 , https://github.com/google-ai-edge/mediapipe/issues/5900 |
 | **MediaPipe Hand Landmarker docs** | Documentação | "Left and Right handedness correspond to the subject's hands, not the viewer" — confirma que o rótulo não deve trocar com o espelho de tela. | https://developers.google.com/edge/mediapipe/solutions/vision/hand_landmarker |
+
+## 🖐️ Fase 24.6 — esqueleto ponto+linha, cantos arredondados, 640×480 p/ 2 mãos (2026-12-20)
+
+| Fonte | Tipo | O que foi observado | Link |
+|---|---|---|---|
+| **MediaPipe Hand Landmarker (tasks-vision)** | Documentação | Pipeline em 2 estágios: detector de palma (~192×192) → 21 landmarks por mão; `numHands` até 2. O detector de palma é o gargalo de recall — quanto mais pixels a mão ocupa na entrada, maior a chance de detecção, justificando subir o frame de 320×240 para 640×480. | https://developers.google.com/edge/mediapipe/solutions/vision/hand_landmarker |
+| **Seeed Studio wiki — MediaPipe no reCamera** | Port real-world | Confirma que o palm model exige input ~192×192 e que o pipeline faz letterbox interno; pipeline real usa frames 640×480 para tracking — mesma ordem de grandeza adotada aqui. | https://wiki.seeedstudio.com/recamera_hand_gesture/ |
+| **TouchDesigner / MediaPipe Hands visualização** | Convenção VJ | Esqueleto de tracking nos VJs mostra joints (pontos) + bones (linhas) — os 21 landmarks como pontos pequenos + conexões, não só linhas. | (convenção observada nos projetos de referência; sem link único) |
+| **SDF rounded-box (iq)** | Técnica GLSL | `d = length(max(abs(p)-b+cr,0)) + min(max(q.x,q.y),0) - cr` é a forma padrão de cantos arredondados em SDF — aplicada em `fingerInside`/`fingerInsideF`. | https://iquilezles.org/articles/distfunctions2d/ |

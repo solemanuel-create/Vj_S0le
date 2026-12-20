@@ -4887,6 +4887,17 @@ void main()
             gl.Vertex(skel[c] * 2f - 1f, skel[c + 1] * 2f - 1f);
         }
         gl.End();
+        // Fase 24.6 — esqueleto "ponto e linha": marcador em cada um dos 21
+        // landmarks (o MediaPipe desenha joints+bones do mesmo jeito).
+        gl.PointSize(5f);
+        gl.Begin(OpenGL.GL_POINTS);
+        for (var lm = 0; lm < Tracking.HandLandmarkCore.LandmarkCount; lm++)
+        {
+            var i = lm * 2;
+            gl.Vertex(skel[i] * 2f - 1f, skel[i + 1] * 2f - 1f);
+        }
+        gl.End();
+        gl.PointSize(1f);
     }
 
     /// <summary>Mini-retângulos rotacionados nas pontas dos dedos
