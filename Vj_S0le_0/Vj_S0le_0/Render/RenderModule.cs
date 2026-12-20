@@ -421,6 +421,7 @@ void main()
     private bool _probeShaderRequested;
     private int _probeShaderMinRevision = -1;
     private int _shaderFrame;
+    private int _fingerDiagTick;
     private float _shaderLastTime = -1f;
 
     /// <summary>Center-pixel sample taken after drawing the active shader.</summary>
@@ -2161,7 +2162,9 @@ void main()
         SetShaderUniform(gl, "u_time", time);
         SetShaderUniform(gl, "u_delta", delta);
         SetShaderUniform(gl, "u_alpha", alpha);
-        SetShaderUniform(gl, "u_scale", (float)fxScale);
+        // Fase 24.4 — pinça polegar↔indicador escala o efeito (1×..2×).
+        var fingerScale = _renderingShaderThumbnail ? 1f : (_tracking?.FingerScaleFactor ?? 1f);
+        SetShaderUniform(gl, "u_scale", (float)(fxScale * fingerScale));
         SetShaderUniform(gl, "u_symmetry", (float)Math.Clamp(fxSym, 1.0, 8.0));
         SetShaderUniform(gl, "u_color", (float)fxColor);
         SetShaderUniform(gl, "u_detail", (float)Math.Clamp(fxDetail, 0.1, 4.0));
@@ -2265,6 +2268,10 @@ void main()
             }
         }
         SetShaderUniform(gl, "u_video_on", videoTex != 0 ? 1f : 0f);
+        // Diagnóstico Fase 24.4 — vídeo no retângulo do dedo: loga a cada
+        // ~4 s com dedo ativo se a textura de vídeo está viva.
+        if (tr != null && (tr.FingerOnLeft || tr.FingerOnRight) && (++_fingerDiagTick % 120) == 0)
+            _logger.Info($"[Diag] finger-video tex={videoTex} src={_genVideoSrc?.GetType().Name ?? "null"} failed={_genVideoFailed} flip={tr.Settings.FingerFlip}");
         if (!_renderingShaderThumbnail) BindDepthTexture(gl);
         // u_cam_on: só fontes de câmera (webcam/NDI/Kinect) — a fusão
         // câmera↔shader dos .fs usa este sinal, não o feed de arquivo.
@@ -2970,7 +2977,9 @@ void main()
         for (var i = 0; i < AudioModule.LogBandCount; i++)
             SetU($"u_bands[{i}]", logBands != null && i < logBands.Length ? Math.Clamp(logBands[i] * react, 0f, 1f) : 0f);
         SetU("u_seed", (float)(settings.Seed + seedOffset));
-        SetU("u_scale", (float)Math.Clamp(scaleOverride ?? settings.Scale, 0.1, 16.0));
+        // Fase 24.4 — pinça polegar↔indicador escala o efeito (1×..2×).
+        var genFingerScale = _tracking?.FingerScaleFactor ?? 1f;
+        SetU("u_scale", (float)Math.Clamp((scaleOverride ?? settings.Scale) * genFingerScale, 0.1, 16.0));
         SetU("u_speed", (float)Math.Clamp(settings.Speed, 0.05, 8.0));
         SetU("u_trail", (float)Math.Clamp(settings.Trail, 0.80, 0.985));
         // legacy projects (pre-new-params) deserialize missing doubles as 0
@@ -4667,9 +4676,14 @@ void main()
     {
         var tr = _tracking;
         if (tr == null) return;
-        var showSkel = tr.Settings.ShowSkeleton;
-        var skelL = tr.SkeletonLeft; var skelR = tr.SkeletonRight;
-        var satL = tr.SatelliteTipsLeft; var satR = tr.SatelliteTipsRight;
+        // Fase 24.4 — esqueleto só em modo só-câmera (sem shader/generativo);
+        // satélites por dedo só fazem sentido junto dos retângulos de dedo.
+        var fxActive = _shader is { Enabled: true } || _generative is { Enabled: true };
+        var showSkel = tr.Settings.ShowSkeleton && !fxActive;
+        var skelL = showSkel ? tr.SkeletonLeft : null;
+        var skelR = showSkel ? tr.SkeletonRight : null;
+        var satL = fxActive ? tr.SatelliteTipsLeft : null;
+        var satR = fxActive ? tr.SatelliteTipsRight : null;
         if (!showSkel && satL == null && satR == null) return;
         var ar = ViewportHeight > 0 ? (float)ViewportWidth / ViewportHeight : 1f;
 

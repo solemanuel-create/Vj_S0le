@@ -189,4 +189,14 @@ public static class HandLandmarkCore
         var dy = LmY(a, off, mcp) - LmY(a, off, f.Tip);
         return MathF.Atan2(dy, dx);
     }
+
+    /// <summary>Ângulo de "roll" da mão (rad, y-up GL): direção pulso(0)→
+    /// metacarpal médio(9) no plano da imagem. Girar a mão muda este
+    /// ângulo — base do gesto "girar = trocar shader" (Fase 24.4).</summary>
+    public static float RollAngle(ReadOnlySpan<float> a, int off)
+    {
+        var dx = LmX(a, off, 9) - LmX(a, off, 0);
+        var dy = LmY(a, off, 0) - LmY(a, off, 9); // img y-down -> y-up
+        return MathF.Atan2(dy, dx);
+    }
 }

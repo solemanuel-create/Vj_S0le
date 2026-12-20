@@ -77,6 +77,13 @@ public sealed class TrackingModule : IModule
     private double _fistMsL, _fistMsR;
     private long _gestureCooldownUntil;
     private int _gestureDir;
+    // Gesto "girar a mao" (Fase 24.4): roll pulso->metacarpal medio sai da
+    // baseline capturada quando a mao aparece; >~46° por ~120ms dispara o
+    // ciclo (ESQ=anterior, DIR=proximo — mesma convencao do punho). Rearma
+    // ao voltar a <~20° da baseline.
+    private float _rollBaseL = float.NaN, _rollBaseR = float.NaN;
+    private bool _rollArmedL = true, _rollArmedR = true;
+    private double _rollMsL, _rollMsR;
     // Fase 24.3 — dados visuais por dedo p/ overlay GL: esqueleto completo
     // (21 landmarks mao, espaco GL y-up) e satelites dos dedos 1..3
     // (medio/anelar/minimo — o indicador ja' tem o retangulo principal).
@@ -620,6 +627,10 @@ public sealed class TrackingModule : IModule
             }
         }
 
+        // Gesto roll (girar a mao) — mesmo barramento de _gestureDir.
+        UpdateRollSide(s.HasLeft, 3, ref _rollBaseL, ref _rollArmedL, ref _rollMsL, -1, flat);
+        UpdateRollSide(s.HasRight, 3 + HandLandmarkCore.ArgsPerHand, ref _rollBaseR, ref _rollArmedR, ref _rollMsR, 1, flat);
+
         // Barramento: centro de palma combinado como item de ocupação
         // (mesma aproximação do esqueleto kinect — sem bounding box).
         if (s.Presence > 0f)
@@ -736,12 +747,70 @@ public sealed class TrackingModule : IModule
     public float FingerAngleLeft => _smoothedAngL;
     public float FingerAngleRight => _smoothedAngR;
 
-    /// <summary>Consome o pulso do gesto punho: +1 = proximo (punho DIR),
-    /// -1 = anterior (punho ESQ), 0 = nenhum. Uma vez por fechamento.</summary>
+    /// <summary>Consome o pulso do gesto punho/roll: +1 = proximo (mao DIR),
+    /// -1 = anterior (mao ESQ), 0 = nenhum. Uma vez por disparo.</summary>
     public int ConsumeCycleGesture()
     {
         var d = _gestureDir;
         _gestureDir = 0;
+        return d;
+    }
+
+    /// <summary>Fase 24.4 — pinça polegar↔indicador vira controle de escala:
+    /// mão neutra/aberta = 1.0× (nada muda), pinça progressiva aproxima de
+    /// 2.0×. Multiplica u_scale nos .fs e no generativo. Sem mão = 1.0.</summary>
+    public float FingerScaleFactor
+    {
+        get
+        {
+            if (!FingerOnLeft && !FingerOnRight) return 1f;
+            var pinch = Math.Max(FingerOnLeft ? _smoothedPinchL : 0f,
+                                 FingerOnRight ? _smoothedPinchR : 0f);
+            return 1f + Math.Clamp(pinch, 0f, 1f);
+        }
+    }
+
+    /// <summary>Detecta o gesto "girar" de um lado: captura a baseline de
+    /// roll na entrada da mão e dispara quando o ângulo se afasta o bastante
+    /// (com histerese de rearme). dir: -1 ESQ (anterior), +1 DIR (próximo).</summary>
+    private void UpdateRollSide(bool present, int off, ref float rollBase, ref bool armed,
+        ref double rollMs, int dir, ReadOnlySpan<float> flat)
+    {
+        if (!present)
+        {
+            rollBase = float.NaN; armed = true; rollMs = 0;
+            return;
+        }
+        var roll = HandLandmarkCore.RollAngle(flat, off);
+        if (float.IsNaN(rollBase)) { rollBase = roll; return; }
+        var ad = MathF.Abs(AngDiff(roll, rollBase));
+        if (!armed)
+        {
+            if (ad < 0.35f) armed = true;
+            rollMs = 0;
+            return;
+        }
+        if (ad > 0.8f)
+        {
+            rollMs += _frameDt * 1000.0;
+            if (rollMs > 120 && Environment.TickCount64 > _gestureCooldownUntil)
+            {
+                _gestureDir = dir;
+                _gestureCooldownUntil = Environment.TickCount64 + 1500;
+                armed = false;
+                rollMs = 0;
+                _logger.Info($"[Tracking] gesture: roll {(dir > 0 ? "R" : "L")} -> {(dir > 0 ? "next" : "prev")}");
+            }
+        }
+        else rollMs = 0;
+    }
+
+    private static float AngDiff(float a, float b)
+    {
+        var d = a - b;
+        const float twoPi = MathF.PI * 2f;
+        while (d > MathF.PI) d -= twoPi;
+        while (d < -MathF.PI) d += twoPi;
         return d;
     }
     public bool FingerOnLeft { get; private set; }

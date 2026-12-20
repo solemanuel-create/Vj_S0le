@@ -13,6 +13,17 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 | **Branch/Commits locais** | `main`; commits `[IA-devin]` da rodada: `db64aed`…`db87da7`, `fb9e9a9`, `643e0e5`, `5e1b9ca` + playlist (ver `git log`). Confirme com `git log` antes de continuar. |
 | **Status** | Build Debug+Release 0 avisos/0 erros; suíte **312/312**. `bin/Release` destravado (dotnet.exe elevados mortos via UAC). **WIP do usuário preservado:** `Vj_S0le_0/projects/exemplo-shader-trio-reativo.vjs0le.json` (M) e `Vj_S0le_0/projects/backups/` (??) — não commitar. Seções abaixo são histórico por data; o estado vivo é `git status` + `DIAGNOSTICO_2026-12-18.md`. |
 
+### 2026-12-20 — `[IA-devin]` FASE 24.4: PINÇA→ESCALA + GESTO GIRAR + ESQUELETO SÓ-CÂMERA
+
+- **Pedidos:** "reconheça indicador e dedo gordo para controlar escala e ao girar mudar de shader; esqueleto só quando estiver só a câmera sem shaders; vídeo não aparece dentro do retângulo".
+- **Pinça→escala:** `FingerScaleFactor` = `1 + max(pinchL,pinchR)` (1.0× aberto → 2.0× pinçado) — multiplica `u_scale` em `DrawShader` (com guarda `_renderingShaderThumbnail`) e no `SetU` generativo. Sem mão = 1.0.
+- **Gesto girar:** `HandLandmarkCore.RollAngle` = atan2 do vetor pulso(0)→metacarpal médio(9) em y-up GL. `UpdateRollSide` por mão: baseline NaN→captura na entrada; |Δ|>0.8 rad (~46°) sustentado >120 ms → `_gestureDir` (ESQ=-1/DIR=+1); desarme exige |Δ|<0.35; cooldown compartilhado 1,5 s com o punho. Log: `gesture: roll L/R -> prev/next`.
+- **Esqueleto condicional:** `DrawHandOverlay` — `fxActive = shader.Enabled || generative.Enabled`; esqueleto só se `ShowSkeleton && !fxActive`; satélites só se `fxActive`.
+- **Bug aberto — vídeo no retângulo:** usuário reportou interior do retângulo sem vídeo. GLSL/caminho C# auditados OK (`fingerVideo` antes do `gl_FragColor`, `u_video_on` gate, sampler unit 1, FBO `EnsureGenVideoFrame`). **Diag temporário adicionado** em `DrawShader` (~linha 2270): `[Diag] finger-video tex=.. src=.. failed=..` a cada 120 frames com dedo ativo — aguarda reproduão do usuário p/ confirmar se `videoTex==0` (aí `_genVideoSrc`/`_genVideoFailed`) ou textura preta.
+- **Pegadinha:** app em execução **sobrescreve o JSON do projeto ao salvar** — edição manual do `.vjs0le.json` com app aberto é perdida (aconteceu: shader chakana/fs do usuário foi revertido p/ audio-trio+off). Sempre editar com app fechado ou via UI.
+- **Verificado:** build Debug 0/0, suíte **322/322** (+RollAngle), app reaberto com chakana.fs + hand_osc + layer webcam.
+- **Pendente:** confirmar diag do vídeo; Release build continua bloqueado pelo zumbi PID 27224 (elevado — fechar via Gerenciador de Tarefas admin).
+
 ### 2026-12-20 — `[IA-devin]` FASE 24.3: VÍDEO NOS DEDOS + ESQUELETO + GESTOS
 
 - **Pedido:** "dentro dos retângulos apareça o vídeo da HD User Facing + opção inverter; aprimorar sensibilidade agregando os dedos; em modo só vídeo ver o esqueleto das mãos".
