@@ -13,6 +13,14 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 | **Branch/Commits locais** | `main`; commits `[IA-devin]` da rodada: `db64aed`…`db87da7`, `fb9e9a9`, `643e0e5`, `5e1b9ca` + playlist (ver `git log`). Confirme com `git log` antes de continuar. |
 | **Status** | Build Debug+Release 0 avisos/0 erros; suíte **323/323** (Debug e Release). Zumbi PID 27224 eliminado em 2026-12-20 — `bin/Release` livre. **WIP do usuário preservado:** `Vj_S0le_0/projects/exemplo-shader-trio-reativo.vjs0le.json` (M) e `Vj_S0le_0/projects/backups/` (??) — não commitar. Seções abaixo são histórico por data; o estado vivo é `git status` + `DIAGNOSTICO_2026-12-18.md`. |
 
+### 2026-12-20 — `[IA-devin]` SONDA AO VIVO: esqueleto c/ círculos + diagnóstico "vídeo sumiu"
+
+- **Sonda:** screenshot da janela via `tools/probe_screen.ps1` (PrintWindow/CopyFromScreen) + análise CV em Python (máscaras de cor do esqueleto + erosão 3×3 p/ detectar blobs de junta). Script fica em `tools/` (não commitado se quiser manter local — commitado como ferramenta de diagnóstico).
+- **"Esqueleto não parece esqueleto":** `GL_POINTS`+`glPointSize(5)` não renderizou pontos visíveis neste driver/contexto — substituído por **círculos `GL_TRIANGLE_FAN`** (~10 px Ø, `jx=0.0055, jy=0.0095` compensando aspect 16:9). Análise CV confirmou blobs de junta (19 blobs >8 px após erosão).
+- **"Vídeo sumiu do retângulo":** diagnóstico — o gesto `fist L -> prev` às 17:16:38 desligou o shader (`[Shader] off`); **sem shader/generativo ativo não existem retângulos** (só esqueleto+câmera). Com shader ON o pipeline `u_finger_video` estava são (`fv=9 cam=webcam:HD User Facing failed=False`). Pedir ao usuário reativar o shader p/ confirmar.
+- **Tracking 2 mãos confirmado ao vivo:** log mostra `hand_osc:2hand` várias vezes + `finger L=..on=True R=..on=True` simultâneos — o bump 640×480 funcionou.
+- **Ruído observado:** contagem de mãos oscila 0↔1↔2 frame a frame (normal MediaPipe em limite de confiança); se incomodar, candidato a smooth temporal (não implementado — mascararia causa).
+
 ### 2026-12-20 — `[IA-devin]` FIX: mmap stale matava o tracking após bump 640×480
 
 - **Sintoma:** "agora não acontece nada" — tracking inteiro morto após a Fase 24.6.

@@ -4887,17 +4887,28 @@ void main()
             gl.Vertex(skel[c] * 2f - 1f, skel[c + 1] * 2f - 1f);
         }
         gl.End();
-        // Fase 24.6 — esqueleto "ponto e linha": marcador em cada um dos 21
-        // landmarks (o MediaPipe desenha joints+bones do mesmo jeito).
-        gl.PointSize(5f);
-        gl.Begin(OpenGL.GL_POINTS);
+        // Fase 24.6 — esqueleto "ponto e linha": junta em cada um dos 21
+        // landmarks. GL_POINTS depende de glPointSize, que o driver pode
+        // ignorar (pontos invisiveis -> "nao parece esqueleto"); circulo
+        // via TRIANGLE_FAN renderiza sempre, com tamanho deterministico.
+        // rx/ry compensam o aspect do viewport (16:9 tipico) p/ ciculos redondos.
+        const float jx = 0.0055f, jy = 0.0095f;
+        const int seg = 8;
+        gl.Color(r, g, b, 0.95f);
         for (var lm = 0; lm < Tracking.HandLandmarkCore.LandmarkCount; lm++)
         {
             var i = lm * 2;
-            gl.Vertex(skel[i] * 2f - 1f, skel[i + 1] * 2f - 1f);
+            var cx = skel[i] * 2f - 1f;
+            var cy = skel[i + 1] * 2f - 1f;
+            gl.Begin(OpenGL.GL_TRIANGLE_FAN);
+            gl.Vertex(cx, cy);
+            for (var s = 0; s <= seg; s++)
+            {
+                var a = s * (float)(Math.PI * 2.0 / seg);
+                gl.Vertex(cx + (float)Math.Cos(a) * jx, cy + (float)Math.Sin(a) * jy);
+            }
+            gl.End();
         }
-        gl.End();
-        gl.PointSize(1f);
     }
 
     /// <summary>Mini-retângulos rotacionados nas pontas dos dedos
