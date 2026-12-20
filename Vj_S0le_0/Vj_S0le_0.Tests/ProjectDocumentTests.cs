@@ -194,7 +194,6 @@ public class ProjectDocumentTests
         doc.Tracking.Smoothing = 0.5;
         doc.Tracking.Mirror = true;
         doc.Tracking.FingerFlip = true;
-        doc.Tracking.FingerInvert = true;
         doc.Tracking.ShowSkeleton = true;
 
         var back = ProjectDocument.FromJson(doc.ToJson());
@@ -206,7 +205,6 @@ public class ProjectDocumentTests
         Assert.Equal(0.5, back.Tracking.Smoothing);
         Assert.True(back.Tracking.Mirror);
         Assert.True(back.Tracking.FingerFlip);
-        Assert.True(back.Tracking.FingerInvert);
         Assert.True(back.Tracking.ShowSkeleton);
     }
 

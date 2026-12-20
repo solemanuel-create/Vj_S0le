@@ -2252,9 +2252,6 @@ void main()
         SetShaderUniform(gl, "u_finger_ang_r", tr?.FingerAngleRight ?? 0f);
         // Fase 24.3 — espelho do vídeo dentro do retângulo (tracking.finger_flip).
         SetShaderUniform(gl, "u_finger_flip", tr?.Settings.FingerFlip == true ? 1f : 0f);
-        // Fase 24.7 — u_finger_invert: composição invertida (câmera base,
-        // shader dentro da esfera). OFF = shader cheio + vídeo na esfera.
-        SetShaderUniform(gl, "u_finger_invert", tr?.Settings.FingerInvert == true ? 1f : 0f);
         // u_video: snapshot of the last media layer (same feed generative
         // modes sample) — webcam/NDI/kinect/video all arrive here as the
         // displayed frame, letterboxed. u_video_on flags a live feed.
@@ -2281,14 +2278,14 @@ void main()
                 gl.ActiveTexture(OpenGL.GL_TEXTURE0);
             }
         }
-        // Fase 24.5/24.7 — u_finger_video: snapshot da câmera de tracking
-        // (HD User Facing). Com a composição invertida da 24.7 a câmera é
-        // a BASE em tela cheia — o snapshot precisa renderizar SEMPRE que
-        // o shader declara o uniform, não só com dedo ativo (sem mão a
-        // base continuava caindo no u_video e a câmera sumia).
-        // Unidade 3 (0=prev, 1=video, 2=video_prev).
+        // Fase 24.5 — u_finger_video: a câmera de tracking (HD User Facing)
+        // dentro do retângulo de dedo, mesmo quando u_video é outra layer.
+        // Unidade 3 (0=prev, 1=video, 2=video_prev). Sem dedo ativo o
+        // snapshot nem renderiza — u_finger_video_on fica 0 e o shader cai
+        // no fallback u_video (mesmo comportamento de antes).
         var fingerVideoTex = 0u;
-        if (!_renderingShaderThumbnail
+        var fingerActive = tr != null && (tr.FingerOnLeft || tr.FingerOnRight);
+        if (!_renderingShaderThumbnail && fingerActive
             && _shaderUniforms.TryGetValue("u_finger_video", out var fvLoc) && fvLoc >= 0)
         {
             fingerVideoTex = EnsureFingerVideoFrame(gl);
@@ -2551,7 +2548,7 @@ void main()
             "u_tracking_hand_l", "u_tracking_hand_r", "u_tracking_blobs",
             "u_finger_l_on", "u_finger_r_on", "u_finger_lx", "u_finger_ly",
             "u_finger_rx", "u_finger_ry", "u_finger_pinch_l", "u_finger_pinch_r",
-            "u_finger_ang_l", "u_finger_ang_r", "u_finger_flip", "u_finger_invert",
+            "u_finger_ang_l", "u_finger_ang_r", "u_finger_flip",
             "u_finger_video", "u_finger_video_on",
             "u_sig_energy", "u_sig_density", "u_sig_speed", "u_sig_coherence", "u_sig_ambient",
             "u_sig_zone[0]", "u_sig_zone[1]", "u_sig_zone[2]",
@@ -2643,11 +2640,11 @@ void main()
         // program feed rendered into _genVideoFbo — one extra quad blit,
         // skipped entirely for modes without the uniform.
         var videoTex = uniforms.ContainsKey("u_video") ? EnsureGenVideoFrame(gl) : 0u;
-        // Fase 24.5/24.7 — u_finger_video: mesma ideia, mas a fonte é a
-        // câmera de tracking (HD User Facing). Com a base invertida da
-        // 24.7 o snapshot é necessário sempre que o modo declara o
-        // uniform — não só com dedo ativo.
+        // Fase 24.5 — u_finger_video: mesma ideia, mas a fonte é a câmera
+        // de tracking (HD User Facing), não a última layer. Só renderiza
+        // com dedo ativo para não pagar um blit por frame sem mão.
         var fingerTex = uniforms.ContainsKey("u_finger_video")
+            && _tracking is { FingerOnLeft: true } or { FingerOnRight: true }
             ? EnsureFingerVideoFrame(gl) : 0u;
 
         var time = (float)_genClock.Elapsed.TotalSeconds;
@@ -2813,6 +2810,7 @@ void main()
 
         var videoTex = entry.Uniforms.ContainsKey("u_video") ? EnsureGenVideoFrame(gl) : 0u;
         var fingerTex = entry.Uniforms.ContainsKey("u_finger_video")
+            && _tracking is { FingerOnLeft: true } or { FingerOnRight: true }
             ? EnsureFingerVideoFrame(gl) : 0u;
 
         var restoreFbo = new int[1];
@@ -3061,7 +3059,6 @@ void main()
         SetU("u_finger_ang_l", tr?.FingerAngleLeft ?? 0f);
         SetU("u_finger_ang_r", tr?.FingerAngleRight ?? 0f);
         SetU("u_finger_flip", tr?.Settings.FingerFlip == true ? 1f : 0f);
-        SetU("u_finger_invert", tr?.Settings.FingerInvert == true ? 1f : 0f);
         var bus = tr?.Bus;
         SetU("u_sig_energy", bus?.EnergyE.Value ?? 0f);
         SetU("u_sig_density", bus?.DensityE.Value ?? 0f);
@@ -3189,7 +3186,7 @@ void main()
                 "u_tracking_hand_l", "u_tracking_hand_r", "u_tracking_blobs",
                 "u_finger_l_on", "u_finger_r_on", "u_finger_lx", "u_finger_ly",
                 "u_finger_rx", "u_finger_ry", "u_finger_pinch_l", "u_finger_pinch_r",
-                "u_finger_ang_l", "u_finger_ang_r", "u_finger_flip", "u_finger_invert",
+                "u_finger_ang_l", "u_finger_ang_r", "u_finger_flip",
                 "u_finger_video", "u_finger_video_on",
                 "u_sig_energy", "u_sig_density", "u_sig_speed", "u_sig_coherence", "u_sig_ambient",
                 "u_seed", "u_scale", "u_speed", "u_trail", "u_detail", "u_color", "u_react", "u_symmetry", "u_prev",
@@ -4914,31 +4911,30 @@ void main()
         }
     }
 
-    /// <summary>Marcadores nas pontas dos dedos médio/anelar/mínimo
-    /// estendidos (sat[i*3..] = x,y,ang y-up; mask bit i). Fase 24.7:
-    /// quadrados -> CÍRCULOS, mesma linguagem das esferas do shader.</summary>
+    /// <summary>Mini-retângulos rotacionados nas pontas dos dedos
+    /// médio/anelar/mínimo estendidos (sat[i*3..] = x,y,ang y-up; mask bit
+    /// i). Mesma linguagem visual do retângulo principal, ~55% do tamanho.</summary>
     private static void DrawSatellites(OpenGL gl, float[]? sat, int mask, float ar,
         float r, float g, float b)
     {
         if (sat == null) return;
-        const int seg = 10;
-        // rx/ry em NDC: mesmo tamanho visual do quad anterior (hw=0.030,
-        // hh=0.016 no espaço fx) compensando o aspect.
-        var crx = 0.060f / ar;
-        var cry = 0.032f;
+        const float hw = 0.030f, hh = 0.016f;
         for (var f = 0; f < 3; f++)
         {
             if (((mask >> f) & 1) == 0) continue;
             var si = f * 3;
-            var cx = (sat[si] - 0.5f) * 2f;
-            var cy = (sat[si + 1] - 0.5f) * 2f;
+            var fx = sat[si]; var fy = sat[si + 1]; var ang = sat[si + 2];
+            var c = (float)Math.Cos(ang); var sn = (float)Math.Sin(ang);
             gl.Color(r * 0.7f, g * 0.7f, b * 0.7f, 0.9f);
-            gl.Begin(OpenGL.GL_TRIANGLE_FAN);
-            gl.Vertex(cx, cy);
-            for (var s = 0; s <= seg; s++)
+            gl.Begin(OpenGL.GL_QUADS);
+            for (var k = 0; k < 4; k++)
             {
-                var a = s * (float)(Math.PI * 2.0 / seg);
-                gl.Vertex(cx + (float)Math.Cos(a) * crx, cy + (float)Math.Sin(a) * cry);
+                var sx = (k == 1 || k == 2) ? hw : -hw;
+                var sy = k >= 2 ? hh : -hh;
+                var rx = sx * c - sy * sn;
+                var ry = sx * sn + sy * c;
+                gl.Vertex((fx - 0.5f) * 2f + rx * 2f / ar,
+                          (fy - 0.5f) * 2f + ry * 2f);
             }
             gl.End();
         }

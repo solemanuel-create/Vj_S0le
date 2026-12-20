@@ -777,13 +777,6 @@ public sealed class TrackingSettings
     [JsonPropertyName("finger_flip")]
     public bool FingerFlip { get; set; }
 
-    /// <summary>Fase 24.7 — inverte a composição do efeito de dedo
-    /// (u_finger_invert nos shaders/generativo): OFF = shader em tela
-    /// cheia + vídeo da câmera dentro da esfera do dedo (padrão);
-    /// ON = câmera em tela cheia + shader dentro da esfera.</summary>
-    [JsonPropertyName("finger_invert")]
-    public bool FingerInvert { get; set; }
-
     /// <summary>Fase 24.3 — desenha o esqueleto das mãos (21 landmarks,
     /// linhas GL) por cima do vídeo/shaders quando a fonte é hand_osc.
     /// Útil em modo só-vídeo para ver o que o MediaPipe está vendo.</summary>

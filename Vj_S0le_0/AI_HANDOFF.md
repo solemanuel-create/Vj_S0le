@@ -13,6 +13,14 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 | **Branch/Commits locais** | `main`; commits `[IA-devin]` da rodada: `db64aed`…`db87da7`, `fb9e9a9`, `643e0e5`, `5e1b9ca` + playlist (ver `git log`). Confirme com `git log` antes de continuar. |
 | **Status** | Build Debug+Release 0 avisos/0 erros; suíte **323/323** (Debug e Release). Zumbi PID 27224 eliminado em 2026-12-20 — `bin/Release` livre. **WIP do usuário preservado:** `Vj_S0le_0/projects/exemplo-shader-trio-reativo.vjs0le.json` (M) e `Vj_S0le_0/projects/backups/` (??) — não commitar. Seções abaixo são histórico por data; o estado vivo é `git status` + `DIAGNOSTICO_2026-12-18.md`. |
 
+### 2026-12-20 — `[IA-devin]` REVERT 24.7: visual de dedo desfeito — volta ao validado pós-24.6
+
+- **Motivo:** usuário rejeitou a sequência 24.7 inteira — alterei shaders validados em massa sem estudo prévio (violação da regra de ouro). Ordem expressa: "refazer tudo primeiro estudando o projeto sem estragar o que já está pronto e validado".
+- **Feito:** `git checkout f1eb747` em `ShaderLibrary/`, `GenerativeModule.cs`, `RenderModule.cs`, `ProjectDocument.cs`, `MainWindow.Tracking.cs`, `MainWindow.xaml`, `ProjectDocumentTests.cs` — restaura EXATAMENTE o visual pós-24.6: retângulo rounded-box, vídeo da câmera dentro do retângulo, glow de retângulo, satélites quad, gate `fingerActive`, sem `finger_invert`/botão INVERT. **Esqueleto com juntas em círculos MANTIDO** (era o fix do "não parece esqueleto", dentro do estado f1eb747).
+- **Mantido (infra invisível):** mmap 640×480 + nome versionado, sidecar min_tracking 0.4 + fix handedness, hold 250 ms.
+- **Pendente (NÃO implementado):** refazer esferas/inversão como fase própria — primeiro estudar shader a shader o que cada um faz com `u_finger_*`/`u_video`, propor modo opt-in sem tocar no default. Candidatos: `tracking.finger_mode` (rect|sphere) + `finger_invert` como settings separados.
+- **Verificado:** build Release 0/0, suíte 323/323, app reiniciado.
+
 ### 2026-12-20 — `[IA-devin]` FASE 24.7d: INVERT como opção explícita (botão + setting)
 
 - **Feedback:** "shaders estão diferentes, não queria; quero opção clara/prática/coerente para inverter" — a inversão da 24.7 tinha virado comportamento default sem toggle.

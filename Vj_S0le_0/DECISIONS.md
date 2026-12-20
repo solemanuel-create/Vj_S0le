@@ -2230,6 +2230,16 @@ Renderizar uma imagem estática de 160×90 por shader em FBO compartilhado, com 
 
 **Decisão:** `tracking.finger_invert` (default **OFF**) + botão INVERT no TRACKING + `u_finger_invert` nos 12 blocos GLSL. OFF restaura o comportamento validado (shader cheio + vídeo da câmera dentro da esfera); ON ativa a composição invertida (câmera cheia + shader na esfera, ~22% de presença fora). As esferas da 24.7 permanecem nos dois modos — são o "controle" pedido; o que muda é só o que fica dentro/fora.
 
+**Status:** Aceito — **SUPERADO pelo REVERT abaixo no mesmo dia** (o usuário rejeitou a mudança de visual em massa; ver entrada seguinte).
+
+## 2026-12-20 — REVERT 24.7: visual de dedo desfeito (volta ao validado)
+
+**Contexto:** o usuário rejeitou a sequência 24.7 (esferas + inversão default + botão INVERT) por ter modificado em massa shaders já validados sem estudo prévio — violação explícita da regra de ouro "não estragar o validado". Ordem: "refazer tudo primeiro estudando o projeto".
+
+**Decisão:** revert total do visual via `git checkout f1eb747` (estado pós-24.6) em todos os arquivos de render/GLSL/settings/UI de dedo. Mantidos apenas improvements de infra invisíveis (mmap 640×480 versionado, sidecar min_tracking 0.4 + fix handedness, hold 250 ms, esqueleto com juntas — este último já validado dentro do estado revertido). A feature esferas/inversão fica **pendente para fase própria opt-in**, exigindo estudo shader-a-shader antes.
+
+**Lição:** nunca alterar visual validado em massa; efeitos novos nascem como modo opt-in desligado por default, e mudanças de composição exigem estudo + ADR + validação incremental.
+
 **Status:** Aceito.
 
 ## 2026-12-20 — Fase 24.7: esferas de controle + composição invertida

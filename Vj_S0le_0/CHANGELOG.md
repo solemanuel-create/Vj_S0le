@@ -4,6 +4,10 @@ Historico de mudancas no formato Keep a Changelog.
 
 ## [Unreleased]
 
+### Reverted
+
+- **REVERT 24.7 — todo o visual de dedo/esferas/inversão desfeito (`[IA-devin]`, 2026-12-20):** o usuário rejeitou a sequência 24.7 (esferas + composição invertida como default + INVERT) por ter alterado shaders já validados sem estudo prévio — violação da regra de ouro "não estragar o validado". `git checkout f1eb747` restaurou **exatamente** o estado pós-24.6 validado: os 11 `.fs` + generativo (retângulo `fingerInside` rounded-box, vídeo da câmera dentro do retângulo, glow de retângulo), `RenderModule` (gate `fingerActive`, satélites quad, **mantido**: esqueleto com juntas em círculos), `ProjectDocument`/`MainWindow.*`/testes (sem `finger_invert`). **Preservados** (infra, não visual): mmap 640×480 + nome versionado, sidecar `min_tracking` 0.4 + fix handedness, hold de presença 250 ms no `TrackingModule`. O fix "u_finger_video sempre renderizado" (24.7b) foi revertido junto — só fazia sentido com a base invertida; no modo validado o gate `fingerActive` é o comportamento correto. A feature esferas/inversão será refeita em fase própria, com estudo dos shaders antes — registrada como pendente, não implementada.
+
 ### Added
 
 - **Fase 24.7d — INVERT vira opção explícita, shader volta ao padrão (`[IA-devin]`, 2026-12-20):** feedback do usuário: "os shaders estão diferentes, não queria isso; quero a opção para inverter clara, prática e coerente". A composição invertida da 24.7 virou **default acidental** — agora é opt-in: novo setting `tracking.finger_invert` + botão **INVERT** no painel TRACKING + uniform `u_finger_invert` nos 12 blocos GLSL. **OFF (padrão):** shader em tela cheia + vídeo da câmera dentro da esfera do dedo (comportamento validado). **ON:** câmera HD User Facing em tela cheia + shader dentro da esfera (~22% de presença fora para não morrer sem mão). Persistido no projeto (`finger_invert`, round-trip testado).

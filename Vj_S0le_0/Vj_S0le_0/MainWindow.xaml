@@ -1334,11 +1334,6 @@
                                                 ToolTip="Fase 24.5: espelha o eixo X de todo o hand tracking (selfieMode do MediaPipe) — landmarks, esqueleto, satélites e sinais u_tracking_* espelham juntos para casar com câmera espelhada; a mão esquerda continua sendo a esquerda">
                                             <TextBlock x:Name="TrackingMirrorBtnText" Text="MIRROR" FontSize="12" FontWeight="Bold"/>
                                         </Button>
-                                        <Button x:Name="TrackingInvertBtn" Style="{StaticResource SegBtn}" Padding="8,2" Margin="6,0,0,0"
-                                                Click="TrackingInvert_Click"
-                                                ToolTip="Fase 24.7: inverte a composição do efeito de dedo — OFF: shader em tela cheia + vídeo da câmera dentro da esfera; ON: câmera HD User Facing em tela cheia + shader dentro da esfera">
-                                            <TextBlock x:Name="TrackingInvertBtnText" Text="INVERT" FontSize="12" FontWeight="Bold"/>
-                                        </Button>
                                     </StackPanel>
                                     <DockPanel Margin="0,5,0,0">
                                         <TextBlock Text="SMOOTH" Style="{StaticResource Mono}" FontSize="12"
