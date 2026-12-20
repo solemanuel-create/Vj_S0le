@@ -13,6 +13,15 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 | **Branch/Commits locais** | `main`; commits `[IA-devin]` da rodada: `db64aed`…`db87da7`, `fb9e9a9`, `643e0e5`, `5e1b9ca` + playlist (ver `git log`). Confirme com `git log` antes de continuar. |
 | **Status** | Build Debug+Release 0 avisos/0 erros; suíte **312/312**. `bin/Release` destravado (dotnet.exe elevados mortos via UAC). **WIP do usuário preservado:** `Vj_S0le_0/projects/exemplo-shader-trio-reativo.vjs0le.json` (M) e `Vj_S0le_0/projects/backups/` (??) — não commitar. Seções abaixo são histórico por data; o estado vivo é `git status` + `DIAGNOSTICO_2026-12-18.md`. |
 
+### 2026-12-20 — `[IA-devin]` FADERS GLOBAIS: ajustes do efeito valem p/ shaders tb
+
+- **Auditoria pedida:** "verificar si os faders funcionam coerentemente com todos os shaders" → **não funcionavam**: sliders escrevem `GenerativeSettings` e só viravam uniforms no passe generativo; `.fs` nunca recebia `u_scale`/`u_detail`/etc.
+- **Fix em 2 camadas:** (1) `DrawShader` agora aplica SPEED/SEED/REACT via `u_time`/`u_delta`/`react` (universal, zero GLSL) e passa `u_scale`/`u_symmetry`/`u_color`/`u_detail`; (2) bloco GLSL injetado nos 12 shaders: `fxKaleido`+`fxHue`, SCALE=zoom nas coords centradas, SYMMETRY=fold, COLOR=matiz, DETAIL=contraste. `depth-fog` só COLOR/DETAIL (uv=depth texture).
+- **Generativo:** particles/pointcloud ganharam `kaleido` (SYMMETRY era morto neles). Fader Rastro `IsEnabled=false` fora de `feedback`.
+- **UI:** `GenParamsBox` visível com generativo OU shader ativo.
+- **Pegadinha:** `u_scale` do fader ≠ `u_audio_scale` (banda MID) — namespaces distintos, sem conflito. ISF recebe `u_*` custom normalmente (body vai verbatim p/ GLSL); `TIME` já recebe o `u_time` escalado.
+- **Verificado:** compile ok ×12 + ×9 no hardware, suíte 312/312.
+
 ### 2026-12-20 — `[IA-devin]` CHAKANA v3.1: rana reconhecível
 
 - **Feedback:** "a rana não parece rana". Causa: olhos (y=0.30, r=0.135) ficavam DENTRO da silhueta do corpo (topo ~0.44) — sem domos salientes a figura lia como blob.

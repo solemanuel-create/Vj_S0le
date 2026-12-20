@@ -1496,10 +1496,13 @@ public partial class MainWindow
     {
         var g = _generative;
         if (g == null) { GenStateText.Text = "--"; return; }
-        // Os 9 sliders de parametros so interessam com o generativo ligado —
-        // desligado, a faixa encolhe e devolve espaco ao canvas.
+        // Os sliders de parametros valem para o generativo E para os shaders
+        // da biblioteca (u_time/u_scale/u_symmetry/u_color/u_detail chegam ao
+        // passe do shader) — a faixa aparece se QUALQUER um dos dois estiver
+        // ativo; desligados os dois, ela encolhe e devolve espaco ao canvas.
+        var shaderOn = _shader?.Enabled == true;
         if (GenParamsBox != null)
-            GenParamsBox.Visibility = g.Enabled ? Visibility.Visible : Visibility.Collapsed;
+            GenParamsBox.Visibility = (g.Enabled || shaderOn) ? Visibility.Visible : Visibility.Collapsed;
         var s = g.Settings;
         var description = Generative.LayerEffectCatalog.Effects.FirstOrDefault(e => e.Mode == g.Mode)?.Description;
         GenModeDescription.Text = g.Enabled
@@ -1551,6 +1554,10 @@ public partial class MainWindow
         GenColorSlider.Value = Math.Clamp((s.Detail == 0 && s.Color == 0 && s.React == 0 && s.Symmetry == 0) ? 0.5 : s.Color, 0, 1);
         GenReactSlider.Value = Math.Clamp((s.Detail == 0 && s.Color == 0 && s.React == 0 && s.Symmetry == 0) ? 1.0 : s.React, 0, 2);
         GenSymmetrySlider.Value = Math.Clamp(s.Symmetry <= 0 ? 1 : s.Symmetry, 1, 8);
+        // Rastro so' existe no modo feedback (buffer u_prev); nos demais
+        // modos e nos shaders da biblioteca o fader nao teria efeito.
+        GenTrailSlider.IsEnabled = g.Enabled
+            && string.Equals(g.Mode, "feedback", StringComparison.OrdinalIgnoreCase);
         GenSpeedVal.Text = $"{s.Speed:F2}";
         GenScaleVal.Text = $"{s.Scale:F2}";
         GenTrailVal.Text = $"{s.Trail:F2}";

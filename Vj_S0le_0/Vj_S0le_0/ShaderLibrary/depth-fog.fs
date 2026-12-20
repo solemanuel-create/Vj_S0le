@@ -20,6 +20,31 @@ uniform float u_audio_hue;
 uniform float u_onset;
 uniform float u_beat_phase;
 uniform float u_audio_bands[12];
+
+// --- Faders globais ("Ajustes do efeito") ---
+// SPEED/SEED/REACT chegam via u_time/u_delta e reatividade (lado C#).
+uniform float u_scale;
+uniform float u_symmetry;
+uniform float u_color;
+uniform float u_detail;
+
+vec2 fxKaleido(vec2 p, float seg)
+{
+    float s = 6.2831853 / max(1.0, floor(seg + 0.5));
+    float a = atan(p.y, p.x);
+    a = mod(a, s);
+    a = abs(a - s * 0.5);
+    return vec2(cos(a), sin(a)) * length(p);
+}
+
+vec3 fxHue(vec3 c, float a)
+{
+    const vec3 k = vec3(0.5773503);
+    float cs = cos(a);
+    float sn = sin(a);
+    return c * cs + cross(k, c) * sn + k * dot(k, c) * (1.0 - cs);
+}
+
 void main()
 {
     vec2 uv = gl_FragCoord.xy / max(u_resolution, vec2(1.0));
@@ -42,5 +67,9 @@ void main()
     float flash = u_beat_phase > 0.001 ? (1.0 - u_beat_phase) : 0.0;
     col += vec3(0.5, 0.7, 1.0) * flash * fog * 0.25;
     col *= 1.0 + u_onset * 0.35 * fog;
+    // Faders globais: COLOR = rotacao de matiz; DETAIL = contraste/definicao.
+    float fxLum = dot(col, vec3(0.299, 0.587, 0.114));
+    col = mix(vec3(fxLum), col, clamp(u_detail * 0.5 + 0.5, 0.2, 2.5));
+    col = fxHue(col, (u_color - 0.5) * 2.0);
     gl_FragColor = vec4(col * fog, u_alpha);
 }

@@ -53,6 +53,31 @@ uniform sampler2D u_video_prev;
 uniform float u_video_on;
 uniform float u_cam_on;
 
+
+// --- Faders globais ("Ajustes do efeito") ---
+// SPEED/SEED/REACT chegam via u_time/u_delta e reatividade (lado C#).
+uniform float u_scale;
+uniform float u_symmetry;
+uniform float u_color;
+uniform float u_detail;
+
+vec2 fxKaleido(vec2 p, float seg)
+{
+    float s = 6.2831853 / max(1.0, floor(seg + 0.5));
+    float a = atan(p.y, p.x);
+    a = mod(a, s);
+    a = abs(a - s * 0.5);
+    return vec2(cos(a), sin(a)) * length(p);
+}
+
+vec3 fxHue(vec3 c, float a)
+{
+    const vec3 k = vec3(0.5773503);
+    float cs = cos(a);
+    float sn = sin(a);
+    return c * cs + cross(k, c) * sn + k * dot(k, c) * (1.0 - cs);
+}
+
 void main()
 {
 
@@ -77,6 +102,7 @@ void main()
 
     vec2 uv = (gl_FragCoord.xy / u_resolution) * 2.0 - 1.0;
     uv.x *= u_resolution.x / u_resolution.y;
+    uv = fxKaleido(uv * clamp(u_scale, 0.1, 8.0), u_symmetry);
 
     // Scale (Mid): spatial frequency 0.4x..3x.
     float k = mix(0.4, 3.0, clamp(u_audio_scale, 0.0, 1.0));
@@ -209,5 +235,9 @@ void main()
         col += vec3(0.45, 0.70, 1.00) * camE * 0.18;
 
     }
+    // Faders globais: COLOR = rotacao de matiz; DETAIL = contraste/definicao.
+    float fxLum = dot(col, vec3(0.299, 0.587, 0.114));
+    col = mix(vec3(fxLum), col, clamp(u_detail * 0.5 + 0.5, 0.2, 2.5));
+    col = fxHue(col, (u_color - 0.5) * 2.0);
 gl_FragColor = vec4(col, u_alpha);
 }

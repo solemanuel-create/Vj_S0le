@@ -2128,12 +2128,27 @@ void main()
         gl.UseProgram(_shaderProgram);
         gl.Disable(OpenGL.GL_TEXTURE_2D);
 
-        var time = _renderingShaderThumbnail ? 1.5f : (float)_shaderClock.Elapsed.TotalSeconds;
+        // Faders "Ajustes do efeito" (GenerativeSettings) tambem dirigem os
+        // shaders da biblioteca: SPEED escala u_time, SEED desloca a fase,
+        // REACT multiplica a reatividade de audio; SCALE/SYMMETRY/COLOR/
+        // DETAIL chegam por uniform e sao consumidos no GLSL de cada .fs.
+        var fxSet = _generative?.Settings;
+        var legacyFx = fxSet != null && fxSet.Detail == 0 && fxSet.Color == 0
+                    && fxSet.React == 0 && fxSet.Symmetry == 0;
+        var fxSpeed = fxSet == null ? 1.0 : Math.Clamp(fxSet.Speed, 0.05, 8.0);
+        var fxSeed = fxSet?.Seed ?? 0;
+        var fxReactAmt = legacyFx ? 1.0 : Math.Clamp(fxSet?.React ?? 1.0, 0.0, 2.0);
+        var fxDetail = fxSet == null || fxSet.Detail <= 0 ? 1.0 : fxSet.Detail;
+        var fxSym = fxSet == null || fxSet.Symmetry <= 0 ? 1.0 : fxSet.Symmetry;
+        var fxColor = legacyFx ? 0.5 : Math.Clamp(fxSet?.Color ?? 0.5, 0.0, 1.0);
+        var fxScale = fxSet == null ? 1.0 : Math.Clamp(fxSet.Scale, 0.1, 16.0);
+        var time = (_renderingShaderThumbnail ? 1.5f : (float)_shaderClock.Elapsed.TotalSeconds)
+                 * (float)fxSpeed + (float)fxSeed * 0.618f;
         var delta = _renderingShaderThumbnail ? 1f / 60f : _shaderLastTime < 0f ? 0f : Math.Max(0f, time - _shaderLastTime);
         _shaderLastTime = time;
         if (_renderingShaderThumbnail) _shaderFrame = 1;
         else _shaderFrame++;
-        var react = _audio?.ReactivityScale ?? 1f;
+        var react = (_audio?.ReactivityScale ?? 1f) * (float)fxReactAmt;
         var glow = _audio != null ? (float)Math.Clamp(_audio.LowBand * react, 0f, 1f) : 0f;
         var gmid = _audio != null ? (float)Math.Clamp(_audio.MidBand * react, 0f, 1f) : 0f;
         var ghigh = _audio != null ? (float)Math.Clamp(_audio.HighBand * react, 0f, 1f) : 0f;
@@ -2142,6 +2157,10 @@ void main()
         SetShaderUniform(gl, "u_time", time);
         SetShaderUniform(gl, "u_delta", delta);
         SetShaderUniform(gl, "u_alpha", alpha);
+        SetShaderUniform(gl, "u_scale", (float)fxScale);
+        SetShaderUniform(gl, "u_symmetry", (float)Math.Clamp(fxSym, 1.0, 8.0));
+        SetShaderUniform(gl, "u_color", (float)fxColor);
+        SetShaderUniform(gl, "u_detail", (float)Math.Clamp(fxDetail, 0.1, 4.0));
         SetShaderUniform(gl, "u_audio_low", glow);
         SetShaderUniform(gl, "u_audio_mid", gmid);
         SetShaderUniform(gl, "u_audio_high", ghigh);

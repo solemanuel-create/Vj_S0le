@@ -536,6 +536,8 @@ uniform float u_video_on;
 void main(){
   vec2 uv = gl_FragCoord.xy / u_resolution;
   vec2 aspect = vec2(u_resolution.x/u_resolution.y, 1.0);
+  // Simetria: o campo inteiro de particulas vira kaleidoscopio.
+  uv = kaleido((uv - 0.5) * aspect, u_symmetry) / aspect + 0.5;
   float n = (60.0 + 80.0*u_detail) * u_scale;
   vec2 cells = vec2(n * aspect.x, n);
   vec2 cellUV = uv * cells;
@@ -982,6 +984,8 @@ void main(){
   float focal = 1.5;
   vec2 proj = vec2(P.x/pz*focal*aspect.x, P.y/pz*focal);
   vec2 suv = (uv - 0.5) * vec2(aspect.x, 1.0) * 2.0;
+  // Simetria: a nuvem projetada se reflete em setores de caleidoscopio.
+  suv = kaleido(suv, u_symmetry);
   float d = length(proj - suv);
 
   float size = (0.006 + 0.020*h2) / pz;      // perto = maior
