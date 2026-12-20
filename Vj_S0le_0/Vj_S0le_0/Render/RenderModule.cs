@@ -2490,6 +2490,7 @@ void main()
         string[] names =
         {
             "u_time", "u_delta", "u_frame", "u_date", "u_resolution", "u_alpha",
+            "u_scale", "u_symmetry", "u_color", "u_detail",
             "u_audio_low", "u_audio_mid", "u_audio_high",
             "u_audio_symmetry", "u_audio_scale", "u_audio_speed",
             "u_audio_burst", "u_audio_amp", "u_audio_hue",
@@ -2503,7 +2504,10 @@ void main()
             "u_sig_energy", "u_sig_density", "u_sig_speed", "u_sig_coherence", "u_sig_ambient",
             "u_sig_zone[0]", "u_sig_zone[1]", "u_sig_zone[2]",
             "u_sig_zone[3]", "u_sig_zone[4]", "u_sig_zone[5]",
-            "u_video", "u_video_on", "u_depth", "u_depth_on",
+            "u_video", "u_video_on", "u_video_prev", "u_cam_on", "u_depth", "u_depth_on",
+            "u_finger_l_on", "u_finger_r_on",
+            "u_finger_lx", "u_finger_ly", "u_finger_rx", "u_finger_ry",
+            "u_finger_pinch_l", "u_finger_pinch_r",
             "TIME", "RENDERSIZE", "DATE", "PASSINDEX",
             "iTime", "iFrame", "iDate", "iResolution"
         };

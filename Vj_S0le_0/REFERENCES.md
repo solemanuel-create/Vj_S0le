@@ -2007,3 +2007,10 @@ Pedido: replicar o efeito do vídeo "Finger Tracking TouchDesigner VFX" (nichola
 - **Sidecar Python + OSC** em vez de inferência in-process: zero deps nativas no app, isolamento total (a câmera pertence ao sidecar — não pode ser a mesma source de vídeo aberta pelo app ao mesmo tempo), reuso do listener OSC `:9001` já existente.
 - **Sinais derivados no app** (`HandLandmarkCore`): pinch, dedos estendidos, centro de palma — o Python fica "burro" (só landmarks crus), toda a semântica VJ fica testável em C#.
 - **y invertido no parse** para casar com `gl_FragCoord`/`u_tracking_cy`.
+
+## 🔧 Fix uniforms mortos — ShaderLibrary × RenderModule (2026-12-20)
+
+| Fonte | Tipo | O que foi observado | Link |
+|---|---|---|---|
+| **Khronos — Uniform (GLSL) wiki** | Documentação oficial | Locations de uniform são **por program object**: cada uniform que se pretende escrever precisa de `glGetUniformLocation` naquele programa; nome não consultado nunca pode ser setado (o `glUniform` resultante é no-op silencioso). Exatamente a classe de bug encontrada: 14 uniforms declarados e usados nos `.fs` mas ausentes da lista de registro. | https://wikis.khronos.org/opengl/Uniform_(GLSL) |
+| **Khronos — GLSL: common mistakes** | Documentação oficial | `glGetUniformLocation` retorna -1 para uniform inexistente/otimizado; drivers removem uniforms não usados — por isso a lista de registro deve cobrir todo nome que o renderer escreve, e uniforms declarados-e-não-usados simplesmente não custam nada. | https://wikis.khronos.org/opengl/GLSL_:_common_mistakes |

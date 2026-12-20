@@ -132,6 +132,53 @@ public class ShaderUniformContractTests
             + string.Join("\n  ", offenders));
     }
 
+    /// <summary>
+    /// Regression for the dead-uniform bug: <c>CacheShaderUniforms</c> in
+    /// RenderModule.cs registers locations only for the names in its hardcoded
+    /// list, and <c>SetShaderUniform</c> silently no-ops on anything missing.
+    /// Fourteen uniforms (u_scale/u_symmetry/u_color/u_detail faders,
+    /// u_cam_on/u_video_prev camera fusion, 8× u_finger_*) were declared and
+    /// used by every library shader but never registered — they stayed 0
+    /// forever, so the FX faders did nothing and fusion/finger glow were dead.
+    /// This test parses the C# source and fails if any uniform the renderer
+    /// sets for the .fs path is absent from the registration list.
+    /// </summary>
+    [Fact]
+    public void Every_Shader_Uniform_The_Renderer_Sets_Is_Registered()
+    {
+        var renderPath = Path.Combine(RepoRoot(), "Vj_S0le_0", "Render", "RenderModule.cs");
+        Assert.True(File.Exists(renderPath), "RenderModule.cs not found: " + renderPath);
+        var src = File.ReadAllText(renderPath);
+
+        // Registration list: the `string[] names = { ... };` block inside
+        // CacheShaderUniforms, plus the two indexed loops.
+        var regMatch = System.Text.RegularExpressions.Regex.Match(
+            src, @"CacheShaderUniforms[\s\S]*?string\[\] names =\s*\{(?<names>[\s\S]*?)\};");
+        Assert.True(regMatch.Success, "CacheShaderUniforms names array not found");
+        var registered = new HashSet<string>(StringComparer.Ordinal);
+        foreach (System.Text.RegularExpressions.Match m in
+                 System.Text.RegularExpressions.Regex.Matches(regMatch.Groups["names"].Value, "\"([^\"]+)\""))
+            registered.Add(m.Groups[1].Value.Split('[')[0]);
+        registered.Add("u_audio_bands"); // u_audio_bands[{bi}] loop
+        registered.Add("u_sig_zone");    // u_sig_zone[{zi}] loop
+
+        // Every uniform name the .fs path tries to write.
+        var setNames = new HashSet<string>(StringComparer.Ordinal);
+        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(
+                     src, "SetShader(?:Int)?Uniform\\(gl, \\$?\"(?<n>[^\"]+)\""))
+            setNames.Add(m.Groups["n"].Value.Split('[')[0]);
+        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(
+                     src, "_shaderUniforms\\.TryGetValue\\(\\$?\"(?<n>[^\"]+)\""))
+            setNames.Add(m.Groups["n"].Value.Split('[')[0]);
+
+        var missing = setNames.Where(n => n.StartsWith("u_") && !registered.Contains(n))
+            .OrderBy(n => n, StringComparer.Ordinal).ToArray();
+        Assert.True(missing.Length == 0,
+            "Uniforms set by the renderer but never registered in " +
+            "CacheShaderUniforms — they stay 0 in every library shader:\n  " +
+            string.Join("\n  ", missing));
+    }
+
     private static string RepoRoot()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);

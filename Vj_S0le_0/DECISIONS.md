@@ -2195,3 +2195,17 @@ Renderizar uma imagem estática de 160×90 por shader em FBO compartilhado, com 
 **Consequências:** zero código de inferência no app; todo o parse/matemática fica em `HandLandmarkCore` puro testado; sinais `u_tracking_*` alimentam shaders e generativo sem edição; `u_finger_*` é aditivo (uniform ausente = no-op). `isf-gradient.isf` não recebeu o bloco glow (pipeline ISF separada) — registrado como pendência. Validação visual com câmera real pendente; fonte "Kinect" é só outro `--camera N` no mesmo sidecar.
 
 **Status:** Aceito (validação visual pendente).
+
+## 2026-12-20 — Fix: 14 uniforms mortos na ShaderLibrary (registro incompleto)
+
+**Contexto:** diagnóstico cirúrgico pedido pelo usuário ("parâmetros dos shaders não funcionam, desenho estragado"). Auditoria sistemática (script varrendo `uniform` declarado em cada `.fs` × nomes registrados em `CacheShaderUniforms` × nomes escritos por `SetShaderUniform`) revelou que **14 uniforms** — `u_scale`, `u_symmetry`, `u_color`, `u_detail` (faders FX), `u_cam_on`, `u_video_prev` (fusão câmera/frame-diff) e os 8 `u_finger_*` — eram declarados e usados em todos os shaders da biblioteca e escritos pelo renderer, mas **nunca registrados** via `glGetUniformLocation`. `SetShaderUniform` faz no-op em nome ausente → valores 0 permanentes: faders FX sem efeito, fusão de câmera morta, glow de dedo morto, e shaders renderizando com parâmetros degenerados (scale→0.1, color→hue -1.0, detail→desaturação 50%).
+
+**Decisão:** adicionar os 14 nomes à lista de registro de `CacheShaderUniforms` — correção puramente aditiva no C# (zero alteração em GLSL ou lógica). Nenhum shader foi editado.
+
+**Alternativas rejeitadas:** (a) trocar `SetShaderUniform` para `glGetUniformLocation` por frame — custo desnecessário (locations são cacheáveis por programa, é para isso que o dicionário existe); (b) registrar TODOS os uniforms ativos do programa automaticamente — mais elegante, mas muda o comportamento para uniforms não previstos e ISF inputs; a lista explícita é o contrato do projeto e o teste de regressão agora a protege; (c) "corrigir" os shaders para tolerar 0 — mascara o bug em vez de corrigir a causa.
+
+**Trade-offs:** o visual dos shaders muda para o **pretendido** (era o bug, não o design): faders FX voltam a funcionar, fusão de câmera ativa quando há fonte de câmera, dedo brilha quando tracking envia dados. Sem câmera/tracking/faders, defaults são scale=1/sym=1/color=0.5/detail=1 — os valores para os quais os shaders foram escritos.
+
+**Consequências:** teste de regressão `Every_Shader_Uniform_The_Renderer_Sets_Is_Registered` varre RenderModule.cs e falha o build se um uniform setado deixar de estar registrado — a classe de bug não volta. Generativo (`TryBuildGenerativeProgram`) auditado: completo, sem alteração. `u_audio_bands[12]`/`u_sig_zone[6]` casam com `LogBandCount`/`Zones`.
+
+**Status:** Aceito.
