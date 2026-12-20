@@ -522,7 +522,7 @@ public sealed class ProjectStore
         tr.Smoothing = ClampV("tracking.smoothing", tr.Smoothing, 0.0, 0.95, 0.35);
         tr.MidiChannel = Math.Clamp(tr.MidiChannel, -1, 15);
         var trSource = (tr.Source ?? "").Trim().ToLowerInvariant();
-        if (trSource is not ("kinect_skeleton" or "kinect_depth" or "webcam_motion" or "synthetic"))
+        if (trSource is not ("kinect_skeleton" or "kinect_depth" or "webcam_motion" or "synthetic" or "hand_osc"))
         {
             fixes.Add($"tracking.source '{tr.Source}' -> kinect_skeleton");
             tr.Source = "kinect_skeleton";

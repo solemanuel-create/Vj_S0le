@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO.MemoryMappedFiles;
 using System.Threading;
 using Vj_S0le_0.Core;
 using Vj_S0le_0.Kinect;
@@ -70,6 +71,26 @@ public sealed class TrackingModule : IModule
     private long _handStampMs;
     private float _smoothedTipLX, _smoothedTipLY, _smoothedTipRX, _smoothedTipRY;
     private float _smoothedPinchL, _smoothedPinchR;
+
+    // hand_osc frame forwarding: o app é dono da câmera (webcam:* já é
+    // single-owner via MediaModule — a mesma fonte alimenta layers de
+    // câmera). O sidecar Python NÃO abre a webcam (UVC é exclusivo): ele
+    // lê frames prontos do MemoryMappedFile Local\VjSoleHandFrames —
+    // header 16B (magic 'HSF1', w, h, seq int32) + payload BGR 320x240.
+    private const int HandFwW = 320;
+    private const int HandFwH = 240;
+    private const int HandFwPayload = HandFwW * HandFwH * 3;
+    private const int HandFwHeader = 16;
+    private const string HandFwMapName = @"Local\VjSoleHandFrames";
+    private const double HandFwInterval = 1.0 / 30.0;
+    private MemoryMappedFile? _handFwMmf;
+    private MemoryMappedViewAccessor? _handFwView;
+    private IMediaSource? _handFwSource;
+    private byte[]? _handFwLastPixels;
+    private bool _handFwFailed;
+    private int _handFwSeq;
+    private double _handFwAccum;
+    private readonly byte[] _handFwBgr = new byte[HandFwPayload];
 
     public TrackingModule(ProjectModule project, ILogger logger, KinectModule kinect,
         MediaModule media, MidiModule? midi = null)
@@ -152,7 +173,7 @@ public sealed class TrackingModule : IModule
                 Status = "synthetic";
                 break;
             case "hand_osc":
-                UpdateFromHandOsc();
+                UpdateFromHandOsc(deltaTime);
                 break;
             default:
                 Status = $"source-unavailable:{Source}";
@@ -514,8 +535,9 @@ public sealed class TrackingModule : IModule
         _handStampMs = Environment.TickCount64;
     }
 
-    public void UpdateFromHandOsc()
+    public void UpdateFromHandOsc(double deltaTime)
     {
+        UpdateHandFrameForward(deltaTime);
         var flat = Interlocked.CompareExchange(ref _handFlat, null, null);
         var age = Environment.TickCount64 - _handStampMs;
         var fresh = flat != null && _handStampMs != 0 && age <= HandStaleMs;
@@ -558,6 +580,84 @@ public sealed class TrackingModule : IModule
         else _bus.UpdateEmpty(_frameDt);
 
         Status = $"hand_osc:{s.HandCount}hand";
+    }
+
+    // ---- frame forwarding p/ o sidecar (app dono da câmera) ---------------
+
+    private void UpdateHandFrameForward(double deltaTime)
+    {
+        if (_handFwFailed) return;
+        _handFwAccum += Math.Max(0, deltaTime);
+        if (_handFwAccum < HandFwInterval) return;
+        _handFwAccum = 0;
+        try
+        {
+            if (_handFwSource == null)
+            {
+                _handFwSource = _media.Resolve(ResolveWebcamUri());
+                _handFwLastPixels = null;
+            }
+            if (_handFwSource is not { State: MediaSourceState.Ready } src
+                || src.PixelsBgra is not { } px || px.Length == 0)
+                return;
+            if (ReferenceEquals(px, _handFwLastPixels)) return;
+            _handFwLastPixels = px;
+            DownsampleBgraToBgr(px, src.Width, src.Height, _handFwBgr);
+            var view = EnsureHandFwView();
+            if (view == null) return;
+            view.Write(0, 0x31465348);          // 'HSF1' little-endian
+            view.Write(4, HandFwW);
+            view.Write(8, HandFwH);
+            view.Write(12, ++_handFwSeq);
+            view.WriteArray(HandFwHeader, _handFwBgr, 0, HandFwPayload);
+        }
+        catch (Exception ex)
+        {
+            _handFwFailed = true;
+            _logger.Warn($"[Tracking] hand frame forward failed: {ex.Message}");
+        }
+    }
+
+    private MemoryMappedViewAccessor? EnsureHandFwView()
+    {
+        if (_handFwView != null) return _handFwView;
+        _handFwMmf = MemoryMappedFile.CreateOrOpen(HandFwMapName,
+            HandFwHeader + HandFwPayload);
+        _handFwView = _handFwMmf.CreateViewAccessor(0,
+            HandFwHeader + HandFwPayload, MemoryMappedFileAccess.ReadWrite);
+        _logger.Info("[Tracking] hand frame mmap ready Local\\VjSoleHandFrames");
+        return _handFwView;
+    }
+
+    /// <summary>BGRA -> BGR 320x240 por média de blocos (mesmo padrão do
+    /// DownsampleToGrey, mas mantendo cor para o MediaPipe).</summary>
+    private static void DownsampleBgraToBgr(byte[] px, int w, int h, byte[] dst)
+    {
+        if (w <= 0 || h <= 0 || px.Length < (long)w * h * 4) return;
+        for (var y = 0; y < HandFwH; y++)
+        {
+            var sy0 = y * h / HandFwH;
+            var sy1 = Math.Max(sy0 + 1, (y + 1) * h / HandFwH);
+            for (var x = 0; x < HandFwW; x++)
+            {
+                var sx0 = x * w / HandFwW;
+                var sx1 = Math.Max(sx0 + 1, (x + 1) * w / HandFwW);
+                long b = 0, g = 0, r = 0; var n = 0;
+                for (var sy = sy0; sy < sy1 && sy < h; sy++)
+                {
+                    var srow = sy * w * 4;
+                    for (var sx = sx0; sx < sx1 && sx < w; sx++)
+                    {
+                        var i = srow + sx * 4;
+                        b += px[i]; g += px[i + 1]; r += px[i + 2]; n++;
+                    }
+                }
+                var o = (y * HandFwW + x) * 3;
+                dst[o] = (byte)(b / n);
+                dst[o + 1] = (byte)(g / n);
+                dst[o + 2] = (byte)(r / n);
+            }
+        }
     }
 
     /// <summary>Ponta do indicador ESQ (espaço GL, y para cima). Uso com

@@ -1,28 +1,41 @@
 #!/usr/bin/env python3
 """hand_track_osc.py — MediaPipe HandLandmarker -> OSC -> Vj_S0le_0 (hand_osc).
 
-Abre a camera (HD User Facing primeiro; Kinect/outra cam depois via
---camera N), detecta ate 2 maos (21 landmarks cada) e envia um datagrama
-OSC /vj/hand/lm por frame para o listener do app (default 127.0.0.1:9001).
+Dois modos de entrada de video:
+
+  --source app (DEFAULT): le frames do MemoryMappedFile
+      Local\\VjSoleHandFrames que o APP publica (header 16B:
+      magic 'HSF1' + w + h + seq int32, payload BGR 320x240).
+      Vantagem: o app continua dono da camera — a layer webcam:*/camera
+      pode mostrar a imagem E o tracking funciona ao mesmo tempo.
+      Requer o app aberto com tracking fonte "hand: osc".
+
+  --source camera --camera N: abre a camera direto via OpenCV
+      (modo standalone — so funciona se o app NAO estiver usando a mesma
+      camera; UVC e exclusivo no Windows).
+
+Saida: um datagrama OSC /vj/hand/lm por frame para o listener do app
+(default 127.0.0.1:9001).
 
 Layout dos args (87 floats, mesmo contrato de Tracking/HandLandmarkCore.cs):
   [0] nHands          [1] hasL   [2] hasR
   [3..44]   mao ESQUERDA: 21 landmarks x (x,y normalizados 0..1, y p/ baixo)
   [45..86]  mao DIREITA: idem
 
-Modelo: tools/handtrack/models/hand_landmarker.task (MediaPipe Tasks API;
-baixado do repositorio oficial de modelos se ausente).
-
-No app: painel TRACKING -> fonte "hand: osc" -> ligar TRACKING.
-O modulo OSC do app e ligado automaticamente ao escolher hand_osc.
+Modelo: cache em %LOCALAPPDATA%\\VjSole0\\hand_landmarker.task (baixado do
+repositorio oficial de modelos se ausente — path ASCII porque o TFLite
+nao abre arquivos em pastas com acento).
 
 Uso:
   pip install -r requirements.txt
-  python hand_track_osc.py --camera 0
-  python hand_track_osc.py --camera 1 --mirror   # espelha x (preview espelhado)
+  python hand_track_osc.py                      # modo app (recomendado)
+  python hand_track_osc.py --source camera --camera 0 --mirror
 """
 
 import argparse
+import mmap
+import os
+import struct
 import sys
 import time
 import urllib.request
@@ -30,6 +43,7 @@ from pathlib import Path
 
 import cv2
 import mediapipe as mp
+import numpy as np
 from mediapipe.tasks import python as mp_python
 from mediapipe.tasks.python import vision
 from pythonosc import udp_client
@@ -39,22 +53,71 @@ N_LM = 21
 PER_HAND = N_LM * 2
 MODEL_URL = ("https://storage.googleapis.com/mediapipe-models/"
              "hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task")
-DEFAULT_MODEL = Path(__file__).resolve().parent / "models" / "hand_landmarker.task"
+BUNDLED_MODEL = Path(__file__).resolve().parent / "models" / "hand_landmarker.task"
+# MediaPipe/TFLite abre o .task via API ANSI — falha em paths com acento
+# ("Projeto Padrão"). Cache ASCII obrigatório fora do repo.
+DEFAULT_MODEL = (Path(os.environ.get("LOCALAPPDATA", Path.home()))
+                 / "VjSole0" / "hand_landmarker.task")
+
+# Contrato do mmap publicado pelo TrackingModule (TrackingModule.cs).
+MMAP_NAME = r"Local\VjSoleHandFrames"
+MMAP_W, MMAP_H = 320, 240
+MMAP_HEADER = 16
+MMAP_SIZE = MMAP_HEADER + MMAP_W * MMAP_H * 3
+MMAP_MAGIC = 0x31465348  # 'HSF1'
 
 
 def ensure_model(path: Path) -> Path:
     if path.exists():
         return path
     path.parent.mkdir(parents=True, exist_ok=True)
+    if BUNDLED_MODEL.exists():
+        import shutil
+        shutil.copyfile(BUNDLED_MODEL, path)
+        return path
     print(f"[hand_track_osc] baixando modelo -> {path}")
     urllib.request.urlretrieve(MODEL_URL, path)
     return path
 
 
+def iter_app_frames():
+    """Yield (bgr ndarray 240x320x3) whenever the app publishes a new seq."""
+    mm = mmap.mmap(-1, MMAP_SIZE, tagname=MMAP_NAME)
+    last_seq = -1
+    try:
+        while True:
+            magic, w, h, seq = struct.unpack_from("<iiii", mm, 0)
+            if magic != MMAP_MAGIC or w != MMAP_W or h != MMAP_H:
+                time.sleep(0.05)
+                continue
+            if seq == last_seq:
+                time.sleep(1.0 / 60.0)
+                continue
+            last_seq = seq
+            arr = np.frombuffer(mm, dtype=np.uint8,
+                                count=MMAP_W * MMAP_H * 3,
+                                offset=MMAP_HEADER)
+            yield arr.reshape(MMAP_H, MMAP_W, 3)
+    finally:
+        mm.close()
+
+
+def iter_camera_frames(cap, width, height, fps):
+    while True:
+        ok, frame = cap.read()
+        if not ok:
+            time.sleep(0.01)
+            continue
+        yield cv2.resize(frame, (width, height))
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="MediaPipe Hands -> OSC /vj/hand/lm")
+    ap.add_argument("--source", choices=["app", "camera"], default="app",
+                    help="app = frames do MemoryMappedFile do Vj_S0le (default); "
+                         "camera = abre a webcam direto (conflita se o app usar)")
     ap.add_argument("--camera", type=int, default=0,
-                    help="indice da camera (0 = padrao; HD User Facing pode ser outro)")
+                    help="indice da camera (so --source camera)")
     ap.add_argument("--width", type=int, default=640)
     ap.add_argument("--height", type=int, default=480)
     ap.add_argument("--fps", type=int, default=30)
@@ -70,13 +133,21 @@ def main() -> int:
 
     model_path = ensure_model(Path(args.model))
 
-    cap = cv2.VideoCapture(args.camera, cv2.CAP_DSHOW)
-    if not cap.isOpened():
-        print(f"[hand_track_osc] FALHA ao abrir camera {args.camera}", file=sys.stderr)
-        return 2
-    cap.set(cv2.CAP_PROP_FRAME_WIDTH, args.width)
-    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, args.height)
-    cap.set(cv2.CAP_PROP_FPS, args.fps)
+    cap = None
+    if args.source == "camera":
+        cap = cv2.VideoCapture(args.camera, cv2.CAP_DSHOW)
+        if not cap.isOpened():
+            print(f"[hand_track_osc] FALHA ao abrir camera {args.camera}",
+                  file=sys.stderr)
+            return 2
+        cap.set(cv2.CAP_PROP_FRAME_WIDTH, args.width)
+        cap.set(cv2.CAP_PROP_FRAME_HEIGHT, args.height)
+        cap.set(cv2.CAP_PROP_FPS, args.fps)
+        frames = iter_camera_frames(cap, args.width, args.height, args.fps)
+        src_desc = f"camera={args.camera} {args.width}x{args.height}"
+    else:
+        frames = iter_app_frames()
+        src_desc = f"mmap {MMAP_NAME} {MMAP_W}x{MMAP_H}"
 
     options = vision.HandLandmarkerOptions(
         base_options=mp_python.BaseOptions(model_asset_path=str(model_path)),
@@ -88,25 +159,20 @@ def main() -> int:
     )
     landmarker = vision.HandLandmarker.create_from_options(options)
     client = udp_client.SimpleUDPClient(args.host, args.port)
-    print(f"[hand_track_osc] camera={args.camera} {args.width}x{args.height} "
-          f"-> osc {args.host}:{args.port} {ADDR} mirror={args.mirror}")
+    print(f"[hand_track_osc] {src_desc} -> osc {args.host}:{args.port} "
+          f"{ADDR} mirror={args.mirror}", flush=True)
 
     buf_l = [0.0] * PER_HAND
     buf_r = [0.0] * PER_HAND
     period = 1.0 / max(1, args.fps)
     t_start = time.perf_counter()
-    frame_idx = 0
 
     def send(msg):
         client.send_message(ADDR, msg)
 
     try:
-        while True:
+        for frame in frames:
             t0 = time.perf_counter()
-            ok, frame = cap.read()
-            if not ok:
-                time.sleep(0.01)
-                continue
             rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
             mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
             # timestamp monotonico crescente (exigencia do modo VIDEO)
@@ -137,7 +203,6 @@ def main() -> int:
 
             send(([float(n_hands), float(has_l), float(has_r)]
                   + buf_l + buf_r))
-            frame_idx += 1
 
             dt = time.perf_counter() - t0
             if dt < period:
@@ -146,13 +211,14 @@ def main() -> int:
         pass
     finally:
         landmarker.close()
-        cap.release()
+        if cap is not None:
+            cap.release()
         # ultimo pacote com zero maos: o app decai os sinais em vez de ficar stale
         try:
             send([0.0, 0.0, 0.0] + [0.0] * (2 * PER_HAND))
         except Exception:
             pass
-        print("[hand_track_osc] encerrado")
+        print("[hand_track_osc] encerrado", flush=True)
     return 0
 
 
