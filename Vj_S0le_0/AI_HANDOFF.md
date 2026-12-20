@@ -1090,3 +1090,9 @@ Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
 ## 💡 Sugestões — Biblioteca de shaders
 
 - Avaliar uma prévia ao vivo opcional do shader selecionado com a fonte da tela, depois de medir o custo na máquina do show.
+
+### 2026-12-20 — `[IA-devin]` Fix: 2 mãos detectadas → só 1 esfera (colisão de label)
+
+- **Sonda mostrou:** `hands=2 ['Left','Left']` — MediaPipe rotula as duas mãos igual em frames não-espelhados; buffer por label fazia a 2ª sobrescrever a 1ª.
+- **Fix:** sidecar atribui slots em 2 passes (label único → seu slot; duplicata → slot livre). Defaults `--min-detection 0.35 --min-tracking 0.3`.
+- **Estado:** app+sidecar rodando; esferas maiores (raio 0.052) já ativas nos `.fs`. Pendente: confirmação visual de 2 esferas simultâneas.

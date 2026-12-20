@@ -939,3 +939,7 @@ Historico de mudancas no formato Keep a Changelog.
 - Biblioteca pesquisável com miniaturas reais, aplicação explícita e cartão de teste.
 - Acesso em Efeitos e nos cartões de cada tela do Video Wall.
 - Prévia isolada e limitada a uma captura a cada 200 ms enquanto a biblioteca está aberta.
+
+### Fixed
+
+- **2ª mão detectada mas só 1 esfera aparecia — colisão de handedness (`[IA-devin]`, 2026-12-20):** sonda revelou `hands=2 ['Left','Left']` — com frames não-espelhados o MediaPipe rotula as duas mãos igual; o sidecar atribuía buffer só pelo label → a 2ª mão sobrescrevia a 1ª. Fix: atribuição em 2 passes — label único ocupa seu slot (Left→buf_l, Right→buf_r), duplicatas/"?" ocupam o slot livre. Thresholds default baixados para `min_detection=0.35`/`min_tracking=0.3` (a 2ª mão tem scores menores; falsos positivos curtos são absorvidos pelo decay de 750 ms do app). Verificado na sonda: `hands=2` observado com ambas as mãos.

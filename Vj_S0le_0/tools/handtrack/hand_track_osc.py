@@ -127,10 +127,11 @@ def main() -> int:
     ap.add_argument("--mirror", action="store_true",
                     help="espelha x (quando a preview e' espelhada)")
     ap.add_argument("--model", default=str(DEFAULT_MODEL))
-    ap.add_argument("--min-detection", type=float, default=0.5)
-    # 0.4 (era 0.5): a segunda mao costuma ter presenca menor — 0.5 a
-    # descartava em silencio e so' uma esfera aparecia (Fase 24.6).
-    ap.add_argument("--min-tracking", type=float, default=0.4)
+    ap.add_argument("--min-detection", type=float, default=0.35)
+    # 0.3/0.35 (era 0.5/0.5): a segunda mao tem deteccao/presenca menores —
+    # thresholds altos a descartavam em silencio e so' uma esfera aparecia.
+    # Falsos positivos curtos sao absorvidos pelo decay de 750 ms do app.
+    ap.add_argument("--min-tracking", type=float, default=0.3)
     args = ap.parse_args()
 
     model_path = ensure_model(Path(args.model))
@@ -191,20 +192,49 @@ def main() -> int:
                 # .landmark). handedness pode vir mais curto: itera por
                 # indice para nao descartar mao extra silenciosamente.
                 handed_list = result.handedness or []
+                detected = []
                 for hi, hand_lm in enumerate(result.hand_landmarks):
                     handed = handed_list[hi] if hi < len(handed_list) else []
                     label = handed[0].category_name if handed else "?"
                     labels.append(label)
-                    buf = buf_l if label == "Left" else buf_r
+                    detected.append((label, hand_lm))
+                # Bug real: com frames nao-espelhados o MediaPipe rotula as
+                # DUAS maos igual (ex.: ['Left','Left']) — atribuir so' pelo
+                # label fazia a 2a mao sobrescrever o buffer e só uma
+                # esfera aparecia. Pass 1: label unico ocupa seu slot;
+                # pass 2: duplicatas/sem-rotulo ocupam o slot livre.
+                pending = []
+                slot_l = slot_r = True
+                for label, hand_lm in detected:
+                    want_l = label == "Left"
+                    if (want_l and slot_l) or (not want_l and slot_r):
+                        buf = buf_l if want_l else buf_r
+                    else:
+                        pending.append((label, hand_lm))
+                        continue
+                    if want_l:
+                        slot_l = False
+                    else:
+                        slot_r = False
                     for i, pt in enumerate(hand_lm[:N_LM]):
                         x = 1.0 - pt.x if args.mirror else pt.x
                         buf[i * 2] = x
                         buf[i * 2 + 1] = pt.y
-                    if label == "Left":
-                        has_l = 1
-                    else:
-                        has_r = 1
                     n_hands += 1
+                for label, hand_lm in pending:
+                    if slot_l:
+                        buf, want_l, slot_l = buf_l, True, False
+                    elif slot_r:
+                        buf, want_l, slot_r = buf_r, False, False
+                    else:
+                        break
+                    for i, pt in enumerate(hand_lm[:N_LM]):
+                        x = 1.0 - pt.x if args.mirror else pt.x
+                        buf[i * 2] = x
+                        buf[i * 2 + 1] = pt.y
+                    n_hands += 1
+                has_l = 0 if slot_l else 1
+                has_r = 0 if slot_r else 1
                 # maos ausentes no frame: zera o bloco para nao vazar pose velha
                 if not has_l:
                     buf_l = [0.0] * PER_HAND
