@@ -107,7 +107,10 @@ public sealed class TrackingModule : IModule
     private const int HandFwH = 480;
     private const int HandFwPayload = HandFwW * HandFwH * 3;
     private const int HandFwHeader = 16;
-    private const string HandFwMapName = @"Local\VjSoleHandFrames";
+    // Nome versionado com as dimensoes: um mmap stale de outra resolucao
+    // (processo antigo ainda vivo) tem tamanho diferente e o Windows nega
+    // o open com WinError 5 — com o sufixo, versoes mistas nunca colidem.
+    private const string HandFwMapName = @"Local\VjSoleHandFrames_640x480";
     private const double HandFwInterval = 1.0 / 30.0;
     private MemoryMappedFile? _handFwMmf;
     private MemoryMappedViewAccessor? _handFwView;

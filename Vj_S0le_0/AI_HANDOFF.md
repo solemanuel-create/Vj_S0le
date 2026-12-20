@@ -13,6 +13,14 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 | **Branch/Commits locais** | `main`; commits `[IA-devin]` da rodada: `db64aed`…`db87da7`, `fb9e9a9`, `643e0e5`, `5e1b9ca` + playlist (ver `git log`). Confirme com `git log` antes de continuar. |
 | **Status** | Build Debug+Release 0 avisos/0 erros; suíte **323/323** (Debug e Release). Zumbi PID 27224 eliminado em 2026-12-20 — `bin/Release` livre. **WIP do usuário preservado:** `Vj_S0le_0/projects/exemplo-shader-trio-reativo.vjs0le.json` (M) e `Vj_S0le_0/projects/backups/` (??) — não commitar. Seções abaixo são histórico por data; o estado vivo é `git status` + `DIAGNOSTICO_2026-12-18.md`. |
 
+### 2026-12-20 — `[IA-devin]` FIX: mmap stale matava o tracking após bump 640×480
+
+- **Sintoma:** "agora não acontece nada" — tracking inteiro morto após a Fase 24.6.
+- **Causa raiz (confirmada empiricamente):** o sidecar Python **cria** o named mmap se ausente (`mmap.mmap(-1, size, tagname)`). O processo antigo (PID 28884, 320×240) deixou o objeto `Local\VjSoleHandFrames` vivo no tamanho velho; o app novo fez `CreateOrOpen` e **abriu o objeto stale** (capacidade pedida é ignorada quando o objeto existe); o Python novo pedia 921616 bytes num objeto de 230416 → `PermissionError WinError 5`. Prova: `mmap.mmap` com tamanho velho abria, com novo negava.
+- **Fix:** nome do mapa versionado com as dimensões — `Local\VjSoleHandFrames_640x480` em `TrackingModule.HandFwMapName` e `MMAP_NAME` do sidecar. Stale objects de outras resoluções passam a ser simplesmente ignorados.
+- **Regra prática p/ próximas mudanças de resolução/IPC:** mudar o sufixo do nome do mapa junto com as dimensões; **reiniciar app + sidecar juntos** (processos python antigos não recarregam código).
+- **Estado:** app (PID 5400) + sidecar (PID 14356) reiniciados e estáveis com o novo nome; logs em `tools/handtrack/sidecar_*.log` (não commitados).
+
 ### 2026-12-20 — `[IA-devin]` FASE 24.6: ESQUELETO PONTO+LINHA, RETÂNGULO ARREDONDADO, 640×480
 
 - **Pedidos:** "esqueleto de ponto e linhas só no vídeo HD User Facing; shaders ligados → esqueleto some e ficam os retângulos; otimizar/polir o efeito dentro dos retângulos; tracking às vezes só reconhece uma mão".

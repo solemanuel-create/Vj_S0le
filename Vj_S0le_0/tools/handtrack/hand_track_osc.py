@@ -61,7 +61,10 @@ DEFAULT_MODEL = (Path(os.environ.get("LOCALAPPDATA", Path.home()))
 
 # Contrato do mmap publicado pelo TrackingModule (TrackingModule.cs).
 # Fase 24.6: 640x480 — melhor recall de 2 mãos que 320x240.
-MMAP_NAME = r"Local\VjSoleHandFrames"
+# Nome versionado com as dimensoes (ver TrackingModule.HandFwMapName):
+# mmap stale de outra resolucao teria tamanho diferente e o Windows
+# negaria o open com WinError 5.
+MMAP_NAME = r"Local\VjSoleHandFrames_640x480"
 MMAP_W, MMAP_H = 640, 480
 MMAP_HEADER = 16
 MMAP_SIZE = MMAP_HEADER + MMAP_W * MMAP_H * 3
