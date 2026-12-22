@@ -512,9 +512,11 @@ static int runStream(const std::string& modeStr, bool wantMic) {
                             depthColor(s.mm, b, g, r);
                         }
                         // 16B record: f32 x,y,z + u8 r,g,b,pad (LE, x86).
+                        // pad=255: treated as alpha by GL color arrays —
+                        // keep it opaque so the sprite isn't transparent.
                         float f[3] = { v.x, v.y, v.z };
                         pts.insert(pts.end(), (uint8_t*)f, (uint8_t*)f + 12);
-                        uint8_t px[4] = { r, g, b, 0 };
+                        uint8_t px[4] = { r, g, b, 255 };
                         pts.insert(pts.end(), px, px + 4);
                     }
                 }

@@ -66,7 +66,9 @@ void main()
     if (a <= 0.004) discard;
     float t = clamp((vDepth - u_near) / max(u_far - u_near, 0.01), 0.0, 1.0);
     float fade = mix(1.0, 0.30, t);               // far points sink into haze
-    gl_FragColor = vec4(vColor.rgb, vColor.a * a * fade * u_alpha);
+    // vColor.a is the record pad byte (0) — sprite alpha comes from shape
+    // only; rgb still carries the per-point color.
+    gl_FragColor = vec4(vColor.rgb, a * fade * u_alpha);
 }";
 
     private bool TryBuildPointCloudProgram(OpenGL gl)
