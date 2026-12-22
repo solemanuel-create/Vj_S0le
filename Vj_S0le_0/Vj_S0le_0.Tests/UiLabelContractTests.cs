@@ -36,6 +36,14 @@ public class UiLabelContractTests
             .OrderBy(f => f)
             .Select(File.ReadAllText));
 
+    // RenderModule também é partial (RenderModule.*.cs) — contratos do
+    // renderer leem todas as partes, não só o arquivo principal.
+    private static string ReadRenderModuleCode()
+        => string.Concat(Directory
+            .GetFiles(Path.Combine(RepoRoot(), "Vj_S0le_0", "Render"), "RenderModule*.cs")
+            .OrderBy(f => f)
+            .Select(File.ReadAllText));
+
     [Fact]
     public void PreviewAndCompositionUseTheRendererContract()
     {
@@ -307,7 +315,7 @@ public class UiLabelContractTests
     {
         var xaml = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.xaml"));
         var cs = ReadMainWindowCode();
-        var render = ReadSource(Path.Combine("Vj_S0le_0", "Render", "RenderModule.cs"));
+        var render = ReadRenderModuleCode();
         var doc = ReadSource(Path.Combine("Vj_S0le_0", "Project", "ProjectDocument.cs"));
 
         // Schema v22: LayerData.gen_mode + combo no inspector + setter no
@@ -356,7 +364,7 @@ public class UiLabelContractTests
         var xaml = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.xaml"));
         var cs = ReadMainWindowCode();
         var scenes = ReadSource(Path.Combine("Vj_S0le_0", "Scenes", "SceneModule.cs"));
-        var render = ReadSource(Path.Combine("Vj_S0le_0", "Render", "RenderModule.cs"));
+        var render = ReadRenderModuleCode();
         var doc = ReadSource(Path.Combine("Vj_S0le_0", "Project", "ProjectDocument.cs"));
 
         // fit_mode por layer (schema v23): combo + setter draftável + render.
@@ -457,7 +465,7 @@ public class UiLabelContractTests
     [Fact]
     public void EmptyScene_RendersBlack_NotPrimaryFallback()
     {
-        var render = ReadSource(Path.Combine("Vj_S0le_0", "Render", "RenderModule.cs"));
+        var render = ReadRenderModuleCode();
 
         // Bug "tela branca": cena sem layers caía no fallback PrimarySource
         // (sample.png carregado no boot) e a tela mostrava a imagem de

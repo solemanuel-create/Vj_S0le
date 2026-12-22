@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using Vj_S0le_0.Audio;
 using Vj_S0le_0.Project;
 using Xunit;
@@ -185,8 +186,12 @@ public class AudioCaptureFormatTests
         while (dir != null && Directory.GetFiles(dir.FullName, "Vj_S0le_0.slnx").Length == 0)
             dir = dir.Parent;
         Assert.NotNull(dir);
-        var render = Path.Combine(dir!.FullName, "Vj_S0le_0", "Render", "RenderModule.cs");
-        var source = File.ReadAllText(render);
+        // RenderModule é partial (RenderModule.*.cs) — lê todas as partes.
+        var renderDir = Path.Combine(dir!.FullName, "Vj_S0le_0", "Render");
+        var source = string.Concat(Directory
+            .GetFiles(renderDir, "RenderModule*.cs")
+            .OrderBy(f => f)
+            .Select(File.ReadAllText));
 
         foreach (var u in new[] { "u_audio_low_n", "u_audio_mid_n", "u_audio_high_n", "u_beat_phase", "u_bpm" })
         {

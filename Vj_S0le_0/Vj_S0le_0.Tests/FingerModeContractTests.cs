@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using Xunit;
 
 namespace Vj_S0le_0.Tests;
@@ -27,6 +28,14 @@ public class FingerModeContractTests
 
     private static string ReadRepo(params string[] parts)
         => File.ReadAllText(Path.Combine(new[] { RepoRoot() }.Concat(parts).ToArray()));
+
+    // RenderModule é partial (RenderModule.*.cs) — o contrato cobre o
+    // renderer inteiro, então lê todas as partes concatenadas.
+    private static string ReadRenderModule()
+        => string.Concat(Directory
+            .GetFiles(Path.Combine(RepoRoot(), "Vj_S0le_0", "Render"), "RenderModule*.cs")
+            .OrderBy(f => f)
+            .Select(File.ReadAllText));
 
     [Fact]
     public void EveryFsShader_DeclaresFingerMode_AndImplementsThreeModes()
@@ -56,7 +65,7 @@ public class FingerModeContractTests
     [Fact]
     public void RenderModule_Registers_AndWrites_FingerMode()
     {
-        var render = ReadRepo("Vj_S0le_0", "Render", "RenderModule.cs");
+        var render = ReadRenderModule();
         Assert.Contains("\"u_finger_mode\"", render);
         Assert.Contains("SetShaderUniform(gl, \"u_finger_mode\"", render);
         // Mapeamento: orb->1, portal->2, resto->0 (glow default).

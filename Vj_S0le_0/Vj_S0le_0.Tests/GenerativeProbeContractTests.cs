@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using Vj_S0le_0;
 using Xunit;
@@ -30,6 +31,13 @@ public class GenerativeProbeContractTests
     private static string ReadSource(string relativePath)
         => File.ReadAllText(Path.Combine(RepoRoot(), relativePath));
 
+    // RenderModule é partial (RenderModule.*.cs) — lê todas as partes.
+    private static string ReadRenderModule()
+        => string.Concat(Directory
+            .GetFiles(Path.Combine(RepoRoot(), "Vj_S0le_0", "Render"), "RenderModule*.cs")
+            .OrderBy(f => f)
+            .Select(File.ReadAllText));
+
     private static string MethodBody(string source, string signature)
     {
         var start = source.IndexOf(signature, StringComparison.Ordinal);
@@ -52,7 +60,7 @@ public class GenerativeProbeContractTests
     [Fact]
     public void GenerativeProbeReadsCompositionGridInsteadOfCenterPixel()
     {
-        var render = ReadSource(Path.Combine("Vj_S0le_0", "Render", "RenderModule.cs"));
+        var render = ReadRenderModule();
         var method = MethodBody(render, "private void ProbeGenerative");
 
         // Depois do frame inteiro (shader incluido), nao dentro de DrawGenerative:
@@ -80,7 +88,7 @@ public class GenerativeProbeContractTests
     [Fact]
     public void GenerativeProbeEmitsLiteralLitCountForTheGate()
     {
-        var method = MethodBody(ReadSource(Path.Combine("Vj_S0le_0", "Render", "RenderModule.cs")),
+        var method = MethodBody(ReadRenderModule(),
             "private void ProbeGenerative");
 
         Assert.Contains("LastGenerativeProbe = $\"avg=", method);

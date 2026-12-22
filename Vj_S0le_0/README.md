@@ -579,7 +579,10 @@ MainWindow.Osc.cs       MainWindow.Output.cs    MainWindow.Help.cs
       layer + migração schema. ADR pronto; **não implementar sem OK do usuário**
 
 ### P1-11 a P1-14 — refactors estruturais (um arquivo por vez + suíte entre fatias)
-- [ ] `RenderModule.cs` (~223 KB) → partial por responsabilidade
+- [x] `RenderModule.cs` (~223 KB) → partial por responsabilidade — feito
+      2026-12-22 (`[IA-devin]`): núcleo 1433 linhas + `Capture`, `Wall`,
+      `Shaders`, `Generative`, `Overlays`, `Output`, `SceneBlend`,
+      `MediaDraw`, `ShaderThumbnails`
 - [ ] `MainWindow.xaml.cs` (~130 KB) → subdividir por mapa de métodos
 - [ ] `MainWindow.Smokes.cs` (~91 KB) → separar por domínio
 - [ ] `ProjectDocument.cs`/`ProjectStore.cs` → migradores por faixa de versão

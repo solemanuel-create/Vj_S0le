@@ -146,9 +146,13 @@ public class ShaderUniformContractTests
     [Fact]
     public void Every_Shader_Uniform_The_Renderer_Sets_Is_Registered()
     {
-        var renderPath = Path.Combine(RepoRoot(), "Vj_S0le_0", "Render", "RenderModule.cs");
-        Assert.True(File.Exists(renderPath), "RenderModule.cs not found: " + renderPath);
-        var src = File.ReadAllText(renderPath);
+        // RenderModule é partial (RenderModule.*.cs) — o contrato cobre o
+        // renderer inteiro, então lê todas as partes concatenadas.
+        var renderDir = Path.Combine(RepoRoot(), "Vj_S0le_0", "Render");
+        var parts = Directory.GetFiles(renderDir, "RenderModule*.cs");
+        Assert.True(parts.Length > 0, "RenderModule*.cs not found in " + renderDir);
+        var src = string.Concat(parts.OrderBy(f => f, StringComparer.Ordinal)
+            .Select(File.ReadAllText));
 
         // Registration list: the `string[] names = { ... };` block inside
         // CacheShaderUniforms, plus the two indexed loops.
