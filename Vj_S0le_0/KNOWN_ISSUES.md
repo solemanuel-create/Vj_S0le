@@ -77,21 +77,23 @@ resampleia**: aparece um atraso extra e os onsets ficam borrados — o visual
 (2026-12-16), o app abre na taxa que o device anuncia, mas **não consegue
 saber qual é a taxa nativa**.
 
-**Workaround (o que já funciona):**
-Alinhar a **DAW e a interface em 48 kHz** e rodar o app com o log conferindo
+**Solução disponível (2026-12-18, schema v28 — opt-in):**
+captura **WASAPI shared** via `audio.input_driver="wasapi"` (combo
+AUDIO INPUT no painel de dispositivos ou `--audio-driver wasapi`):
+NAudio `WasapiRecorder` abre o **formato nativo do endpoint** (medido no
+Studio 24c: `rate=44100 ch=2 Extensible/32bit`) — sem o resample forçado
+do MME e com o nome amigável do endpoint. O funil `_pending`/FFT/LTC é o
+mesmo; decode PCM/float→mono coberto por `AudioWasapiDecodeTests`.
+MME segue default ("caminho validado"); trocar o default exige avaliação
+em show real.
+
+**Workaround MME (continua valendo):**
+alinhar a **DAW e a interface em 48 kHz** e rodar o app com o log conferindo
 `Input open '...' rate=48000`. O log em `Debug` avisa quando o device
 anuncia mais de uma taxa.
 
-**Próximos passos:**
-- Migrar a captura para **WASAPI shared** (o projeto já usa NAudio 3.3.0
-  para a saída): o `IAudioClient` expõe o mix format nativo do endpoint, o
-  que permite abrir na taxa real e ainda ler o nome amigável do device.
-  Trade-off: mais uma dependência do caminho de captura e risco de regressão
-  no audio que hoje está validado com o Studio 24c.
-- Alternativa mais leve: ler a taxa nativa por **ASIO** (já há `NAudio.Asio`
-  no projeto) só para *diagnóstico*, mantendo o MME como captura.
-
-**Status:** ABERTO — requer decisão do artista (migração de backend de captura).
+**Status:** MITIGADO via opt-in WASAPI — pendente só a decisão de virar
+default após avaliação em show real.
 
 ---
 

@@ -1126,3 +1126,10 @@ Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
 - **Fila estrutural P1 encerrada** (RenderModule, MainWindow/Panels/Smokes, Project*). Restante opcional: split de `Smokes.cs` por domínio.
 - **Nota:** `ProjectStore.Migrate` é loop de comentários — defaults via desserializador em todas as versões ≤29. Migração real futura → `ProjectStore.Migrate.cs` por faixa de schema.
 - **Verificado:** build Debug/Release 0/0, suíte 337/337, diff de conteúdo não-branco idêntico.
+
+### 2026-12-22 — `[IA-devin]` P1-8 WASAPI captura: decode testável + docs
+
+- **Estado real:** WASAPI shared para captura **já estava entregue** (schema v28, opt-in `audio.input_driver`, NAudio `WasapiRecorder` formato nativo — validado no Studio 24c a 44100 Hz). O item de roadmap estava subestimado.
+- **Entregue agora:** decode interleaved→mono extraído p/ `AudioWasapiDecode.ToMono` (público, testável) + `AudioWasapiDecodeTests` (9 testes: float32/PCM16/24/32, downmix, cauda incompleta, cap, encoding desconhecido). `KNOWN_ISSUES` resample-MME: ABERTO → MITIGADO via opt-in.
+- **Decisão pendente do artista:** virar `input_driver` default de `"mme"` para `"wasapi"` — só após avaliação em show real (risco de regressão no caminho validado).
+- **Verificado:** suíte 346/346 Release, build 0/0.

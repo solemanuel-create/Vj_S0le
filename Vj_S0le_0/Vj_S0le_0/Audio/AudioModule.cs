@@ -640,35 +640,10 @@ public sealed class AudioModule : IModule
     {
         if (_closing || _wasapi == null) return;
         var fmt = _wasapi.WaveFormat;
-        var bytesPerSample = fmt.BitsPerSample / 8;
-        var channels = Math.Max(1, fmt.Channels);
-        var frames = buffer.Length / (bytesPerSample * channels);
-        if (frames <= 0) return;
-
-        var buf = buffer;
-        var mono = new float[Math.Min(frames, MaxPending)];
-        var written = 0;
-        for (var i = 0; i < frames && written < mono.Length; i++)
-        {
-            double sum = 0;
-            for (var c = 0; c < channels; c++)
-            {
-                var off = (i * channels + c) * bytesPerSample;
-                sum += fmt.Encoding switch
-                {
-                    WaveFormatEncoding.IeeeFloat when bytesPerSample == 4 =>
-                        BitConverter.ToSingle(buf.Slice(off, 4)),
-                    WaveFormatEncoding.Pcm when bytesPerSample == 2 =>
-                        BitConverter.ToInt16(buf.Slice(off, 2)) / 32768.0,
-                    WaveFormatEncoding.Pcm when bytesPerSample == 4 =>
-                        BitConverter.ToInt32(buf.Slice(off, 4)) / 2147483648.0,
-                    WaveFormatEncoding.Pcm when bytesPerSample == 3 =>
-                        ((sbyte)buf[off + 2] << 16 | buf[off + 1] << 8 | buf[off]) / 8388608.0,
-                    _ => 0.0
-                };
-            }
-            mono[written++] = (float)(sum / channels);
-        }
+        var mono = AudioWasapiDecode.ToMono(buffer, fmt.Encoding, fmt.BitsPerSample,
+            Math.Max(1, fmt.Channels), MaxPending);
+        if (mono.Length == 0) return;
+        var written = mono.Length;
 
         lock (_sync)
         {
