@@ -2075,3 +2075,13 @@ Pesquisa para a decisão "shader `.fs` como efeito de layer" (pendência do ROAD
 | **sunshaking — "How to let SharpGL capturing KeyDown"** | Blog técnico | Para o GL receber teclas é preciso `Focusable="True"` + `Focus()` explícito — ou seja, por default ele NÃO captura teclado; o inverso (atalhos globais) exige a janela manter foco. | http://sunshaking.blogspot.com/2016/11/how-to-let-sharpgl-capturing-keydown.html |
 
 **Diagnóstico aplicado:** prova empírica via UI Automation + SendKeys — com a janela em foco, `S`/`G` ciclam shader/generativo normalmente (`compile ok` por ciclo). Causa raiz = janela sem foco (clique fora/IDE), não handler quebrado. Correções: hint visual no `Deactivated`, guard global de edição de texto e forward de `PreviewKeyDown` nos painéis flutuantes.
+
+### Complemento 2026-12-22 (replug Kinect — respawn do bridge)
+
+| Fonte | Tipo | O que foi observado | Link |
+|---|---|---|---|
+| **microsoftarchive/KinectCommonBridge — KinectSensor.cpp** | Código-fonte oficial MS | O SDK trata desconexão via `NuiStatusNotification` (`E_NUI_NOTCONNECTED`) e a recuperação é **re-inicializar o device** (`ResetDevice`/`UpdateSensor`) — ou seja, depois de replug o caminho correto é derrubar e subir o cliente do sensor de novo, nunca reaproveitar estado velho. | https://github.com/microsoftarchive/KinectCommonBridge/blob/939c0e2c/KinectCommonBridge/KinectSensor.cpp |
+| **DeepWiki — KinectCommonBridge Device Lifecycle** | Doc derivada do fonte | `ResetDevice` é o mecanismo central de recuperação; após reset o sensor permanece no mapa e a próxima operação re-cria/re-inicializa — valida o desenho "Stop() zera estado → Start() respawna limpo". | https://deepwiki.com/microsoftarchive/KinectCommonBridge/6.3-device-lifecycle-and-error-handling |
+| **StackOverflow — "Kinect NotReady status"** | Q&A | Release notes do SDK: em replug/rearranjo USB o app pode precisar **reiniciar** — não há hot-plug garantido no SDK v1; respawn do processo bridge é o equivalente prático dentro do nosso processo pai. | https://stackoverflow.com/questions/9982005/kinect-gives-a-notready-status-in-net-samples-works-in-c-samples |
+
+**Diagnóstico aplicado:** o retry do `KinectModule` já existia (5s), mas `Start()` saía no `_process != null` — o fix replica o ciclo de vida do KinectCommonBridge: processo morto/zumbi é descartado e o bridge renasce com estado zerado.

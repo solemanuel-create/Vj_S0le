@@ -147,7 +147,11 @@ public sealed class KinectModule : IModule
             _logger.Info("[Kinect] skeleton resume (USB livre)");
         }
         if (_suspendedForVisual) return;
-        if (_access.Ready)
+        // Bridge zumbi (processo vivo, sem saída >10s) tem Ready velho-true:
+        // sem o IsStale aqui o Update retornava Healthy para sempre e o
+        // replug nunca respawnava — exatamente o bug do "Kinect voltou e
+        // nada acontece".
+        if (_access.Ready && !_access.IsStale)
         {
             // A talkative bridge with nobody in front of it is still healthy:
             // "ready" means the SDK drives the sensor, not that a body exists.

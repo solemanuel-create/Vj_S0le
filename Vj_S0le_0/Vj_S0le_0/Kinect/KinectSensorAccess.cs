@@ -71,10 +71,27 @@ internal sealed class KinectSensorAccess : IDisposable
         return null;
     }
 
+    /// <summary>Bridge parou de emitir linhas (heartbeat é a cada ~3s).
+    /// >10s sem linha = processo zumbi (vivo mas surdo) — tratado como morto
+    /// para o retry do KinectModule conseguir respawnar após replug.</summary>
+    public bool IsStale => SecondsSinceLine > 10;
+
     /// <summary>Starts the bridge. Returns null on success, or why it could not start.</summary>
     public string? Start()
     {
-        if (_process != null) return null;
+        // Replug/unplug mata o bridge por fora: _process fica pendurado e o
+        // return impedia qualquer respawn (o retry do KinectModule chamava
+        // Start() a cada 5s e ela saía no primeiro if). Processo morto OU
+        // zumbi (sem saída >10s) é derrubado e respawnado aqui.
+        var wasStale = IsStale;
+        if (_process is { HasExited: false } && !wasStale) return null;
+        if (_process != null)
+        {
+            try { if (!_process.HasExited) _process.Kill(entireProcessTree: true); } catch { }
+            try { _process.Dispose(); } catch { }
+            _process = null;
+            if (wasStale) _logger.Warn("[Kinect] bridge zumbi (sem saída >10s) — reiniciando");
+        }
         var exe = BridgePath();
         if (exe == null) return "no-bridge: KinectBridge.exe ao lado do app";
 
@@ -91,6 +108,11 @@ internal sealed class KinectSensorAccess : IDisposable
             if (_process == null) return "bridge: Process.Start devolveu null";
 
             _stop = false;
+            // Respawn zera o estado: sem isto, joints/frames do processo
+            // morto continuavam alimentando o snapshot até a 1ª linha nova.
+            Ready = false;
+            _lastLineAt = DateTimeOffset.MinValue;
+            lock (_gate) { _jointsSnapshot = Array.Empty<Joint>(); _trackedFrame = 0; }
             _reader = new Thread(ReadLoop) { IsBackground = true, Name = "KinectBridgeReader" };
             _reader.Start();
             _logger.Info("[Kinect] bridge started (native, SDK v1.8)");
@@ -225,6 +247,11 @@ internal sealed class KinectSensorAccess : IDisposable
         _process?.Dispose();
         _process = null;
         Ready = false;
+        // Joints velhos não podem sobreviver ao Stop: com o bridge suspenso
+        // (stream visual kinect:* ou câmera disputando USB) o TrackingModule
+        // via o mesmo _trackedFrame e congelava presença/centro na última
+        // pose — o correto é voltar a neutro até o skeleton voltar.
+        lock (_gate) { _jointsSnapshot = Array.Empty<Joint>(); _trackedFrame = 0; }
     }
 
     public void Dispose() => Stop();
