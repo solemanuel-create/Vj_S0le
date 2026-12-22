@@ -342,6 +342,9 @@ public partial class MainWindow
                 }
 
                 // MIDI MAP path: generic parameter learn through ArmLearnParameter.
+                // APC presets seed scene.switch->0 (scene button 82); clear them so
+                // RemoveMappingsFor below removes exactly the learned mapping.
+                _midi.RemoveMappingsFor("scene.switch", 0);
                 _midiSmokeLearnStart = _midi.DispatchedCount;
                 _midi.ArmLearnParameter("scene.switch", 0, "smoke param");
                 _midi.InjectForSmoke(0xB0, 75, 100);
