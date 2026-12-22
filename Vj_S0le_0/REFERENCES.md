@@ -4,6 +4,35 @@ Referências de comunidades, software, workflows e recursos para VJ, videoarte, 
 
 ---
 
+## 2026-12-22 — Hand tracking responsivo e visual
+
+## 2026-12-22 — Resposta comum de shaders a câmeras e profundidade
+
+- **TouchDesigner Optical Flow TOP**: https://docs.derivative.ca/Optical_Flow_TOP — representa movimento em canais separados e respeita timestamps/fps de entrada; adotamos a ideia de separar sinal de entrada do estilo visual, mantendo as reações dentro de um passe comum leve.
+- **TouchDesigner MediaPipe plugin (GitHub)**: https://github.com/torinmb/mediapipe-touchdesigner — entrega a imagem da câmera e landmarks alinhados ao frame; reforça que a própria textura deve viajar com os dados de tracking sem abrir a câmera duas vezes.
+- **NDI SDK — receive**: https://docs.ndi.video/all/developing-with-ndi/sdk/ndi-recv — fontes NDI podem entregar vídeo em ritmo variável e expõem contadores de frames/perdas; a resposta deve depender dos pixels realmente recebidos e não supor taxa fixa.
+- **Aplicação:** o host já centraliza `u_video` e os sinais de tracking/Kinect. Os nove modos generativos agora passam por um acabamento comum que lê luminância/croma da fonte camera, posição/presença/movimento e, quando disponível, depth Kinect. Fonte ausente é gated por flags uniformes; o estilo-base de cada modo permanece intacto.
+
+## 2026-12-22 — ABI de descoberta NDI
+
+- **NDI SDK — NDI-FIND**: https://docs.ndi.video/all/developing-with-ndi/sdk/ndi-find — `NDIlib_find_create_t` tem `show_local_sources` (bool), `p_groups` e `p_extra_ips` (ponteiros); `find_create_v2` recebe ponteiro para essa estrutura e `NULL` também significa defaults.
+- **NDI SDK — Receive**: https://github.com/keylase/ndi/blob/master/linux/include/Processing.NDI.Recv.h — `recv_capture_v2` preenche structs de frame do chamador; `recv_capture_v3` recebe áudio v3 (inclui FourCC), portanto o receiver que consome `NdiAudioFrameV2` deve chamar v2. Frames de vídeo/áudio/metadata precisam ser devolvidos usando a struct apropriada.
+- **NDI SDK — Send**: https://docs.ndi.video/all/developing-with-ndi/advanced-sdk/ndi-sdk-review/sending — `clock_video` e `clock_audio` são bools nativos em `NDIlib_send_create_t`; marshaling usa bool de 1 byte, como no ABI do SDK.
+- **Header público de referência, Processing.NDI.Find.h**: https://github.com/keylase/ndi/blob/master/linux/include/Processing.NDI.Find.h — confirma a ordem e os tipos ABI do descriptor de discovery.
+- **Aplicação:** `NdiFindCreate` usava `p_groups` primeiro e dois `int` de flags que não existem no contrato. A chamada podia passar ponteiros inválidos ao NDI runtime e cair em acesso nativo inválido. Corrigido para bool I1 + dois ponteiros; teste valida offsets e tamanho x64.
+
+- **MediaPipe Hands**: https://chuoling.github.io/mediapipe/solutions/hands — pipeline de detecção de palma e tracking temporal de landmarks; limites de confiança controlam reaquisição. Mantemos o sidecar `HandLandmarker` especializado em mãos e as duas mãos como limite de custo.
+- **Casiez, Roussel, Vogel — 1€ Filter**: https://gery.casiez.net/publications/hdrcasiez.pdf — filtro passa-baixa com cutoff adaptativo à velocidade, menos tremor parado e menos atraso em movimento rápido. Aplicado somente às pontas usadas pelos shaders, sem alterar os sinais de tracking compartilhados.
+- **TouchDesigner handtracked-vfx (GitHub)**: https://github.com/milanshaji1/handtracked-vfx — quadros presos às articulações, contorno e composição por máscara; nota que pontos ausentes precisam ser mascarados para evitar artefatos até o canto. Aplicamos isso como halo/anel analítico e conservamos `u_finger_*_on` como máscara de presença.
+- **GestureLab (GitHub)**: https://github.com/PsReader/GestureLab — efeitos de ponta, trails e múltiplos estilos de shader como feedback visual. Adaptamos a camada de halo/orbita sem FBO/trails persistentes, preservando custo constante e evitando mudar o estado de render.
+- **TouchDesigner MediaPipe plugin (GitHub)**: https://github.com/torinmb/mediapipe-touchdesigner — oferece filtragem opcional, saída de landmarks alinhada ao frame e desliga modelos não usados para reduzir custo; reforça especialização do sidecar e necessidade de validar alinhamento visual com a imagem real.
+
+## 2026-12-22 — Publicação para testar noutro laptop
+
+- **Microsoft Learn — publicação .NET**: https://learn.microsoft.com/en-us/dotnet/core/deploying/ — publicação self-contained inclui o runtime e é específica para o RID; requisitos externos nativos continuam a ser considerados separadamente.
+- **Microsoft Learn — single-file**: https://learn.microsoft.com/en-us/dotnet/core/deploying/single-file/ — `PublishSingleFile` funciona com aplicação self-contained por RID, mas conteúdo e arquivos fora do bundle precisam acompanhar o EXE.
+- **Aplicação ao projeto:** manter `win-x64` como padrão, expor RID no script e distribuir um ZIP autocontido com scripts de instalação; NDI, Kinect SDK e drivers de hardware continuam dependências opcionais externas. A origem de projetos de exemplo deve ser a lista rastreada no Git, não `bin/` que pode conter resíduos locais.
+
 ## 🎬 Comunidades & Referências
 
 ### VJ & Live Cinema
@@ -2096,3 +2125,12 @@ Pesquisa para a decisão "shader `.fs` como efeito de layer" (pendência do ROAD
 | **GLSL 1.20 spec — `gl_PointSize`/`gl_PointCoord`** | Spec | `gl_PointSize` define o diâmetro em pixels do sprite (clampado pelo driver); `gl_PointCoord` em [0,1]² dentro do fragment permite o falloff circular — base do fragment shader implementado. | https://registry.khronos.org/OpenGL/specs/gl/GLSLangSpec.1.20.pdf |
 
 **Decisão aplicada:** pipeline de 3 estágios (bridge emite registros crus → C# expõe buffer + stats → renderer `GL_POINTS` com projeção pinhole no vertex shader). Rejeitado: splat CPU (custo/pixel, sem paralaxe), VBO dedicado `#version 150` (contexto SharpGL é compat-fixo — client arrays resolvem), step 1 (4× custo no bridge sem ganho visível).
+### 2026-12-22 — HD User Facing / Hand Tracking diagnóstico
+
+| Fonte | Tipo | O que foi observado | Link |
+|---|---|---|---|
+| **Microsoft Learn — Process media frames with MediaFrameReader** | Documentação oficial | `MediaCapture` enumera fontes e `MediaFrameReader` captura frames; o modo exclusivo pode falhar quando outro app controla a câmera. Mantemos uma única captura no app e compartilhamos frames com o detector. | https://learn.microsoft.com/en-us/windows/apps/develop/camera/process-media-frames-with-mediaframereader |
+| **TouchDesigner MediaPipe — issue #34** | GitHub / comunidade VJ | Uma fonte de vídeo já aberta pode impedir o componente MediaPipe de abrir a mesma webcam; recomenda-se escolher uma única fonte e encaminhar o vídeo ao tracking. | https://github.com/torinmb/mediapipe-touchdesigner/issues/34 |
+| **MediaPipe TouchDesigner** | GitHub | Exemplo de pipeline de webcam → landmarks → controles visuais, incluindo calibração da faixa de coordenadas; confirma a arquitetura de captura única e saída de landmarks. | https://github.com/LucieMrc/MediaPipe_TD_EN |
+
+**Aplicação:** o hand tracking deste projeto também usa captura única: o app abre a HD User Facing e publica frames para o sidecar via memória compartilhada. A causa verificada aqui está depois da captura: selecionar `hand: osc` apenas abre OSC In, mas não inicia o sidecar Python; sem ele o status ficava em `waiting`. A interface agora explica como iniciar o detector e diferencia a ausência inicial de dados de um fluxo OSC interrompido. Não foi possível validar landmarks neste laptop enquanto o runtime Python estava ausente.

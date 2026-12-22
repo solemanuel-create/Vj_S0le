@@ -248,6 +248,12 @@ uniform float u_sig_speed;
 uniform float u_sig_coherence;
 uniform float u_sig_ambient;
 uniform float u_sig_zone[6];
+// Inputs comuns a todos os modos G: fonte ao vivo e profundidade Kinect.
+uniform sampler2D u_video;
+uniform float u_video_on;
+uniform float u_cam_on;
+uniform sampler2D u_depth;
+uniform float u_depth_on;
 float k_beat() { return clamp(u_kinect_motion * 1.4 + u_kinect_peak * 0.8, 0.0, 1.5); }
 float k_energy() { return clamp(u_kinect_level * 0.8 + u_kinect_motion * 1.2 + u_kinect_presence * 0.4, 0.0, 2.0); }
 // Fase 14: tracking corporal/webcam (neutro = 0 quando off). t_drive combina
@@ -276,6 +282,37 @@ float gnoise(vec2 p){
   return mix(mix(ghash(i),ghash(i+vec2(1,0)),u.x), mix(ghash(i+vec2(0,1)),ghash(i+vec2(1,1)),u.x), u.y);
 }
 float gfbm(vec2 p){ float v=0.0,a=0.5; for(int i=0;i<5;i++){ v+=a*gnoise(p); p=p*2.03+vec2(17.3,9.1); a*=0.55; } return v; }
+// Acabamento compartilhado: pixels vivos modulam cor/contraste, corpo e
+// movimento geram uma aura localizada, e o depth colore a silhueta Kinect.
+// Flags uniformes evitam os fetches quando as fontes não estão disponíveis.
+vec3 applyInputReactivity(vec3 col, vec2 uv){
+  float bodyWeight = clamp(u_kinect_presence + u_tracking_presence, 0.0, 2.0);
+  float motion = clamp(max(u_kinect_motion, u_tracking_motion), 0.0, 1.0);
+  vec2 center = (vec2(u_kinect_cx, u_kinect_cy) * u_kinect_presence
+               + vec2(u_tracking_cx, u_tracking_cy) * u_tracking_presence)
+               / max(bodyWeight, 0.001);
+  float aspect = u_resolution.x / max(u_resolution.y, 1.0);
+  float actorRadius = length((uv - center) * vec2(aspect, 1.0));
+  float aura = exp(-abs(actorRadius - (0.10 + motion * 0.08)) * 24.0) * min(bodyWeight, 1.0);
+  vec3 auraColor = mix(vec3(0.05, 0.72, 1.0), vec3(1.0, 0.28, 0.08),
+                       clamp(u_kinect_peak + max(u_tracking_hand_l, u_tracking_hand_r), 0.0, 1.0));
+  col += auraColor * aura * (0.035 + motion * 0.10);
+  if (u_cam_on > 0.5 && u_video_on > 0.5) {
+    vec3 live = texture2D(u_video, uv).rgb;
+    float luma = dot(live, vec3(0.299, 0.587, 0.114));
+    float chroma = max(live.r, max(live.g, live.b)) - min(live.r, min(live.g, live.b));
+    float contrast = abs(luma - 0.5) * 2.0;
+    float influence = clamp(0.07 + contrast * 0.08 + chroma * 0.04 + motion * 0.05, 0.0, 0.22);
+    col = mix(col, live * (0.82 + contrast * 0.18), influence);
+  }
+  if (u_depth_on > 0.5) {
+    float depth = texture2D(u_depth, uv).r;
+    float depthBand = clamp(1.0 - abs(depth - 0.5) * 2.0, 0.0, 1.0);
+    col += mix(vec3(0.02, 0.30, 0.62), vec3(0.95, 0.34, 0.08), depth)
+         * depthBand * (0.035 + motion * 0.08);
+  }
+  return col;
+}
 ";
 
     private const string NoiseSource = @"#version 120
@@ -317,6 +354,7 @@ void main(){
   col += R(u_beat) * 0.12 * vec3(1.0,0.9,0.7) * ridges;
   col *= 0.85 + 0.35*clamp(A()+k_energy()*0.5, 0.0, 1.5);
   gl_FragColor = vec4(clamp(col,0.0,1.0), u_alpha);
+  gl_FragColor.rgb = applyInputReactivity(gl_FragColor.rgb, gl_FragCoord.xy / u_resolution);
 }";
 
     // GEOMETRY v5 (2026-12-20, [IA-devin]) — Metatron como protagonista.
@@ -577,12 +615,11 @@ void main(){
   col *= 0.78 + 0.32 * clamp(A() + k_energy() * 0.4, 0.0, 1.4);
   col *= 1.0 - smoothstep(0.9, 1.7, length(p0)) * 0.4;
   gl_FragColor = vec4(clamp(col, 0.0, 1.0), u_alpha);
+  gl_FragColor.rgb = applyInputReactivity(gl_FragColor.rgb, gl_FragCoord.xy / u_resolution);
 }";
 
     private const string ParticlesSource = @"#version 120
 " + CommonUniforms + @"
-uniform sampler2D u_video;
-uniform float u_video_on;
 void main(){
   vec2 uv = gl_FragCoord.xy / u_resolution;
   vec2 aspect = vec2(u_resolution.x/u_resolution.y, 1.0);
@@ -632,6 +669,7 @@ void main(){
   col += pal(u_color+h3, vec3(0.5), vec3(0.5), vec3(1.0,0.7,0.4), vec3(0.3,0.2,0.2)) * glow * 0.6;
   float aout = clamp(dotp + glow*0.6, 0.0, 1.0) * gate * u_alpha;
   gl_FragColor = vec4(clamp(col,0.0,1.4), aout);
+  gl_FragColor.rgb = applyInputReactivity(gl_FragColor.rgb, gl_FragCoord.xy / u_resolution);
 }";
 
     // FEEDBACK v2 (2026-12-16, [IA-devin]) — trilhas com perspectiva:
@@ -698,6 +736,7 @@ void main(){
   // dithering: quebra o banding das trilhas longas (otimização visual)
   col += (ghash(uv * u_resolution + fract(t) * 91.7) - 0.5) * 0.018;
   gl_FragColor = vec4(clamp(col,0.0,1.0), 1.0);
+  gl_FragColor.rgb = applyInputReactivity(gl_FragColor.rgb, gl_FragCoord.xy / u_resolution);
 }";
 
     private const string PrecolombianSource = @"#version 120
@@ -784,6 +823,7 @@ void main(){
   col *= glow;
   col *= 1.0 - smoothstep(0.9,1.6,r)*0.45;
   gl_FragColor=vec4(clamp(col,0.0,1.0),u_alpha);
+  gl_FragColor.rgb = applyInputReactivity(gl_FragColor.rgb, gl_FragCoord.xy / u_resolution);
 }";
 
     // ROTOSCOPIA v2 (2026-12-16, [IA-devin]) — rotoscópio de verdade:
@@ -797,8 +837,6 @@ void main(){
     // e pipeline Visualz edgeDetect+watercolor.
     private const string RotoscopeSource = @"#version 120
 " + CommonUniforms + @"
-uniform sampler2D u_video;
-uniform float u_video_on;
 float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
 float noise(vec2 p){ vec2 i=floor(p); vec2 f=fract(p); vec2 u=f*f*(3.0-2.0*f);
   return mix(mix(hash(i),hash(i+vec2(1,0)),u.x), mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),u.x), u.y); }
@@ -912,6 +950,7 @@ void main(){
   col += grain;
   col *= 0.96 - 0.10*length(p)*0.4;
   gl_FragColor = vec4(clamp(col,0.0,1.0), u_alpha);
+  gl_FragColor.rgb = applyInputReactivity(gl_FragColor.rgb, gl_FragCoord.xy / u_resolution);
 }";
 
     private const string SignalsSource = @"#version 120
@@ -956,6 +995,7 @@ void main(){
   col += silhouette*mix(cA,cB,0.3)*(0.35+energy*0.5);
   col += R(u_kinect_peak) * 0.08 * vec3(0.6,0.9,1.0);
   gl_FragColor = vec4(clamp(col,0.0,1.0), u_alpha);
+  gl_FragColor.rgb = applyInputReactivity(gl_FragColor.rgb, gl_FragCoord.xy / u_resolution);
 }";
 
     private const string AcidSource = @"#version 120
@@ -988,6 +1028,7 @@ void main(){
   float vig = 1.0 - smoothstep(0.6, 1.5, length(p)*0.8);
   col *= 0.45 + 0.55*vig;
   gl_FragColor = vec4(clamp(col,0.0,1.0), u_alpha);
+  gl_FragColor.rgb = applyInputReactivity(gl_FragColor.rgb, gl_FragCoord.xy / u_resolution);
 }";
 
     // Fase 18 — Point Cloud: nuvem de pontos 3D real em fragment shader.
@@ -1071,5 +1112,6 @@ void main(){
 
   gl_FragColor = vec4(clamp(col,0.0,1.3),
       clamp(disk*depthFade*u_alpha*0.9 + neb*0.05*u_alpha, 0.0, 1.0));
+  gl_FragColor.rgb = applyInputReactivity(gl_FragColor.rgb, gl_FragCoord.xy / u_resolution);
 }";
 }

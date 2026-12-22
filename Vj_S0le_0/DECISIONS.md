@@ -2,7 +2,45 @@
 
 Architecture Decision Records (ADRs) — Decisões técnicas que bloqueiam ou direcionam a arquitetura.
 
+## ADR-2026-12-22: Layout oficial do descriptor NDI-FIND
+
+**Status:** Aceito
+
+**Contexto:** Com NDI ativo, a descoberta falhava dentro de `NDIlib_find_create_v2`. O descriptor C# não correspondia ao header: começou com ponteiro e depois dois `int`, enquanto `NDIlib_find_create_t` começa com `bool show_local_sources`, seguido de dois `const char*`.
+
+**Decisão:** espelhar a ABI oficial com `bool` explicitamente `[MarshalAs(UnmanagedType.I1)]`, `p_groups` e `p_extra_ips` em ordem. Deixar ambos os ponteiros nulos para descoberta de todos os grupos/hosts configurados e habilitar fontes locais.
+
+**Trade-off:** esta correção é específica ao contrato NDI e não muda render/tracking; os offsets são congelados por teste de ABI. A enumeração/recepção ainda requer fonte NDI anunciada e runtime compatível.
+
+## ADR-2026-12-22: Reatividade comum por pixels e profundidade nos modos G
+
+**Status:** Aceito
+
+**Contexto:** Auditoria dos nove modos generativos mostrou que vários só recebiam Kinect/tracking por valores comuns e poucos amostravam o feed ao vivo. A textura de depth Kinect era consumida só por `depth-fog.fs`; assim os modos G não usavam pixels de HD User Facing/EOS/NDI nem o mapa de profundidade.
+
+**Decisão:** aplicar `applyInputReactivity` depois da composição visual de cada um dos nove modos G. O passe usa o feed de câmera entregue pelo renderer, luminância/croma e contraste para uma mistura visual sutil; centro/presença/movimento de Kinect e tracking produzem halo localizado; a textura de profundidade contribui cor quando `kinect_depth` está ativo. O passe é gated por uniforms de disponibilidade e tem no máximo dois fetches por pixel.
+
+**Trade-offs:** o acabamento acrescenta até dois samples por fragmento em modos G. Sem câmera ou depth, os caminhos são pulados. Os estilos `.fs` existentes ficam intactos; camadas `fs:` continuam seguindo seu contrato `u_input` da layer.
+
 ---
+
+## ADR-2026-12-22: Suavização adaptativa e feedback visual de mão
+
+**Status:** Aceito
+**Contexto:** O sidecar envia landmarks crus a cerca de 30 Hz. O renderer aplicava uma interpolação fixa apenas às pontas dos indicadores e os orbes tinham núcleo e contorno simples. A filtragem fixa tende a escolher entre tremor parado e atraso ao mover.
+
+**Decisão:** Aplicar um filtro One Euro por eixo às pontas dos indicadores no `TrackingModule`, com cutoff base 1,5 Hz, beta 5,0 para coordenadas normalizadas e cutoff de derivada 1 Hz. Resetar o estado quando a mão desaparece ou os pacotes ficam stale. Os outros sinais e thresholds permanecem iguais. No modo orbe, adicionar halo e anel orbital procedural nos 11 shaders que compartilham o contrato.
+
+**Trade-offs:** O filtro usa CPU constante e memória fixa; seus parâmetros precisam ser calibrados com a webcam e a distância reais antes de serem considerados finais. O anel adiciona algumas operações por fragmento somente no modo `orb`; `glow` e portal com vídeo continuam no caminho atual. Não introduzir feedback temporal nem dependência de GPU nova.
+
+## ADR-2026-12-22: Pacote de teste instalável por utilizador
+
+**Status:** Aceito
+**Contexto:** O projeto já produzia uma publicação autocontida, mas o pacote dependia de cópia manual e podia incluir diretórios de `bin/` contaminados por smokes ou projetos locais. Outro laptop deve poder testar sem SDK .NET e sem privilégios administrativos.
+
+**Decisão:** Publicar um ZIP self-contained específico para RID (padrão `win-x64`), incluir instalador PowerShell que copia para `%LOCALAPPDATA%\Programs\Vj_S0le_0`, cria atalho e direciona projetos/logs para `%LOCALAPPDATA%\Vj_S0le_0`. Incluir projetos de exemplo apenas quando rastreados no Git. Drivers e runtimes de hardware permanecem dependências opcionais documentadas.
+
+**Trade-offs:** O pacote é maior por levar o runtime; cada arquitetura precisa de publicação própria. O instalador não altera configuração global nem requer elevação. Esta decisão não muda a arquitetura de render, áudio ou iluminação.
 
 ## ADR-001: Stack Linguagem, Framework e Renderização
 
@@ -2328,3 +2366,18 @@ Renderizar uma imagem estática de 160×90 por shader em FBO compartilhado, com 
 **Consequências:** `KinectPointCloudContractTests` (14) congelam o layout do protocolo nos dois lados (bridge C++ × parser C#); shaders existentes continuam reagindo via `u_kinect_*` derivados da nuvem. Novos modos de stream exigem registro em 4 lugares: `ParseMode`/`LabelForMode` (C#), `modeFromName`+emitter (bridge), `header[4]` no reader, e botões XAML — o contract test cobre todos.
 
 **Status:** Aceito — pendente validação estética (densidade/tamanho) e eventual step adaptativo se 45k pontos pesar em GPUs fracas.
+### ADR — Diagnóstico explícito do sidecar de hand tracking (2026-12-22)
+
+**Contexto:** `hand_osc` liga o receptor OSC, mas o sidecar MediaPipe é um processo Python externo. Sem iniciar esse processo, a captura de webcam pode estar saudável enquanto o tracking aguarda indefinidamente.
+
+**Decisão:** preservar o contrato atual (app dono da webcam, frames por mmap, landmarks por OSC) e apresentar instruções de inicialização para `waiting`, além de um diagnóstico OSC para `stale`. Não abrir a mesma câmera no sidecar por padrão: referências de MediaPipe/TouchDesigner relatam conflito quando dois consumidores tentam controlar a webcam.
+
+**Trade-off:** deixa explícita a etapa manual até que haja um runtime Python distribuível/configurável. O teste físico de landmarks continua dependendo de Python, dependências e modelo MediaPipe.
+
+### ADR — NDI frame capture usa ABI explícito do SDK (2026-12-22)
+
+**Contexto:** a UI enumerava fontes NDI, mas a imagem não aparecia. `recv_capture_v3` preenchia estruturas nativas fornecidas pelo chamador, enquanto o binding entregava `IntPtr` como se a API devolvesse ponteiros. Além disso, a variante v3 pede áudio v3 (inclui FourCC), o emissor declarava booleans como `int` e os FourCC BGRA/BGRX estavam em ordem de bytes invertida.
+
+**Decisão:** usar `recv_capture_v2` com structs de vídeo/áudio v2 e metadata passadas por referência; liberar os frames com as funções e estruturas correspondentes; declarar flags NDI como `bool` I1; alinhar FourCC com `NDI_LIB_FOURCC`; e manter o finder ativo por até 15 s para anúncios atrasados.
+
+**Trade-off:** a camada suporta BGRA/BGRX no momento; outras formas FourCC ainda são descartadas com log. A validação de quadro real depende de uma fonte estável durante o smoke.

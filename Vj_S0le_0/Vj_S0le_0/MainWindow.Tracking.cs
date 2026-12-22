@@ -125,9 +125,20 @@ public partial class MainWindow
             else
             {
                 var bus = t.Bus;
-                TrackingStatusText.Text =
-                    $"p={t.Presence:F2} m={t.Motion:F2} c=({t.CenterX:F2},{t.CenterY:F2}) hL={t.HandLeftUp:F2} hR={t.HandRightUp:F2} b={t.BlobCount}\n" +
-                    $"sig e={bus.EnergyE.Value:F2} d={bus.DensityE.Value:F2} s={bus.SpeedE.Value:F2} coh={bus.CoherenceE.Value:F2} amb={bus.AmbientE.Value:F2} z=[{string.Join(' ', bus.ZoneE.Select(z => z.Value.ToString("F2")))}]";
+                if (t.Source == "hand_osc" && t.Status == "hand_osc:waiting")
+                {
+                    TrackingStatusText.Text = "Aguardando sidecar MediaPipe. Instale Python + tools/handtrack/requirements.txt e execute tools/handtrack/hand_track_osc.py com o app aberto.";
+                }
+                else if (t.Source == "hand_osc" && t.Status == "hand_osc:stale")
+                {
+                    TrackingStatusText.Text = "Sidecar sem frames há mais de 0,75 s. Confira se tools/handtrack/hand_track_osc.py continua aberto e se OSC In está ativo na porta 9001.";
+                }
+                else
+                {
+                    TrackingStatusText.Text =
+                        $"p={t.Presence:F2} m={t.Motion:F2} c=({t.CenterX:F2},{t.CenterY:F2}) hL={t.HandLeftUp:F2} hR={t.HandRightUp:F2} b={t.BlobCount}\n" +
+                        $"sig e={bus.EnergyE.Value:F2} d={bus.DensityE.Value:F2} s={bus.SpeedE.Value:F2} coh={bus.CoherenceE.Value:F2} amb={bus.AmbientE.Value:F2} z=[{string.Join(' ', bus.ZoneE.Select(z => z.Value.ToString("F2")))}]";
+                }
             }
         }
     }

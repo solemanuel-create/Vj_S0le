@@ -72,6 +72,10 @@ public sealed class TrackingModule : IModule
     private long _handStampMs;
     private float _smoothedTipLX, _smoothedTipLY, _smoothedTipRX, _smoothedTipRY;
     private float _smoothedPinchL, _smoothedPinchR;
+    private readonly OneEuroFilter _tipLxFilter = new();
+    private readonly OneEuroFilter _tipLyFilter = new();
+    private readonly OneEuroFilter _tipRxFilter = new();
+    private readonly OneEuroFilter _tipRyFilter = new();
 
     // hand_osc frame forwarding: o app é dono da câmera (webcam:* já é
     // single-owner via MediaModule — a mesma fonte alimenta layers de
@@ -558,6 +562,9 @@ public sealed class TrackingModule : IModule
         if (!fresh)
         {
             FingerOnLeft = FingerOnRight = false;
+            _tipLxFilter.Reset(); _tipLyFilter.Reset();
+            _tipRxFilter.Reset(); _tipRyFilter.Reset();
+            _smoothedTipLX = _smoothedTipLY = _smoothedTipRX = _smoothedTipRY = 0.5f;
             ApplySmoothed(0f, 0f, 0.5f, 0.5f, 0f, 0f);
             _bus.UpdateEmpty(_frameDt);
             Status = flat == null ? "hand_osc:waiting" : "hand_osc:stale";
@@ -575,14 +582,33 @@ public sealed class TrackingModule : IModule
         var motion = Math.Clamp((float)Math.Sqrt(dx * dx + dy * dy) * 8f, 0f, 1f);
 
         ApplySmoothed(s.Presence, motion, s.CenterX, s.CenterY, s.HandLeft, s.HandRight);
-        // Pontas dos dedos (suavizadas leve — gesto é rápido).
-        const float k = 0.6f;
-        _smoothedTipLX = Lerp(_smoothedTipLX, s.TipLX, k);
-        _smoothedTipLY = Lerp(_smoothedTipLY, s.TipLY, k);
-        _smoothedTipRX = Lerp(_smoothedTipRX, s.TipRX, k);
-        _smoothedTipRY = Lerp(_smoothedTipRY, s.TipRY, k);
-        _smoothedPinchL = Lerp(_smoothedPinchL, s.PinchLeft, k);
-        _smoothedPinchR = Lerp(_smoothedPinchR, s.PinchRight, k);
+        // One Euro filtra jitter em repouso e aumenta a resposta em movimento.
+        var filterDt = Math.Clamp(deltaTime, 1.0 / 240.0, 0.1);
+        if (s.HasLeft)
+        {
+            _smoothedTipLX = (float)_tipLxFilter.Filter(s.TipLX, filterDt);
+            _smoothedTipLY = (float)_tipLyFilter.Filter(s.TipLY, filterDt);
+        }
+        else
+        {
+            _tipLxFilter.Reset();
+            _tipLyFilter.Reset();
+            _smoothedTipLX = _smoothedTipLY = 0.5f;
+        }
+        if (s.HasRight)
+        {
+            _smoothedTipRX = (float)_tipRxFilter.Filter(s.TipRX, filterDt);
+            _smoothedTipRY = (float)_tipRyFilter.Filter(s.TipRY, filterDt);
+        }
+        else
+        {
+            _tipRxFilter.Reset();
+            _tipRyFilter.Reset();
+            _smoothedTipRX = _smoothedTipRY = 0.5f;
+        }
+        const float pinchK = 0.6f;
+        _smoothedPinchL = Lerp(_smoothedPinchL, s.PinchLeft, pinchK);
+        _smoothedPinchR = Lerp(_smoothedPinchR, s.PinchRight, pinchK);
 
         // Barramento: centro de palma combinado como item de ocupação
         // (mesma aproximação do esqueleto kinect — sem bounding box).
@@ -746,6 +772,8 @@ public sealed class TrackingModule : IModule
         FingerOnLeft = FingerOnRight = false;
         _smoothedPinchL = _smoothedPinchR = 0f;
         _smoothedTipLX = _smoothedTipLY = _smoothedTipRX = _smoothedTipRY = 0.5f;
+        _tipLxFilter.Reset(); _tipLyFilter.Reset();
+        _tipRxFilter.Reset(); _tipRyFilter.Reset();
         _bus.Reset();
         BlobCount = 0;
         Status = Enabled ? "waiting" : "off";

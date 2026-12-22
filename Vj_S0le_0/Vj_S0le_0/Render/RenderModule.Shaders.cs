@@ -369,11 +369,14 @@ public sealed partial class RenderModule
     }
 
     // Upload only on new depth frames, and only for shaders that request it.
-    private void BindDepthTexture(OpenGL gl)
+    private void BindDepthTexture(OpenGL gl) => BindDepthTexture(gl, _shaderUniforms);
+
+    private void BindDepthTexture(OpenGL gl, IReadOnlyDictionary<string, int> uniforms)
     {
         var available = _tracking is { HasDepthTexture: true };
-        SetShaderUniform(gl, "u_depth_on", available ? 1f : 0f);
-        if (!_shaderUniforms.TryGetValue("u_depth", out var loc) || loc < 0) return;
+        if (uniforms.TryGetValue("u_depth_on", out var onLoc) && onLoc >= 0)
+            gl.Uniform1(onLoc, available ? 1f : 0f);
+        if (!uniforms.TryGetValue("u_depth", out var loc) || loc < 0) return;
         if (!available || _tracking == null)
         {
             _depthUploadActive = false;

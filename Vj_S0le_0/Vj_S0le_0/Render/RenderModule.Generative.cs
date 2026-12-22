@@ -39,9 +39,10 @@ public sealed partial class RenderModule
         var uniforms = wallEntry?.Uniforms ?? (IReadOnlyDictionary<string, int>)_genUniforms;
         var isFeedback = wallEntry == null && gen.RequiresFeedback;
 
-        // Modes that declare u_video (particles) get a snapshot of the
-        // program feed rendered into _genVideoFbo — one extra quad blit,
-        // skipped entirely for modes without the uniform.
+        // All modes declare the shared u_video contract, so one snapshot of
+        // the program feed drives both their native look and the common
+        // camera-reactive finish. EnsureGenVideoFrame returns immediately
+        // when no source is present.
         var videoTex = uniforms.ContainsKey("u_video") ? EnsureGenVideoFrame(gl) : 0u;
 
         var time = (float)_genClock.Elapsed.TotalSeconds;
@@ -62,12 +63,13 @@ public sealed partial class RenderModule
 
         if (isFeedback)
         {
-            DrawGenerativeFeedback(gl, gen, time, delta, alpha, low, mid, high, seedOffset);
+            DrawGenerativeFeedback(gl, gen, time, delta, alpha, low, mid, high, videoTex, seedOffset);
             return;
         }
 
         gl.UseProgram(program);
         gl.Disable(OpenGL.GL_TEXTURE_2D);
+        BindDepthTexture(gl, uniforms);
         SetGenerativeUniforms(gl, time, delta, alpha,
             ViewportWidth, ViewportHeight, low, mid, high, gen.Settings,
             hasPrev: false, seedOffset: seedOffset, uniforms: uniforms, videoTex: videoTex);
@@ -77,7 +79,7 @@ public sealed partial class RenderModule
     }
 
     private void DrawGenerativeFeedback(OpenGL gl, GenerativeModule gen,
-        float time, float delta, float alpha, float low, float mid, float high, int seedOffset = 0)
+        float time, float delta, float alpha, float low, float mid, float high, uint videoTex, int seedOffset = 0)
     {
         if (!EnsureGenerativeFbos(gl)) return;
 
@@ -96,8 +98,10 @@ public sealed partial class RenderModule
             gl.Enable(OpenGL.GL_TEXTURE_2D);
             gl.ActiveTexture(OpenGL.GL_TEXTURE0);
             gl.BindTexture(OpenGL.GL_TEXTURE_2D, _genFboTexIds[read]);
+            BindDepthTexture(gl, _genUniforms);
             SetGenerativeUniforms(gl, time, delta, alpha,
-                _genFboW, _genFboH, low, mid, high, gen.Settings, hasPrev: true, seedOffset);
+                _genFboW, _genFboH, low, mid, high, gen.Settings, hasPrev: true,
+                seedOffset, videoTex: videoTex);
             DrawFullscreenQuad(gl);
             gl.BindTexture(OpenGL.GL_TEXTURE_2D, 0);
             gl.UseProgram(0);
@@ -234,6 +238,7 @@ public sealed partial class RenderModule
             gl.LoadIdentity();
             gl.UseProgram(entry.Program);
             gl.Disable(OpenGL.GL_TEXTURE_2D);
+            BindDepthTexture(gl, entry.Uniforms);
             // Keep the shader texture's own alpha for holes/particles; apply
             // this layer's mix once, at composition with the media.
             SetGenerativeUniforms(gl, time, delta, 1f,
@@ -680,6 +685,7 @@ public sealed partial class RenderModule
             SetU("u_video_on", videoTex != 0 ? 1f : 0f);
             gl.ActiveTexture(OpenGL.GL_TEXTURE0);
         }
+        SetU("u_cam_on", _genVideoSrc is WebcamMediaSource or KinectMediaSource or NdiMediaSource ? 1f : 0f);
     }
 
     /// <summary>Per-mode generative program cache for wall per-cell overrides.</summary>
@@ -774,7 +780,7 @@ public sealed partial class RenderModule
                 "u_tracking_hand_l", "u_tracking_hand_r", "u_tracking_blobs",
                 "u_sig_energy", "u_sig_density", "u_sig_speed", "u_sig_coherence", "u_sig_ambient",
                 "u_seed", "u_scale", "u_speed", "u_trail", "u_detail", "u_color", "u_react", "u_symmetry", "u_prev",
-                "u_video", "u_video_on"
+                "u_video", "u_video_on", "u_cam_on", "u_depth", "u_depth_on"
             };
             for (var i = 0; i < AudioModule.LogBandCount; i++)
                 names.Add($"u_bands[{i}]");

@@ -2,6 +2,32 @@
 
 Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 
+## 2026-12-22 — Reatividade em toda a biblioteca S/G
+- [x] Auditar os 13 shaders da biblioteca S e os 9 modos generativos G para sinais de Kinect, tracking e pixels ao vivo.
+- [x] Uniformizar a leitura de câmera e profundidade Kinect em todos os modos G, preservando o desenho principal e usando flags quando fontes faltam.
+- [x] Validar os nove modos G com HD User Facing e EOS Webcam Utility: ambos em 1280×720; 9/9 compilam, probes passam, pointcloud lit=2304/2304; FPS médio ~31,4 (2026-12-22).
+- [x] Compilar os 13 shaders S com HD User Facing ativa: 13/13 `compile ok`, frames da câmera disponíveis em 13/13 execuções.
+- [ ] Validar visualmente com a fonte NDI anunciada e repetir com Kinect skeleton/depth real; Raw Depth não abriu neste teste (`NuiInitialize 0x83010014`, Kinect USB indisponível/conflito no host).
+- [x] Corrigir descriptor NDI-FIND para ABI oficial (bool I1 + grupos + IPs) e adicionar teste de offsets/tamanho.
+- [ ] Fechar a mesma auditoria de profundidade e movimento por pixel nos 13 shaders S, incluindo `depth-fog`, `video-datamosh`, `video-pointcloud` e `layer-fx`.
+
+## 2026-12-22 — Distribuição instalável de teste
+- [x] Disponibilizar pacote ZIP self-contained com RID configurável e instalador por utilizador, sem exigir runtime .NET nem privilégio administrativo.
+- [x] Manter dados graváveis em `%LOCALAPPDATA%` e limitar projetos de exemplo aos ficheiros rastreados no Git.
+- [ ] Executar publicação Release e instalar/abrir em laptop limpo Windows x64; validar dependências opcionais NDI/Kinect conforme hardware disponível.
+- [ ] Avaliar CI para publicar artefatos Windows x64 e ARM64 depois de validar a primeira instalação manual.
+
+## 2026-12-22 — Hand Tracking: resposta e presença visual
+- [x] Diagnosticar estado `waiting`: a seleção abre OSC In, mas o sidecar Python precisa ser iniciado à parte; interface agora informa o comando e distingue OSC sem frames (`stale`).
+- [ ] Incluir inicialização/gestão do sidecar MediaPipe na experiência de instalação, com runtime Python e dependências detectáveis.
+- [ ] Validar pipeline real HD User Facing → mmap → MediaPipe → OSC → landmarks quando runtime Python estiver disponível.
+- [x] Validar a primeira etapa física: HD User Facing → MediaCapture → renderer (`1280x720`, framebuffer live, p95 25,6 ms, zero faults; smoke 2026-12-22).
+- [x] Pesquisar MediaPipe, One Euro e exemplos de tracking visual em TouchDesigner/GitHub; registrar fontes e trade-offs.
+- [x] Filtrar adaptativamente as pontas dos indicadores, sem mudar os sinais de presença, gesto, áudio ou iluminação.
+- [x] Dar mais leitura ao modo `orb` com halo e anel orbital nos 11 shaders do contrato.
+- [ ] Validar estabilidade e resposta com câmera real em mão parada, gesto rápido e uma/duas mãos; ajustar minCutoff/beta com medidas antes de trocar os defaults.
+- [ ] Comparar FPS no shader mais pesado com `glow`, `orb` e portal em fullscreen.
+
 ## Estado canônico em 2026-12-18 (atualizado na Fatia 0 — saneamento documental)
 
 ### Correção de vídeo local (2026-12-15)
@@ -98,8 +124,9 @@ Verificações físicas ( Gates ) e bugs que bloqueiam o status "concluído" das
 
 > Validação de 2026-12-18 — ping-pong com MP4 local aprovado. O transporte inverteu entre 0,2 e 1,8 s e preservou IN/OUT após salvar e recarregar.
 - [x] **Deck strip (// DECK):** faixa de performance sob o canvas — células de cena compactas (mesmo handler das listas, ativa destacada), seletor CUT/FADE + slider de duração 0–5000ms. Transição persistida em `settings.transition_ms` (0=corte, default 200ms crossfade); `SceneModule.SetTransitionMs` aplica ao vivo — vale pra trocas por célula, teclas 1-9, `N`, cues e MIDI.
-- [x] **NDI receive:** `ndi://<fonte>` como `IMediaSource` — P/Invoke direto no `Processing.NDI.Lib.x64.dll` (runtime dos NDI Tools, resolvido via `DllImportResolver` sem copiar DLL), finder com fontes locais/loopback, receiver dedicado com double-buffer latest-wins, só FourCC BGRA/BGRX em v1. Picker "NDI FONTES" no painel // CAMERA; layers persistem no projeto; CameraOff libera fontes `ndi:` junto com webcams.
+- [x] **NDI receive:** `ndi://<fonte>` como `IMediaSource` — P/Invoke direto no `Processing.NDI.Lib.x64.dll` (runtime dos NDI Tools, resolvido via `DllImportResolver` sem copiar DLL), finder baseado no ABI oficial NDI-FIND, receiver dedicado com double-buffer latest-wins, só FourCC BGRA/BGRX em v1. Picker "NDI FONTES" no painel // CAMERA; layers persistem no projeto; CameraOff libera fontes `ndi:` junto com webcams.
 - [x] **NDI audio receive:** frames de áudio NDI (planar FLTP) mixados→mono e injetados no analisador (`MediaModule.PcmSink` → `AudioModule.InjectExternalPcm`, com resample); claim único do barramento — primeira fonte com som alimenta bandas/BPM/onsets que dirigem generativo/shader/medidores. NDI send de áudio segue fora (sem device de saída).
+- [x] **NDI frame validation:** padrão NDI sintético contínuo recebido (14 frames 640×360, 234 cores) pela classe de produção; camada renderizada no slot 5 e textura BGRA 640×360 observada no log/UI com `plasma.fs`. Repetir com `LOCALHOST (NDI Camera)` quando seu anúncio/stream se mantiver estável.
 - [x] **NDI send:** `NdiSender` transmite o program output (mesmo frame limpo do recorder, composition FBO sem overlays) como fonte `Vj_S0le_0` na rede — toggle NDI OUT no painel // DISPOSITIVOS; worker dedicado com flip de linhas e drop-on-busy.
 - [x] **Crossfader A/B + gestão de cenas + tap tempo:** segunda linha do `// DECK` com combos A/B e slider de blend manual (`SceneModule.CrossfaderScene*`, `RenderModule.DrawSceneBlend` extraído do crossfade); gestão de cenas na UI (`+`/duplo-clique rename/btn direito delete, `SceneModule.AddScene/RenameScene/RemoveScene`); TAP tempo na topbar (algoritmo mediana das referências UltimateVJ/Mixxx/LMMS/makepad, `CinemaModule.SetBpm`).
 - [x] **Fix index drift de layers:** `_scenes.Layers` (resolvida, filtra invisíveis/vazias) vs `SceneData.Layers` (raw) — seleção agora resolve por `LayerData.Id` (`SelectLayerByDataId`, overloads `SetLayerOpacity`/`SetLayerRect` por `SceneLayer`, matrix com mapa raw→resolved).

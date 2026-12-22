@@ -16,7 +16,8 @@ namespace Vj_S0le_0.Media;
 /// </summary>
 public sealed class NdiMediaSource : IMediaSource
 {
-    private const int SourceWaitMs = 4000;
+    private const int SourceWaitMs = 1000;
+    private const int SourceDiscoveryTimeoutMs = 15000;
     private const int ConnectTimeoutMs = 3000;
     private const int CaptureTimeoutMs = 200;
     private const int MaxErrorFrames = 25;
@@ -104,34 +105,36 @@ public sealed class NdiMediaSource : IMediaSource
             _finder = NdiInterop.CreateFinder();
             if (_finder == IntPtr.Zero) { Fail("NDIlib_find_create failed"); return; }
 
-            NdiInterop.FindWaitForSources(_finder, SourceWaitMs);
-            var sources = NdiInterop.GetCurrentSources(_finder);
-            if (sources.Count == 0)
-            {
-                State = MediaSourceState.Missing;
-                LastError = "nenhuma fonte NDI na rede";
-                _logger.Warn($"[NDI] no sources found for '{Uri}'");
-                return;
-            }
-
             var wanted = WantedName;
             var srcPtr = IntPtr.Zero;
             string? picked = null;
-            foreach (var s in sources)
+            var sources = new List<(IntPtr Ptr, string Name)>();
+            var discovery = System.Diagnostics.Stopwatch.StartNew();
+            do
             {
-                if (wanted.Length == 0 || s.Name.Contains(wanted, StringComparison.OrdinalIgnoreCase) ||
-                    wanted.Contains(s.Name, StringComparison.OrdinalIgnoreCase))
+                NdiInterop.FindWaitForSources(_finder, SourceWaitMs);
+                sources = NdiInterop.GetCurrentSources(_finder);
+                foreach (var s in sources)
                 {
-                    srcPtr = s.Ptr;
-                    picked = s.Name;
-                    break;
+                    if (wanted.Length == 0 || s.Name.Contains(wanted, StringComparison.OrdinalIgnoreCase) ||
+                        wanted.Contains(s.Name, StringComparison.OrdinalIgnoreCase))
+                    {
+                        srcPtr = s.Ptr;
+                        picked = s.Name;
+                        break;
+                    }
                 }
-            }
+            } while (srcPtr == IntPtr.Zero && !_stop && discovery.ElapsedMilliseconds < SourceDiscoveryTimeoutMs);
             if (srcPtr == IntPtr.Zero)
             {
                 State = MediaSourceState.Missing;
-                LastError = $"fonte NDI '{wanted}' não encontrada ({sources.Count} disponíveis)";
-                _logger.Warn($"[NDI] source '{wanted}' not found; available: {string.Join(" | ", sources.ConvertAll(s => s.Name))}");
+                LastError = sources.Count == 0
+                    ? "nenhuma fonte NDI na rede"
+                    : $"fonte NDI '{wanted}' não encontrada ({sources.Count} disponíveis)";
+                if (sources.Count == 0)
+                    _logger.Warn($"[NDI] no sources found for '{Uri}' after {discovery.ElapsedMilliseconds}ms");
+                else
+                    _logger.Warn($"[NDI] source '{wanted}' not found; available: {string.Join(" | ", sources.ConvertAll(s => s.Name))}");
                 return;
             }
 
@@ -144,13 +147,18 @@ public sealed class NdiMediaSource : IMediaSource
 
             while (!_stop)
             {
-                var type = NdiInterop.RecvCapture(_recv, out var vptr, out var aptr, out var mptr, CaptureTimeoutMs);
-                if (aptr != IntPtr.Zero) OnAudioFrame(aptr);
-                if (mptr != IntPtr.Zero) NdiInterop.RecvFreeMetadata(_recv, mptr);
-                if (type == NdiInterop.FrameTypeVideo && vptr != IntPtr.Zero)
+                var video = default(NdiInterop.NdiVideoFrameV2);
+                var audio = default(NdiInterop.NdiAudioFrameV2);
+                var metadata = default(NdiInterop.NdiMetadataFrame);
+                var type = NdiInterop.RecvCapture(_recv, ref video, ref audio, ref metadata, CaptureTimeoutMs);
+                if (type == NdiInterop.FrameTypeAudio)
+                    OnAudioFrame(ref audio);
+                if (type == NdiInterop.FrameTypeMetadata && metadata.p_data != IntPtr.Zero)
+                    NdiInterop.RecvFreeMetadata(_recv, ref metadata);
+                if (type == NdiInterop.FrameTypeVideo && video.p_data != IntPtr.Zero)
                 {
-                    OnVideoFrame(vptr);
-                    NdiInterop.RecvFreeVideo(_recv, vptr);
+                    try { OnVideoFrame(ref video); }
+                    finally { NdiInterop.RecvFreeVideo(_recv, ref video); }
                     _errorFrames = 0;
                 }
                 else if (type == NdiInterop.FrameTypeError)
@@ -183,11 +191,10 @@ public sealed class NdiMediaSource : IMediaSource
     /// to mono and hand it to the analyzer via PcmReady — only when a
     /// subscriber exists and this source holds the single audio claim.
     /// </summary>
-    private void OnAudioFrame(IntPtr aptr)
+    private void OnAudioFrame(ref NdiInterop.NdiAudioFrameV2 frame)
     {
         try
         {
-            var frame = Marshal.PtrToStructure<NdiInterop.NdiAudioFrameV2>(aptr);
             var channels = frame.no_channels;
             var samples = frame.no_samples;
             var rate = frame.sample_rate;
@@ -227,13 +234,12 @@ public sealed class NdiMediaSource : IMediaSource
         }
         finally
         {
-            try { NdiInterop.RecvFreeAudio(_recv, aptr); } catch { }
+            try { NdiInterop.RecvFreeAudio(_recv, ref frame); } catch { }
         }
     }
 
-    private void OnVideoFrame(IntPtr vptr)
+    private void OnVideoFrame(ref NdiInterop.NdiVideoFrameV2 frame)
     {
-        var frame = Marshal.PtrToStructure<NdiInterop.NdiVideoFrameV2>(vptr);
         var w = frame.xres;
         var h = frame.yres;
         if (w < 8 || h < 8 || frame.p_data == IntPtr.Zero) return;

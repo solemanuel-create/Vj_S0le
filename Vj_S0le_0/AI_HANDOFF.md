@@ -8,10 +8,10 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 
 | Campo | Valor |
 |-------|-------|
-| **Data/Sessao** | 2026-12-22 (**Point cloud 3D GPU**: novos modos `kinect:pointcloud3d`/`pointcloud3d-depth` — bridge emite registros 16B `f32 xyz`+RGB crus (KFB1 9/10, step 2, ~45k pts), `KinectMediaSource.DeliverPoints` parseia + stats→`u_kinect_*`, `RenderModule.PointCloud.cs` desenha `GL_POINTS` com projeção pinhole + sprite circular (client arrays, zero upload intermediário); botões no painel KINECT; `KinectPointCloudContractTests` 14 testes; suíte **370/370**. Antes: shaders×Kinect `47dcc01`+docs, fix replug `f64cc63`, atalhos `874d7d7`, WASAPI `38f423b`, splits P1-11/12/13) |
+| **Data/Sessao** | 2026-12-22 (**Hand Tracking**: One Euro nos indicadores, orbe com halo+órbita nos 11 shaders; pesquisa em REFERENCES; suíte **373/373**, compile GL real ×11. HD User Facing aparece na lista, mas o teste físico ficou bloqueado: Python só tem alias Store indisponível e a janela observada está sem cena ativa.) |
 | **Fase Atual** | Diagnóstico consolidado em `DIAGNOSTICO_2026-12-18.md`. Software com fases 0-22 mapeadas (FX/Shaders por camada = Fase 23 ✅ implementada); pendências P0 (gates físicos) e P1/P2 (código/estrutura). Fila estrutural P1 **completa** (RenderModule/MainWindow/Project*). P1-5/P1-6 parcial dependem de hardware; P1-4 WASAPI implementado — decisão de default aguarda checklist em show. |
 | **Branch/Commits locais** | `main`; últimos `[IA-devin]`: `f64cc63` (Kinect replug), `874d7d7` (atalhos), `e5dfaf7` (heartbeat), `d408e1d`, `79a4656`, `38f423b`, `cdf3158`, `db514df`, `1c963de`, `1572584`, `8a160f7`. Confirme com `git log` antes de continuar. |
-| **Status** | Build Debug+Release 0 avisos/0 erros; suíte **370/370**. `bin/Release` pode estar travado se o app estiver rodando (MSB3026/3027) — fechar instância antes do build Release final. **WIP do usuário preservado:** `Vj_S0le_0/projects/kinect-check.vjs0le.json` (??, projeto de bancada Kinect — não commitar) e `exemplo-shader-trio-reativo.vjs0le.json`. Seções abaixo são histórico por data; o estado vivo é `git status` + `DIAGNOSTICO_2026-12-18.md`. |
+| **Status** | Build Release 0 avisos/0 erros; suíte **373/373**. **WIP do usuário preservado:** `Vj_S0le_0/projects/kinect-check.vjs0le.json` (??, projeto de bancada Kinect — não commitar). Seções abaixo são histórico por data; o estado vivo é `git status` + `DIAGNOSTICO_2026-12-18.md`. |
 
 ### 2026-12-20 — `[IA-devin]` Hand tracking 640×480 + esfera maior + sonda
 
@@ -907,6 +907,8 @@ Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
 
 ## 💡 Sugestões
 
+- **Distribuição (2026-12-22):** validar o ZIP self-contained em laptop Windows limpo; depois avaliar assinatura Authenticode, verificação SHA-256 e publicação CI. ARM64 só deve ser anunciado após build e teste nativos. O instalador atual é por utilizador e não requer admin.
+
 - Splitter 2×2 validado em três superfícies. O gate de quatro saídas independentes permanece aberto.
 
 - Gate de vídeo local concluído nesta máquina com MP4 real. Conferir projeção e saídas físicas quando disponíveis.
@@ -1141,3 +1143,10 @@ Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
 - **Arbitragem observada:** com layer `webcam:HD User Facing` na cena houve ping-pong de claim/release (webcam↔kinect) até convergir — sem crash, mas vale nota: alternância de layers webcam+kinect na mesma cena gera reinits visíveis do bridge.
 - **Incidente do 1º smoke:** `E_NUI_NOTPOWERED` (0x8301027F) após o churn de arbitragem — no 2º smoke (sem webcam) o sensor subiu normal. Se NOTPOWERED voltar com sensor frio, rodar `tools/kinect-recover.ps1`.
 - **Pendente 100% físico (usuário):** pessoa real a **1,5–2 m** testando o fix seated/near-range (`NUI_SKELETON_TRACKING_FLAG_ENABLE_SEATED_SUPPORT|IN_NEAR_RANGE`, CHANGELOG ~L517): (a) **em pé** → skeleton tracked; (b) **sentado** → tracked (antes era descartado); (c) **perto ~1,5 m** → tracked; (d) `kinect:player` → blob de player-index acompanha o corpo. Sinais visíveis: `TrackingModule`/`u_tracking_*` e uniforms `u_kinect_*` reagindo; no smoke, `joints>0` quando há corpo.
+
+## 💡 Sugestões — Hand Tracking
+
+- Fazer sonda com webcam real em três estados (mão parada, movimento rápido, mãos a distâncias diferentes) antes de alterar `MinCutoff`/`Beta` ou thresholds MediaPipe. Medir FPS e latência visual em `glow`, `orb` e `portal`; os parâmetros finais dependem da câmera e da distância do artista.
+- Só adicionar trail temporal se o perfil do FBO comprovar margem de GPU; halo/orbita atuais são analíticos e mantêm custo sem estado.
+- Medir o passe de reação comum dos 9 modos G em 1080p/4K e testar as combinações com Kinect depth + NDI; se o custo de dois samples/pixel pesar, reduzir resolução do snapshot da fonte e comparar qualidade visual.
+- Concluir a auditoria S para consumo explícito da textura depth e pixels/movimento de câmera nos 13 shaders; manter o contrato de reatividade a cada shader novo da biblioteca.

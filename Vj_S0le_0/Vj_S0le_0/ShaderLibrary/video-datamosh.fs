@@ -227,8 +227,20 @@ void main()
                 // Orbe: nucleo translucido + anel de borda — controle futurista.
                 float coreL = u_finger_l_on * smoothstep(radL, radL * 0.30, dL);
                 float coreR = u_finger_r_on * smoothstep(radR, radR * 0.30, dR);
-                col += colL * (coreL * 0.30 + rimL * (0.55 + 0.45 * pulse));
-                col += colR * (coreR * 0.30 + rimR * (0.55 + 0.45 * pulse));
+                float haloL = exp(-max(dL - radL, 0.0) * 65.0)
+                    * (1.0 - smoothstep(radL * 1.2, radL * 3.0, dL));
+                float haloR = exp(-max(dR - radR, 0.0) * 65.0)
+                    * (1.0 - smoothstep(radR * 1.2, radR * 3.0, dR));
+                float angleL = atan(fc.y - fpL.y, fc.x - fpL.x);
+                float angleR = atan(fc.y - fpR.y, fc.x - fpR.x);
+                float ringL = 1.0 - smoothstep(0.0, aaL * 1.8,
+                    abs(dL - radL * 1.62 - 0.006 * sin(angleL * 5.0 + u_time * 2.4)));
+                float ringR = 1.0 - smoothstep(0.0, aaR * 1.8,
+                    abs(dR - radR * 1.62 - 0.006 * sin(angleR * 5.0 - u_time * 2.1)));
+                col += colL * (coreL * 0.18 + rimL * (0.70 + 0.30 * pulse)
+                    + haloL * 0.22 + ringL * 0.48);
+                col += colR * (coreR * 0.18 + rimR * (0.70 + 0.30 * pulse)
+                    + haloR * 0.22 + ringR * 0.48);
             }
         }
     }
