@@ -583,8 +583,13 @@ MainWindow.Osc.cs       MainWindow.Output.cs    MainWindow.Help.cs
       2026-12-22 (`[IA-devin]`): núcleo 1433 linhas + `Capture`, `Wall`,
       `Shaders`, `Generative`, `Overlays`, `Output`, `SceneBlend`,
       `MediaDraw`, `ShaderThumbnails`
-- [ ] `MainWindow.xaml.cs` (~130 KB) → subdividir por mapa de métodos
-- [ ] `MainWindow.Smokes.cs` (~91 KB) → separar por domínio
+- [x] `MainWindow.xaml.cs` (~130 KB) → subdividir por mapa de métodos —
+      feito 2026-12-22 (`[IA-devin]`): núcleo ~820 linhas (campos, ctor,
+      PreviewKeyDown, Window_Loaded) + `MappingEditor`, `AdvOutputOverlay`,
+      `Args`, `Wall`, `Camera`; `Panels.cs` → `LayerPads` + `PlaybackPanels`;
+      orquestração de smokes → `Smokes.cs`
+- [ ] `MainWindow.Smokes.cs` (~100 KB) → split opcional por domínio
+      (orquestração já migrada do xaml.cs; pollers já são por domínio)
 - [ ] `ProjectDocument.cs`/`ProjectStore.cs` → migradores por faixa de versão
 
 ### P2 — polish/testes/docs

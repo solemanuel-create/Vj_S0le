@@ -1112,3 +1112,10 @@ Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
   - Preview do efeito `fs:` na janela "Efeitos da camada" (hoje só generativos têm thumbnail).
   - `u_input_prev` (frame anterior da cadeia) se surgir efeito de feedback-por-layer — hoje feedback segue global-only por depender de FBO compartilhado.
   - Avaliar cap do FBO da cadeia (hoje 2048) se layer fullscreen 4K pesar no hardware de referência.
+
+### 2026-12-22 — `[IA-devin]` Split estrutural de MainWindow/Panels/Smokes (P1-12)
+
+- **Entregue:** `MainWindow.xaml.cs` 2996→~820 linhas (núcleo: campos, ctor, PreviewKeyDown, Window_Loaded) + 5 partials (`MappingEditor`, `AdvOutputOverlay`, `Args`, `Wall`, `Camera`); `Panels.cs` 1884→~925 + `LayerPads` + `PlaybackPanels` (absorveu 2º bloco `partial` que existava no fim do arquivo); orquestração de smokes (`SmokeTimer_Tick`/`RunProjectSmokeRoundtrip`/`RunVideoSmoke`/`PollVideoSmoke`) → `Smokes.cs`, que agora concentra toda a infra `--smoke-*`.
+- **Método:** movimentação verbatim por blocos contíguos + diff de assinaturas de membros antes/depois (integridade exata); build Debug/Release 0/0, suíte 337/337, smoke Release `render_health=Healthy`.
+- **Pendência estrutural restante:** `ProjectDocument.cs`/`ProjectStore.cs` (~97 KB somados) → migradores por faixa de versão; `Smokes.cs` (~100 KB) split opcional por domínio.
+- **Cuidado p/ próximas IAs:** arquivos do repo são CRLF no working copy (autocrlf) — `sed`/`cat` aqui stripa `\r`; depois de mexer com scripts, re-normalizar (`sed -i -e 's/\r$//' -e 's/$/\r/'`).
