@@ -219,9 +219,14 @@ void main()
     // Onset flash.
     col += vec3(1.0, 0.9, 0.7) * (u_onset * 0.6 + u_beat * 0.3);
 
-    // Tracking hands inject localized flash.
-    float handFlash = u_tracking_hand_l * 0.3 + u_tracking_hand_r * 0.3;
+    // Tracking hands inject localized flash — body motion amplifies it and
+    // adds a cool aura glow while the person moves.
+    float handFlash = (u_tracking_hand_l * 0.3 + u_tracking_hand_r * 0.3)
+                    * (1.0 + max(u_kinect_motion, u_tracking_motion));
     col += vec3(1.0, 0.85, 0.6) * handFlash;
+    float bodyMotion = max(u_kinect_motion, u_tracking_motion);
+    col += vec3(0.40, 0.60, 1.00) * bodyMotion * body
+         * (1.0 - smoothstep(0.0, 0.7, length(uv))) * 0.25;
 
     // Vignette.
     col *= 1.0 - 0.22 * smoothstep(0.7, 1.6, length(uv));

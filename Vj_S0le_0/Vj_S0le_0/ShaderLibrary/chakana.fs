@@ -499,9 +499,11 @@ void main()
     // Burst white-out — the morph "pops" on kicks.
     col += vec3(1.0, 0.9, 0.75) * u_audio_burst * (0.25 + chaos * 0.45);
 
-    // Tracking hands add sparkle near the icon.
+    // Tracking hands add sparkle near the icon — body motion adds a
+    // temporally-shimmering sparkle term (hash phase avanca com o corpo).
     float spark = (u_tracking_hand_l + u_tracking_hand_r) * 0.4
-                + min(u_tracking_blobs, 8.0) * 0.05 * hash1n(floor(u_time * 8.0));
+                + min(u_tracking_blobs, 8.0) * 0.05 * hash1n(floor(u_time * 8.0))
+                + max(u_kinect_motion, u_tracking_motion) * 0.25 * hash1n(floor(u_time * 6.0) + 3.7);
     col += vec3(1.0, 0.95, 0.8) * spark * smoothstep(0.3, 0.0, abs(d)) * 0.6;
 
     // Gentle vignette keeps the icon readable on bright walls.

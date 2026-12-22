@@ -120,6 +120,8 @@ void main()
         body = (vec2(u_kinect_cx, u_kinect_cy) - 0.5) * 0.6
              + (vec2(u_tracking_cx, u_tracking_cy) - 0.5) * 0.6;
     p -= body;
+    // Corpo em movimento acelera o giro do geoglifo (ate ~1.8x).
+    float bodyMotion = max(u_kinect_motion, u_tracking_motion);
 
     float r = length(p);
     float ang = atan(p.y, p.x);
@@ -134,8 +136,8 @@ void main()
 
     // Scale (Mid): line density 5..30 lines from center to edge.
     float lines = mix(5.0, 30.0, clamp(u_audio_scale, 0.0, 1.0));
-    // Speed (High): rotation 0.5x..3x.
-    float speedMul = mix(0.5, 3.0, clamp(u_audio_speed, 0.0, 1.0));
+    // Speed (High): rotation 0.5x..3x — corpo em movimento soma energia.
+    float speedMul = mix(0.5, 3.0, clamp(u_audio_speed, 0.0, 1.0)) * (1.0 + bodyMotion * 0.8);
     float t = u_time * speedMul;
 
     // Zig-zag pattern: |sin(angle * N + radius * k)|. The phase is driven
@@ -170,6 +172,8 @@ void main()
     line *= dashGate;
     // Camera: o contorno da silhueta apaga os tracos (recorte do corpo).
     line *= 1.0 - camE * 0.65;
+    // Maos levantadas (kinect skeleton / hand OSC) acendem os tracos.
+    line += (u_tracking_hand_l + u_tracking_hand_r) * 0.18 * bodyW;
 
     // Spiral overlay: arms emerge at 8 cardinal angles.
     float spiralArm = abs(sin(angFold * 4.0 + t * 0.5 + u_audio_low * 4.0 + beatEnv * 2.0));

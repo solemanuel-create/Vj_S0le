@@ -223,9 +223,13 @@ void main()
     col += vec3(0.75, 0.85, 1.0) * sweep * 0.5;          // varredura fria
     col += ringCol * kickGlow * grid * 0.5;
 
-    // kinect/tracking: presença respira o ponto de fuga
-    float kBreath = clamp(u_kinect_level * 0.8 + u_kinect_motion * 1.2 + u_kinect_presence * 0.4, 0.0, 2.0);
+    // kinect/tracking: presença respira o ponto de fuga — tracking
+    // (skeleton/OSC) soma movimento e presença no mesmo suspiro.
+    float kBreath = clamp(u_kinect_level * 0.8 + u_kinect_motion * 1.2 + u_kinect_presence * 0.4
+                        + u_tracking_motion * 1.2 + u_tracking_presence * 0.4, 0.0, 2.0);
     col += vec3(0.15, 0.25, 0.45) * kBreath * vanishing * 0.4;
+    // Maos levantadas acendem o ponto de fuga.
+    col += vec3(0.30, 0.50, 0.90) * (u_tracking_hand_l + u_tracking_hand_r) * vanishing * 0.5;
 
     // vinheta fechada — dark sober até nas bordas
     col *= 1.0 - smoothstep(1.1, 1.9, r) * 0.55;

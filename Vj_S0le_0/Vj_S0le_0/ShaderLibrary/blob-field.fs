@@ -185,6 +185,8 @@ void main()
                  + breathe * 0.15 * max(u_audio_low + driveN * 0.5, 0.1);
     energy += (u_audio_burst + beatEnv * 0.6) * near * 1.4;
     energy += (u_tracking_hand_l + u_tracking_hand_r) * near * 0.5;
+    // Corpo em movimento (kinect/tracking) energiza os blobs perto do foco.
+    energy += max(u_kinect_motion, u_tracking_motion) * near * 0.8;
     // Camera: areas claras do palco acendem os blobs.
     energy += camL * near * 0.9;
 

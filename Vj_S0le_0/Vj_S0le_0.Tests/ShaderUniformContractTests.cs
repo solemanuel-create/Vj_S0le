@@ -99,6 +99,36 @@ public class ShaderUniformContractTests
     }
 
     /// <summary>
+    /// Pins the body-reactive uniform contract (2026-12-22): every shipped
+    /// shader must declare <c>u_kinect_presence</c> and
+    /// <c>u_tracking_presence</c> so movement captured by the Kinect (depth /
+    /// skeleton bridge) or hand OSC reaches the shader. The renderer writes
+    /// both every frame; a shader that does not declare them silently ignores
+    /// the performer — the exact "Kinect does nothing" failure mode.
+    /// </summary>
+    [Fact]
+    public void Every_Shader_Declares_Kinect_And_Tracking_Presence()
+    {
+        var required = new[] { "u_kinect_presence", "u_tracking_presence" };
+        var missing = new List<string>();
+        foreach (var path in ShaderLibraryFiles())
+        {
+            var text = File.ReadAllText(path);
+            var name = Path.GetRelativePath(RepoRoot(), path).Replace('\\', '/');
+            foreach (var u in required)
+            {
+                var needle = $"uniform float {u};";
+                if (text.IndexOf(needle, StringComparison.Ordinal) < 0)
+                    missing.Add($"{name}: missing `{needle}`");
+            }
+        }
+        Assert.True(missing.Count == 0,
+            "Body-reactive contract violation. Every shader must declare the " +
+            "kinect/tracking presence uniforms the renderer sets:\n  " +
+            string.Join("\n  ", missing));
+    }
+
+    /// <summary>
     /// Regression for the audio-rings.fs compile failure: GLSL has no nested
     /// functions, so a signature+body indented inside <c>main()</c> is a hard
     /// <c>'{' : syntax error</c> on the GPU driver. Catches the class of bug

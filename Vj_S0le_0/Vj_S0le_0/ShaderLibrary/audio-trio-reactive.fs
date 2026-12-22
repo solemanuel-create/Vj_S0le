@@ -182,7 +182,12 @@ void main()
 
     // Energia de fundo: LOW manda; MID/HI nao estouram tudo de uma vez.
     // driveN entra com peso pequeno — retem a calibracao, ganha estabilidade.
-    float energy = sat(idle + low * 0.72 + mid * 0.30 + high * 0.18 + punch * 0.25 + driveN * 0.15);
+    // crowd: movimento do corpo (kinect/tracking) + presenca — a "plateia"
+    // reagindo alimenta o campo como um publico vivo, sem roubar o trio.
+    float crowd = clamp(body * (u_kinect_motion + u_tracking_motion) * 0.8
+                      + min(u_tracking_blobs, 8.0) * 0.02 * body
+                      + (u_tracking_hand_l + u_tracking_hand_r) * 0.15 * body, 0.0, 0.6);
+    float energy = sat(idle + low * 0.72 + mid * 0.30 + high * 0.18 + punch * 0.25 + driveN * 0.15 + crowd * 0.45);
 
     // Simetria (LOW): dobra o campo em 2..8 setores quando o baixo sobe.
     float symCount = mix(2.0, 8.0, sat(u_audio_symmetry));

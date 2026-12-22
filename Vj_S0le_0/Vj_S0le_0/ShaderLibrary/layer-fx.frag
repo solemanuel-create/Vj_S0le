@@ -16,6 +16,15 @@
 //   u_audio_scale -> overall effect strength
 //   u_audio_speed -> grain/shimmer rate
 //   u_alpha -> effect opacity mix (layer effect "opacity" slider)
+//   corpo (kinect/tracking) -> parallax sutil + vinheta fecha + grão
+uniform float u_kinect_presence;
+uniform float u_kinect_motion;
+uniform float u_kinect_cx;
+uniform float u_kinect_cy;
+uniform float u_tracking_presence;
+uniform float u_tracking_motion;
+uniform float u_tracking_cx;
+uniform float u_tracking_cy;
 uniform float u_time;
 uniform vec2 u_resolution;
 uniform float u_alpha;
@@ -43,9 +52,19 @@ void main()
     float strength = clamp(u_audio_scale, 0.1, 4.0);
     float rate = clamp(u_audio_speed, 0.05, 8.0);
 
-    // Treble shimmer jitters the lookup before sampling.
+    // Corpo: presence/motion do kinect+tracking — neutro quando ausente.
+    float body = max(u_kinect_presence, u_tracking_presence);
+    float bodyMotion = max(u_kinect_motion, u_tracking_motion);
+    vec2 bodyC = vec2(0.5);
+    if (body > 0.02)
+        bodyC = mix(vec2(u_kinect_cx, u_kinect_cy), vec2(u_tracking_cx, u_tracking_cy),
+                    step(0.5, u_tracking_presence));
+
+    // Treble shimmer jitters the lookup before sampling. O corpo também
+    // desloca a amostra — a mídia "assiste" a pessoa no palco.
     float shimmer = u_audio_high * (0.5 + 0.5 * sin(u_time * 40.0 * rate + fc.y * 90.0));
     uv.x += shimmer * 0.0016 * sin(u_time * 23.0 * rate + fc.y * 40.0);
+    uv += (bodyC - 0.5) * 0.035 * body;
 
     vec3 col;
     if (u_input_on > 0.5)
@@ -59,9 +78,11 @@ void main()
         col *= (0.25 + 0.35 * u_audio_amp);
     }
 
-    // Vignette: bass deepens the sink, mids soften the falloff.
+    // Vignette: bass deepens the sink, mids soften the falloff; the body
+    // presence/motion pulls the frame edges in (person "inside" the media).
     vec2 d = fc - 0.5;
-    float vig = 1.0 - dot(d, d) * (1.1 + 1.6 * u_audio_low + 0.5 * u_audio_mid) * strength;
+    float vig = 1.0 - dot(d, d) * (1.1 + 1.6 * u_audio_low + 0.5 * u_audio_mid
+                                 + body * 0.8 + bodyMotion * 0.5) * strength;
     col *= clamp(vig, 0.0, 1.0);
 
     // Warm/cool drift with pitch hue + audio hue uniform.
@@ -72,7 +93,8 @@ void main()
     // Film grain: mids add noise, onsets burst it; band energy adds sparkle.
     float bandSpark = u_audio_bands[5] * u_audio_symmetry * 0.05;
     float grain = (hash21(fc * u_resolution + fract(u_time * rate) * 371.0) - 0.5)
-                * (0.03 + 0.10 * u_audio_mid + 0.12 * u_audio_burst + bandSpark);
+                * (0.03 + 0.10 * u_audio_mid + 0.12 * u_audio_burst + bandSpark
+                   + body * 0.04 + bodyMotion * 0.08);
     col += grain;
 
     // Beat flash: quick lift toward white on transients.

@@ -130,6 +130,10 @@ void main()
     float hiDist = clamp(u_audio_high * 0.9 + u_audio_high_n, 0.0, 1.2);
     float tear = step(0.82 - hiDist * 0.08, r2) * drive * (2.2 + hiDist * 1.6);
     float shear = (r1 - 0.5) * (0.02 + drive * (0.22 + hiDist * 0.20)) + (r2 - 0.5) * tear;
+    // Corpos extras rastreados (blobs) adicionam shear caotico — datamosh
+    // "crowd": mais gente em movimento = mais glitch, mesmo sem transiente.
+    shear += (hash1(row * 5.31 + floor(u_time * 11.0)) - 0.5)
+           * min(u_tracking_blobs, 8.0) * 0.05 * (0.4 + u_tracking_motion);
 
     float vjump = step(0.965, hash1(row * 3.7 + floor(u_time * 5.0 * speedMul))) * drive * 0.35;
     float vuv = clamp(uv.y + (hash1(row * 9.1) - 0.5) * vjump, 0.0, 1.0);

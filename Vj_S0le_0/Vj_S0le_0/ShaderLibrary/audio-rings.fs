@@ -194,8 +194,12 @@ void main()
     // Burst: outward flash (single ring at variable radius).
     float burstRing = smoothstep(0.85, 1.0, 1.0 - abs(r - (0.4 + u_audio_burst * 0.6)));
 
-    // Body ring (kinect/tracking) — same as before.
-    float bodyRing = body * smoothstep(0.9, 0.2, abs(r - (0.3 + u_kinect_motion * 0.5)));
+    // Body ring (kinect/tracking) — raio pulsa com o movimento do corpo;
+    // blobs rastreados abrem um segundo anel externo mais fraco.
+    float bodyMotion = max(u_kinect_motion, u_tracking_motion);
+    float bodyRing = body * smoothstep(0.9, 0.2, abs(r - (0.3 + bodyMotion * 0.5)))
+                   + min(u_tracking_blobs, 8.0) * 0.03 * body
+                   * smoothstep(0.9, 0.2, abs(r - (0.62 + u_tracking_motion * 0.4)));
 
     // Hue rotation by centroid + LOW band steers the palette (grave = cor).
     float hueShift = u_audio_hue * 6.28318 + u_audio_low * 1.5 + u_audio_low_n * 1.8;
