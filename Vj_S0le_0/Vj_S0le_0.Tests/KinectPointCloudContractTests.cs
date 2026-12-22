@@ -33,6 +33,7 @@ public class KinectPointCloudContractTests
     [InlineData("kinect:pointcloud-3d", "pointcloud3d")]
     [InlineData("kinect:pc3d", "pointcloud3d")]
     [InlineData("kinect:pointcloud3d-depth", "pointcloud3d-depth")]
+    [InlineData("kinect:pointcloud3d-ir", "pointcloud3d-ir")]
     [InlineData("kinect:pc3d-depth", "pointcloud3d-depth")]
     public void ParseMode_MapsGpuPointCloudUris(string uri, string expected)
         => Assert.Equal(expected, KinectMediaSource.ParseMode(uri));
@@ -43,6 +44,18 @@ public class KinectPointCloudContractTests
     public void LabelForMode_CoversGpuModes(string mode)
         => Assert.False(string.IsNullOrWhiteSpace(KinectMediaSource.LabelForMode(mode)));
 
+    [Fact]
+    public void PointCloudTestMode_UsesTheDedicatedGpuRendererWithoutHardware()
+    {
+        Assert.Equal("pointcloud3d-test", KinectMediaSource.ParseMode("kinect:pointcloud3d-test"));
+        var cs = ReadRepo(Path.Combine("Vj_S0le_0", "Media", "KinectMediaSource.cs"));
+        Assert.Contains("StartTestPointCloud()", cs);
+        Assert.Contains("_pointVerts = verts; _pointCount = points.Count", cs);
+        Assert.Contains("pointcloud3d-test", cs);
+        var media = ReadRepo(Path.Combine("Vj_S0le_0", "Media", "MediaModule.cs"));
+        Assert.Contains("ParseMode(uri), \"pointcloud3d-test\"", media);
+    }
+
     // ---------- Bridge C++ emits mode 9/10 ----------
 
     [Fact]
@@ -52,6 +65,7 @@ public class KinectPointCloudContractTests
         Assert.Contains("pointcloud3d-depth", cpp);
         Assert.Contains("return 9", cpp);
         Assert.Contains("return 10", cpp);
+        Assert.Contains("return 11", cpp);
         // 16B record layout must match KinectMediaSource.PointRecordSize.
         Assert.Contains("f32 x,y,z + u8 r,g,b,pad", cpp);
     }
@@ -60,11 +74,22 @@ public class KinectPointCloudContractTests
     public void Bridge_PointPacket_IsCountPlusFixedRecords()
     {
         var cpp = ReadRepo(Path.Combine("KinectBridge", "main.cpp"));
-        var mid = cpp.IndexOf("mid == 9 || mid == 10", StringComparison.Ordinal);
+        var mid = cpp.IndexOf("else if (mid == 9 || mid == 10 || mid == 11)", StringComparison.Ordinal);
         Assert.True(mid >= 0, "point-cloud emit branch not found");
-        var tail = cpp.Substring(mid, Math.Min(4000, cpp.Length - mid));
-        Assert.Contains("pts.resize(4, 0)", tail);          // u32 count placeholder
-        Assert.Contains("(pts.size() - 4) / 16", tail);     // 16B records
+        var tail = cpp.Substring(mid, Math.Min(12000, cpp.Length - mid));
+        Assert.Contains("pts.resize(4 + (maxPoints + 40) * 16, 0)", tail);
+        Assert.Contains("record[12] = r", tail);            // direct fixed-stride writes
+        Assert.Contains("pts.resize(4 + (size_t)count * 16)", tail);
+        Assert.Contains("NuiImageGetColorPixelCoordinateFrameFromDepthPixelFrameAtResolution", tail);
+        Assert.Contains("mid == 9 || mid == 10 || mid == 11", tail);
+        Assert.Contains("NUI_IMAGE_TYPE_COLOR_INFRARED", cpp);
+        Assert.Contains("playerSamples >= 64", tail);
+        Assert.Contains("s.player == 0 : s.mm > fallbackFarMm", tail);
+        Assert.Contains("b = g = r = value", tail);
+        Assert.Contains("b = g = r = value", tail);
+        Assert.Contains("NuiSkeletonGetNextFrame(0, &skeletonFrame)", tail);
+        Assert.Contains("sk.SkeletonPositions[ji]", tail);
+        Assert.Contains("mid == 5 || mid == 9 || mid == 10 || mid == 11", cpp);
         Assert.Contains("writeFrame((uint8_t)mid, 640, 480", tail);
     }
 
@@ -87,6 +112,8 @@ public class KinectPointCloudContractTests
         var cs = ReadRepo(Path.Combine("Vj_S0le_0", "Media", "KinectMediaSource.cs"));
         Assert.Contains("BitConverter.ToSingle(v, o)", cs);   // xyz as f32
         Assert.Contains("_pointVerts = verts", cs);
+        Assert.Contains("TryGetPointCloudFrame", cs);
+        Assert.Contains("if (len == need) verts = pb", cs);
     }
 
     // ---------- Renderer draws GL_POINTS inside layer quad ----------
@@ -99,7 +126,24 @@ public class KinectPointCloudContractTests
         Assert.Contains("gl_Vertex", cs);
         Assert.Contains("gl_PointSize", cs);
         Assert.Contains("gl_PointCoord", cs);
+        Assert.Contains("1.0 - smoothstep(0.35, 1.0, r)", cs);
+        Assert.Contains("GL_PROGRAM_POINT_SIZE", cs);
+        Assert.Contains("GL_POINT_SPRITE", cs);
+        Assert.DoesNotContain("smoothstep(1.0, 0.35, r)", cs);
+        Assert.Contains("PcSizeNearPx = 4.8f", cs);
+        Assert.Contains("PcSizeFarPx = 2.5f", cs);
+        Assert.Contains("u_audio_low", cs);
+        Assert.Contains("u_audio_mid", cs);
+        Assert.Contains("u_audio_high", cs);
+        Assert.Contains("u_beat", cs);
+        Assert.Contains("p.x += wave * grain", cs);
         Assert.Contains("KinectMediaSource.PointRecordOffset", cs);
+        Assert.Contains("src.TryGetPointCloudFrame", cs);
+
+        var ui = ReadRepo(Path.Combine("Vj_S0le_0", "MainWindow.Kinect.cs"));
+        Assert.Contains("RefreshKinectSourceStatus", ui);
+        Assert.Contains("sem imagem:", ui);
+        Assert.DoesNotContain("Text = \"ao vivo: \" + label", ui);
     }
 
     [Fact]
@@ -118,5 +162,6 @@ public class KinectPointCloudContractTests
         var xaml = ReadRepo(Path.Combine("Vj_S0le_0", "MainWindow.xaml"));
         Assert.Contains("Tag=\"pointcloud3d\"", xaml);
         Assert.Contains("Tag=\"pointcloud3d-depth\"", xaml);
+        Assert.Contains("Tag=\"pointcloud3d-ir\"", xaml);
     }
 }

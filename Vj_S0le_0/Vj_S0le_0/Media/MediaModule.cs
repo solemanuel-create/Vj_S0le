@@ -105,6 +105,7 @@ public sealed class MediaModule : IModule
         // kinect:* layers saved in the project resolve to a placeholder
         // instead. Not cached: re-resolving after re-enable opens for real.
         if (uri.StartsWith("kinect:", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(KinectMediaSource.ParseMode(uri), "pointcloud3d-test", StringComparison.OrdinalIgnoreCase) &&
             KinectAllowed?.Invoke() == false)
         {
             var blocked = new MissingMediaSource(key, uri, _logger);

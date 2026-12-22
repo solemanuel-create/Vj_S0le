@@ -280,6 +280,7 @@ public partial class MainWindow
 
     private void RefreshConsoleUi()
     {
+        RefreshKinectSourceStatus();
         UpdateChromeVisibility();
         RefreshWorkspaceMode();
         if (_project?.Current != null)

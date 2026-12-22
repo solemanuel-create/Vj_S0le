@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Threading;
@@ -82,7 +83,7 @@ public sealed class KinectMediaSource : IMediaSource
     /// <summary>True for the GPU point-cloud stream modes (KFB1 9/10) —
     /// these carry a point list, not a BGRA frame, so the renderer takes
     /// the dedicated point-sprite path instead of a texture quad.</summary>
-    public bool IsPointCloud => _mode == "pointcloud3d" || _mode == "pointcloud3d-depth";
+    public bool IsPointCloud => _mode is "pointcloud3d" or "pointcloud3d-depth" or "pointcloud3d-ir" or "pointcloud3d-test";
 
     /// <summary>Byte offset of the first 16B vertex record inside
     /// <see cref="PointVerts"/> (the packet starts with a u32 count).</summary>
@@ -94,6 +95,19 @@ public sealed class KinectMediaSource : IMediaSource
     /// the latest point-cloud packet, or null for frame modes.</summary>
     public byte[]? PointVerts { get { lock (_frameGate) return _pointVerts; } }
     public int PointCount { get { lock (_frameGate) return _pointCount; } }
+
+    /// <summary>Reads buffer and count as one published frame. The bridge
+    /// replaces the buffer on its reader thread, so separate property reads
+    /// could pair an old array with a new count while the renderer is drawing.</summary>
+    public bool TryGetPointCloudFrame(out byte[]? buffer, out int count)
+    {
+        lock (_frameGate)
+        {
+            buffer = _pointVerts;
+            count = _pointCount;
+            return buffer != null && count > 0 && buffer.Length >= PointRecordOffset + count * PointRecordSize;
+        }
+    }
 
     /// <summary>Fired on the reader thread with mono PCM samples (float -1..1)
     /// and the source sample rate, for KFB1 mode=8 packets.</summary>
@@ -142,6 +156,8 @@ public sealed class KinectMediaSource : IMediaSource
             "pointcloud-color" or "pointcloudcolor" or "color-pointcloud" => "pointcloud-color",
             "pointcloud3d" or "pointcloud-3d" or "pc3d" => "pointcloud3d",
             "pointcloud3d-depth" or "pointcloud3d-heat" or "pc3d-depth" => "pointcloud3d-depth",
+            "pointcloud3d-ir" or "pc3d-ir" => "pointcloud3d-ir",
+            "pointcloud3d-test" or "pc3d-test" => "pointcloud3d-test",
             "test" or "smoke" => "test",
             _ => "color"
         };
@@ -158,6 +174,8 @@ public sealed class KinectMediaSource : IMediaSource
         "pointcloud-color" => "Color Point Cloud",
         "pointcloud3d" => "Point Cloud 3D",
         "pointcloud3d-depth" => "Point Cloud 3D Depth",
+        "pointcloud3d-ir" => "Point Cloud 3D IR",
+        "pointcloud3d-test" => "Point Cloud 3D Test",
         _ => mode
     };
 
@@ -169,6 +187,11 @@ public sealed class KinectMediaSource : IMediaSource
         if (_mode == "test")
         {
             StartTestPattern();
+            return;
+        }
+        if (_mode == "pointcloud3d-test")
+        {
+            StartTestPointCloud();
             return;
         }
         try
@@ -262,10 +285,10 @@ public sealed class KinectMediaSource : IMediaSource
                     DeliverAudio(pcm, len, w, h);
                     continue;
                 }
-                // KFB1 mode=9/10: GPU point cloud — u32 count + N×16B
+                // KFB1 mode=9/10/11: GPU point cloud — u32 count + N×16B
                 // records (f32 x,y,z camera-space + u8 r,g,b,pad). Routed to
                 // the point buffer instead of the BGRA frame path.
-                if (header[4] == 9 || header[4] == 10)
+                if (header[4] == 9 || header[4] == 10 || header[4] == 11)
                 {
                     if (len <= 4 || len > 8 * 1024 * 1024)
                     {
@@ -359,8 +382,15 @@ public sealed class KinectMediaSource : IMediaSource
         int count = pb[0] | (pb[1] << 8) | (pb[2] << 16) | (pb[3] << 24);
         int need = 4 + count * 16;
         if (count <= 0 || need > len) return;
-        var verts = new byte[need];
-        Array.Copy(pb, 0, verts, 0, need);
+        // ReadLoop owns this packet array after delivery. Reuse it when the
+        // payload is exact (the normal case) and trim only padded packets.
+        byte[] verts;
+        if (len == need) verts = pb;
+        else
+        {
+            verts = new byte[need];
+            Array.Copy(pb, 0, verts, 0, need);
+        }
         var stats = ComputePointStats(verts, count);
         if (!_pointFrameLogged)
         {
@@ -663,6 +693,65 @@ public sealed class KinectMediaSource : IMediaSource
         _reader = th;
         th.Start();
         _logger.Info("[KinectSrc] synthetic test pattern running (no hardware)");
+    }
+
+    /// <summary>Deterministic animated 3D bust for checking the real point
+    /// renderer without a connected Kinect. This stays an explicit test URI;
+    /// it never replaces a failed physical source.</summary>
+    private void StartTestPointCloud()
+    {
+        State = MediaSourceState.Loading;
+        _stop = false;
+        var thread = new Thread(() =>
+        {
+            const int gridW = 320, gridH = 240;
+            var points = new List<(float X, float Y, float Z, byte R, byte G, byte B)>();
+            for (int gy = 0; gy < gridH; gy++)
+            {
+                float y = (0.5f - (gy + 0.5f) / gridH) * 1.5f;
+                for (int gx = 0; gx < gridW; gx++)
+                {
+                    float x = ((gx + 0.5f) / gridW - 0.5f) * 2.0f;
+                    float head = x * x / (0.27f * 0.27f) + (y - 0.30f) * (y - 0.30f) / (0.34f * 0.34f);
+                    float torso = x * x / (0.70f * 0.70f) + (y + 0.42f) * (y + 0.42f) / (0.48f * 0.48f);
+                    if (head > 1f && torso > 1f) continue;
+                    float edge = Math.Clamp(Math.Min(1.1f - head, 1.1f - torso), 0f, 1f);
+                    float hue = Math.Clamp((y + 0.75f) / 1.5f, 0f, 1f);
+                    points.Add((x, y, 2.15f, (byte)(42 + 185 * hue),
+                        (byte)(72 + 115 * edge), (byte)(220 - 145 * hue)));
+                }
+            }
+            while (!_stop)
+            {
+                float wobble = (float)Math.Sin(Environment.TickCount64 * 0.0018) * 0.06f;
+                var verts = new byte[PointRecordOffset + points.Count * PointRecordSize];
+                verts[0] = (byte)points.Count;
+                verts[1] = (byte)(points.Count >> 8);
+                verts[2] = (byte)(points.Count >> 16);
+                verts[3] = (byte)(points.Count >> 24);
+                for (int i = 0; i < points.Count; i++)
+                {
+                    var p = points[i];
+                    int o = PointRecordOffset + i * PointRecordSize;
+                    BitConverter.TryWriteBytes(verts.AsSpan(o, 4), p.X);
+                    BitConverter.TryWriteBytes(verts.AsSpan(o + 4, 4), p.Y);
+                    BitConverter.TryWriteBytes(verts.AsSpan(o + 8, 4), p.Z + wobble * p.X);
+                    verts[o + 12] = p.R; verts[o + 13] = p.G; verts[o + 14] = p.B; verts[o + 15] = 255;
+                }
+                var stats = ComputePointStats(verts, points.Count);
+                lock (_frameGate)
+                {
+                    _pointVerts = verts; _pointCount = points.Count;
+                    _w = 640; _h = 480; _stats = stats;
+                    _frameCount++; _lastFrameAt = DateTimeOffset.UtcNow;
+                    State = MediaSourceState.Ready; LastError = null;
+                }
+                Thread.Sleep(33);
+            }
+        }) { IsBackground = true, Name = "KinectPointCloudTest" };
+        _reader = thread;
+        thread.Start();
+        _logger.Info("[KinectSrc] synthetic 3D pointcloud test running (no hardware)");
     }
 
     public void Close()

@@ -52,7 +52,8 @@ public partial class MainWindow
             if (KinectHint != null) KinectHint.Text = "projeto ainda carregando";
             return;
         }
-        if (!_project.Current.Kinect.Enabled)
+        var isPointCloudTest = string.Equals(mode, "pointcloud3d-test", StringComparison.OrdinalIgnoreCase);
+        if (!_project.Current.Kinect.Enabled && !isPointCloudTest)
         {
             if (KinectHint != null) KinectHint.Text = "Kinect desligado — ligue o botão ON/OFF do painel";
             return;
@@ -121,7 +122,7 @@ public partial class MainWindow
                 _render.MediaMode = Vj_S0le_0.Render.MediaFillMode.Fit;
             _project.MarkDirty("kinect-add");
             _logger?.Info($"[Kinect] added mode={mode} uri={uri} scene='{scene.Name}' slot={slot}");
-            if (KinectHint != null) KinectHint.Text = "ao vivo: " + label + " (Kinect 1473 / SDK v1.8)";
+            if (KinectHint != null) KinectHint.Text = "conectando: " + label + " (Kinect 1473 / SDK v1.8)";
             RefreshMappingContext();
             RefreshLayers();
         }
@@ -130,6 +131,30 @@ public partial class MainWindow
             _logger?.Warn($"[Kinect] add failed: {ex.Message}");
             if (KinectHint != null) KinectHint.Text = "falhou: " + ex.Message;
         }
+    }
+
+    /// <summary>Keep the Kinect panel honest after a mode is selected. A
+    /// selected layer is not live until its source has published a frame.</summary>
+    private void RefreshKinectSourceStatus()
+    {
+        if (KinectHint == null || _scenes == null) return;
+        var source = _scenes.Layers.Select(layer => layer.Source)
+            .OfType<KinectMediaSource>().FirstOrDefault();
+        if (source == null) return;
+        var label = KinectMediaSource.LabelForMode(KinectMediaSource.ParseMode(source.Uri));
+        if (source.IsPointCloud && source.TryGetPointCloudFrame(out _, out var count))
+        {
+            KinectHint.Text = $"ao vivo: {label} · {count:N0} pontos";
+            return;
+        }
+        KinectHint.Text = source.State switch
+        {
+            MediaSourceState.Loading => "conectando: " + label,
+            MediaSourceState.Faulted or MediaSourceState.Missing =>
+                "sem imagem: " + (source.LastError ?? "Kinect indisponivel"),
+            MediaSourceState.Ready => "ao vivo: " + label,
+            _ => "aguardando: " + label
+        };
     }
 
     /// <summary>Toggles the Kinect microphone array on the active kinect

@@ -4,6 +4,17 @@ Historico de mudancas no formato Keep a Changelog.
 
 ## [Unreleased]
 
+### Changed
+
+- **Point cloud 3D sem resposta (`[IA-codex]`, 2026-12-22):** o painel não declara mais a fonte ao vivo antes do primeiro frame; mostra conexão, erro do bridge ou contagem de pontos. Adicionado `kinect:pointcloud3d-test`, busto sintético em XYZ que usa o mesmo contrato e renderer GPU, habilitado para validar sem Kinect. O teste não mascara a indisponibilidade da fonte física.
+- **Renderer 3D descartava todos os pontos (`[IA-codex]`, 2026-12-22):** `smoothstep` tinha limites invertidos e resultado GLSL indefinido; Intel UHD retornava máscara zero. Invertida a expressão de forma definida e ativados `GL_PROGRAM_POINT_SIZE`/`GL_POINT_SPRITE` explicitamente.
+- **Nuvem 3D ilegível/pequena (`[IA-codex]`, 2026-12-22):** sprites cresceram de 6,5/2,5 px para 13/6 px, mantendo atenuação por profundidade e a amostragem 2×2 para preservar o custo da Kinect v1.
+- **Point cloud com skeleton/depth/IR (`[IA-codex]`, 2026-12-22):** todos os modos 3D habilitam tracking de esqueleto; profundidade fornece XYZ, player index colore pontos da pessoa e joints smoothed são marcadores 3D. Adicionado modo `pointcloud3d-ir` para usar depth+skeleton com textura IR. RGB e IR são alternativos no Kinect v1; `:mic` continua opcional para reatividade sonora.
+- **PointCloud estilo tutorial (`[IA-codex]`, 2026-12-22):** player-index agora mascara fundo e paredes; a pessoa aparece como nuvem monocromática branca. Sprites reduzidos a 4,8/2,5 px e o vertex shader soma fibras discretas, com movimento/energia guiados por bandas de áudio e onset. A validação física ainda depende de uma pessoa em frente ao Kinect.
+- **Fallback quando player-index está vazio (`[IA-codex]`, 2026-12-22):** em vez de descartar todos os pontos, o bridge seleciona a camada mais próxima até 1,1 m de profundidade extra. Isso acompanha o filtro depth/threshold dos projetos TouchDesigner e permite a figura aparecer enquanto o esqueleto não é classificado.
+
+- **Point cloud Kinect otimizada (`[IA-codex]`, 2026-12-22):** o bridge usa o mapeamento de cor Kinect por frame (com fallback por pixel), escreve registros XYZ+RGB em stride fixo pré-alocado e evita inserções por ponto. O leitor reutiliza pacotes exatos sem cópia redundante; renderer obtém buffer e contagem como snapshot atômico. **Validação:** bridge nativa compilada; 382/382 testes Release. Tentativa visual real bloqueada por `NuiInitialize 0x83010014` (Kinect indisponível); a janela do app foi inspecionada com outra cena ao vivo, sem tratar isso como validação do point cloud.
+
 ### Added
 
 - **Hand Tracking — filtro adaptativo e orbes com halo/orbita (`[IA-codex]`, 2026-12-22):** filtros One Euro nos quatro eixos das pontas dos indicadores reduzem tremor em repouso e elevam a resposta conforme a velocidade; estado reseta na perda/stale da mão. Os 11 shaders do contrato de dedos ganham halo e anel procedural apenas no modo `orb`. Sinais compartilhados, thresholds MediaPipe e os caminhos de vídeo/DMX permanecem sem alteração. Pesquisa em `REFERENCES.md`; calibração com webcam real ainda pendente.

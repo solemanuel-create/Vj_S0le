@@ -2,6 +2,26 @@
 
 Referências de comunidades, software, workflows e recursos para VJ, videoarte, videodança, performance e cinema ao vivo.
 
+### Point cloud Kinect — otimização do stream (2026-12-22)
+
+- [Microsoft Kinect SDK v1.8 — INuiSensor](https://learn.microsoft.com/en-us/previous-versions/windows/kinect/dn772147(v=ieb.10)): a interface oferece `NuiImageGetColorPixelCoordinateFrameFromDepthPixelFrameAtResolution`, que calcula coordenadas de cor para um frame de profundidade em uma chamada; adequado ao modo 3D colorido, com fallback por pixel se a chamada falhar.
+- [TouchDesigner — Point Clouds](https://docs.derivative.ca/Point_Cloud): representa nuvens como dados XYZ em pixels e renderiza os pontos na GPU; confirma manter a projeção/sprites no renderizador e evitar splat CPU.
+- [Khronos OpenGL Wiki — Buffer Object Streaming](https://wikis.khronos.org/opengl/Buffer_Object_Streaming): descreve streaming/orphaning para buffers GPU atualizados frequentemente. Mantido fora desta mudança: o renderer atual usa client arrays de compatibilidade; trocar por VBO precisa de perfil/contexto e medição próprios.
+- [OpenKinect for Processing](https://github.com/shiffman/OpenKinect-for-Processing): exemplos da comunidade para extração e exibição de cloud Kinect. Não foi encontrado um referente que justificasse trocar a calibração do SDK v1.
+
+### Diagnóstico/validação de point cloud 3D (2026-12-22)
+
+- [Derivative — Palette: pointRender](https://docs.derivative.ca/Palette%3ApointRender): o componente renderiza as posições guardadas nas texturas e habilita cores dos vértices; alinhado à separação do projeto entre dados XYZ/cor e draw GPU.
+- [Derivative — Point Sprite MAT](https://docs.derivative.ca/Point_Sprite_MAT): tamanho final em pixels vem do tamanho constante/escalado e a atenuação é controlada por distâncias near/far. Aplicado ao stream Kinect: sprites aumentados mantendo `gl_PointSize` dependente de profundidade, para fechar intervalos do grid 2×2 sem converter tudo em splat CPU.
+- [Derivative — Kinect1](https://derivative.ca/UserGuide/Kinect1): lista color, depth e skeletal tracking como recursos do Kinect v1. A nuvem usa depth em XYZ, RGB para textura, índice de player e joints rastreados como marcadores. O modo IR é separado porque Kinect v1 não captura RGB e IR simultaneamente; depth pode operar com IR.
+- [Kinect for Windows SDK Programming Guide — captura IR](https://schupen.net/lib/tu/Kinect%20for%20Windows%20SDK%20Programming%20Guide/Kinect.for.Windows.SDK.Programming.Guide.pdf#page=60): documenta IR 640×480/30 fps e a restrição de não ler color e IR ao mesmo tempo; depth + IR são simultâneos. `pointcloud3d-ir` é portanto variante explícita, mantendo depth e skeleton.
+- [Microsoft Learn — ColorImageStream (SDK 1.8)](https://learn.microsoft.com/en-us/previous-versions/windows/kinect-1.8/hh855215%28v%3Dieb.10%29): descreve streams por frame retangular acessados pelo sensor, base da ponte nativa por stream.
+- [Derivative — depthProjection](https://docs.derivative.ca/Palette%3AdepthProjection): projeta profundidade com intrínsecos da câmera para posições 3D em textura flutuante. Confirma que o teste precisa produzir XYZ camera-space e atravessar o mesmo renderer, não só mostrar um mapa de calor 2D.
+- [OpenKinect — DepthThreshold example](https://github.com/shiffman/OpenKinect-for-Processing/blob/master/OpenKinect-Processing/examples/Kinect_v1/DepthThreshold/DepthThreshold.pde): usa faixa mínima/máxima de profundidade para selecionar amostras válidas. O bridge existente já filtra profundidade nula e 0,4–6 m; mantido.
+- **Achado local:** o stream sem hardware falha com `NuiInitialize 0x83010014`; `DrawKinectPointCloud` retornava sem pixels, e `AddKinectLayer` escrevia “ao vivo” antes de receber o primeiro frame. Implementado estado de conexão real no painel e URI explícita `kinect:pointcloud3d-test` para exercitar o renderer sem substituir o stream físico.
+- **Achado de render:** o fragment shader usava `smoothstep(1.0, 0.35, r)`. GLSL define o resultado como indefinido quando `edge0 >= edge1`; no Intel UHD do host, a máscara zerava e descartava os pontos embora o KFB1 chegasse com 43k+ vértices. Corrigido para `1.0 - smoothstep(0.35, 1.0, r)`; habilitados explicitamente `GL_PROGRAM_POINT_SIZE` e `GL_POINT_SPRITE` durante o draw.
+- **Legibilidade visual:** tamanho passa a 13 px perto / 6 px longe (antes 6,5/2,5 px), atenuado ao longo de 0,8–5 m. A amostragem 2×2 segue preservada para manter custo do Kinect v1.
+
 ---
 
 ## 2026-12-22 — Hand tracking responsivo e visual
@@ -2125,6 +2145,21 @@ Pesquisa para a decisão "shader `.fs` como efeito de layer" (pendência do ROAD
 | **GLSL 1.20 spec — `gl_PointSize`/`gl_PointCoord`** | Spec | `gl_PointSize` define o diâmetro em pixels do sprite (clampado pelo driver); `gl_PointCoord` em [0,1]² dentro do fragment permite o falloff circular — base do fragment shader implementado. | https://registry.khronos.org/OpenGL/specs/gl/GLSLangSpec.1.20.pdf |
 
 **Decisão aplicada:** pipeline de 3 estágios (bridge emite registros crus → C# expõe buffer + stats → renderer `GL_POINTS` com projeção pinhole no vertex shader). Rejeitado: splat CPU (custo/pixel, sem paralaxe), VBO dedicado `#version 150` (contexto SharpGL é compat-fixo — client arrays resolvem), step 1 (4× custo no bridge sem ganho visível).
+
+### Complemento 2026-12-22 (nuvem humana luminosa e áudio)
+
+| Fonte | Tipo | O que foi observado | Link |
+|---|---|---|---|
+| **PJ Creations — Kinect Pointclouds with Pops in TouchDesigner** | Tutorial em vídeo (referência do artista) | Silhueta humana branca e brilhante em fundo preto; fibras de pontos acompanham o corpo, com ajuste de reatividade ao áudio. Direção visual aplicada sem copiar a rede/operação do projeto. | https://www.youtube.com/watch?v=FQMhAx6HiJs&t=328s |
+| **Derivative — How I Build Interactive Installations with Depth Cameras + TouchDesigner** | Tutorial/comunidade | POPs filtram nuvens de profundidade e máscaras removem regiões indesejadas; apoia usar player-index do Kinect para isolar a pessoa antes do envio ao renderer. | https://derivative.ca/community-post/tutorial/how-i-build-interactive-installations-depth-cameras-touchdesigner/74384 |
+| **Derivative — Point Sprite MAT** | Documentação oficial | Sprite possui tamanho de tela controlável e atenuação próxima/distante; informa calibrar tamanho relativo à resolução e à densidade de pontos. | https://docs.derivative.ca/Point_Sprite_MAT |
+| **Kinect v1 SDK Programming Guide** | Documentação técnica | Player index de profundidade só é preenchido com o stream de esqueleto habilitado. | https://schupen.net/lib/tu/Kinect%20for%20Windows%20SDK%20Programming%20Guide/Kinect.for.Windows.SDK.Programming.Guide.pdf#page=164 |
+| **ElPepe101 — Kinect-TouchDesigner-point-cloud** | GitHub / projeto comunitário | Pipeline de depth TOP → Threshold/Level → pontos; filtra a profundidade antes de criar geometria, o que sustenta fallback por faixa de distância quando player-index não chega. | https://github.com/ElPepe101/Kinect-TouchDesigner-point-cloud |
+| **Derivative — Palette:kinectPointcloud** | Documentação oficial TouchDesigner | O componente gera XYZ em metros a partir de depth e color; tamanho de ponto é ajustável. Confirma que depth é a geometria e a cor pode ser uma etapa selecionável. | https://derivative.ca/UserGuide/Palette%3AkinectPointcloud |
+| **Derivative — Kinect SOP** | Documentação oficial TouchDesigner | No Kinect v1, oferece skeleton full/seated e near-depth mode; enumera canais de contagem de pontos. | https://docs.derivative.ca/Kinect_SOP |
+| **Derivative — Kinect Point Cloud Particles (Dean Cheesman)** | Tutorial TouchDesigner | Mostra filtrar pixels indesejados antes de aplicar cor, manipulação de pontos e feedback; apoia máscara/filtro no estágio de entrada e efeitos GPU depois. | https://www.youtube.com/watch?v=6SsMsgLgOHA |
+
+**Aplicação:** nos modos 3D, usar player-index quando há amostra suficiente; se o SDK não popular esse índice, filtrar a camada mais próxima por profundidade em vez de descartar a imagem inteira. Depth continua definindo XYZ e RGB/IR identificam a textura de captura selecionada. O renderer torna os pontos menores e acrescenta deslocamento de baixa amplitude dirigido por bandas e onset para movimento fibroso sem perder a forma do corpo. RGB e IR seguem modos alternativos no Kinect v1; não são simultâneos.
 ### 2026-12-22 — HD User Facing / Hand Tracking diagnóstico
 
 | Fonte | Tipo | O que foi observado | Link |

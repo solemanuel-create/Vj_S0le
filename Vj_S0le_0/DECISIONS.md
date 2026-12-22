@@ -2,6 +2,28 @@
 
 Architecture Decision Records (ADRs) — Decisões técnicas que bloqueiam ou direcionam a arquitetura.
 
+### Point cloud Kinect — mapeamento em lote e publicação atômica (2026-12-22)
+
+**Contexto:** o modo colorido fazia uma chamada SDK por amostra válida (até dezenas de milhares/frame); o bridge também montava cada registro com dois `vector::insert`. No leitor, cada pacote exato era copiado uma segunda vez, e o renderer consultava buffer e contagem sob locks separados, podendo combinar gerações diferentes.
+
+**Decisão:** chamar o mapeador Kinect v1 por frame e indexar os pares XY no grid amostrado; manter o mapper por pixel como fallback; pré-alocar o payload máximo e escrever registros de stride fixo; reutilizar o pacote exato no leitor; publicar buffer+contagem pelo lock compartilhado numa só leitura do renderer.
+
+**Trade-off:** o mapeamento em lote usa dois buffers auxiliares reutilizados por processo (USHORT depth e LONG XY); o fallback preserva compatibilidade com falhas do mapper. Não se reivindica ganho de FPS sem medição em Kinect físico; a mudança remove chamadas e cópias estruturalmente e deve ser validada no equipamento.
+
+### Diagnóstico e teste visual da nuvem 3D sem Kinect (2026-12-22)
+
+**Contexto:** a tentativa no host retorna `NuiInitialize 0x83010014`. Sem pacote, o renderer corretamente não desenha pontos, mas a UI afirmava “ao vivo” imediatamente e o preview ficava preto sem explicar a causa.
+
+**Decisão:** indicar “conectando”, atualizar o estado do painel conforme a fonte publica frames/erro, e adicionar URI explícita `kinect:pointcloud3d-test`: uma superfície 3D de busto com XYZ em espaço de câmera passa pelo mesmo contrato de 16 bytes e pelo mesmo `GL_POINTS`. O modo é só para teste local e pode abrir com Kinect desligado; uma falha de hardware real nunca é substituída silenciosamente pelo padrão.
+
+**Trade-off:** o padrão sintético verifica layout, projeção, tamanho e cor do renderer, mas não valida calibração SDK, sincronização depth/RGB, desempenho nem estética da nuvem real.
+
+**Correção de causa raiz:** o fragment shader fazia `smoothstep(1.0, 0.35, r)`. A especificação GLSL deixa o resultado indefinido quando o limite inicial não é menor que o final; no Intel UHD testado isso apagava todos os pontos. A forma equivalente definida é `1.0 - smoothstep(0.35, 1.0, r)`. O draw também ativa `GL_PROGRAM_POINT_SIZE` para respeitar `gl_PointSize` e `GL_POINT_SPRITE` para definir `gl_PointCoord`, restaurando ambos os estados ao fim.
+
+**Ajuste de leitura:** fontes TouchDesigner controlam point size em pixels e atenuam por near/far; adotados 13 px perto e 6 px longe em vez de 6,5/2,5. Mantida a grade 2×2 da Kinect v1: os sprites maiores fecham os espaços no canvas 1080p sem multiplicar por quatro a quantidade de pontos/CPU do bridge.
+
+**Integração dos sensores:** todos os modos 3D abrem depth e skeleton tracking; os pixels segmentados pelo player são levemente tintados e os joints rastreados entram como marcadores XYZ brilhantes na nuvem. RGB é o modo colorido padrão. `pointcloud3d-ir` usa o stream IR no lugar de RGB, pois Kinect v1 não captura os dois simultaneamente; depth/skeleton permanecem ativos. O mic continua disponível pelo sufixo `:mic` já suportado pelo bridge.
+
 ## ADR-2026-12-22: Layout oficial do descriptor NDI-FIND
 
 **Status:** Aceito
@@ -2381,3 +2403,11 @@ Renderizar uma imagem estática de 160×90 por shader em FBO compartilhado, com 
 **Decisão:** usar `recv_capture_v2` com structs de vídeo/áudio v2 e metadata passadas por referência; liberar os frames com as funções e estruturas correspondentes; declarar flags NDI como `bool` I1; alinhar FourCC com `NDI_LIB_FOURCC`; e manter o finder ativo por até 15 s para anúncios atrasados.
 
 **Trade-off:** a camada suporta BGRA/BGRX no momento; outras formas FourCC ainda são descartadas com log. A validação de quadro real depende de uma fonte estável durante o smoke.
+
+### ADR — PointCloud 3D isolado e reativo (2026-12-22)
+
+**Contexto:** a captura atual desenhava cenário inteiro colorido, com pontos grandes e sem movimento próprio no caminho GL_POINTS. Isso não correspondia ao tutorial escolhido: pessoa clara isolada em preto, partículas finas e modulação sonora.
+
+**Decisão:** todos os modos 3D habilitam skeleton e usam player-index quando ele contém amostras suficientes; quando o índice está ausente, o bridge mostra a faixa de profundidade mais próxima (1100 mm) como fallback em vez de devolver uma imagem toda preta. O renderer mostra nuvem monocromática de pontos menores e deslocamento procedural pequeno, com low/mid/high e onset do AudioModule. XYZ continua vindo do depth; RGB e IR continuam selecionáveis em modos separados.
+
+**Trade-off:** sem player-index, o fallback pode incluir objetos próximos do performer na faixa de profundidade selecionada; continua preferível a ocultar todo o corpo. RGB e IR não podem ser simultâneos no Kinect v1. A onda é espacial/temporal no shader, não uma simulação física nem um buffer de partículas persistente; mantém baixo custo e a silhueta estável. Validar visualmente em hardware após o build.

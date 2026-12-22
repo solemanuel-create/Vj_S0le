@@ -25,3 +25,9 @@ Requer SRD v1.8 (`C:\Program Files\Microsoft SDKs\Kinect\v1.8`) e MSVC.
 ```
 
 `joints` = `[indice NuiSkeletonPosition, x, y, z]` em metros, no espaço da câmera.
+
+O stream `pointcloud3d` combina depth, índice/player do esqueleto e RGB; os
+joints rastreados são adicionados como marcadores XYZ ao mesmo point cloud.
+`pointcloud3d-ir` mantém depth + esqueleto e colore pelo infravermelho. O SDK
+v1 não captura RGB e IR ao mesmo tempo; escolha um dos modos de cor. O sufixo
+`:mic` da URI pode ativar também o microfone Kinect para os sinais reativos.

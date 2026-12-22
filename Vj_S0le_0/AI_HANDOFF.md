@@ -13,6 +13,24 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 | **Branch/Commits locais** | `main`; últimos `[IA-devin]`: `f64cc63` (Kinect replug), `874d7d7` (atalhos), `e5dfaf7` (heartbeat), `d408e1d`, `79a4656`, `38f423b`, `cdf3158`, `db514df`, `1c963de`, `1572584`, `8a160f7`. Confirme com `git log` antes de continuar. |
 | **Status** | Build Release 0 avisos/0 erros; suíte **373/373**. **WIP do usuário preservado:** `Vj_S0le_0/projects/kinect-check.vjs0le.json` (??, projeto de bancada Kinect — não commitar). Seções abaixo são histórico por data; o estado vivo é `git status` + `DIAGNOSTICO_2026-12-18.md`. |
 
+### Sugestões
+
+- Medir FPS e latência do point cloud 3D colorido/depth com Kinect v1 físico antes/depois; confirmar alinhamento de cor, preenchimento nas bordas e comportamento do fallback SDK. Avaliar VBO streaming só com perfil OpenGL real e medição comparativa.
+- Validar `--kinect pointcloud3d-test` visualmente no OpenGL real sem sensor e, com Kinect conectado, selecionar `Point Cloud 3D` para confirmar contagem crescente no painel e comparar cor/depth.
+
+### 2026-12-22 — `[IA-codex]` Otimização point cloud Kinect
+
+- **Mudanças:** coordenadas color por frame via Kinect SDK (fallback pixel), registros em buffer pré-alocado, sem cópia C# do pacote exato e leitura atômica buffer+contagem pelo renderer.
+- **Verificação:** `KinectBridge/build.bat` compilou; suíte Release 382/382. Tentativa de abrir stream real retornou `NuiInitialize 0x83010014`. A janela do app abriu e renderizou a cena ativa (~30 FPS), mas não continha o point cloud e não vale como gate visual do Kinect.
+- **WIP preservado:** `Vj_S0le_0/projects/kinect-check.vjs0le.json` continua sem alteração.
+
+### 2026-12-22 — `[IA-codex]` Diagnóstico e modo de validação do point cloud
+
+- **Achado:** o host não consegue iniciar o SDK Kinect (`NuiInitialize 0x83010014`); o painel declarava “ao vivo” antes do primeiro frame e a cena ficava preta sem diagnóstico.
+- **Mudança:** status do painel agora acompanha a fonte e reporta falha/contagem. URI de teste `kinect:pointcloud3d-test` gera um busto 3D XYZ pelo mesmo renderer `GL_POINTS`; não é fallback do Kinect real.
+- **Gate:** compilar, testar e abrir `--kinect pointcloud3d-test` no app para validar visualmente o pipeline GPU. A validação com profundidade/cor física continua pendente de sensor conectado.
+- **Referentes:** TouchDesigner pointRender/depthProjection e OpenKinect DepthThreshold registrados em `REFERENCES.md`; ADR atualizado.
+
 ### 2026-12-20 — `[IA-devin]` Hand tracking 640×480 + esfera maior + sonda
 
 - **Pedido:** "esfera maior + só reconhece uma mão + sonda enquanto eu mecho a mão".
@@ -1150,3 +1168,14 @@ Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
 - Só adicionar trail temporal se o perfil do FBO comprovar margem de GPU; halo/orbita atuais são analíticos e mantêm custo sem estado.
 - Medir o passe de reação comum dos 9 modos G em 1080p/4K e testar as combinações com Kinect depth + NDI; se o custo de dois samples/pixel pesar, reduzir resolução do snapshot da fonte e comparar qualidade visual.
 - Concluir a auditoria S para consumo explícito da textura depth e pixels/movimento de câmera nos 13 shaders; manter o contrato de reatividade a cada shader novo da biblioteca.
+
+### 2026-12-22 — `[IA-codex]` PointCloud 3D inspirado em POPs
+
+- Máscara de fundo via player-index (fornecido com skeleton ativo), nuvem branca, sprites menores e deslocamento procedural de baixa amplitude ligado a low/mid/high/onset.
+- Depth segue como geometria; RGB e IR são modos alternativos conforme limitação do Kinect v1. Fonte sonora é o AudioModule selecionado pelo app; a captura do microfone Kinect continua sendo um caminho de entrada separado.
+- Compilar bridge/app e rodar testes. Validar com Kinect e pessoa enquadrada; observar silhouette/frames e ajustar se o player-index perder partes do corpo. Avaliar pontos 4,8/2,5 px em 1080p e 4K.
+
+## 💡 Sugestões — PointCloud 3D
+
+- Depois de validar a máscara, avaliar trail temporal de baixa persistência para aumentar os filamentos sem criar partículas persistentes no CPU; medir FPS antes.
+- Oferecer controles de densidade, tamanho e intensidade sonora no painel Kinect só após medir a resposta default em hardware real.

@@ -11,6 +11,17 @@ Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 - [x] Corrigir descriptor NDI-FIND para ABI oficial (bool I1 + grupos + IPs) e adicionar teste de offsets/tamanho.
 - [ ] Fechar a mesma auditoria de profundidade e movimento por pixel nos 13 shaders S, incluindo `depth-fog`, `video-datamosh`, `video-pointcloud` e `layer-fx`.
 
+## 2026-12-22 — Point cloud 3D sem resposta
+- [x] Corrigir o painel Kinect para mostrar conexão/falha/contagem de pontos, em vez de “ao vivo” antes de haver frames.
+- [x] Adicionar fonte sintética 3D explícita para validar o renderer sem Kinect (`kinect:pointcloud3d-test`); não é fallback do dispositivo.
+- [ ] Validação visual com Kinect real segue pendente até o SDK enumerar um sensor (`0x83010014` neste host).
+
+## 2026-12-22 — PointCloud inspirado no tutorial POPs
+- [x] Isolar a pessoa com player-index do esqueleto; desenhar somente a silhueta em pontos brancos, preservando XYZ do depth e modos de cor RGB/IR.
+- [x] Afinar sprites e adicionar deslocamento fibroso suave dirigido por low/mid/high/onset do AudioModule.
+- [x] Usar threshold da camada depth mais próxima como fallback quando player-index não é populado pelo SDK.
+- [ ] Validar visualmente com pessoa enquadrada a 1,5–2 m, confirmar máscara, qualidade da silhueta e resposta audível sem perda de FPS.
+
 ## 2026-12-22 — Distribuição instalável de teste
 - [x] Disponibilizar pacote ZIP self-contained com RID configurável e instalador por utilizador, sem exigir runtime .NET nem privilégio administrativo.
 - [x] Manter dados graváveis em `%LOCALAPPDATA%` e limitar projetos de exemplo aos ficheiros rastreados no Git.
@@ -634,6 +645,8 @@ RGBD, volumetria, point clouds.
 - [x] Cobertura existente confirmada: `kinect:pointcloud-depth`/`pointcloud-color` (reprojeção 3D→2D do bridge) e `video-pointcloud.fs` (vídeo→point cloud por luminância) já cobrem RGBD visual e point cloud sobre vídeo.
 
 **Pendente (hardware/próximas iterações):**
+- [x] Ponte 3D: mapeamento depth→color por frame no Kinect SDK, escrita direta dos registros e publicação atômica do snapshot.
+- [ ] Gate físico desta otimização: validar imagem 3D colorida/depth e medir FPS/latência com Kinect conectado; tentativa em 2026-12-22 retornou `NuiInitialize 0x83010014`.
 - [ ] **RGBD real**: modo `kinect:rgbd` no bridge (cor alinhada à profundidade via `NuiImageGetColorPixelCoordinatesFromDepthPixelAtResolution` — API já usada no pointcloud-color) — exige rebuild do KinectBridge + validação com sensor
 - [x] **Textura de profundidade p/ shaders**: `u_depth` recebe a grade de proximidade rawdepth e `u_depth_on` indica disponibilidade. `depth-fog.fs` demonstra o uso. Validado com Kinect físico em 2026-12-18. O shader recebeu 80×60 a partir do stream rawdepth 640×480; o tracking processou 136 frames em 15 s. O operador confirmou a validação visual de gestos e zonas.
 - [ ] Volumetria com march de raio real (raymarch com early-out) se a névoa procedural não bastar — avaliar custo na GPU alvo

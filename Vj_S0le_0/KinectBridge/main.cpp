@@ -6,13 +6,13 @@
 //   --stream <mode>      continuous BGRA frames on stdout as binary packets
 //                        modes: color, depth, rawdepth, infrared, player,
 //                               pointcloud-depth, pointcloud-color,
-//                               pointcloud3d, pointcloud3d-depth
+//                               pointcloud3d, pointcloud3d-depth, pointcloud3d-ir
 //
 // Binary packet (little-endian), per frame:
 //   'K','F','B','1'  (4 bytes magic)
 //   mode             (1 byte)  1=color 2=depth 3=rawdepth 4=infrared 5=player
 //                               6=pcdepth 7=pccolor 8=audio
-//                               9=pc3d-color 10=pc3d-depth
+//                               9=pc3d-color 10=pc3d-depth 11=pc3d-ir
 //   flags            (1 byte)
 //   reserved         (2 bytes)
 //   width            (uint16)  image: px width; audio: sample rate (16000)
@@ -85,6 +85,7 @@ static int modeId(const std::string& m) {
     if (m=="pointcloud-color"||m=="pointcloudcolor") return 7;
     if (m=="pointcloud3d"||m=="pointcloud-3d"||m=="pc3d") return 9;
     if (m=="pointcloud3d-depth"||m=="pointcloud3d-heat"||m=="pc3d-depth") return 10;
+    if (m=="pointcloud3d-ir"||m=="pc3d-ir") return 11;
     return 0;
 }
 
@@ -343,8 +344,8 @@ static int runStream(const std::string& modeStr, bool wantMic) {
 
     DWORD flags = 0;
     bool needColor = (mid==1 || mid==7 || mid==9);
-    bool needDepth = (mid==2 || mid==3 || mid==5 || mid==6 || mid==7 || mid==9 || mid==10);
-    bool needIr    = (mid==4);
+    bool needDepth = (mid==2 || mid==3 || mid==5 || mid==6 || mid==7 || mid==9 || mid==10 || mid==11);
+    bool needIr    = (mid==4 || mid==11);
     if (needColor) flags |= NUI_INITIALIZE_FLAG_USES_COLOR;
     if (needDepth) flags |= NUI_INITIALIZE_FLAG_USES_DEPTH_AND_PLAYER_INDEX;
     if (needIr)    flags |= NUI_INITIALIZE_FLAG_USES_COLOR; // IR uses color camera in IR mode on v1
@@ -352,7 +353,7 @@ static int runStream(const std::string& modeStr, bool wantMic) {
     // Player-index segmentation only assigns indexes when skeleton tracking
     // is enabled — without it every depth pixel reports player 0 and the
     // mode renders solid black (verified live: 77 frames, luma=0).
-    bool needPlayer = (mid == 5);
+    bool needPlayer = (mid == 5 || mid == 9 || mid == 10 || mid == 11);
     if (needPlayer) flags |= NUI_INITIALIZE_FLAG_USES_SKELETON;
 
     // Mode switches kill the previous bridge and start this one immediately;
@@ -372,6 +373,11 @@ static int runStream(const std::string& modeStr, bool wantMic) {
                 hrText(hr), (unsigned long)hr);
         return 3;
     }
+
+    // The v1 SDK exposes a frame-wide depth->color mapper. Use it once per
+    // color point-cloud frame instead of making ~40k COM calls per frame.
+    INuiSensor* pointSensor = nullptr;
+    if (mid == 9 || mid == 11) NuiCreateSensorByIndex(0, &pointSensor);
 
     HANDLE colorStream = nullptr;
     HANDLE depthStream = nullptr;
@@ -403,6 +409,8 @@ static int runStream(const std::string& modeStr, bool wantMic) {
     std::vector<uint8_t> outBgra;
     std::vector<uint8_t> colorBgra;
     std::vector<DepthSample> depth;
+    std::vector<USHORT> packedDepth;
+    std::vector<LONG> colorCoordinates;
     int cw=640,ch=480,dw=640,dh=480;
     const int pcW = 640, pcH = 480;
 
@@ -475,35 +483,77 @@ static int runStream(const std::string& modeStr, bool wantMic) {
                 }
                 writeFrame((uint8_t)mid, (uint16_t)pcW, (uint16_t)pcH, outBgra.data(), (uint32_t)outBgra.size());
             }
-        } else if (mid == 9 || mid == 10) {
+        } else if (mid == 9 || mid == 10 || mid == 11) {
             // GPU point cloud: emit raw camera-space points (16B each) and
             // let the renderer project them as round sprites — the TD/oF
             // way. CPU only unprojects depth->skeleton space; no splat.
             bool gotD = getDepthFrame(depthStream, depth, dw, dh);
             bool gotC = true;
             if (mid == 9) gotC = getColorFrame(colorStream, colorBgra, cw, ch);
-            got = gotD && gotC;
+            else if (mid == 11) gotC = getInfraredFrame(colorStream, colorBgra, cw, ch);
+            // Depth is the geometry source. RGB/IR only add optional texture
+            // color, so a delayed/empty color frame must not blank the cloud.
+            got = gotD;
             if (got) {
                 // Step 2: 320x240 candidates (~77k max). The old baked modes
                 // splat every pixel on CPU — this is the perf win that makes
                 // the GPU path affordable end-to-end.
                 const int step = 2;
                 std::vector<uint8_t> pts;
-                pts.reserve(4 + (size_t)(dw/step) * (dh/step) * 16);
-                pts.resize(4, 0); // count placeholder (LE u32)
-                const bool useColor = (mid == 9);
+                const size_t maxPoints = (size_t)(dw/step) * (dh/step);
+                pts.resize(4 + (maxPoints + 40) * 16, 0); // up to 2 tracked skeletons × 20 joints
+                uint8_t* dst = pts.data() + 4;
+                uint32_t count = 0;
+                // Prefer the SDK player-index mask. Some Kinect v1 rooms do
+                // not produce stable player bits even while depth is live;
+                // use a bounded nearest-depth layer as the fallback so the
+                // performer does not disappear completely while skeleton
+                // acquisition is settling or outside its tracking volume.
+                uint16_t nearestMm = 0xffff;
+                uint32_t playerSamples = 0;
+                for (int y = 0; y < dh; y += step) {
+                    for (int x = 0; x < dw; x += step) {
+                        const auto& s = depth[(size_t)y*dw + x];
+                        if (s.mm == 0 || s.mm < 400 || s.mm > 6000) continue;
+                        if (s.mm < nearestMm) nearestMm = s.mm;
+                        if (s.player > 0) ++playerSamples;
+                    }
+                }
+                const bool hasPlayerMask = playerSamples >= 64;
+                const uint16_t fallbackFarMm = (uint16_t)std::min(6000, (int)nearestMm + 1100);
+                const bool useColor = (mid == 9 || mid == 11) && gotC;
+                bool mappedColor = false;
+                if (useColor && pointSensor && dw == 640 && dh == 480) {
+                    packedDepth.resize((size_t)dw * dh);
+                    colorCoordinates.resize((size_t)dw * dh * 2);
+                    for (size_t i = 0; i < packedDepth.size(); ++i)
+                        packedDepth[i] = (USHORT)((depth[i].mm << 3) | (depth[i].player & 7));
+                    mappedColor = SUCCEEDED(pointSensor->NuiImageGetColorPixelCoordinateFrameFromDepthPixelFrameAtResolution(
+                        NUI_IMAGE_RESOLUTION_640x480, NUI_IMAGE_RESOLUTION_640x480,
+                        (DWORD)packedDepth.size(), packedDepth.data(), (DWORD)colorCoordinates.size(), colorCoordinates.data()));
+                }
                 for (int y = 0; y < dh; y += step) {
                     for (int x = 0; x < dw; x += step) {
                         const auto& s = depth[(size_t)y*dw + x];
                         if (s.mm == 0) continue;
+                        // Match the tutorial's isolated luminous human cloud.
+                        // Use official player-index when populated; otherwise
+                        // threshold the nearest depth layer (TD Kinect TOP →
+                        // Threshold/Level pattern) instead of returning black.
+                        if (hasPlayerMask ? s.player == 0 : s.mm > fallbackFarMm) continue;
                         Vector4 v = NuiTransformDepthImageToSkeleton((LONG)x, (LONG)y, (s.mm << 3), NUI_IMAGE_RESOLUTION_640x480);
                         if (v.z < 0.4f || v.z > 6.0f) continue;
                         uint8_t b, g, r;
                         if (useColor) {
                             LONG cx = 0, cy = 0;
-                            NuiImageGetColorPixelCoordinatesFromDepthPixelAtResolution(
-                                NUI_IMAGE_RESOLUTION_640x480, NUI_IMAGE_RESOLUTION_640x480, nullptr,
-                                (LONG)x, (LONG)y, (s.mm << 3), &cx, &cy);
+                            if (mappedColor) {
+                                const size_t ci = ((size_t)y * dw + x) * 2;
+                                cx = colorCoordinates[ci]; cy = colorCoordinates[ci + 1];
+                            } else {
+                                NuiImageGetColorPixelCoordinatesFromDepthPixelAtResolution(
+                                    NUI_IMAGE_RESOLUTION_640x480, NUI_IMAGE_RESOLUTION_640x480, nullptr,
+                                    (LONG)x, (LONG)y, (s.mm << 3), &cx, &cy);
+                            }
                             if (cx >= 0 && cx < cw && cy >= 0 && cy < ch && !colorBgra.empty()) {
                                 size_t idx = ((size_t)cy * cw + cx) * 4;
                                 b = colorBgra[idx+0]; g = colorBgra[idx+1]; r = colorBgra[idx+2];
@@ -511,16 +561,49 @@ static int runStream(const std::string& modeStr, bool wantMic) {
                         } else {
                             depthColor(s.mm, b, g, r);
                         }
+                        // Keep the form monochrome like the reference. Sensor
+                        // data still decides geometry and segmentation; depth
+                        // contributes a restrained near/far luminance gradient.
+                        uint8_t value = 255;
+                        if (mid == 10) {
+                            float nearWeight = 1.0f - (v.z - 0.8f) / 4.2f;
+                            if (nearWeight < 0.0f) nearWeight = 0.0f;
+                            if (nearWeight > 1.0f) nearWeight = 1.0f;
+                            value = (uint8_t)(178.0f + nearWeight * 77.0f);
+                        }
+                        b = g = r = value;
                         // 16B record: f32 x,y,z + u8 r,g,b,pad (LE, x86).
                         // pad=255: treated as alpha by GL color arrays —
                         // keep it opaque so the sprite isn't transparent.
                         float f[3] = { v.x, v.y, v.z };
-                        pts.insert(pts.end(), (uint8_t*)f, (uint8_t*)f + 12);
-                        uint8_t px[4] = { r, g, b, 255 };
-                        pts.insert(pts.end(), px, px + 4);
+                        uint8_t* record = dst + (size_t)count * 16;
+                        memcpy(record, f, 12);
+                        record[12] = r; record[13] = g; record[14] = b; record[15] = 255;
+                        ++count;
                     }
                 }
-                uint32_t count = (uint32_t)((pts.size() - 4) / 16);
+                // Add the SDK's smoothed tracked joints to the same camera-
+                // space cloud. Depth remains the surface; joint markers make
+                // the tracked body structure visible and follow the person.
+                NUI_SKELETON_FRAME skeletonFrame = {};
+                if (SUCCEEDED(NuiSkeletonGetNextFrame(0, &skeletonFrame))) {
+                    NuiTransformSmooth(&skeletonFrame, nullptr);
+                    for (int si = 0; si < NUI_SKELETON_COUNT && count < maxPoints + 40; ++si) {
+                        const auto& sk = skeletonFrame.SkeletonData[si];
+                        if (sk.eTrackingState != NUI_SKELETON_TRACKED) continue;
+                        for (int ji = 0; ji < NUI_SKELETON_POSITION_COUNT && count < maxPoints + 40; ++ji) {
+                            if (sk.eSkeletonPositionTrackingState[ji] == NUI_SKELETON_POSITION_NOT_TRACKED) continue;
+                            const Vector4& joint = sk.SkeletonPositions[ji];
+                            if (joint.z < 0.4f || joint.z > 6.0f) continue;
+                            uint8_t* record = dst + (size_t)count * 16;
+                            float f[3] = { joint.x, joint.y, joint.z };
+                            memcpy(record, f, 12);
+                            record[12] = 255; record[13] = 244; record[14] = 170; record[15] = 255;
+                            ++count;
+                        }
+                    }
+                }
+                pts.resize(4 + (size_t)count * 16);
                 pts[0] = (uint8_t)(count & 0xFF);
                 pts[1] = (uint8_t)((count >> 8) & 0xFF);
                 pts[2] = (uint8_t)((count >> 16) & 0xFF);
