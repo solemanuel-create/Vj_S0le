@@ -63,6 +63,7 @@ public sealed class TrackingModule : IModule
     private int _injectedEmptyTicks;
     private double _tickAccum;
     private double _midiAccum;
+    private double _hbAccum;
     private int[]? _lastMidiVals;
 
     // hand_osc (Fase 24): landmarks MediaPipe chegando via OSC /vj/hand/lm
@@ -156,6 +157,14 @@ public sealed class TrackingModule : IModule
     public void Update(double deltaTime)
     {
         _frameDt = Math.Max(0, deltaTime);
+        _hbAccum += _frameDt;
+        if (_hbAccum >= 3.0)
+        {
+            _hbAccum = 0;
+            _logger.Debug($"[Tracking] hb status={Status} p={Presence:F2} m={Motion:F2} " +
+                $"c=({CenterX:F2},{CenterY:F2}) hL={HandLeftUp:F2} hR={HandRightUp:F2} " +
+                $"joints={_kinect.TrackedJoints} frames={Frames}");
+        }
         if (!Enabled)
         {
             if (Status != "off") ResetSignals();
