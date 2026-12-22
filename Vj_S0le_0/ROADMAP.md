@@ -638,7 +638,7 @@ Estudo de viabilidade de RealSense, Kinect, etc.
 ### Fase 18 — Point Cloud
 RGBD, volumetria, point clouds.
 
-**Status:** 🚧 Em implementação (software; hardware/RGBD real pendente).
+**Status:** 🚧 Implementado em software; captura depth/XYZ e skeleton/player da pessoa sentada foram validados após aquecimento de ~20 s. Falta smoke visual dentro da interface WPF.
 
 **Implementado (2026-12-10):**
 - [x] **Modo generativo `pointcloud`** (9º modo, `GenerativeModule.Modes`): nuvem de pontos 3D real em fragment shader #version 120 — cada célula da grade possui uma partícula cuja posição 3D vem de hash(cell)+deriva temporal+sinais; câmera orbita (pan segue `u_tracking_*`/`u_kinect_*`); projeção em perspectiva divide por z (perto=maior/mais quente, longe mergulha em névoa). ~72% casca esférica + 28% poeira cúbica; enxame de partículas converge para o centro de tracking do corpo (`t_presence`). Névoa volumétrica de fundo (fbm domain-warped) vende a sensação de meio-volume. Técnica: grid-based particles (ProceduralPixels) + point tunnel ISF — ver REFERENCES.md. Aliases: `pc`, `point-cloud`, `point cloud`, `pointcloud3d`, `swarm`, `starfield`. Botão automático no `// GENERATIVE` (UI deriva de `Modes`); validado no `--smoke-generative` (compile ok + probe não-preto, 9/9 modos, ~31fps).
@@ -646,7 +646,9 @@ RGBD, volumetria, point clouds.
 
 **Pendente (hardware/próximas iterações):**
 - [x] Ponte 3D: mapeamento depth→color por frame no Kinect SDK, escrita direta dos registros e publicação atômica do snapshot.
-- [ ] Gate físico desta otimização: validar imagem 3D colorida/depth e medir FPS/latência com Kinect conectado; tentativa em 2026-12-22 retornou `NuiInitialize 0x83010014`.
+- [x] Gate físico de aquisição (2026-12-22): `color`, `depth`, `rawdepth`, `infrared` e PointCloud RGB/depth/IR entregaram frames. PointCloud RGB: 223 pacotes/12 s, média ~16,7 mil pontos; RGB/depth mostraram a pessoa em frente. Uma projeção offline dos XYZ reais foi conferida.
+- [x] Gate físico de silhueta sentada: skeleton retornou 143 frames rastreados/20 s; PointCloud 25 s caiu de 19.111 para 9.680 pontos conforme player-mask entrou, e a projeção XYZ do pacote final mostrou a pessoa isolada.
+- [ ] Smoke visual com a camada Kinect ativa na interface WPF; aguardar ~20 s para o tracking aquecer e registrar a saída do renderer.
 - [ ] **RGBD real**: modo `kinect:rgbd` no bridge (cor alinhada à profundidade via `NuiImageGetColorPixelCoordinatesFromDepthPixelAtResolution` — API já usada no pointcloud-color) — exige rebuild do KinectBridge + validação com sensor
 - [x] **Textura de profundidade p/ shaders**: `u_depth` recebe a grade de proximidade rawdepth e `u_depth_on` indica disponibilidade. `depth-fog.fs` demonstra o uso. Validado com Kinect físico em 2026-12-18. O shader recebeu 80×60 a partir do stream rawdepth 640×480; o tracking processou 136 frames em 15 s. O operador confirmou a validação visual de gestos e zonas.
 - [ ] Volumetria com march de raio real (raymarch com early-out) se a névoa procedural não bastar — avaliar custo na GPU alvo

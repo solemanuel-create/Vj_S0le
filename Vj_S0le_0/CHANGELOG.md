@@ -6,6 +6,7 @@ Historico de mudancas no formato Keep a Changelog.
 
 ### Changed
 
+- **Sonda física completou o aquecimento do Kinect (`[IA-codex]`, 2026-12-22):** com a pessoa sentada, RGB/depth mostraram o corpo e todos os streams depth/IR/PointCloud emitiram pacotes. Skeleton reportou 0 corpos aos ~6 s, mas 143 frames rastreados em 20 s. PointCloud RGB por 25 s entregou 614 pacotes; o pacote final tinha 9.680 pontos contra 19.111 no inicial, indicando troca do fallback amplo pela máscara de pessoa. Projeção XYZ do frame final mostrou a silhueta isolada. A sonda curta anterior encerrava antes do aquecimento; manter ~20 s antes de declarar falha de tracking.
 - **Point cloud 3D sem resposta (`[IA-codex]`, 2026-12-22):** o painel não declara mais a fonte ao vivo antes do primeiro frame; mostra conexão, erro do bridge ou contagem de pontos. Adicionado `kinect:pointcloud3d-test`, busto sintético em XYZ que usa o mesmo contrato e renderer GPU, habilitado para validar sem Kinect. O teste não mascara a indisponibilidade da fonte física.
 - **Renderer 3D descartava todos os pontos (`[IA-codex]`, 2026-12-22):** `smoothstep` tinha limites invertidos e resultado GLSL indefinido; Intel UHD retornava máscara zero. Invertida a expressão de forma definida e ativados `GL_PROGRAM_POINT_SIZE`/`GL_POINT_SPRITE` explicitamente.
 - **Nuvem 3D ilegível/pequena (`[IA-codex]`, 2026-12-22):** sprites cresceram de 6,5/2,5 px para 13/6 px, mantendo atenuação por profundidade e a amostragem 2×2 para preservar o custo da Kinect v1.

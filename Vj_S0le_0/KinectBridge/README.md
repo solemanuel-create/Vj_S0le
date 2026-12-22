@@ -31,3 +31,15 @@ joints rastreados são adicionados como marcadores XYZ ao mesmo point cloud.
 `pointcloud3d-ir` mantém depth + esqueleto e colore pelo infravermelho. O SDK
 v1 não captura RGB e IR ao mesmo tempo; escolha um dos modos de cor. O sufixo
 `:mic` da URI pode ativar também o microfone Kinect para os sinais reativos.
+
+## Sonda física (2026-12-22)
+
+No Kinect 1473 deste projeto, `color`, `depth`, `rawdepth`, `infrared`,
+`pointcloud3d-depth`, `pointcloud3d` e `pointcloud3d-ir` abriram e emitiram
+pacotes KFB1 em sondas separadas. A pessoa sentada em frente apareceu no RGB
+e no depth. O tracking teve aquecimento: 0 corpos em ~6 s, depois 143 frames
+rastreados em 20 s. PointCloud RGB em 25 s entregou 614 pacotes; a contagem
+caiu de 19.111 pontos (fallback inicial) para 9.680 no último pacote (máscara
+ativa). A projeção XYZ do pacote final mostrou a pessoa isolada. Mantenha a
+camada ativa cerca de 20 s antes de avaliar skeleton/player-index; use a
+contagem de pontos para observar a transição do fallback para a máscara.

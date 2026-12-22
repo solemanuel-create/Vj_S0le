@@ -1175,7 +1175,14 @@ Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
 - Depth segue como geometria; RGB e IR são modos alternativos conforme limitação do Kinect v1. Fonte sonora é o AudioModule selecionado pelo app; a captura do microfone Kinect continua sendo um caminho de entrada separado.
 - Compilar bridge/app e rodar testes. Validar com Kinect e pessoa enquadrada; observar silhouette/frames e ajustar se o player-index perder partes do corpo. Avaliar pontos 4,8/2,5 px em 1080p e 4K.
 
+### Sonda física complementar — `[IA-codex]` (2026-12-22)
+
+- Com o usuário sentado diante do Kinect, RGB e depth mostram a pessoa. `depth`, `rawdepth`, `infrared`, `pointcloud3d-depth`, `pointcloud3d` e `pointcloud3d-ir` emitiram pacotes.
+- Skeleton ficou em `seen=0` nos primeiros ~6 s, mas rastreou 143 frames em 20 s. `pointcloud3d` por 25 s entregou 614 pacotes; contagem 19.111 no início e 9.680 no último (player-mask após aquecimento). Projeção XYZ do pacote final mostra a pessoa isolada. Resultado é validação física do bridge/XYZ, não smoke do renderer WPF.
+- **Próximo:** smoke visual no app deixando a camada ativa por ~20 s antes de avaliar skeleton/player.
+
 ## 💡 Sugestões — PointCloud 3D
 
 - Depois de validar a máscara, avaliar trail temporal de baixa persistência para aumentar os filamentos sem criar partículas persistentes no CPU; medir FPS antes.
 - Oferecer controles de densidade, tamanho e intensidade sonora no painel Kinect só após medir a resposta default em hardware real.
+- Medir no renderer WPF o ponto final após ~20 s de aquecimento e comparar 4,8/2,5 px em 720p, 1080p e 4K; a projeção offline já confirmou a máscara sentada.
