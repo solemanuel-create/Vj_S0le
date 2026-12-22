@@ -44,6 +44,20 @@ public class UiLabelContractTests
             .OrderBy(f => f)
             .Select(File.ReadAllText));
 
+    // ProjectDocument/ProjectStore também são parciais/por domínio
+    // (ProjectDocument.*.cs, ProjectStore.*.cs) — contratos leem tudo junto.
+    private static string ReadProjectDocumentCode()
+        => string.Concat(Directory
+            .GetFiles(Path.Combine(RepoRoot(), "Vj_S0le_0", "Project"), "ProjectDocument*.cs")
+            .OrderBy(f => f)
+            .Select(File.ReadAllText));
+
+    private static string ReadProjectStoreCode()
+        => string.Concat(Directory
+            .GetFiles(Path.Combine(RepoRoot(), "Vj_S0le_0", "Project"), "ProjectStore*.cs")
+            .OrderBy(f => f)
+            .Select(File.ReadAllText));
+
     [Fact]
     public void PreviewAndCompositionUseTheRendererContract()
     {
@@ -155,7 +169,7 @@ public class UiLabelContractTests
         // I7: code-behind virou partial em MainWindow.*.cs — o contrato
         // lê todos os partials juntos via ReadMainWindowCode().
         var cs = ReadMainWindowCode();
-        var doc = ReadSource(Path.Combine("Vj_S0le_0", "Project", "ProjectDocument.cs"));
+        var doc = ReadProjectDocumentCode();
 
         // I5 (schema v24): workspaces de layout — presets embutidos + arranjos
         // salvos em ui.workspaces; captura modo console, abas do inspector e
@@ -196,8 +210,8 @@ public class UiLabelContractTests
     public void ClipAccent_AndFloatingPanels_AreWired()
     {
         var cs = ReadMainWindowCode();
-        var doc = ReadSource(Path.Combine("Vj_S0le_0", "Project", "ProjectDocument.cs"));
-        var store = ReadSource(Path.Combine("Vj_S0le_0", "Project", "ProjectStore.cs"));
+        var doc = ReadProjectDocumentCode();
+        var store = ReadProjectStoreCode();
         var scenes = ReadSource(Path.Combine("Vj_S0le_0", "Scenes", "SceneModule.cs"));
 
         // Schema v25: accent_color do clipe + ui.floating_panels persistidos.
@@ -316,7 +330,7 @@ public class UiLabelContractTests
         var xaml = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.xaml"));
         var cs = ReadMainWindowCode();
         var render = ReadRenderModuleCode();
-        var doc = ReadSource(Path.Combine("Vj_S0le_0", "Project", "ProjectDocument.cs"));
+        var doc = ReadProjectDocumentCode();
 
         // Schema v22: LayerData.gen_mode + combo no inspector + setter no
         // SceneModule + caminho de render por layer (FBO próprio, fallback
@@ -365,7 +379,7 @@ public class UiLabelContractTests
         var cs = ReadMainWindowCode();
         var scenes = ReadSource(Path.Combine("Vj_S0le_0", "Scenes", "SceneModule.cs"));
         var render = ReadRenderModuleCode();
-        var doc = ReadSource(Path.Combine("Vj_S0le_0", "Project", "ProjectDocument.cs"));
+        var doc = ReadProjectDocumentCode();
 
         // fit_mode por layer (schema v23): combo + setter draftável + render.
         Assert.Contains("\"fit_mode\"", doc);

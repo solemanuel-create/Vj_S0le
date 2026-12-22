@@ -590,7 +590,13 @@ MainWindow.Osc.cs       MainWindow.Output.cs    MainWindow.Help.cs
       orquestração de smokes → `Smokes.cs`
 - [ ] `MainWindow.Smokes.cs` (~100 KB) → split opcional por domínio
       (orquestração já migrada do xaml.cs; pollers já são por domínio)
-- [ ] `ProjectDocument.cs`/`ProjectStore.cs` → migradores por faixa de versão
+- [x] `ProjectDocument.cs`/`ProjectStore.cs` → migradores por faixa de versão —
+      feito 2026-12-22 (`[IA-devin]`): `ProjectDocument.cs` (45 DTOs) dividido
+      por domínio (`AdvancedOutput`, `Scene`, `Mapping`, `Inputs`, `Fx`,
+      `Output`, `Scheduler`, `Lighting`); `ProjectStore` em `partial`
+      (`Normalize`, `MediaPaths`). Nota: `Migrate` não tem código por versão —
+      os defaults vêm do desserializador; se surgir migração real, criar
+      `ProjectStore.Migrate.cs` com passos por faixa de schema.
 
 ### P2 — polish/testes/docs
 - [ ] Clip Grid 768p/125% DPI com >8 cenas; thumbnails de vídeo no Media Bank

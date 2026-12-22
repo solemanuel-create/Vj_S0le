@@ -1119,3 +1119,10 @@ Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
 - **Método:** movimentação verbatim por blocos contíguos + diff de assinaturas de membros antes/depois (integridade exata); build Debug/Release 0/0, suíte 337/337, smoke Release `render_health=Healthy`.
 - **Pendência estrutural restante:** `ProjectDocument.cs`/`ProjectStore.cs` (~97 KB somados) → migradores por faixa de versão; `Smokes.cs` (~100 KB) split opcional por domínio.
 - **Cuidado p/ próximas IAs:** arquivos do repo são CRLF no working copy (autocrlf) — `sed`/`cat` aqui stripa `\r`; depois de mexer com scripts, re-normalizar (`sed -i -e 's/\r$//' -e 's/$/\r/'`).
+
+### 2026-12-22 — `[IA-devin]` Split estrutural de ProjectDocument/ProjectStore (P1-13)
+
+- **Entregue:** `ProjectDocument.cs` 1560→246 linhas (núcleo) + 8 arquivos por domínio (`AdvancedOutput`, `Scene`, `Mapping`, `Inputs`, `Fx`, `Output`, `Scheduler`, `Lighting` — 45 DTOs independentes, reordenação livre); `ProjectStore` partial: núcleo 286 + `Normalize` 516 + `MediaPaths` 108.
+- **Fila estrutural P1 encerrada** (RenderModule, MainWindow/Panels/Smokes, Project*). Restante opcional: split de `Smokes.cs` por domínio.
+- **Nota:** `ProjectStore.Migrate` é loop de comentários — defaults via desserializador em todas as versões ≤29. Migração real futura → `ProjectStore.Migrate.cs` por faixa de schema.
+- **Verificado:** build Debug/Release 0/0, suíte 337/337, diff de conteúdo não-branco idêntico.
