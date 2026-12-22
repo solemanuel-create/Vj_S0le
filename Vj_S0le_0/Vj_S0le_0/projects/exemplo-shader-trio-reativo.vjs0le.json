@@ -1,8 +1,8 @@
 {
-  "schema_version": 25,
+  "schema_version": 29,
   "app_version": "0.25.0-floating-panels",
   "created_at": "2026-12-14T00:00:00+00:00",
-  "modified_at": "2026-12-16T15:29:40.7096962+00:00",
+  "modified_at": "2026-12-20T19:31:51.2268658+00:00",
   "name": "EXEMPLO - Trio reativo (bass/guitar/piano) com shader isolado",
   "settings": {
     "target_fps": 60,
@@ -17,7 +17,28 @@
       "id": "s1",
       "name": "Cena 1",
       "enabled": true,
-      "layers": []
+      "layers": [
+        {
+          "id": "cam1",
+          "name": "HD User Facing",
+          "media_uri": "webcam:HD User Facing",
+          "opacity": 1,
+          "visible": true,
+          "loop": "loop",
+          "in_point": 0,
+          "out_point": -1,
+          "speed": 1,
+          "audio_enabled": false,
+          "sync_offset": 0,
+          "gen_scale": 1,
+          "gen_opacity": 0.7,
+          "playlist_dir": "",
+          "rect_x": 0,
+          "rect_y": 0,
+          "rect_w": 1,
+          "rect_h": 1
+        }
+      ]
     }
   ],
   "presets": [],
@@ -43,11 +64,13 @@
     "flip_horizontal": true
   },
   "tracking": {
-    "enabled": false,
-    "source": "webcam_motion",
-    "webcam": "webcam:default",
+    "enabled": true,
+    "source": "hand_osc",
+    "webcam": "webcam:HD User Facing",
     "smoothing": 0.5,
-    "midi_channel": -1
+    "midi_channel": -1,
+    "finger_flip": false,
+    "show_skeleton": false
   },
   "kinect": {
     "enabled": false
@@ -55,6 +78,7 @@
   "audio": {
     "enabled": true,
     "input_device": "Studio 24c",
+    "input_driver": "mme",
     "gain": 3,
     "smoothing": 0.2,
     "auto_gain": true,
@@ -72,12 +96,12 @@
   },
   "shader": {
     "enabled": true,
-    "file": "audio-trio-reactive.fs",
-    "alpha": 1.0
+    "file": "chakana.fs",
+    "alpha": 1
   },
   "generative": {
     "enabled": false,
-    "mode": "precolombian",
+    "mode": "geometry",
     "speed": 4,
     "scale": 4,
     "seed": 526,
@@ -105,7 +129,12 @@
     "cues": []
   },
   "wall": {
-    "enabled": true,
+    "sources": [],
+    "cell_enabled": [],
+    "solo_cell": -1,
+    "shaders": [],
+    "calibrations": [],
+    "enabled": false,
     "screens": [
       1
     ],
@@ -1298,11 +1327,12 @@
     }
   },
   "osc": {
-    "enabled": false,
+    "enabled": true,
     "out_enabled": true,
     "out_host": "127.0.0.1",
     "out_port": 9000,
     "in_port": 9001,
+    "timetag": false,
     "out_hz": 30
   },
   "program_out": {
