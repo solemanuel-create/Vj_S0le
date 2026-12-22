@@ -1096,3 +1096,10 @@ Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
 - **Sonda mostrou:** `hands=2 ['Left','Left']` — MediaPipe rotula as duas mãos igual em frames não-espelhados; buffer por label fazia a 2ª sobrescrever a 1ª.
 - **Fix:** sidecar atribui slots em 2 passes (label único → seu slot; duplicata → slot livre). Defaults `--min-detection 0.35 --min-tracking 0.3`.
 - **Estado:** app+sidecar rodando; esferas maiores (raio 0.052) já ativas nos `.fs`. Pendente: confirmação visual de 2 esferas simultâneas.
+
+### 2026-12-22 — `[IA-devin]` Diagnóstico de drivers/hardware + IP estático Ethernet
+
+- **Verificação de drivers (máquina do show):** EOS Webcam/HD User Facing ok (smoke 1280x720 gate=pass); Realtek/NVIDIA/teVirtualMIDI ok; **SL3000** = FTDI FT232R (`VID_0403 PID_6001`) com VCP oficial 2.12.36.20 — aparece como **COM3**, abre a 250k 8N2; funciona em qualquer app serial (QLC+, etc.). Ausentes na hora: Studio 24c, APC40, Kinect.
+- **Lumikit PRO 2 RDM (`192.168.0.30`):** a rede de iluminação **não tem DHCP** — Ethernet estava em APIPA. Configurado **IP estático `192.168.0.50/24`** no adaptador Ethernet (via UAC). Reverter: `netsh interface ip set address "Ethernet" dhcp` (admin). Lumikit responde: web UI `http://192.168.0.30` (fw v10, modo 2 = saída uni0/conector0 + entrada uni99/conector1), Art-Net UDP 6454. **Confirmado pelo usuário: funciona bem no QLC e no Vj_S0le — config mantida como está** (sem mudança de universos/modo).
+- **Saneamento:** `app.manifest.xml` renomeado de volta p/ `app.manifest` (build estava quebrado); `_artifacts_test/` no .gitignore e removido; docs em 334 testes; Git for Windows instalado via winget. Commit `3bed763`.
+- **Pendente:** validar visual hand tracking (2 esferas, finger modes), Studio 24c/APC40/Kinect quando espetados.
