@@ -95,6 +95,32 @@ anuncia mais de uma taxa.
 **Status:** MITIGADO via opt-in WASAPI — pendente só a decisão de virar
 default após avaliação em show real.
 
+**Checklist de validação em show (para decidir o default):**
+
+1. **Preparar:** projeto de show real + `--audio-driver wasapi` na linha
+   de comando (ou combo AUDIO INPUT → WASAPI). Anotar o `input_device`
+   salvo no projeto — nomes WASAPI ("Linha (Studio 24c)") diferem dos MME.
+2. **Abrir:** conferir no log `[Audio] Input open (wasapi) '...' rate=…
+   ch=… fmt=…` — a taxa deve ser a **nativa do endpoint** (ex.: 44100),
+   não 48000 forçado. `First capture buffer received (wasapi)` deve
+   aparecer em <1 s.
+3. **Reatividade:** shaders que usam `u_audio_*`/bandas/onsets devem
+   reagir junto com o som (sem atraso perceptível vs. MME). Comparar
+   lado a lado na mesma música: anotar se os onsets ficam mais "colados"
+   (esperado: sem resample do driver).
+4. **Baterias longas:** sessão de ≥30 min — WASAPI shared não pode dar
+   crackle/glitches nem crescer memória (o `_pending` ring é o mesmo do
+   MME, mas validar Underflow do endpoint).
+5. **Troca a quente:** durante o show, trocar de device no combo AUDIO
+   INPUT (reabre na hora) e conferir que volta a capturar sem restart.
+6. **Fallback:** se qualquer item falhar, voltar para MME
+   (`--audio-driver mme` ou combo) e registrar o sintoma aqui — o default
+   continua `"mme"` até o checklist passar limpo.
+7. **Decisão:** checklist limpo → registrar em `DECISIONS.md` (ADR) e
+   virar o default de `audio.input_driver` para `"wasapi"` no schema
+   (atenção: projetos antigos com `input_device` em nome MME precisam de
+   remapeamento ou fallback de nome no `OpenWasapi`).
+
 ---
 
 ### [ABERTO] Audiosrv (Windows Audio) em crash-loop — mata toda captura de áudio
