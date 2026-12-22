@@ -751,7 +751,7 @@ Nenhuma fase pode iniciar sem aprovação do Gate da fase anterior.
 
 ---
 
-**Última atualização:** 2026-12-04  
+**Última atualização:** 2026-12-22  
 **Maintainer:** @sole87
 
 ## Interface — revisão de legibilidade (2026-12-18)
