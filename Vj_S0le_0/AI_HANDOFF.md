@@ -1133,3 +1133,11 @@ Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
 - **Entregue agora:** decode interleaved→mono extraído p/ `AudioWasapiDecode.ToMono` (público, testável) + `AudioWasapiDecodeTests` (9 testes: float32/PCM16/24/32, downmix, cauda incompleta, cap, encoding desconhecido). `KNOWN_ISSUES` resample-MME: ABERTO → MITIGADO via opt-in.
 - **Decisão pendente do artista:** virar `input_driver` default de `"mme"` para `"wasapi"` — só após avaliação em show real (risco de regressão no caminho validado).
 - **Verificado:** suíte 346/346 Release, build 0/0.
+
+### 2026-12-22 — `[IA-devin]` P1-6 Kinect `player`: smoke de hardware executado
+
+- **Kinect conectado:** VID_045E PID_02AE (Kinect for Windows) + array USB 02BB — sem o conflito 1473 desta vez.
+- **Smoke real (`--kinect player --smoke-kinect`, projeto mínimo kinect.enabled):** bridge SDK v1.8 sobe, `kinect:player` streama e **textura 640×480 BGRA uploadada** — pipeline íntegro. Skeleton suspenso por design (stream visual é single-owner).
+- **Arbitragem observada:** com layer `webcam:HD User Facing` na cena houve ping-pong de claim/release (webcam↔kinect) até convergir — sem crash, mas vale nota: alternância de layers webcam+kinect na mesma cena gera reinits visíveis do bridge.
+- **Incidente do 1º smoke:** `E_NUI_NOTPOWERED` (0x8301027F) após o churn de arbitragem — no 2º smoke (sem webcam) o sensor subiu normal. Se NOTPOWERED voltar com sensor frio, rodar `tools/kinect-recover.ps1`.
+- **Pendente 100% físico (usuário):** pessoa real a **1,5–2 m** testando o fix seated/near-range (`NUI_SKELETON_TRACKING_FLAG_ENABLE_SEATED_SUPPORT|IN_NEAR_RANGE`, CHANGELOG ~L517): (a) **em pé** → skeleton tracked; (b) **sentado** → tracked (antes era descartado); (c) **perto ~1,5 m** → tracked; (d) `kinect:player` → blob de player-index acompanha o corpo. Sinais visíveis: `TrackingModule`/`u_tracking_*` e uniforms `u_kinect_*` reagindo; no smoke, `joints>0` quando há corpo.
