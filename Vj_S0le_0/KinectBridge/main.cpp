@@ -5,17 +5,26 @@
 //   --snapshot <path>    one color frame PPM (legacy)
 //   --stream <mode>      continuous BGRA frames on stdout as binary packets
 //                        modes: color, depth, rawdepth, infrared, player,
-//                               pointcloud-depth, pointcloud-color
+//                               pointcloud-depth, pointcloud-color,
+//                               pointcloud3d, pointcloud3d-depth
 //
 // Binary packet (little-endian), per frame:
 //   'K','F','B','1'  (4 bytes magic)
-//   mode             (1 byte)  1=color 2=depth 3=rawdepth 4=infrared 5=player 6=pcdepth 7=pccolor 8=audio
+//   mode             (1 byte)  1=color 2=depth 3=rawdepth 4=infrared 5=player
+//                               6=pcdepth 7=pccolor 8=audio
+//                               9=pc3d-color 10=pc3d-depth
 //   flags            (1 byte)
 //   reserved         (2 bytes)
 //   width            (uint16)  image: px width; audio: sample rate (16000)
 //   height           (uint16)  image: px height; audio: channels (1)
-//   payloadBytes     (uint32)  BGRA image / s16le PCM audio
+//   payloadBytes     (uint32)  BGRA image / s16le PCM audio / point list
 //   payload          (payloadBytes)
+//
+// Point-list payload (modes 9/10): u32 count, then count records of 16 bytes:
+//   float x, y, z   camera-space meters (Kinect skeleton space: x right,
+//                   y up, z forward — the GPU projects, no CPU splat)
+//   u8 r, g, b, pad sRGB color (mode 9 = RGBD-aligned camera color,
+//                   mode 10 = depth heat ramp)
 //
 // Why a separate native process: Microsoft.Kinect.dll (SDK v1.8) cannot be
 // driven from .NET 9 (TypeLoadException EventDescriptor).
@@ -74,6 +83,8 @@ static int modeId(const std::string& m) {
     if (m=="infrared") return 4; if (m=="player") return 5;
     if (m=="pointcloud-depth"||m=="pointclouddepth") return 6;
     if (m=="pointcloud-color"||m=="pointcloudcolor") return 7;
+    if (m=="pointcloud3d"||m=="pointcloud-3d"||m=="pc3d") return 9;
+    if (m=="pointcloud3d-depth"||m=="pointcloud3d-heat"||m=="pc3d-depth") return 10;
     return 0;
 }
 
@@ -331,8 +342,8 @@ static int runStream(const std::string& modeStr, bool wantMic) {
     if (mid == 0) { fprintf(stderr, "{\"error\":\"modo desconhecido: %s\"}\n", modeStr.c_str()); return 2; }
 
     DWORD flags = 0;
-    bool needColor = (mid==1 || mid==7);
-    bool needDepth = (mid==2 || mid==3 || mid==5 || mid==6 || mid==7);
+    bool needColor = (mid==1 || mid==7 || mid==9);
+    bool needDepth = (mid==2 || mid==3 || mid==5 || mid==6 || mid==7 || mid==9 || mid==10);
     bool needIr    = (mid==4);
     if (needColor) flags |= NUI_INITIALIZE_FLAG_USES_COLOR;
     if (needDepth) flags |= NUI_INITIALIZE_FLAG_USES_DEPTH_AND_PLAYER_INDEX;
@@ -463,6 +474,56 @@ static int runStream(const std::string& modeStr, bool wantMic) {
                     }
                 }
                 writeFrame((uint8_t)mid, (uint16_t)pcW, (uint16_t)pcH, outBgra.data(), (uint32_t)outBgra.size());
+            }
+        } else if (mid == 9 || mid == 10) {
+            // GPU point cloud: emit raw camera-space points (16B each) and
+            // let the renderer project them as round sprites — the TD/oF
+            // way. CPU only unprojects depth->skeleton space; no splat.
+            bool gotD = getDepthFrame(depthStream, depth, dw, dh);
+            bool gotC = true;
+            if (mid == 9) gotC = getColorFrame(colorStream, colorBgra, cw, ch);
+            got = gotD && gotC;
+            if (got) {
+                // Step 2: 320x240 candidates (~77k max). The old baked modes
+                // splat every pixel on CPU — this is the perf win that makes
+                // the GPU path affordable end-to-end.
+                const int step = 2;
+                std::vector<uint8_t> pts;
+                pts.reserve(4 + (size_t)(dw/step) * (dh/step) * 16);
+                pts.resize(4, 0); // count placeholder (LE u32)
+                const bool useColor = (mid == 9);
+                for (int y = 0; y < dh; y += step) {
+                    for (int x = 0; x < dw; x += step) {
+                        const auto& s = depth[(size_t)y*dw + x];
+                        if (s.mm == 0) continue;
+                        Vector4 v = NuiTransformDepthImageToSkeleton((LONG)x, (LONG)y, (s.mm << 3), NUI_IMAGE_RESOLUTION_640x480);
+                        if (v.z < 0.4f || v.z > 6.0f) continue;
+                        uint8_t b, g, r;
+                        if (useColor) {
+                            LONG cx = 0, cy = 0;
+                            NuiImageGetColorPixelCoordinatesFromDepthPixelAtResolution(
+                                NUI_IMAGE_RESOLUTION_640x480, NUI_IMAGE_RESOLUTION_640x480, nullptr,
+                                (LONG)x, (LONG)y, (s.mm << 3), &cx, &cy);
+                            if (cx >= 0 && cx < cw && cy >= 0 && cy < ch && !colorBgra.empty()) {
+                                size_t idx = ((size_t)cy * cw + cx) * 4;
+                                b = colorBgra[idx+0]; g = colorBgra[idx+1]; r = colorBgra[idx+2];
+                            } else { depthColor(s.mm, b, g, r); }
+                        } else {
+                            depthColor(s.mm, b, g, r);
+                        }
+                        // 16B record: f32 x,y,z + u8 r,g,b,pad (LE, x86).
+                        float f[3] = { v.x, v.y, v.z };
+                        pts.insert(pts.end(), (uint8_t*)f, (uint8_t*)f + 12);
+                        uint8_t px[4] = { r, g, b, 0 };
+                        pts.insert(pts.end(), px, px + 4);
+                    }
+                }
+                uint32_t count = (uint32_t)((pts.size() - 4) / 16);
+                pts[0] = (uint8_t)(count & 0xFF);
+                pts[1] = (uint8_t)((count >> 8) & 0xFF);
+                pts[2] = (uint8_t)((count >> 16) & 0xFF);
+                pts[3] = (uint8_t)((count >> 24) & 0xFF);
+                writeFrame((uint8_t)mid, 640, 480, pts.data(), (uint32_t)pts.size());
             }
         }
         if (!got) Sleep(5);

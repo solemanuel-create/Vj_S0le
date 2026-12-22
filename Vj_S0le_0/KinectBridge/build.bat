@@ -1,7 +1,13 @@
 @echo off
 REM Builds KinectBridge.exe. Requires MSVC + Kinect SDK v1.8.
 set SDK=C:\Program Files\Microsoft SDKs\Kinect\v1.8
-call "C:\Program Files\Microsoft Visual Studio\18\Insiders\VC\Auxiliary\Build\vcvars64.bat" >nul 2>&1
+set VCVARS=
+if exist "C:\Program Files\Microsoft Visual Studio\18\Insiders\VC\Auxiliary\Build\vcvars64.bat" set VCVARS=C:\Program Files\Microsoft Visual Studio\18\Insiders\VC\Auxiliary\Build\vcvars64.bat
+if not defined VCVARS if exist "C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvars64.bat" set VCVARS=C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvars64.bat
+if not defined VCVARS if exist "C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat" set VCVARS=C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat
+if not defined VCVARS if exist "C:\Program Files\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat" set VCVARS=C:\Program Files\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat
+if not defined VCVARS (echo vcvars64.bat nao encontrado & exit /b 1)
+call "%VCVARS%" >nul 2>&1
 REM /utf-8 tells MSVC that the source is UTF-8, instead of letting it fall
 REM back to the system code page (CP1252 here). Without it the em dashes in
 REM the comments are decoded as three separate CP1252 characters instead of

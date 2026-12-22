@@ -2085,3 +2085,14 @@ Pesquisa para a decisão "shader `.fs` como efeito de layer" (pendência do ROAD
 | **StackOverflow — "Kinect NotReady status"** | Q&A | Release notes do SDK: em replug/rearranjo USB o app pode precisar **reiniciar** — não há hot-plug garantido no SDK v1; respawn do processo bridge é o equivalente prático dentro do nosso processo pai. | https://stackoverflow.com/questions/9982005/kinect-gives-a-notready-status-in-net-samples-works-in-c-samples |
 
 **Diagnóstico aplicado:** o retry do `KinectModule` já existia (5s), mas `Start()` saía no `_process != null` — o fix replica o ciclo de vida do KinectCommonBridge: processo morto/zumbi é descartado e o bridge renasce com estado zerado.
+
+### Complemento 2026-12-22 (point cloud 3D — pesquisa TouchDesigner/openFrameworks)
+
+| Fonte | Tipo | O que foi observado | Link |
+|---|---|---|---|
+| **TouchDesigner — Point Sprite MAT / POPs to SOPs** | Doc/comunidade | Nuvens de pontos renderizadas como sprites GPU (`gl_PointSize`), com cor por atributo e tamanho atenuado por distância — o modelo "emitir pontos crus, projetar no vertex shader" em vez de rasterizar CPU. | https://docs.derivative.ca/ |
+| **openFrameworks — depth→point cloud examples (ex.: `examples/gl/point-cloud`)** | Código-fonte | Padrão clássico: VBO com posições não-projetadas, vertex shader faz `gl_Position = MVP * pos` e `gl_PointSize = size / -mvPosition.z`; fragment usa `gl_PointCoord` para sprite circular com `discard` na borda. | https://openframeworks.cc/ |
+| **KinectSDK — `NuiTransformDepthImageToSkeleton`** | Doc oficial | Já usado pelo bridge nos modos antigos: converte pixel depth → `Vector4` em **espaço skeleton/câmera** (metros) — é a fonte dos `f32 xyz` dos registros de 16B. | https://learn.microsoft.com/en-us/previous-versions/windows/kinect-sdk-1.8/jj131024(v=ieb.10) |
+| **GLSL 1.20 spec — `gl_PointSize`/`gl_PointCoord`** | Spec | `gl_PointSize` define o diâmetro em pixels do sprite (clampado pelo driver); `gl_PointCoord` em [0,1]² dentro do fragment permite o falloff circular — base do fragment shader implementado. | https://registry.khronos.org/OpenGL/specs/gl/GLSLangSpec.1.20.pdf |
+
+**Decisão aplicada:** pipeline de 3 estágios (bridge emite registros crus → C# expõe buffer + stats → renderer `GL_POINTS` com projeção pinhole no vertex shader). Rejeitado: splat CPU (custo/pixel, sem paralaxe), VBO dedicado `#version 150` (contexto SharpGL é compat-fixo — client arrays resolvem), step 1 (4× custo no bridge sem ganho visível).

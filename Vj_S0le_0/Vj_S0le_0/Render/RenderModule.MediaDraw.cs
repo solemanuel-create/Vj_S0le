@@ -45,6 +45,13 @@ public sealed partial class RenderModule
         // por src.Id guardaria o último frame para sempre — fonte morta não
         // compõe imagem (mesma regra do EnsureGenVideoFrame acima).
         if (src.State == MediaSourceState.Unloaded) return;
+        // GPU point cloud (kinect:pointcloud3d*): point list, not a texture —
+        // dedicated sprite path inside the same layer quad/fit rules.
+        if (src is KinectMediaSource ksrc && ksrc.IsPointCloud)
+        {
+            DrawKinectPointCloud(gl, ksrc, alpha, data);
+            return;
+        }
         var tex = GetOrCreateTexture(src);
         EnsureTextureData(gl, tex, src);
 

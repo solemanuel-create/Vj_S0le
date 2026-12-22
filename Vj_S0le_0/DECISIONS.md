@@ -2312,3 +2312,19 @@ Renderizar uma imagem estática de 160×90 por shader em FBO compartilhado, com 
 **Consequências:** `LayerEffectTests` +2 (normalize/roundtrip `fs:`), `LayerEffectCatalogTests` +1 (DisplayName "fx:"). Picker "Efeitos da camada" lista shaders da biblioteca após os modos generativos; efeitos `fs:` novos entram com opacidade 1. Smoke Release: `[LayerFX] ready layer-fx.frag`, `fps_avg=30,15 render_ms_avg=1,66` com `fs:`+`noise` na layer — estável, sem crash. Pendente: validação visual do artista e medição com mídia real.
 
 **Status:** Aceito — pendente validação visual.
+
+## 2026-12-22 — Point cloud 3D real: pontos crus da câmera + sprites GPU (vs reprojeção 2.5D)
+
+**Contexto:** pedido do usuário para pesquisar point cloud em TouchDesigner/padrões GitHub e adaptar a melhor opção otimizada para Kinect 1473. Os modos `pointcloud-color/depth` existentes fazem splat CPU: cada pixel de profundidade válido é projetado e estampado num framebuffer 2D (estilo "nuvem reprojetada") — visual correto mas perde a profundidade real e custa CPU por pixel.
+
+**Pesquisa (REFERENCES.md):** TouchDesigner renderiza nuvens como point sprites em GPU; openFrameworks/oF exemplos de depth→point cloud usam VBO + vertex shader com `gl_PointSize` atenuado por distância; ambos emitem a lista de pontos e deixam a projeção para a GPU.
+
+**Decisão:** pipeline em 3 estágios — (1) bridge emite registros crus `f32 xyz` (espaço da câmera, `NuiTransformDepthImageToSkeleton`) + cor, step 2 (~45k pontos máx); (2) `KinectMediaSource` parseia e expõe o buffer + stats derivados (centroide/movimento → `u_kinect_*` continua alimentando shaders); (3) `RenderModule.PointCloud` desenha via client arrays + `GL_POINTS` com projeção pinhole no vertex shader e sprite circular no fragment shader — zero textura intermediária, zero upload dedicado.
+
+**Alternativas rejeitadas:** (a) manter splat CPU e só "melhorar" — custo por pixel e sem paralaxe real; (b) upload para VBO dedicado + shader `#version 150`+ — o contexto SharpGL é compatibilidade fixa (`gl_Vertex`/`gl_Color`), client arrays dão o mesmo resultado sem gerenciar VBO; (c) textura de depth + raymarch no fragment shader (estilo TDadvanced) — muito mais complexo e o ganho sobre sprites é marginal para 45k pontos; (d) step 1 (todos os ~307k pixels) — 4× o custo de unproject no bridge por ganho visual pequeno (sprites já se sobrepõem em 640×480).
+
+**Trade-offs:** sprites são billboards (sempre de frente) — correto para nuvem de pontos de depth (não há geometria real para oclusão); `gl_PointSize` tem limite do driver (tipicamente 255–1024 px) — irrelevante na prática; o buffer de pontos via client memory é lido pela GPU a cada draw (sem persistência) — custo de ~720 KB/frame, trivial para PCIe; stats O(n) por packet no C# (~45k iterações, <1 ms).
+
+**Consequências:** `KinectPointCloudContractTests` (14) congelam o layout do protocolo nos dois lados (bridge C++ × parser C#); shaders existentes continuam reagindo via `u_kinect_*` derivados da nuvem. Novos modos de stream exigem registro em 4 lugares: `ParseMode`/`LabelForMode` (C#), `modeFromName`+emitter (bridge), `header[4]` no reader, e botões XAML — o contract test cobre todos.
+
+**Status:** Aceito — pendente validação estética (densidade/tamanho) e eventual step adaptativo se 45k pontos pesar em GPUs fracas.

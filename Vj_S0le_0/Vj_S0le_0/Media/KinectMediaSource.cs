@@ -14,7 +14,8 @@ namespace Vj_S0le_0.Media;
 /// whole pipeline (shaders, FX, mapping, wall, recorder) works unchanged.
 ///
 /// URI: kinect:color | kinect:depth | kinect:rawdepth | kinect:infrared |
-///      kinect:player | kinect:pointcloud-depth | kinect:pointcloud-color
+///      kinect:player | kinect:pointcloud-depth | kinect:pointcloud-color |
+///      kinect:pointcloud3d | kinect:pointcloud3d-depth
 /// Append ":mic" (or "+mic") to any visual mode to also stream the Kinect
 /// microphone array as 16kHz mono PCM16 (KFB1 mode=8 packets) — feeds the
 /// audio bus via PcmReady so bands/onsets/shader uniforms react to it.
@@ -61,6 +62,14 @@ public sealed class KinectMediaSource : IMediaSource
     private FrameStats _stats;
     private float _smoothCx, _smoothCy;
     private bool _centerPrimed;
+    // Point-cloud modes (KFB1 9/10): raw 16B vertex records consumed
+    // directly by the GPU point renderer (zero-copy client arrays).
+    private byte[]? _pointVerts;
+    private int _pointCount;
+    private float _prevPcCx, _prevPcCy;
+    private int _prevPcCount = -1;
+    private bool _pcCenterPrimed;
+    private bool _pointFrameLogged;
     private byte[] _grid = new byte[StatsGridW * StatsGridH];
     private byte[] _prevGrid = new byte[StatsGridW * StatsGridH];
     private readonly int[] _hist = new int[256];
@@ -69,6 +78,22 @@ public sealed class KinectMediaSource : IMediaSource
     private const int StatsGridH = 60;
 
     public FrameStats Stats { get { lock (_frameGate) return _stats; } }
+
+    /// <summary>True for the GPU point-cloud stream modes (KFB1 9/10) —
+    /// these carry a point list, not a BGRA frame, so the renderer takes
+    /// the dedicated point-sprite path instead of a texture quad.</summary>
+    public bool IsPointCloud => _mode == "pointcloud3d" || _mode == "pointcloud3d-depth";
+
+    /// <summary>Byte offset of the first 16B vertex record inside
+    /// <see cref="PointVerts"/> (the packet starts with a u32 count).</summary>
+    public const int PointRecordOffset = 4;
+    /// <summary>Bytes per vertex record: f32 x,y,z + u8 r,g,b,pad.</summary>
+    public const int PointRecordSize = 16;
+
+    /// <summary>Raw vertex records (16B each: f32 x,y,z + u8 r,g,b,pad) of
+    /// the latest point-cloud packet, or null for frame modes.</summary>
+    public byte[]? PointVerts { get { lock (_frameGate) return _pointVerts; } }
+    public int PointCount { get { lock (_frameGate) return _pointCount; } }
 
     /// <summary>Fired on the reader thread with mono PCM samples (float -1..1)
     /// and the source sample rate, for KFB1 mode=8 packets.</summary>
@@ -115,6 +140,8 @@ public sealed class KinectMediaSource : IMediaSource
             "player" or "playerindex" or "player-index" or "bodyindex" => "player",
             "pointcloud-depth" or "pointclouddepth" or "depth-pointcloud" => "pointcloud-depth",
             "pointcloud-color" or "pointcloudcolor" or "color-pointcloud" => "pointcloud-color",
+            "pointcloud3d" or "pointcloud-3d" or "pc3d" => "pointcloud3d",
+            "pointcloud3d-depth" or "pointcloud3d-heat" or "pc3d-depth" => "pointcloud3d-depth",
             "test" or "smoke" => "test",
             _ => "color"
         };
@@ -129,6 +156,8 @@ public sealed class KinectMediaSource : IMediaSource
         "player" => "Player Index",
         "pointcloud-depth" => "Depth Point Cloud",
         "pointcloud-color" => "Color Point Cloud",
+        "pointcloud3d" => "Point Cloud 3D",
+        "pointcloud3d-depth" => "Point Cloud 3D Depth",
         _ => mode
     };
 
@@ -233,6 +262,21 @@ public sealed class KinectMediaSource : IMediaSource
                     DeliverAudio(pcm, len, w, h);
                     continue;
                 }
+                // KFB1 mode=9/10: GPU point cloud — u32 count + N×16B
+                // records (f32 x,y,z camera-space + u8 r,g,b,pad). Routed to
+                // the point buffer instead of the BGRA frame path.
+                if (header[4] == 9 || header[4] == 10)
+                {
+                    if (len <= 4 || len > 8 * 1024 * 1024)
+                    {
+                        if (len > 0) { var skip = new byte[Math.Min(len, 1 << 20)]; ReadExact(s, skip, 0, skip.Length); }
+                        continue;
+                    }
+                    var pb = new byte[len];
+                    if (!ReadExact(s, pb, 0, len)) break;
+                    DeliverPoints(pb, len);
+                    continue;
+                }
                 if (w <= 0 || h <= 0 || w > 4096 || h > 4096 || len <= 0 || len > 64 * 1024 * 1024)
                 {
                     LastError = $"frame invalido {w}x{h} len={len}";
@@ -305,6 +349,64 @@ public sealed class KinectMediaSource : IMediaSource
         }
         try { PcmReady?.Invoke(samples, sampleRate); }
         catch { /* subscriber errors must not kill the stream */ }
+    }
+
+    /// <summary>Point-list packet (u32 count + N×16B verts) -> latest GPU
+    /// buffer + derived FrameStats (presence/level/center/motion computed
+    /// from the cloud itself so u_kinect_* keeps driving shaders).</summary>
+    private void DeliverPoints(byte[] pb, int len)
+    {
+        int count = pb[0] | (pb[1] << 8) | (pb[2] << 16) | (pb[3] << 24);
+        int need = 4 + count * 16;
+        if (count <= 0 || need > len) return;
+        var verts = new byte[need];
+        Array.Copy(pb, 0, verts, 0, need);
+        var stats = ComputePointStats(verts, count);
+        if (!_pointFrameLogged)
+        {
+            _pointFrameLogged = true;
+            _logger.Info($"[KinectSrc] pointcloud first packet count={count} bytes={need}");
+        }
+        lock (_frameGate)
+        {
+            _pointVerts = verts;
+            _pointCount = count;
+            _w = 640; _h = 480; // logical frame size for layer fit/cover math
+            _stats = stats;
+            _frameCount++;
+            _lastFrameAt = DateTimeOffset.UtcNow;
+            State = MediaSourceState.Ready;
+            LastError = null;
+        }
+    }
+
+    /// <summary>Cheap per-packet stats over the vertex buffer: centroid in
+    /// normalized camera space, mean luma as level, count coverage as
+    /// presence, centroid/count delta as motion. ~50k records — trivial
+    /// next to the pipe copy.</summary>
+    private FrameStats ComputePointStats(byte[] v, int count)
+    {
+        double sx = 0, sy = 0, lum = 0;
+        const double maxCount = 45000.0; // step-2 grid upper bound ~76k
+        for (int i = 0; i < count; i++)
+        {
+            int o = 4 + i * 16;
+            sx += BitConverter.ToSingle(v, o);
+            sy += BitConverter.ToSingle(v, o + 4);
+            lum += (v[o + 12] + v[o + 13] + v[o + 14]) / 3.0;
+        }
+        float ncx = count > 0 ? (float)Math.Clamp((sx / count) / 0.9, -1, 1) : 0f;
+        float ncy = count > 0 ? (float)Math.Clamp((sy / count) / 0.75, -1, 1) : 0f;
+        if (!_pcCenterPrimed) { _prevPcCx = ncx; _prevPcCy = ncy; _prevPcCount = count; _pcCenterPrimed = true; }
+        float dMotion = (float)(Math.Abs(ncx - _prevPcCx) + Math.Abs(ncy - _prevPcCy)
+                     + (_prevPcCount > 0 ? Math.Abs(count - _prevPcCount) / (double)_prevPcCount * 0.5 : 0.0));
+        _prevPcCx = ncx; _prevPcCy = ncy; _prevPcCount = count;
+        return new FrameStats(
+            (float)Math.Clamp(lum / (255.0 * Math.Max(1, count)), 0, 1),
+            (float)Math.Clamp(dMotion * 3.0, 0, 1),
+            (float)Math.Clamp(count / maxCount, 0, 1),
+            count > 0 ? (float)Math.Clamp(lum / (255.0 * count) * 1.4, 0, 1) : 0f,
+            ncx, ncy, _frameCount);
     }
 
     private static bool ReadExact(Stream s, byte[] buf, int offset, int count)
