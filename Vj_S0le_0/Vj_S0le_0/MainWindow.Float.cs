@@ -134,6 +134,10 @@ public partial class MainWindow
                 SyncFloatPanelToProject(tab);
             }
         };
+        // Painel flutuante é uma Window separada: sem isto, os atalhos de
+        // tecla única (S/G/W/A/P…) morrem quando o foco está nela. O guard
+        // de edição em MainWindow_PreviewKeyDown protege campos de texto.
+        win.PreviewKeyDown += MainWindow_PreviewKeyDown;
         win.Closed += (_, _) => RedockFloatPanel(tab);
         _floatPanels[tab] = new FloatPanelState
         {

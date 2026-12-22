@@ -4,6 +4,10 @@ Historico de mudancas no formato Keep a Changelog.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Atalhos S/G (e demais teclas únicas) "não funcionavam" — causa: foco da janela, não handler (`[IA-devin]`, 2026-12-22):** diagnóstico com UI Automation + SendKeys provou que `S`/`G` ciclam shader/generativo corretamente quando a janela tem foco (`[Shader] active=… compile ok`, `[Generative] mode=… compile ok` por tecla). A falha real: janela principal sem foco de teclado (clique fora/IDE/janela flutuante) — os atalhos morriam em silêncio. **Correções:** (1) `Deactivated`/`Activated` mostram hint no StatusText ("janela sem foco — atalhos exigem a janela ativa"); (2) **guard global de edição** — nenhum atalho de tecla única dispara com `TextBoxBase`/`ComboBox` focado (antes só W verificava; digitar 's'/'g'/'m' num campo trocava shader/generativo/mapping por acidente); Escape continua fluindo; (3) painéis flutuantes (`MainWindow.Float.cs`) agora fazem forward de `PreviewKeyDown` — são janelas WPF separadas e os atalhos morriam nelas. **Auditoria botões:** varredura XAML×code-behind — 107 handlers `Click=` todos implementados, zero órfãos (coberto por contract test). **Novo `KeyboardShortcutContractTests`** (4 testes): guard antes dos atalhos, forward nos floats, hint de foco, e Click→handler. Suíte **350/350** Release.
+
 ### Added
 
 - **Heartbeat de diagnóstico do TrackingModule (`[IA-devin]`, 2026-12-22):** `Update` loga a cada ~3s em DEBUG `[Tracking] hb status=… p= m= c=(x,y) hL= hR= joints=N frames=N` — mesmo padrão do heartbeat do bridge Kinect. Nascido da validação ao vivo "kinect não reage": permitiu provar em uma linha que skeleton→joints→sinais estavam íntegros (`status=kinect:tracking p=1,00`) e isolar a causa real (reatividade visual sutil do modo `signals`, não falha de tracking). Também diagnosticou o caso de áudio: captura caindo no dispositivo default (mic array Kinect) em vez do Studio 24c — `input_device` do projeto aponta agora para `Mic/Inst/Line In 1/2`.

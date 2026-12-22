@@ -314,6 +314,12 @@ public partial class MainWindow : System.Windows.Window
         ParseArgs(App.StartupArgs);
         PreviewKeyDown += MainWindow_PreviewKeyDown;
         PreviewLayerOverlay.SizeChanged += (_, _) => RefreshLayerOverlays();
+        // Ferramenta de performance ao vivo: se o usuário clica fora (IDE,
+        // desktop, outro app), os atalhos morrem em silêncio. O hint no
+        // StatusText deixa a causa óbvia em vez de "tecla quebrada".
+        Deactivated += (_, _) => StatusText.Text =
+            "Status: janela sem foco — atalhos (S/G/W/A/P…) exigem a janela ativa";
+        Activated += (_, _) => StatusText.Text = "";
     }
 
     private void MainWindow_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
@@ -330,10 +336,17 @@ public partial class MainWindow : System.Windows.Window
             return;
         }
 
+        // Edição de texto: nenhum atalho de tecla única dispara enquanto o
+        // usuário digita (antes só W verificava foco — 's'/'g'/'m' digitados
+        // num campo trocavam shader/generativo/mapping por acidente).
+        // Escape continua fluindo p/ cancelar learn/overlays.
+        if (e.Key != System.Windows.Input.Key.Escape
+            && System.Windows.Input.Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase
+                or System.Windows.Controls.ComboBox)
+            return;
+
         if (e.Key == System.Windows.Input.Key.W && _project != null
-            && System.Windows.Input.Keyboard.Modifiers == System.Windows.Input.ModifierKeys.None
-            && System.Windows.Input.Keyboard.FocusedElement is not System.Windows.Controls.Primitives.TextBoxBase
-            && System.Windows.Input.Keyboard.FocusedElement is not System.Windows.Controls.ComboBox)
+            && System.Windows.Input.Keyboard.Modifiers == System.Windows.Input.ModifierKeys.None)
         {
             if (!e.IsRepeat) ToggleWallQuick();
             e.Handled = true;

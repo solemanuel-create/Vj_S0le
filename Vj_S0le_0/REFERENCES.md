@@ -2065,3 +2065,13 @@ Pesquisa para a decisão "shader `.fs` como efeito de layer" (pendência do ROAD
 |---|---|---|---|
 | **resolume/ffgl — AddSubtract.cpp (SDK oficial)** | Código-fonte | `FF_EFFECT` declara `SetMinInputs(1)/SetMaxInputs(1)`; `ProcessOpenGL` recebe a textura do clip/layer e o output **substitui** a saída do nível — confirma o modelo blit-input + shader-over implementado em `DrawLayerFsPass`. | https://github.com/resolume/ffgl/blob/master/source/plugins/AddSubtract/AddSubtract.cpp |
 | **TouchDesigner forum — "FBO ping-ponging" (archo-p/malcolm)** | Fórum | Ping-pong entre dois FBOs dentro de um shader de cadeia é a técnica padrão para efeitos multi-passe sobre textura acumulada — mesmo desenho dos `_layerfx_*`/`_b` do `DrawSceneLayerFxChain`. | https://forum.derivative.ca/t/porting-from-c-cinder-fbo-ping-ponging/1742 |
+
+### Complemento 2026-12-22 (bug "S/G não funcionam" — foco de teclado)
+
+| Fonte | Tipo | O que foi observado | Link |
+|---|---|---|---|
+| **Microsoft Learn — IKeyboardInputSink (IKIS)** | Doc oficial WPF | Teclado vai para o HWND/foco atual; `TranslateAccelerator` na cadeia IKIS é o mecanismo que permite a um HwndHost interceptar/compartilhar teclas — confirma que foco em janela/HwndHost separado tira os atalhos do `PreviewKeyDown` da janela principal. | https://learn.microsoft.com/en-us/archive/blogs/nickkramer/ikeyboardinputsink-ikis |
+| **dwmkerr/sharpgl — OpenGLControl.xaml.cs** | Código-fonte | `OpenGLControl` é `UserControl` WPF (não HwndHost) — não rouba foco por si; o sintoma "S/G mortos" era foco da janela fora do app, não o controle GL. | https://github.com/dwmkerr/sharpgl/blob/master/source/SharpGL/Core/SharpGL.WPF/OpenGLControl.xaml.cs |
+| **sunshaking — "How to let SharpGL capturing KeyDown"** | Blog técnico | Para o GL receber teclas é preciso `Focusable="True"` + `Focus()` explícito — ou seja, por default ele NÃO captura teclado; o inverso (atalhos globais) exige a janela manter foco. | http://sunshaking.blogspot.com/2016/11/how-to-let-sharpgl-capturing-keydown.html |
+
+**Diagnóstico aplicado:** prova empírica via UI Automation + SendKeys — com a janela em foco, `S`/`G` ciclam shader/generativo normalmente (`compile ok` por ciclo). Causa raiz = janela sem foco (clique fora/IDE), não handler quebrado. Correções: hint visual no `Deactivated`, guard global de edição de texto e forward de `PreviewKeyDown` nos painéis flutuantes.
