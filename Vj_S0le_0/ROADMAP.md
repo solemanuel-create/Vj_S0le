@@ -694,15 +694,15 @@ Implementada como modo `rotoscope` no `GenerativeModule`, com linhas que "respir
 
 ### Fase 23 - FX/Shaders como camadas (modelo Resolume)
 
-**Status:** implementação parcial no software. Cada layer pode combinar mídia com um modo generativo, com escala e opacidade próprias. O seletor na linha da layer organiza os modos por categoria e descreve cada opção. O FX global permanece separado.
+**Status:** implementação no software. Cada layer pode combinar mídia com até 4 efeitos ordenáveis — modos generativos (escala/opacidade/blend normal ou aditivo por efeito, schema `effects[]`, legado `gen_mode` migrado na edição — ADR 2026-12-18 "Calibração e efeitos por camada", commit `4d5946a`) e shaders `.fs` da biblioteca como passes FF_EFFECT via `u_input` (ADR 2026-12-22). O seletor na linha da layer organiza os modos por categoria e descreve cada opção. O FX global permanece separado.
 
 - [x] Seleção de modo e mistura com mídia por layer, com persistência e bypass para mídia original.
 - [x] Reutilização dos sinais de áudio e tracking pelos modos existentes.
 - [x] Biblioteca de seleção por nome e categoria, com descrições textuais.
 - [x] Prévia visual dos modos generativos na biblioteca de FX da camada. A janela mostra o efeito isolado e aplica apenas ao confirmar. Feedback segue restrito ao FX global.
-- [ ] Definir migração de shader global antigo para FX de layer e validar equivalência. O carregamento atual mantém o FX global.
-- [ ] Avaliar cadeia ordenável de múltiplos efeitos e seus blends por layer. Hoje há um modo generativo por layer.
-- [ ] Medir FPS com mídia e FX no hardware de referência e validar visualmente a mistura.
+- [x] Cadeia ordenável de múltiplos efeitos e blends por layer — implementada em 2026-12-18 (`LayerEffect[]`, `LayerEffectCatalog`, janela "Efeitos da camada"; `LayerEffectTests`/`LayerEffectCatalogTests`).
+- [x] Medir FPS com mídia e FX no hardware de referência (2026-12-22, `[IA-devin]`): bancada isolada (`--project` + `--data-dir`, Intel UHD GL 4.6, janela 1440×810) — baseline mídia `fps_avg=31,32 render_ms_avg=0,45`; mesma layer com 4 efeitos `fps_avg=31,09 render_ms_avg=2,90` (pico 75 ms = compile único dos programas). Loop limitado por vsync/DWM ~32 fps; custo dos efeitos ~2,5 ms/frame, dentro do budget. **Pendente apenas a validação visual da mistura pelo artista.**
+- [x] Shader `.fs` da biblioteca como efeito de layer (2026-12-22, `[IA-devin]`, ADR "Fase 23: shader `.fs` como efeito de layer"): modo `fs:<arquivo>` em `LayerEffect.Mode` — a cadeia renderiza em FBOs ping-pong e o shader filtra a imagem acumulada via `u_input`/`u_input_on` (modelo FF_EFFECT/Resolume). Picker lista os shaders como "fx:"; `layer-fx.frag` ("Media Reactor") é o consumidor de referência. O FX global permanece separado e intacto — não houve migração forçada, os dois convivem.
 
 Feedback permanece global por depender do FBO compartilhado. Ver `DECISIONS.md` e `REFERENCES.md`.
 

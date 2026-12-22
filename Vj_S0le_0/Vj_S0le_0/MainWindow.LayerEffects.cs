@@ -25,12 +25,25 @@ public partial class MainWindow
         var root = new StackPanel { Margin = new Thickness(16) };
         win.Content = new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         root.Children.Add(new TextBlock { Text = "Camada · " + data.Name, FontSize = 20, FontWeight = FontWeights.SemiBold });
-        root.Children.Add(new TextBlock { Text = "Os efeitos são aplicados de cima para baixo sobre a mídia. Até quatro efeitos por camada.",
+        root.Children.Add(new TextBlock { Text = "Os efeitos são aplicados de cima para baixo sobre a mídia. Até quatro efeitos por camada. Itens \"fx:\" filtram a imagem acumulada (shader da biblioteca).",
             TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 8) });
         var modes = new ComboBox { Margin = new Thickness(0, 4, 0, 4), MinHeight = 28 };
         var catalog = LayerEffectCatalog.Effects.Where(e => !GenerativeModule.ModeRequiresFeedback(e.Mode)).ToArray();
-        foreach (var effect in catalog) modes.Items.Add(LayerEffectCatalog.DisplayName(effect.Mode));
-        if (catalog.Length > 0) modes.SelectedIndex = 0;
+        var pickerModes = new List<string>();
+        foreach (var effect in catalog)
+        {
+            modes.Items.Add(LayerEffectCatalog.DisplayName(effect.Mode));
+            pickerModes.Add(effect.Mode);
+        }
+        if (_shader != null)
+            foreach (var entry in _shader.Entries)
+                if (entry.ParseError == null && !string.IsNullOrWhiteSpace(entry.Source))
+                {
+                    var mode = LayerEffect.ShaderPrefix + entry.FileName;
+                    modes.Items.Add(LayerEffectCatalog.DisplayName(mode));
+                    pickerModes.Add(mode);
+                }
+        if (pickerModes.Count > 0) modes.SelectedIndex = 0;
         root.Children.Add(modes);
         var list = new ListBox { MinHeight = 100, MaxHeight = 150 };
         root.Children.Add(list);
@@ -52,8 +65,11 @@ public partial class MainWindow
         }
         ActionButton("Adicionar", () =>
         {
-            if (effects.Count >= LayerEffect.MaximumCount || modes.SelectedIndex < 0) return;
-            effects.Add(new LayerEffect { Mode = catalog[modes.SelectedIndex].Mode }); Refresh(effects.Count-1);
+            if (effects.Count >= LayerEffect.MaximumCount || modes.SelectedIndex < 0
+                || modes.SelectedIndex >= pickerModes.Count) return;
+            var mode = pickerModes[modes.SelectedIndex];
+            effects.Add(new LayerEffect { Mode = mode, Opacity = LayerEffect.IsShaderMode(mode) ? 1 : .7 });
+            Refresh(effects.Count-1);
         }, actions);
         ActionButton("Remover", () => { var i = list.SelectedIndex; if (i < 0) return; effects.RemoveAt(i); Refresh(i); }, actions);
         void Move(int delta)

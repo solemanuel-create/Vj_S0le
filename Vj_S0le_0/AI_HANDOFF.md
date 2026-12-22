@@ -1103,3 +1103,12 @@ Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
 - **Lumikit PRO 2 RDM (`192.168.0.30`):** a rede de iluminação **não tem DHCP** — Ethernet estava em APIPA. Configurado **IP estático `192.168.0.50/24`** no adaptador Ethernet (via UAC). Reverter: `netsh interface ip set address "Ethernet" dhcp` (admin). Lumikit responde: web UI `http://192.168.0.30` (fw v10, modo 2 = saída uni0/conector0 + entrada uni99/conector1), Art-Net UDP 6454. **Confirmado pelo usuário: funciona bem no QLC e no Vj_S0le — config mantida como está** (sem mudança de universos/modo).
 - **Saneamento:** `app.manifest.xml` renomeado de volta p/ `app.manifest` (build estava quebrado); `_artifacts_test/` no .gitignore e removido; docs em 334 testes; Git for Windows instalado via winget. Commit `3bed763`.
 - **Pendente:** validar visual hand tracking (2 esferas, finger modes), Studio 24c/APC40/Kinect quando espetados.
+### 2026-12-22 — `[IA-devin]` Fase 23: `fs:` shader como efeito de layer (FF_EFFECT)
+
+- **Entregue:** `LayerEffect.Mode = "fs:<arquivo>"` — shaders da biblioteca filtram a imagem acumulada da layer via `u_input`/`u_input_on`; cadeia em FBOs ping-pong; picker lista "fx:"; `layer-fx.frag` de referência; ADR em DECISIONS.md; 337/337 testes; smoke estável.
+- **Pendente do artista:** validar visualmente um `fs:` sobre mídia real (o smoke rodou com `sample.png` inexistente → fonte vazia); medir FPS com `fs:` em layer fullscreen com vídeo/câmera.
+- **Sugestões:**
+  - Mais shaders `u_input` na biblioteca (ex.: datamosh/blend/resolution próprios para layer) — hoje só `layer-fx.frag` consome o input.
+  - Preview do efeito `fs:` na janela "Efeitos da camada" (hoje só generativos têm thumbnail).
+  - `u_input_prev` (frame anterior da cadeia) se surgir efeito de feedback-por-layer — hoje feedback segue global-only por depender de FBO compartilhado.
+  - Avaliar cap do FBO da cadeia (hoje 2048) se layer fullscreen 4K pesar no hardware de referência.

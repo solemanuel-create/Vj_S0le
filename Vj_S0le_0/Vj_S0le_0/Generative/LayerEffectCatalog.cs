@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Vj_S0le_0.Project;
 
 namespace Vj_S0le_0.Generative;
 
@@ -7,19 +8,24 @@ public static class LayerEffectCatalog
 {
     public sealed record Effect(string Mode, string Category, string Description);
 
-    public static string DisplayName(string mode) => mode switch
+    public static string DisplayName(string mode)
     {
-        "noise" => "Ruído",
-        "acid" => "Ácido",
-        "geometry" => "Geometria",
-        "precolombian" => "Pré-colombiano",
-        "particles" => "Partículas",
-        "pointcloud" => "Nuvem de pontos",
-        "rotoscope" => "Rotoscopia",
-        "signals" => "Sinais",
-        "feedback" => "Feedback",
-        _ => mode
-    };
+        if (LayerEffect.IsShaderMode(mode))
+            return "fx: " + mode[LayerEffect.ShaderPrefix.Length..];
+        return mode switch
+        {
+            "noise" => "Ruído",
+            "acid" => "Ácido",
+            "geometry" => "Geometria",
+            "precolombian" => "Pré-colombiano",
+            "particles" => "Partículas",
+            "pointcloud" => "Nuvem de pontos",
+            "rotoscope" => "Rotoscopia",
+            "signals" => "Sinais",
+            "feedback" => "Feedback",
+            _ => mode
+        };
+    }
 
     public static IReadOnlyList<Effect> Effects { get; } = new Effect[]
     {

@@ -14,6 +14,13 @@ public class LayerEffectCatalogTests
     }
 
     [Fact]
+    public void DisplayName_ShaderModesShowFxPrefix()
+    {
+        Assert.Equal("fx: chakana.fs", LayerEffectCatalog.DisplayName("fs:chakana.fs"));
+        Assert.Equal("Ruído", LayerEffectCatalog.DisplayName("noise"));
+    }
+
+    [Fact]
     public void CatalogEntriesHaveDescriptionsAndContiguousCategories()
     {
         Assert.All(LayerEffectCatalog.Effects, e =>

@@ -490,6 +490,11 @@ void main()
     }
     private readonly Dictionary<string, LayerGenTarget> _layerGenTargets = new(StringComparer.Ordinal);
     private float _layerGenLastTime = -1f;
+    // Layer FF_EFFECT passes (Fase 23): u_input texture + u_alpha override
+    // while DrawLayerFsPass runs; -1 opacity = use shader.Settings.Alpha.
+    private uint _layerFxInputTex;
+    private float _layerFxOpacity = -1f;
+    private readonly HashSet<string> _layerFxMissingLogged = new(StringComparer.OrdinalIgnoreCase);
     private static readonly GenerativeSettings s_fallbackGenSettings = new();
 
     /// <summary>Center-pixel sample taken after drawing the active generative pass.</summary>
@@ -2152,7 +2157,8 @@ void main()
         var glow = _audio != null ? (float)Math.Clamp(_audio.LowBand * react, 0f, 1f) : 0f;
         var gmid = _audio != null ? (float)Math.Clamp(_audio.MidBand * react, 0f, 1f) : 0f;
         var ghigh = _audio != null ? (float)Math.Clamp(_audio.HighBand * react, 0f, 1f) : 0f;
-        var alpha = _renderingShaderThumbnail ? 1f : (float)Math.Clamp(shader.Settings.Alpha, 0.0, 1.0);
+        var alpha = _layerFxOpacity >= 0f ? (float)Math.Clamp(_layerFxOpacity, 0.0, 1.0)
+            : _renderingShaderThumbnail ? 1f : (float)Math.Clamp(shader.Settings.Alpha, 0.0, 1.0);
 
         SetShaderUniform(gl, "u_time", time);
         SetShaderUniform(gl, "u_delta", delta);
@@ -2297,6 +2303,18 @@ void main()
 
         if (_renderingShaderThumbnail) SetThumbnailAudioUniforms(gl);
 
+        // u_input: texture of the layer FX chain so far (FF_EFFECT passes,
+        // Fase 23). Bound to unit 4; u_input_on = 0 outside layer passes.
+        if (_layerFxInputTex != 0 &&
+            _shaderUniforms.TryGetValue("u_input", out var inputLoc) && inputLoc >= 0)
+        {
+            gl.ActiveTexture(OpenGL.GL_TEXTURE4);
+            gl.BindTexture(OpenGL.GL_TEXTURE_2D, _layerFxInputTex);
+            gl.Uniform1(inputLoc, 4);
+            gl.ActiveTexture(OpenGL.GL_TEXTURE0);
+        }
+        SetShaderUniform(gl, "u_input_on", _layerFxInputTex != 0 ? 1f : 0f);
+
         gl.Begin(OpenGL.GL_QUADS);
         gl.Vertex(-1f, -1f);
         gl.Vertex(1f, -1f);
@@ -2336,31 +2354,8 @@ void main()
         var savedInts = _shaderIntUniforms;
         try
         {
-            if (!_wallShaders.TryGetValue(entry, out var state))
-            {
-                state = new WallShaderProgram();
-                _wallShaders[entry] = state;
-                _shaderProgram = 0;
-                _shaderUniforms = state.Uniforms;
-                _shaderIntUniforms = state.IntUniforms;
-                if (entry.ParseError != null || string.IsNullOrWhiteSpace(entry.Source))
-                {
-                    state.Failed = true;
-                    _logger.Warn($"[Wall shader] {entry.FileName}: {entry.ParseError ?? "empty source"}");
-                }
-                else if (TryBuildGenerativeProgram(gl, entry.Source, out var program, out _, out var error))
-                {
-                    state.Program = program;
-                    CacheShaderUniforms(gl, program, _shader, entry);
-                    _logger.Info($"[Wall shader] ready {entry.FileName}");
-                }
-                else
-                {
-                    state.Failed = true;
-                    _logger.Warn($"[Wall shader] {entry.FileName}: {error}");
-                }
-            }
-            if (state.Failed || state.Program == 0) return;
+            var state = EnsureShaderState(gl, entry, "Wall shader");
+            if (state == null || state.Failed || state.Program == 0) return;
             _shaderProgram = state.Program;
             _shaderUniforms = state.Uniforms;
             _shaderIntUniforms = state.IntUniforms;
@@ -2374,6 +2369,42 @@ void main()
             _shaderUniforms = savedUniforms;
             _shaderIntUniforms = savedInts;
         }
+    }
+
+    /// <summary>
+    /// Lazily compile (once per <see cref="ShaderModule.ShaderEntry"/>) a
+    /// library .fs/.isf program and cache its uniform locations. Shared by
+    /// the wall per-cell shader path and the layer FF_EFFECT passes (Fase 23).
+    /// During a fresh compile the shader state fields are swapped to the
+    /// state's dicts so <see cref="CacheShaderUniforms"/> fills them; the
+    /// caller re-assigns the active program afterwards.
+    /// </summary>
+    private WallShaderProgram? EnsureShaderState(OpenGL gl, ShaderModule.ShaderEntry entry, string tag)
+    {
+        if (_shader == null) return null;
+        if (_wallShaders.TryGetValue(entry, out var existing)) return existing;
+        var state = new WallShaderProgram();
+        _wallShaders[entry] = state;
+        _shaderProgram = 0;
+        _shaderUniforms = state.Uniforms;
+        _shaderIntUniforms = state.IntUniforms;
+        if (entry.ParseError != null || string.IsNullOrWhiteSpace(entry.Source))
+        {
+            state.Failed = true;
+            _logger.Warn($"[{tag}] {entry.FileName}: {entry.ParseError ?? "empty source"}");
+        }
+        else if (TryBuildGenerativeProgram(gl, entry.Source, out var program, out _, out var error))
+        {
+            state.Program = program;
+            CacheShaderUniforms(gl, program, _shader, entry);
+            _logger.Info($"[{tag}] ready {entry.FileName}");
+        }
+        else
+        {
+            state.Failed = true;
+            _logger.Warn($"[{tag}] {entry.FileName}: {error}");
+        }
+        return state;
     }
 
     private void EnsureShaderProgram(OpenGL gl, ShaderModule shader)
@@ -2510,6 +2541,7 @@ void main()
             "u_sig_zone[0]", "u_sig_zone[1]", "u_sig_zone[2]",
             "u_sig_zone[3]", "u_sig_zone[4]", "u_sig_zone[5]",
             "u_video", "u_video_on", "u_video_prev", "u_cam_on", "u_depth", "u_depth_on",
+            "u_input", "u_input_on",
             "u_finger_l_on", "u_finger_r_on",
             "u_finger_lx", "u_finger_ly", "u_finger_rx", "u_finger_ry",
             "u_finger_pinch_l", "u_finger_pinch_r", "u_finger_mode",
@@ -2693,14 +2725,15 @@ void main()
     {
         if (layer.Data?.Effects is { } effects)
         {
-            DrawLayer(gl, layer.Source, alpha, layer.Data);
-            for (var i = 0; i < Math.Min(effects.Length, LayerEffect.MaximumCount); i++)
+            // Fase 23: any enabled "fs:" shader effect switches the whole
+            // chain to ping-pong FBOs so shader passes can filter the
+            // accumulated media+generative image (u_input).
+            if (effects.Any(e => e != null && e.Enabled && LayerEffect.IsShaderMode(e.Mode)))
             {
-                var effect = effects[i];
-                if (!effect.Enabled || !GenerativeModule.IsValidModeName(effect.Mode) ||
-                    GenerativeModule.ModeRequiresFeedback(effect.Mode)) continue;
-                DrawGenLayerClip(gl, layer, GenerativeModule.NormalizeModeName(effect.Mode), alpha, effect, i);
+                DrawSceneLayerFxChain(gl, layer, alpha, effects);
+                return;
             }
+            DrawLayerMediaAndGenEffects(gl, layer, alpha, effects);
             return;
         }
         var mode = layer.Data?.GenMode;
@@ -2838,6 +2871,226 @@ void main()
         gl.Color(1f, 1f, 1f, 1f);
         if (effect?.Blend == "add") gl.BlendFunc(OpenGL.GL_SRC_ALPHA, OpenGL.GL_ONE_MINUS_SRC_ALPHA);
         return true;
+    }
+
+    /// <summary>
+    /// Media + generative overlay chain without shader passes — the classic
+    /// per-effect path (each overlay renders to its own FBO and composites
+    /// over the framebuffer).
+    /// </summary>
+    private void DrawLayerMediaAndGenEffects(OpenGL gl, SceneLayer layer, float alpha, LayerEffect[] effects)
+    {
+        DrawLayer(gl, layer.Source, alpha, layer.Data);
+        for (var i = 0; i < Math.Min(effects.Length, LayerEffect.MaximumCount); i++)
+        {
+            var effect = effects[i];
+            if (effect == null || !effect.Enabled || LayerEffect.IsShaderMode(effect.Mode) ||
+                !GenerativeModule.IsValidModeName(effect.Mode) ||
+                GenerativeModule.ModeRequiresFeedback(effect.Mode)) continue;
+            DrawGenLayerClip(gl, layer, GenerativeModule.NormalizeModeName(effect.Mode), alpha, effect, i);
+        }
+    }
+
+    /// <summary>
+    /// FF_EFFECT chain (Fase 23): when a layer's effect list contains "fs:"
+    /// shader entries, the whole chain renders inside two ping-pong FBOs
+    /// sized to the layer rect — media first, then each enabled effect in
+    /// order. Generative modes keep overlaying their own clip; shader modes
+    /// run <see cref="DrawShader"/> with the accumulated image bound as
+    /// u_input. The finished texture composites once at the layer rect with
+    /// the caller's alpha.
+    /// </summary>
+    private void DrawSceneLayerFxChain(OpenGL gl, SceneLayer layer, float alpha, LayerEffect[] effects)
+    {
+        var data = layer.Data;
+        if (data == null || ViewportWidth <= 0 || ViewportHeight <= 0 || _shader == null)
+        {
+            DrawLayerMediaAndGenEffects(gl, layer, alpha, effects);
+            return;
+        }
+        var rw = Math.Clamp(data.RectW, 0.0, 1.0);
+        var rh = Math.Clamp(data.RectH, 0.0, 1.0);
+        if (rw <= 0.001 || rh <= 0.001) return;
+        var aspect = (float)(rw * ViewportWidth) / (float)(rh * ViewportHeight);
+        var fw = aspect >= 1f ? 1024 : (int)(1024 * aspect);
+        var fh = aspect >= 1f ? (int)(1024 / aspect) : 1024;
+        fw = Math.Clamp(fw, 32, 2048);
+        fh = Math.Clamp(fh, 32, 2048);
+
+        var keyA = "__layerfx_" + data.Id;
+        var keyB = keyA + "_b";
+        var targetA = GetLayerFxTarget(gl, keyA, fw, fh);
+        var targetB = GetLayerFxTarget(gl, keyB, fw, fh);
+        if (targetA == null || targetB == null)
+        {
+            DrawLayerMediaAndGenEffects(gl, layer, alpha, effects);
+            return;
+        }
+
+        // Warm the u_video snapshot at real viewport resolution BEFORE
+        // ViewportWidth/Height shrink to the layer FBO — EnsureGenVideoFrame
+        // sizes its target from them.
+        EnsureGenVideoFrame(gl);
+
+        // Inside the FBO the layer covers the whole target: a rect-full
+        // clone keeps every fit mode (fit/cover/stretch) pixel-identical.
+        var dataFull = data.Clone();
+        dataFull.RectX = 0; dataFull.RectY = 0; dataFull.RectW = 1; dataFull.RectH = 1;
+        var layerFull = new SceneLayer(layer.Source, 1.0, dataFull);
+
+        var savedFbo = new int[1];
+        var savedVp = new int[4];
+        var prevSc = new int[4];
+        var scissorOn = gl.IsEnabled(OpenGL.GL_SCISSOR_TEST);
+        var savedW = ViewportWidth;
+        var savedH = ViewportHeight;
+        gl.GetInteger(OpenGL.GL_FRAMEBUFFER_BINDING_EXT, savedFbo);
+        gl.GetInteger(OpenGL.GL_VIEWPORT, savedVp);
+        if (scissorOn)
+        {
+            gl.GetInteger(OpenGL.GL_SCISSOR_BOX, prevSc);
+            gl.Disable(OpenGL.GL_SCISSOR_TEST);
+        }
+        var cur = targetA;
+        var next = targetB;
+        try
+        {
+            ViewportWidth = fw;
+            ViewportHeight = fh;
+            gl.MatrixMode(OpenGL.GL_PROJECTION);
+            gl.LoadIdentity();
+            gl.MatrixMode(OpenGL.GL_MODELVIEW);
+            gl.LoadIdentity();
+
+            // Invariant: at each effect's start, cur.Fbo is bound with
+            // viewport (0,0,fw,fh) holding the accumulated image.
+            gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, cur.Fbo);
+            gl.Viewport(0, 0, fw, fh);
+            gl.ClearColor(0f, 0f, 0f, 0f);
+            gl.Clear(OpenGL.GL_COLOR_BUFFER_BIT);
+            DrawLayer(gl, layer.Source, 1f, dataFull);
+
+            for (var i = 0; i < Math.Min(effects.Length, LayerEffect.MaximumCount); i++)
+            {
+                var effect = effects[i];
+                if (effect == null || !effect.Enabled) continue;
+                if (LayerEffect.IsShaderMode(effect.Mode))
+                {
+                    if (DrawLayerFsPass(gl, effect, cur, next)) (cur, next) = (next, cur);
+                }
+                else if (GenerativeModule.IsValidModeName(effect.Mode) &&
+                         !GenerativeModule.ModeRequiresFeedback(effect.Mode))
+                {
+                    DrawGenLayerClip(gl, layerFull, GenerativeModule.NormalizeModeName(effect.Mode), 1f, effect, i);
+                }
+            }
+        }
+        finally
+        {
+            gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, (uint)savedFbo[0]);
+            gl.Viewport(savedVp[0], savedVp[1], savedVp[2], savedVp[3]);
+            ViewportWidth = savedW;
+            ViewportHeight = savedH;
+            if (scissorOn)
+            {
+                gl.Enable(OpenGL.GL_SCISSOR_TEST);
+                gl.Scissor(prevSc[0], prevSc[1], prevSc[2], prevSc[3]);
+            }
+            gl.MatrixMode(OpenGL.GL_PROJECTION);
+            gl.LoadIdentity();
+            gl.MatrixMode(OpenGL.GL_MODELVIEW);
+            gl.LoadIdentity();
+        }
+
+        // Composite the finished chain once, at the layer rect, with the
+        // caller's alpha (layer opacity/fade already folded in).
+        GetLayerQuad(cur.W, cur.H, data, out var x0, out var y0, out var x1, out var y1, out _);
+        gl.UseProgram(0);
+        gl.ActiveTexture(OpenGL.GL_TEXTURE0);
+        gl.Enable(OpenGL.GL_TEXTURE_2D);
+        gl.BindTexture(OpenGL.GL_TEXTURE_2D, cur.Tex);
+        gl.Color(1f, 1f, 1f, Math.Clamp(alpha, 0f, 1f));
+        gl.Begin(OpenGL.GL_QUADS);
+        gl.TexCoord(0f, 0f); gl.Vertex(x0, y0);
+        gl.TexCoord(1f, 0f); gl.Vertex(x1, y0);
+        gl.TexCoord(1f, 1f); gl.Vertex(x1, y1);
+        gl.TexCoord(0f, 1f); gl.Vertex(x0, y1);
+        gl.End();
+        gl.BindTexture(OpenGL.GL_TEXTURE_2D, 0);
+        gl.Color(1f, 1f, 1f, 1f);
+    }
+
+    private LayerGenTarget? GetLayerFxTarget(OpenGL gl, string key, int w, int h)
+    {
+        if (!_layerGenTargets.TryGetValue(key, out var target) || target.W != w || target.H != h)
+        {
+            if (target != null) DeleteLayerGenTarget(gl, target);
+            target = EnsureLayerGenTarget(gl, key, "layerfx", w, h);
+        }
+        return target == null || target.Failed ? null : target;
+    }
+
+    /// <summary>
+    /// One FF_EFFECT pass: blit the accumulated image (read) into write,
+    /// then run the layer's .fs shader with u_input = read so it filters the
+    /// result. Returns false when the shader cannot run — the chain keeps
+    /// the previous image (pass skipped).
+    /// </summary>
+    private bool DrawLayerFsPass(OpenGL gl, LayerEffect effect, LayerGenTarget read, LayerGenTarget write)
+    {
+        var file = effect.ShaderFile;
+        if (file == null || _shader == null) return false;
+        var entry = _shader.Entries.FirstOrDefault(e =>
+            string.Equals(e.FileName, file, StringComparison.OrdinalIgnoreCase));
+        if (entry == null)
+        {
+            if (_layerFxMissingLogged.Add(file))
+                _logger.Warn($"[LayerFX] shader '{file}' not found in library — effect skipped");
+            return false;
+        }
+
+        var savedProgram = _shaderProgram;
+        var savedRevision = _shaderBuiltRevision;
+        var savedUniforms = _shaderUniforms;
+        var savedInts = _shaderIntUniforms;
+        var savedInputTex = _layerFxInputTex;
+        var savedOpacity = _layerFxOpacity;
+        var savedBlendSrc = new int[1];
+        var savedBlendDst = new int[1];
+        gl.GetInteger(OpenGL.GL_BLEND_SRC_RGB, savedBlendSrc);
+        gl.GetInteger(OpenGL.GL_BLEND_DST_RGB, savedBlendDst);
+        try
+        {
+            var state = EnsureShaderState(gl, entry, "LayerFX");
+            if (state == null || state.Failed || state.Program == 0) return false;
+            _shaderProgram = state.Program;
+            _shaderUniforms = state.Uniforms;
+            _shaderIntUniforms = state.IntUniforms;
+            _shaderBuiltRevision = _shader.Revision;
+
+            gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, write.Fbo);
+            gl.Viewport(0, 0, write.W, write.H);
+            // Base = accumulated image; the shader blends its output over it.
+            gl.Disable(OpenGL.GL_TEXTURE_2D);
+            DrawFullscreenTexture(gl, read.Tex, 1f);
+            gl.Enable(OpenGL.GL_TEXTURE_2D);
+            _layerFxInputTex = read.Tex;
+            _layerFxOpacity = (float)Math.Clamp(effect.Opacity, 0.0, 1.0);
+            if (effect.Blend == "add")
+                gl.BlendFunc(OpenGL.GL_SRC_ALPHA, OpenGL.GL_ONE);
+            DrawShader(gl, _shader, entry);
+            return true;
+        }
+        finally
+        {
+            _shaderProgram = savedProgram;
+            _shaderBuiltRevision = savedRevision;
+            _shaderUniforms = savedUniforms;
+            _shaderIntUniforms = savedInts;
+            _layerFxInputTex = savedInputTex;
+            _layerFxOpacity = savedOpacity;
+            gl.BlendFunc((uint)savedBlendSrc[0], (uint)savedBlendDst[0]);
+        }
     }
 
     private LayerGenTarget EnsureLayerGenTarget(OpenGL gl, string key, string mode, int w, int h)

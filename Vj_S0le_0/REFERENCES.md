@@ -2046,3 +2046,22 @@ Pedido: replicar o efeito do vídeo "Finger Tracking TouchDesigner VFX" (nichola
 | **TouchDesigner + MediaPipe Hand Tracking (Okamirufu/Nvidia Flex)** | Tutorial em vídeo | Convenção de controle por fingertip: marcador esférico na ponta do dedo com pinch (polegar+indicador) modulando escala/estado — "pinch fecha = controle ativo/menor". Base do desenho orbe+pinch. | https://www.youtube.com/watch?v=vR2r3JlxlmU |
 | **gesture-galaxy-touchdesigner (GitHub)** | Projeto open-source | Hand tracking MediaPipe em TouchDesigner: pinch como gesto discreto de controle (aumenta brilho), mãos como "interface espacial" sem UI em tela — coerente com a filosofia do projeto (o corpo é o controle). | https://github.com/troulierkilian-blip/gesture-galaxy-touchdesigner |
 | **omniesthesia (GitHub)** | Projeto open-source | "Every gesture bends both sound and image" — fingertip ripple visual + Gesture→som simultâneo; valida a ideia de esfera/onda na ponta do dedo como feedback visual primário. | https://github.com/lludingirra/omniesthesia |
+
+## 🎛️ FX por layer — modelo FFGL/effect chain (2026-12-22, Fase 23)
+
+Pesquisa para a decisão "shader `.fs` como efeito de layer" (pendência do ROADMAP Fase 23). Fontes consultadas:
+
+| Fonte | Tipo | O que foi observado | Link |
+|---|---|---|---|
+| **Resolume Forum — "Which is the way to go?" (Joris, staff)** | Fórum oficial | FFGL effect recebe **a saída do clip/layer/composition como textura de entrada** e o que o plugin desenha **substitui** essa saída — "visual sidechaining". Effect pode ser aplicado em clip, layer, group ou composition. | https://resolume.com/forum/viewtopic.php?t=12880 |
+| **onshworks-vj — FFGL Plugin Development Guide (Resolume 7)** | Guia técnico | Três tipos: `FF_SOURCE` (0 inputs, geradores), `FF_EFFECT` (1 input texture, filtros), `FF_MIXER` (2 inputs, transições). `SetMinInputs/SetMaxInputs` definem as texturas que o host fornece. | https://onshworks-vj.github.io/resolume-dev-docs/ffgl/ffgl-guide.en.html |
+| **spxlQuadGradient (subpixels)** | Plugin FFGL de referência | "The size of the texture (the clip, layer, group or composition that the FFGL Effect is applied to) is maintained" — efeito opera **sobre a imagem da camada**, não como overlay procedural. | http://subpixels.com/resolume/ffgl/release/spxlQuadGradient/ |
+
+**Leitura para o projeto:** os efeitos generativos de layer atuais (`LayerEffect[]`) são semanticamente **FF_SOURCE** (geram imagem procedural sobreposta à mídia), não **FF_EFFECT** (processam a imagem da mídia). Um `.fs` como FX de layer no modelo Arena exigiria renderizar a layer para FBO → shader recebe essa textura como input → saída substitui/compõe. O pipeline atual (`DrawGenLayerClip`) não tem esse input de textura — é a diferença arquitetural central da decisão pendente.
+
+### Complemento 2026-12-22 (implementação `fs:` layer FX)
+
+| Fonte | Tipo | O que foi observado | Link |
+|---|---|---|---|
+| **resolume/ffgl — AddSubtract.cpp (SDK oficial)** | Código-fonte | `FF_EFFECT` declara `SetMinInputs(1)/SetMaxInputs(1)`; `ProcessOpenGL` recebe a textura do clip/layer e o output **substitui** a saída do nível — confirma o modelo blit-input + shader-over implementado em `DrawLayerFsPass`. | https://github.com/resolume/ffgl/blob/master/source/plugins/AddSubtract/AddSubtract.cpp |
+| **TouchDesigner forum — "FBO ping-ponging" (archo-p/malcolm)** | Fórum | Ping-pong entre dois FBOs dentro de um shader de cadeia é a técnica padrão para efeitos multi-passe sobre textura acumulada — mesmo desenho dos `_layerfx_*`/`_b` do `DrawSceneLayerFxChain`. | https://forum.derivative.ca/t/porting-from-c-cinder-fbo-ping-ponging/1742 |

@@ -35,6 +35,38 @@ public class LayerEffectTests
     }
 
     [Fact]
+    public void ShaderMode_IsPreservedNormalizedAndOrdered()
+    {
+        var fx = LayerEffect.Normalize(new[] {
+            new LayerEffect { Mode = "fs:chakana.fs", Opacity = 1 },
+            new LayerEffect { Mode = "FS:  other.fs  " },
+            new LayerEffect { Mode = "fs:" },
+            new LayerEffect { Mode = "noise" }
+        });
+        Assert.Equal(3, fx.Length);
+        Assert.Equal("fs:chakana.fs", fx[0].Mode);
+        Assert.True(fx[0].IsShader);
+        Assert.Equal("chakana.fs", fx[0].ShaderFile);
+        Assert.Equal("fs:other.fs", fx[1].Mode);
+        Assert.True(fx[1].IsShader);
+        Assert.Equal("noise", fx[2].Mode);
+        Assert.False(fx[2].IsShader);
+    }
+
+    [Fact]
+    public void ShaderMode_RoundTripsThroughProjectJson()
+    {
+        var doc = new ProjectDocument();
+        var layer = new LayerData { Effects = new[] { new LayerEffect { Mode = "fs:chakana.fs", Opacity = 1 } } };
+        var scene = new SceneData();
+        scene.Layers.Add(layer); doc.Scenes.Add(scene);
+        var restored = ProjectDocument.FromJson(doc.ToJson());
+        var fx = Assert.Single(restored!.Scenes[^1].Layers[0].Effects!);
+        Assert.Equal("fs:chakana.fs", fx.Mode);
+        Assert.True(fx.IsShader);
+    }
+
+    [Fact]
     public void CloneAndProjectRoundTrip_PreserveIndependentChain()
     {
         var doc = new ProjectDocument();
