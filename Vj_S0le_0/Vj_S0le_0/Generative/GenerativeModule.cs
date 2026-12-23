@@ -891,13 +891,20 @@ void main(){
   crestD = min(crestD, sdBox(q-vec2(0.0,0.20), vec2(0.10,0.05)));
   crestD = min(crestD, sdBox(q-vec2(0.0,0.30), vec2(0.065,0.045)));
   col = mix(col, mix(frogViolet, frogGreen, 0.3+0.4*sin(t*0.9)), smoothstep(0.03,0.0,crestD)*fill*0.8);
-  // boca larga estriada (bandas = dentição estilizada)
+  // boca psicodélica: lábios em anel com matiz cíclico + mandala interna
+  // (pétalas rotativas + núcleo pulsante) — velocidade/cor seguem o som
   float my = -0.155 + 0.045*sin(q.x*4.5 + t*3.0*clamp(midD+lowD+highD*0.5,0.0,1.2));
   float mouthD = abs(q.y - my);
   float mouthZone = step(abs(q.x),0.44) * fill * smoothstep(0.10,0.02,mouthD);
-  float teeth = step(0.42,fract(abs(q.x)*7.0)) * smoothstep(0.022,0.004,mouthD) * step(abs(q.x),0.40) * fill;
-  col = mix(col, frogInk, mouthZone*0.85);
-  col = mix(col, vec3(0.85,1.0,0.60), teeth*0.8);
+  vec2 mq = vec2(q.x/0.40, (q.y-my)/0.075);
+  float mr = length(mq); float mAng = atan(mq.y, mq.x);
+  float lips = smoothstep(0.14,0.03,abs(mr-1.0));
+  float spin = t*(1.6+midD*3.0) + lowD*6.2831;
+  float petals = abs(sin(mAng*5.0 + spin));
+  float mandala = smoothstep(0.55,0.95,petals) * smoothstep(0.95,0.15,mr);
+  float core = smoothstep(0.30,0.0,mr) * (0.6+0.4*sin(t*3.5+spin*1.7));
+  vec3 mcol = 0.5 + 0.5*cos(6.2831853*(vec3(0.0,0.33,0.67) + t*0.12 + lowD*0.4 + vec3(mr*0.9)));
+  col = mix(col, mcol*(1.15+highD*0.9), clamp(lips*1.3+mandala*0.85+core*0.75,0.0,1.0)*mouthZone);
   // olhos: pupila escura + brilho que acende com HI/kinect
   float eL = length(q - vec2(-0.28,0.30));
   float eR = length(q - vec2( 0.28,0.30));
