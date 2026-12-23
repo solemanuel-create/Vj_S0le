@@ -108,14 +108,16 @@ public partial class MainWindow
                 if (PianoText != null)
                 {
                     var p = _piano;
+                    // Tick GL roda todo frame — a expansão é só na transição
+                    // off→on (AutoExpandSectionOnce), senão o usuário não
+                    // consegue recolher a seção com o piano ligado.
+                    AutoExpandSectionOnce(PianoSectionExp, p?.Enabled == true, "piano");
                     if (p == null)
                         PianoText.Text = "PIANO: --";
                     else if (!p.Enabled)
                         PianoText.Text = "PIANO: off (P liga)";
                     else
                     {
-                        if (PianoSectionExp is { IsExpanded: false })
-                            PianoSectionExp.IsExpanded = true;
                         var eventText = string.IsNullOrEmpty(p.LastEvent) ? "" : $" | {p.LastEvent}";
                         var active = p.ActiveNoteCount > 0 ? $" | ativos {p.ActiveNoteCount}" : "";
                         PianoText.Text = $"PIANO: on {p.GridX}x{p.GridY} {p.ScaleName} root {p.Settings.RootNote}"
@@ -187,8 +189,13 @@ public partial class MainWindow
                 if (GenerativeText != null)
                 {
                     var g = _generative;
+                    // Mesma condição do RefreshGenerativePanel: os sliders
+                    // valem para generativo E shader — colapsar aqui a cada
+                    // tick fazia a faixa "Ajustes do efeito" abrir/fechar
+                    // sozinha quando só o shader estava ligado.
                     if (GenParamsBox != null && g != null)
-                        GenParamsBox.Visibility = g.Enabled ? Visibility.Visible : Visibility.Collapsed;
+                        GenParamsBox.Visibility = (g.Enabled || _shader?.Enabled == true)
+                            ? Visibility.Visible : Visibility.Collapsed;
                     if (g == null)
                         GenerativeText.Text = "GENERATIVE: --";
                     else if (!g.Enabled)

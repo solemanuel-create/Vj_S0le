@@ -1204,3 +1204,10 @@ Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
 - **Auditoria de coerência:** todos os 107 `Click=` do XAML têm handler; atalhos com guard de edição; painéis flutuantes fazem forward de teclas; MIDI já re-tenta por contagem de devices; DMX/OSC são sockets resilientes. Webcams já tinham retry 5 s.
 - **Verificado:** suíte **397/397** Release, build Release 0 avisos/0 erros.
 - **Pendente do usuário:** replugadar o Kinect e tocar a guitarra — com os fixes, áudio deve abrir sozinho em ~5 s após o Studio enumerar e `rms`/`onsets`/`bpm` voltam a subir.
+
+### 2026-12-23 — `[IA-devin]` Seções colapsáveis reabriam sozinhas + GenParamsBox tremia
+
+- **Sintoma:** "o menu plegable dos efeitos globais ficam desplegando y plegando se control".
+- **Causa 1:** `if (enabled && !IsExpanded) IsExpanded = true` dentro de refreshes periódicos (`RefreshConsoleUi` ~1 s, tick GL por frame) em 7 seções — WALL/PIANO/KINECT/LIGHT/OSC/program-out/SCHEDULE. Com o módulo ligado era impossível recolher. **Fix:** `AutoExpandSectionOnce` — expande só na transição off→on; estado do usuário persiste.
+- **Causa 2:** `GenParamsBox.Visibility` escrita por `GlDraw` (só `g.Enabled`) e `RefreshGenerativePanel` (`g.Enabled || shaderOn`) — condições divergentes → abre/fecha sozinho com shader on/gen off. **Fix:** mesma condição nos dois lados.
+- **Verificado:** suíte **401/401** Debug+Release, build Release 0/0. `ExpanderAutoExpandContractTests` (4).

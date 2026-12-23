@@ -289,8 +289,7 @@ public partial class MainWindow
     private void UpdateKinectMicButton()
     {
         if (KinectMicBtn == null || _project == null || _scenes == null) return;
-        if (KinectSectionExp is { IsExpanded: false } && _project.Current.Kinect.Enabled)
-            KinectSectionExp.IsExpanded = true;
+        AutoExpandSectionOnce(KinectSectionExp, _project.Current.Kinect.Enabled, "kinect");
         var scene = _project.Current.Scenes[_scenes.ActiveSceneIndex];
         var on = scene.Layers.Any(l =>
             l.MediaUri != null

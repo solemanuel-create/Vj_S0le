@@ -26,6 +26,25 @@ public partial class MainWindow
 {
     // ================= Console UI (mockup vj-console-ui) =================
 
+    /// <summary>Último estado "enabled" observado por seção colapsável —
+    /// a auto-expansão só dispara na transição off→on, nunca a cada refresh.
+    /// Sem isso o usuário não conseguia recolher NENHUMA seção ligada:
+    /// RefreshConsoleUi (~1 s) e o tick GL reabria o Expander no frame
+    /// seguinte ao clique de fechar ("se desplegando e plegando sozinho").</summary>
+    private readonly Dictionary<string, bool> _sectionWasEnabled = new(StringComparer.Ordinal);
+
+    /// <summary>Abre a seção UMA vez por ativação do módulo. Enquanto o
+    /// módulo segue ligado, o estado do Expander é do usuário — recolher
+    /// manualmente persiste até o módulo desligar e religar.</summary>
+    private void AutoExpandSectionOnce(Expander? exp, bool enabled, string key)
+    {
+        if (exp == null) return;
+        var was = _sectionWasEnabled.TryGetValue(key, out var w) && w;
+        _sectionWasEnabled[key] = enabled;
+        if (enabled && !was && !exp.IsExpanded)
+            exp.IsExpanded = true;
+    }
+
     private void UpdateChromeVisibility()
     {
         var show = _output?.IsFullscreen != true;
@@ -46,6 +65,9 @@ public partial class MainWindow
     {
         if (WallCellsPanel == null || _project == null) return;
         var wall = _project.Current.Wall;
+        // Antes do early-return do sig: o helper precisa ver o estado
+        // enabled todo refresh para detectar a transição off→on.
+        AutoExpandSectionOnce(WallSectionExp, wall.Enabled, "wall");
         var sceneCount = _project.Current.Scenes.Count;
         var cells = WallCellCount(wall);
         var sig = $"{wall.Enabled}|{wall.Quadrants}|{wall.ConsoleScreen}|{wall.Mirror}|{cells}|{sceneCount}|" +
@@ -57,10 +79,6 @@ public partial class MainWindow
         _wallPanelSig = sig;
 
         WallCellsPanel.Children.Clear();
-        // Secao // WALL e colapsavel por padrao; ligada, ela se abre sozinha
-        // para as celulas/modo ficarem visiveis sem clique extra.
-        if (wall.Enabled && WallSectionExp is { IsExpanded: false })
-            WallSectionExp.IsExpanded = true;
         WallCellsPanel.Children.Add(WallAction("Abrir Video Wall e saídas…", () => WallShaders_Click(this, new RoutedEventArgs())));
         if (!wall.Enabled)
         {

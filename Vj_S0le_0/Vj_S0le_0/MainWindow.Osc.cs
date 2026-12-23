@@ -220,8 +220,7 @@ public partial class MainWindow
                 var dir = $"→{s.OutHost}:{s.OutPort} @{s.OutHz:0}Hz";
                 var inn = s.InPort > 0 ? $" ←:{s.InPort}" : "";
                 OscInfoText.Text = s.Enabled ? dir + inn : "off";
-                if (s.Enabled && OscSectionExp is { IsExpanded: false })
-                    OscSectionExp.IsExpanded = true;
+                AutoExpandSectionOnce(OscSectionExp, s.Enabled, "osc");
             }
             if (OscStatusText != null)
             {

@@ -283,8 +283,7 @@ public partial class MainWindow
             SchedulerInfoText.Text = s.Enabled
                 ? $"on · {items.Count} itens · próx {(next.At?.ToString("ddd HH:mm") ?? "-")}"
                 : "off";
-            if (s.Enabled && ScheduleSectionExp is { IsExpanded: false })
-                ScheduleSectionExp.IsExpanded = true;
+            AutoExpandSectionOnce(ScheduleSectionExp, s.Enabled, "schedule");
         }
         if (SchedulerStatusText != null && _scheduler != null)
             SchedulerStatusText.Text = _scheduler.FiredCount > 0

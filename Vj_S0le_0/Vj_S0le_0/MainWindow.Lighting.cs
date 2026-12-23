@@ -540,8 +540,7 @@ public partial class MainWindow
             LightingInfoText.Text = s.Enabled
                 ? $"on · {outputs.Count} out · {patches.Count} patches · {_lighting?.FramesSent ?? 0} pkt"
                 : "off";
-            if (s.Enabled && LightSectionExp is { IsExpanded: false })
-                LightSectionExp.IsExpanded = true;
+            AutoExpandSectionOnce(LightSectionExp, s.Enabled, "light");
         }
         if (LightingStatusText != null)
         {

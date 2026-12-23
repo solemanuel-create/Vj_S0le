@@ -373,8 +373,7 @@ public partial class MainWindow
             ProgramOutInfoText.Text = $"{name} · {w}x{h}";
         }
         else ProgramOutInfoText.Text = "off";
-        if (active && ProgramOutSectionExp is { IsExpanded: false })
-            ProgramOutSectionExp.IsExpanded = true;
+        AutoExpandSectionOnce(ProgramOutSectionExp, active, "programout");
     }
 
     private void WallBtn_Click(object sender, RoutedEventArgs e) => ToggleWallQuick();
