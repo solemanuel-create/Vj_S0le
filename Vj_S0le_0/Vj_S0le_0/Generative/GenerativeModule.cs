@@ -832,7 +832,7 @@ void main(){
   float highD = R(u_audio_high);
   float beatD = R(u_beat);
   float kinD  = clamp(k_energy()*0.7 + t_drive()*0.5, 0.0, 1.6);
-  float breath = 0.5 + 0.5*sin(t*1.4 + u_seed*0.7) * clamp(0.55 + midD*0.30 + beatD*0.45 + kinD*0.35, 0.0, 1.0);
+  float breath = 0.5 + 0.5*sin(t*1.4 + u_seed*0.7) * clamp(0.60 + midD*0.45 + beatD*0.60 + lowD*0.25 + kinD*0.40, 0.0, 1.25);
 
   vec3 col=vec3(0.045,0.035,0.028) + (fbm(p*6.0)-0.5)*0.05;
   float border=step(0.78,abs(p.y))*step(abs(p.x),0.98);
@@ -857,7 +857,7 @@ void main(){
   float ck = chakana((q - vec2(0.0,-0.06)) * 1.30);
   float ckStroke = smoothstep(0.030,0.007,ck);
   float dissolve = smoothstep(0.28,0.72,
-      fbm(q*3.1 + vec2(t*0.04,-t*0.03)) + lowD*0.30 + kinD*0.25 + midD*0.10);
+      fbm(q*3.1 + vec2(t*0.04,-t*0.03)) + lowD*0.30 + kinD*0.25 + midD*0.10 + beatD*0.18);
   float fd = frogDist(q, breath);
   float frogOcc = smoothstep(0.03,-0.04,fd);
   float ckVis = ckStroke * (1.0 - frogOcc*0.92) * (0.30 + 0.70*dissolve);
@@ -869,36 +869,39 @@ void main(){
   // ---- RÃ (hero) ----
   float fill = 1.0 - smoothstep(-0.02,0.05,fd);
   float edge = smoothstep(0.055,0.0,abs(fd));
-  vec3 frogInk  = vec3(0.06,0.05,0.04);
-  vec3 frogJade = vec3(0.16,0.46,0.33);
-  vec3 frogTerra= vec3(0.55,0.19,0.07);
-  vec3 frogCream= vec3(0.92,0.84,0.63);
-  vec3 frogCol = mix(frogCream, frogTerra, smoothstep(-0.38,0.40,q.y));
-  frogCol = mix(frogCol, frogJade, smoothstep(0.10,0.42,q.y)*0.55);
+  vec3 frogInk  = vec3(0.07,0.04,0.10);
+  // degrade violeta -> verde flúor: o eixo do gradiente respira com o som
+  // (LOW empurra p/ violeta, HIGH p/ verde, MID ondula o ponto médio)
+  float gradT = clamp(0.42 + (q.y+0.40)*0.75 + lowD*0.30 - highD*0.18
+                    + midD*0.22*sin(t*1.3 + q.x*2.0), 0.0, 1.0);
+  vec3 frogViolet = vec3(0.34,0.08,0.58);
+  vec3 frogGreen  = vec3(0.38,1.00,0.16);
+  vec3 frogCol = mix(frogViolet, frogGreen, gradT);
+  frogCol += frogGreen * smoothstep(0.55,1.0,gradT) * (0.15 + highD*0.35 + beatD*0.25);
   float belly = smoothstep(0.02,-0.30,q.y)*smoothstep(0.62,0.25,abs(q.x));
-  frogCol = mix(frogCol, vec3(0.95,0.90,0.74), belly*0.65);
+  frogCol = mix(frogCol, vec3(0.72,1.0,0.55), belly*0.55);
   col = mix(col, frogCol, fill);
   // pintas Moche (polka dots) no dorso/corpo
   vec2 dg = q*vec2(8.5,6.5); vec2 df = abs(fract(dg)-0.5);
   float dotm = smoothstep(0.17,0.11,length(df)) * fill * smoothstep(0.12,-0.05,q.y);
-  col = mix(col, vec3(0.09,0.07,0.05), dotm*0.85);
+  col = mix(col, vec3(0.10,0.05,0.16), dotm*0.85);
   // bandas estriadas das coxas dobradas
   float thighZone = smoothstep(0.30,0.42,abs(q.x))*smoothstep(0.15,-0.05,q.y)*smoothstep(-0.45,-0.30,q.y);
   float thighStripe = step(0.5,fract((q.y+0.20)*7.0 + abs(q.x)*2.0)) * thighZone * fill;
-  col = mix(col, frogTerra, thighStripe*0.55);
+  col = mix(col, frogViolet, thighStripe*0.55);
   // crista dorsal em degraus (eco andino do Chakana)
   float crestD = 10.0;
   crestD = min(crestD, sdBox(q-vec2(0.0,0.10), vec2(0.13,0.05)));
   crestD = min(crestD, sdBox(q-vec2(0.0,0.20), vec2(0.10,0.05)));
   crestD = min(crestD, sdBox(q-vec2(0.0,0.30), vec2(0.065,0.045)));
-  col = mix(col, frogTerra, smoothstep(0.03,0.0,crestD)*fill*0.8);
+  col = mix(col, mix(frogViolet, frogGreen, 0.3+0.4*sin(t*0.9)), smoothstep(0.03,0.0,crestD)*fill*0.8);
   // boca larga estriada (bandas = dentição estilizada)
-  float my = -0.155 + 0.035*sin(q.x*4.5 + t*2.2*clamp(midD+lowD,0.0,1.0));
+  float my = -0.155 + 0.045*sin(q.x*4.5 + t*3.0*clamp(midD+lowD+highD*0.5,0.0,1.2));
   float mouthD = abs(q.y - my);
   float mouthZone = step(abs(q.x),0.44) * fill * smoothstep(0.10,0.02,mouthD);
   float teeth = step(0.42,fract(abs(q.x)*7.0)) * smoothstep(0.022,0.004,mouthD) * step(abs(q.x),0.40) * fill;
   col = mix(col, frogInk, mouthZone*0.85);
-  col = mix(col, vec3(0.95,0.88,0.66), teeth*0.8);
+  col = mix(col, vec3(0.85,1.0,0.60), teeth*0.8);
   // olhos: pupila escura + brilho que acende com HI/kinect
   float eL = length(q - vec2(-0.28,0.30));
   float eR = length(q - vec2( 0.28,0.30));
@@ -906,7 +909,7 @@ void main(){
   col = mix(col, frogInk, pup*0.9);
   float glint = smoothstep(0.028,0.0,length(q-vec2(-0.255,0.325)))
               + smoothstep(0.028,0.0,length(q-vec2( 0.255,0.325)));
-  col += vec3(1.0,0.98,0.90) * glint * (0.45 + highD*0.8 + kinD*0.4);
+  col += vec3(1.0,0.98,0.90) * glint * (0.55 + highD*1.1 + kinD*0.5 + beatD*0.35);
   // contorno ink da silhueta
   col = mix(col, frogInk, edge*0.85);
   // serpent vira fauna de fundo bem sutil (não compete com a rã)
@@ -914,7 +917,7 @@ void main(){
   float srStroke=smoothstep(0.035,0.008,serpent(q,t))*srMask*(1.0-frogOcc);
   col += srStroke*andean(0.50)*0.35;
 
-  float glow=0.75 + lowD*0.40 + midD*0.25 + highD*0.18 + k_energy()*0.5 + beatD*0.35 + R(u_kinect_peak)*0.25;
+  float glow=0.70 + lowD*0.65 + midD*0.40 + highD*0.30 + k_energy()*0.6 + beatD*0.55 + R(u_kinect_peak)*0.35 + R(u_onset)*0.4;
   col *= glow;
   col *= 1.0 - smoothstep(0.9,1.6,r)*0.45;
   gl_FragColor=vec4(clamp(col,0.0,1.0),u_alpha);

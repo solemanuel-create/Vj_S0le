@@ -24,6 +24,7 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - **Implementação:** `PrecolombianSource` reescrito em `GenerativeModule.cs` — SDF `frogDist` (sapo botânico: corpo elíptico + olhos + coxas + pés via `smin`, `breath` por MID/beat/kinect), chakana atrás/maior com oclusão+erosão fbm (dissolve na silhueta), iconografia Moche (pintas, bandas, crista em degraus, boca estriada, glint no HI), paleta `andean()`+jade, serpent→fundo. Labels → "Rã Andina" (id `precolombian` e aliases intactos).
 - **Verificação:** Debug+Release 0/0, suíte **411/411**, smoke `--smoke-generative` → `compile ok mode=precolombian`, probe `nonblack=100% lit=2294/2304`. ADR em DECISIONS.md; fontes em REFERENCES.md.
 - **Pendente:** validação estética do artista ao vivo (densidade das pintas/bandas, tamanho da chakana, quanto o dissolve aparece).
+- **Revisão do artista (mesmo dia):** "não gostei da cor — violeta, e o shader quase não reage ao som". Corpo agora é **degrade violeta `vec3(0.34,0.08,0.58)` → verde flúor `vec3(0.38,1.00,0.16)`** com eixo animado por LOW/HIGH/MID; reatividade amplificada (breath mais profundo, glow +onset, boca mais rápida, glint/dissolve mais responsivos). Smoke re-rodado: compile ok, 99% lit.
 
 ### 2026-12-23 — `[IA-devin]` Piano por câmera fora do bloco de status
 
