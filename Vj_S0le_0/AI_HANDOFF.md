@@ -1194,3 +1194,13 @@ Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
 - Depois de validar a máscara, avaliar trail temporal de baixa persistência para aumentar os filamentos sem criar partículas persistentes no CPU; medir FPS antes.
 - Oferecer controles de densidade, tamanho e intensidade sonora no painel Kinect só após medir a resposta default em hardware real.
 - Medir no renderer WPF o ponto final após ~20 s de aquecimento e comparar 4,8/2,5 px em 720p, 1080p e 4K; a projeção offline já confirmou a máscara sentada.
+
+### 2026-12-23 — `[IA-devin]` Diagnóstico pós-reboot: áudio sem retry + NDI sem reconnect
+
+- **Sintoma reportado:** "ainda sem reação" após reboot inesperado do laptop — validação visual sem resposta.
+- **Causa raiz 1 (áudio):** app abriu antes do Studio 24c terminar de enumerar no waveIn → `No input device (count=5)` uma única vez e `AudioModule` ficava `unavailable` para sempre. Log da sessão: `rms=0,000 blocks=0`. **Fix:** retry de `OpenDevice()` a cada 5 s em `Update` enquanto enabled sem device; warn throttled 1×/30 s. `AudioReopenContractTests` (3 testes).
+- **Causa raiz 2 (Kinect):** sensor **desconectado** (PnP `Present=False`) — `NuiInitialize 0x83010014` esperado; bridge já tem backoff 20 s e respawn automático desde `f64cc63`. Usuário precisa replugadar.
+- **Bug bônus:** `NdiMediaSource` era a única fonte realtime sem self-heal — thread morta → Faulted eterno e `Open()` no-op (`_thread != null`). **Fix:** `Update` limpa `_thread` e reabre a cada 10 s em Faulted/Missing. `CaptureSourceReconnectContractTests` (4 testes) congela o contrato das 3 fontes (webcam/kinect/ndi).
+- **Auditoria de coerência:** todos os 107 `Click=` do XAML têm handler; atalhos com guard de edição; painéis flutuantes fazem forward de teclas; MIDI já re-tenta por contagem de devices; DMX/OSC são sockets resilientes. Webcams já tinham retry 5 s.
+- **Verificado:** suíte **397/397** Release, build Release 0 avisos/0 erros.
+- **Pendente do usuário:** replugadar o Kinect e tocar a guitarra — com os fixes, áudio deve abrir sozinho em ~5 s após o Studio enumerar e `rms`/`onsets`/`bpm` voltam a subir.

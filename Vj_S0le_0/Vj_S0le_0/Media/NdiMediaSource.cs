@@ -316,10 +316,31 @@ public sealed class NdiMediaSource : IMediaSource
         }
     }
 
+    private DateTimeOffset _lastReconnectAt = DateTimeOffset.MinValue;
+
     public void Update(double deltaTime)
     {
-        if (State == MediaSourceState.Ready && (_thread == null || !_thread.IsAlive) && !_stop)
+        var threadDead = _thread == null || !_thread.IsAlive;
+        if (State == MediaSourceState.Ready && threadDead && !_stop)
             Fail("capture thread exited");
+
+        // Self-heal (mesmo contrato do WebcamMediaSource/KinectMediaSource):
+        // sender NDI cai e volta o tempo todo em show — sem retry a layer
+        // ficava preta para sempre mesmo com a fonte de volta na rede.
+        // Open() exige _thread == null, entao o handle morto e' limpo aqui.
+        // Throttle de 10s > SourceDiscoveryTimeoutMs nao se aplica (a thread
+        // ja morreu), mas evita spawn imediato em loop quando o sender esta'
+        // ausente: cada tentativa ja' gasta ate' 15s em discovery.
+        if (!_stop && threadDead &&
+            (State == MediaSourceState.Faulted || State == MediaSourceState.Missing))
+        {
+            var now = DateTimeOffset.UtcNow;
+            if (now - _lastReconnectAt < TimeSpan.FromSeconds(10)) return;
+            _lastReconnectAt = now;
+            _thread = null;
+            _logger.Info($"[NDI] reconnect attempt {Uri} (was {State})");
+            Open();
+        }
     }
 
     public byte[]? ConsumeFrame()

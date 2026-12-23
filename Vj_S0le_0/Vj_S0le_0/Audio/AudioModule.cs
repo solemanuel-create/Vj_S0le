@@ -64,6 +64,8 @@ public sealed class AudioModule : IModule
     // WasapiRecorder em shared mode entrega o formato nativo do endpoint —
     // sem a resample forçada do MME. O funil _pending/analise e' o mesmo.
     private WasapiRecorder? _wasapi;
+    private double _reopenMs;
+    private double _lastNoDeviceWarnMs = -30000;
 
     private int _fftSize = 2048;
     private int _builtFftSize = -1;
@@ -238,6 +240,22 @@ public sealed class AudioModule : IModule
     {
         if (!Active) return;
         if (Health == ModuleHealth.Degraded) Health = ModuleHealth.Healthy;
+
+        // Reopen retry (2026-12-23): dispositivos USB/audio podem terminar
+        // de enumerar DEPOIS do app abrir — boot, replug, driver wake. Sem
+        // retry o modulo ficava "unavailable" para sempre (mesmo padrao do
+        // KinectModule.TryStart). OpenDevice() e' barato quando nao ha
+        // device; o Warn de "no input device" e' throttled la' dentro.
+        if (Settings.Enabled && !DeviceOpen && !_smokeSource)
+        {
+            _reopenMs += Math.Max(0, deltaTime) * 1000.0;
+            if (_reopenMs >= 5000)
+            {
+                _reopenMs = 0;
+                OpenDevice();
+            }
+        }
+        else _reopenMs = 0;
 
         EnsureFft();
         _clockMs += Math.Max(0, deltaTime) * 1000.0;
@@ -545,7 +563,12 @@ public sealed class AudioModule : IModule
                 LastError = svc is AudioInterop.ServiceState.Stopped or AudioInterop.ServiceState.Other
                     ? $"Windows Audio service {svc.ToString().ToLowerInvariant()} — sem captura (ver KNOWN_ISSUES)"
                     : $"no audio input device (count={devices.Count})";
-                _logger.Warn($"[Audio] No input device (spec='{_inputMatch ?? Settings.InputDevice}', count={devices.Count}, audiosrv={svc})");
+                // Retry a cada 5s chamaria isso sempre — warn no max 1x/30s.
+                if (_clockMs - _lastNoDeviceWarnMs >= 30000)
+                {
+                    _lastNoDeviceWarnMs = _clockMs;
+                    _logger.Warn($"[Audio] No input device (spec='{_inputMatch ?? Settings.InputDevice}', count={devices.Count}, audiosrv={svc})");
+                }
                 return;
             }
 
