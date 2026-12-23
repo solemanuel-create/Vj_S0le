@@ -1220,3 +1220,10 @@ Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
 - **Depois:** Arquivo · **Saída** (REC, tela cheia, test card, wall, program out, NDI out, qualidade▸, mídia▸) · **Dispositivos** (drivers, áudio, câmera, kinect, protocolos▸) · **Efeitos** (+ "Só vídeo (V)") · **Ajuda**.
 - **Cuidados:** handlers intactos (só XAML reparented); `SyncOptionsMenu` varre `MainMenuBar` (checkmarks não podem depender de um único menu-pai); ajuda/tooltips/doc-comments atualizados.
 - **Verificado:** suíte **406/406** Debug+Release, build Release 0/0. `MenuStructureContractTests` (5).
+
+### 2026-12-23 — `[IA-devin]` Abas do inspector reorganizadas (SISTEMA gaveta → SAÍDA completa)
+
+- **Antes:** SISTEMA = schedule+OSC+WALL+PROGRAM OUT; SAÍDA = áudio reativo+monitor+transform.
+- **Depois:** SISTEMA = schedule+OSC (automação/protocolos); SAÍDA = áudio+monitor+transform+WALL+PROGRAM OUT (tudo de saída).
+- **Movidos:** `WallSectionExp`/`ProgramOutSectionExp` de `TabPanelSistemaA`→`TabPanelSaida`; `CfgProgramOut_Click` "sistema"→"saida" (bug pego na auditoria — abriria aba errada).
+- **Verificado:** suíte **410/410** Debug+Release, build Release 0/0. `InspectorTabContractTests` (4).

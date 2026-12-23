@@ -23,7 +23,8 @@ public partial class MainWindow
     /// <summary>
     /// Abas contextuais do inspector (I1): alternam a visibilidade dos grupos
     /// de paineis sem mover nenhum x:Name — handlers/bindings intactos.
-    /// "sistema" reune schedule + OSC + wall + program out + audio/saida.
+    /// "sistema" = schedule + OSC (automação/protocolos); "saida" = áudio
+    /// reativo + monitor + transform + WALL + PROGRAM OUT (tudo de saída).
     /// </summary>
     // Aba lembrada por workspace (LIVE/MAP): trocar de workspace restaura a
     // aba que o operador usava naquele contexto — default "mapa" nos dois.
@@ -148,7 +149,7 @@ public partial class MainWindow
             OpenInspectorExpander(LightSectionExp, "luz");
         }
     }
-    private void CfgProgramOut_Click(object sender, RoutedEventArgs e) => OpenInspectorExpander(ProgramOutSectionExp, "sistema");
+    private void CfgProgramOut_Click(object sender, RoutedEventArgs e) => OpenInspectorExpander(ProgramOutSectionExp, "saida");
 
     private void HelpClose_Click(object sender, RoutedEventArgs e)
     {

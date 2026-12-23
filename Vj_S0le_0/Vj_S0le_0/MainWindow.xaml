@@ -1141,8 +1141,9 @@
                     </Grid.RowDefinitions>
 
                     <!-- Abas contextuais do inspector (I1): visibilidade, sem mover x:Name.
-                         FONTES=camera/NDI/video/kinect/tracking · MAPA=layers/matrix/mapping ·
-                         LUZ=// LIGHT · SISTEMA=schedule/osc/wall/program out · SAÍDA=audio reativo/monitor/saída -->
+                         FONTES=camera/NDI/video/kinect/tracking · CAMADAS=layers/matrix/mapping/FX ·
+                         LUZ=// LIGHT · SISTEMA=schedule+OSC (automação/protocolos) ·
+                         SAÍDA=áudio reativo/monitor/transform + WALL + PROGRAM OUT (tudo de saída) -->
                     <Border Grid.Row="0" Padding="10,4" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1">
                         <StackPanel>
                             <TextBlock Text="Painel de controles" Style="{StaticResource Lbl}" Margin="0,0,0,4"/>
@@ -1160,11 +1161,11 @@
                                 <TextBlock Text="LUZ" FontSize="12" FontWeight="Bold"/>
                             </Button>
                             <Button x:Name="TabSistemaBtn" Style="{StaticResource SegBtn}" Padding="6,1" Margin="0,0,3,0"
-                                    Click="InspectorTab_Click" Tag="sistema" ToolTip="Sistema: schedule, OSC, video wall e program out">
+                                    Click="InspectorTab_Click" Tag="sistema" ToolTip="Sistema: agendador de cenas e ponte OSC">
                                 <TextBlock Text="SISTEMA" FontSize="12" FontWeight="Bold"/>
                             </Button>
                             <Button x:Name="TabSaidaBtn" Style="{StaticResource SegBtn}" Padding="6,1"
-                                    Click="InspectorTab_Click" Tag="saida" ToolTip="Saída: áudio reativo, monitor out e saída/projetor">
+                                    Click="InspectorTab_Click" Tag="saida" ToolTip="Saída: áudio reativo, monitor out, saída/projetor, video wall e program out">
                                 <TextBlock Text="SAÍDA" FontSize="12" FontWeight="Bold"/>
                             </Button>
                             </StackPanel>
@@ -1651,45 +1652,6 @@
                                                Style="{StaticResource Mono}" FontSize="12" Foreground="{StaticResource Faint}" Margin="0,2,0,0" TextWrapping="Wrap"/>
                                 </StackPanel>
                             </Expander>
-                            <Expander x:Name="WallSectionExp" ToolTip="Video wall: divide a saída em uma grade de telas" IsExpanded="False" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1" Padding="0">
-                                <Expander.Header>
-                                    <DockPanel Margin="12,4,12,0">
-                                        <TextBlock Text="// WALL" Style="{StaticResource Lbl}"/>
-                                        <TextBlock x:Name="WallInfoText" Text="off" Style="{StaticResource Mono}" FontSize="12"
-                                                   Foreground="{StaticResource Faint}" HorizontalAlignment="Right"/>
-                                    </DockPanel>
-                                </Expander.Header>
-                                <StackPanel x:Name="WallCellsPanel" Margin="8,4,8,2"/>
-                            </Expander>
-                            <Expander x:Name="ProgramOutSectionExp" ToolTip="Saída de programa/projetor: posição, escala e corte do frame final" IsExpanded="False" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1" Padding="0">
-                                <Expander.Header>
-                                    <DockPanel Margin="12,4,12,0">
-                                        <TextBlock Text="// PROGRAM OUT" Style="{StaticResource Lbl}"/>
-                                        <TextBlock x:Name="ProgramOutInfoText" Text="off" Style="{StaticResource Mono}" FontSize="12"
-                                                   Foreground="{StaticResource Faint}" HorizontalAlignment="Right"/>
-                                    </DockPanel>
-                                </Expander.Header>
-                                <StackPanel Margin="12,4,12,8">
-                            <StackPanel Orientation="Horizontal" Margin="8,5,8,6">
-                                <Button x:Name="ProgramOutBtn" Style="{StaticResource SegBtn}" Padding="8,2" Margin="0,0,6,0"
-                                        Click="ProgramOutBtn_Click"
-                                        ToolTip="Saída limpa dedicada (Resolume-style): janela fullscreen sem UI/cursor no display escolhido, renderizada na resolução do programa — independente do tamanho da janela de controle">
-                                    <TextBlock x:Name="ProgramOutBtnText" Text="OUT" FontSize="12" FontWeight="Bold"/>
-                                </Button>
-                                <ComboBox x:Name="ProgramOutScreenCombo" Width="180" FontSize="12" Margin="0,0,6,0"
-                                          VerticalAlignment="Center" SelectionChanged="ProgramOutScreen_SelectionChanged"
-                                          ToolTip="Display de destino do program out"/>
-                                <ComboBox x:Name="ProgramOutResCombo" Width="88" FontSize="12" VerticalAlignment="Center"
-                                          SelectionChanged="ProgramOutRes_SelectionChanged"
-                                          ToolTip="Resolução de render do programa — Full HD / QHD / UHD; 'native' usa a resolução do display de destino">
-                                    <ComboBoxItem Content="native" Tag="0x0" IsSelected="True"/>
-                                    <ComboBoxItem Content="HD 1080p" Tag="1920x1080"/>
-                                    <ComboBoxItem Content="QHD 1440p" Tag="2560x1440"/>
-                                    <ComboBoxItem Content="UHD 4K" Tag="3840x2160"/>
-                                </ComboBox>
-                            </StackPanel>
-                                </StackPanel>
-                            </Expander>
                             </StackPanel>
                             <StackPanel x:Name="TabPanelMapa">
                             <!-- CLIPS · DECK (Resolume-style): grade de slots das
@@ -2162,6 +2124,49 @@
                                     <TextBlock Text="RESET" FontFamily="Consolas" FontSize="12" FontWeight="Bold"
                                                Foreground="{StaticResource Muted}"/>
                                 </Button>
+                                </StackPanel>
+                            </Expander>
+                            <!-- WALL + PROGRAM OUT moram aqui (não em SISTEMA):
+                                 a aba SAÍDA concentra tudo que é saída —
+                                 áudio monitor, transform do projetor, wall
+                                 e program out. SISTEMA fica com schedule+OSC. -->
+                            <Expander x:Name="WallSectionExp" ToolTip="Video wall: divide a saída em uma grade de telas" IsExpanded="False" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1" Padding="0">
+                                <Expander.Header>
+                                    <DockPanel Margin="12,4,12,0">
+                                        <TextBlock Text="// WALL" Style="{StaticResource Lbl}"/>
+                                        <TextBlock x:Name="WallInfoText" Text="off" Style="{StaticResource Mono}" FontSize="12"
+                                                   Foreground="{StaticResource Faint}" HorizontalAlignment="Right"/>
+                                    </DockPanel>
+                                </Expander.Header>
+                                <StackPanel x:Name="WallCellsPanel" Margin="8,4,8,2"/>
+                            </Expander>
+                            <Expander x:Name="ProgramOutSectionExp" ToolTip="Saída de programa/projetor: posição, escala e corte do frame final" IsExpanded="False" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1" Padding="0">
+                                <Expander.Header>
+                                    <DockPanel Margin="12,4,12,0">
+                                        <TextBlock Text="// PROGRAM OUT" Style="{StaticResource Lbl}"/>
+                                        <TextBlock x:Name="ProgramOutInfoText" Text="off" Style="{StaticResource Mono}" FontSize="12"
+                                                   Foreground="{StaticResource Faint}" HorizontalAlignment="Right"/>
+                                    </DockPanel>
+                                </Expander.Header>
+                                <StackPanel Margin="12,4,12,8">
+                            <StackPanel Orientation="Horizontal" Margin="8,5,8,6">
+                                <Button x:Name="ProgramOutBtn" Style="{StaticResource SegBtn}" Padding="8,2" Margin="0,0,6,0"
+                                        Click="ProgramOutBtn_Click"
+                                        ToolTip="Saída limpa dedicada (Resolume-style): janela fullscreen sem UI/cursor no display escolhido, renderizada na resolução do programa — independente do tamanho da janela de controle">
+                                    <TextBlock x:Name="ProgramOutBtnText" Text="OUT" FontSize="12" FontWeight="Bold"/>
+                                </Button>
+                                <ComboBox x:Name="ProgramOutScreenCombo" Width="180" FontSize="12" Margin="0,0,6,0"
+                                          VerticalAlignment="Center" SelectionChanged="ProgramOutScreen_SelectionChanged"
+                                          ToolTip="Display de destino do program out"/>
+                                <ComboBox x:Name="ProgramOutResCombo" Width="88" FontSize="12" VerticalAlignment="Center"
+                                          SelectionChanged="ProgramOutRes_SelectionChanged"
+                                          ToolTip="Resolução de render do programa — Full HD / QHD / UHD; 'native' usa a resolução do display de destino">
+                                    <ComboBoxItem Content="native" Tag="0x0" IsSelected="True"/>
+                                    <ComboBoxItem Content="HD 1080p" Tag="1920x1080"/>
+                                    <ComboBoxItem Content="QHD 1440p" Tag="2560x1440"/>
+                                    <ComboBoxItem Content="UHD 4K" Tag="3840x2160"/>
+                                </ComboBox>
+                            </StackPanel>
                                 </StackPanel>
                             </Expander>
                             </StackPanel>
