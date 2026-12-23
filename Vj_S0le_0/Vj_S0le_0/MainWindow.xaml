@@ -2004,6 +2004,37 @@
                                 <Border Height="6" Background="#14202C" CornerRadius="1">
                                     <Border x:Name="BandHighFill" HorizontalAlignment="Left" Width="0" Background="{StaticResource Acc}" CornerRadius="1"/>
                                 </Border>
+                                <TextBlock Text="GANHO VISUAL POR BANDA (so afeta os visuais — audio de saida intacto)"
+                                           FontSize="11" Foreground="{StaticResource Faint}" Margin="0,8,0,2"/>
+                                <Grid Margin="0,0,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Margin="0,0,4,0">
+                                        <DockPanel>
+                                            <TextBlock Text="GAIN LOW" FontSize="12" Foreground="{StaticResource Faint}"/>
+                                            <TextBlock x:Name="AudioBandLowText" Text="0dB" Style="{StaticResource Mono}" FontSize="12" HorizontalAlignment="Right"/>
+                                        </DockPanel>
+                                        <Slider x:Name="AudioBandLowSlider" Style="{StaticResource ThinSlider}" Minimum="-15" Maximum="15"
+                                                TickFrequency="1" IsSnapToTickEnabled="False" Value="0" ValueChanged="AudioBandLow_ValueChanged" ToolTip="Ganho visual da banda LOW (20-250 Hz): amplifica o que os shaders/medidores veem. Nao altera o audio de saida nem a captacao"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Margin="4,0">
+                                        <DockPanel>
+                                            <TextBlock Text="GAIN MID" FontSize="12" Foreground="{StaticResource Faint}"/>
+                                            <TextBlock x:Name="AudioBandMidText" Text="0dB" Style="{StaticResource Mono}" FontSize="12" HorizontalAlignment="Right"/>
+                                        </DockPanel>
+                                        <Slider x:Name="AudioBandMidSlider" Style="{StaticResource ThinSlider}" Minimum="-15" Maximum="15"
+                                                TickFrequency="1" IsSnapToTickEnabled="False" Value="0" ValueChanged="AudioBandMid_ValueChanged" ToolTip="Ganho visual da banda MID (250-2000 Hz): amplifica o que os shaders/medidores veem. Nao altera o audio de saida nem a captacao"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Margin="4,0,0,0">
+                                        <DockPanel>
+                                            <TextBlock Text="GAIN HI" FontSize="12" Foreground="{StaticResource Faint}"/>
+                                            <TextBlock x:Name="AudioBandHiText" Text="0dB" Style="{StaticResource Mono}" FontSize="12" HorizontalAlignment="Right"/>
+                                        </DockPanel>
+                                        <Slider x:Name="AudioBandHiSlider" Style="{StaticResource ThinSlider}" Minimum="-15" Maximum="15"
+                                                TickFrequency="1" IsSnapToTickEnabled="False" Value="0" ValueChanged="AudioBandHi_ValueChanged" ToolTip="Ganho visual da banda HI (2-8 kHz): amplifica o que os shaders/medidores veem. Nao altera o audio de saida nem a captacao"/>
+                                    </StackPanel>
+                                </Grid>
                                 <Grid Margin="0,8,0,0">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
@@ -2054,35 +2085,8 @@
                                 </DockPanel>
                                 <Slider x:Name="AudioOutVolSlider" Style="{StaticResource ThinSlider}" Minimum="0" Maximum="125"
                                         Value="80" ValueChanged="AudioOutVol_ValueChanged" ToolTip="Volume do monitor de áudio (saída local). Não afeta o áudio do vídeo na saída de programa"/>
-                                <Grid Margin="0,6,0,0">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
-                                    </Grid.ColumnDefinitions>
-                                    <StackPanel Grid.Column="0" Margin="0,0,4,0">
-                                        <DockPanel>
-                                            <TextBlock Text="LOW (graves)" FontSize="12" Foreground="{StaticResource Faint}"/>
-                                            <TextBlock x:Name="AudioEqLowText" Text="0dB" Style="{StaticResource Mono}" FontSize="12" HorizontalAlignment="Right"/>
-                                        </DockPanel>
-                                        <Slider x:Name="AudioEqLowSlider" Style="{StaticResource ThinSlider}" Minimum="-15" Maximum="15"
-                                                TickFrequency="1" IsSnapToTickEnabled="False" Value="0" ValueChanged="AudioEqLow_ValueChanged" ToolTip="EQ monitor: ganho de graves (Low)"/>
-                                    </StackPanel>
-                                    <StackPanel Grid.Column="1" Margin="4,0">
-                                        <DockPanel>
-                                            <TextBlock Text="MID (medios)" FontSize="12" Foreground="{StaticResource Faint}"/>
-                                            <TextBlock x:Name="AudioEqMidText" Text="0dB" Style="{StaticResource Mono}" FontSize="12" HorizontalAlignment="Right"/>
-                                        </DockPanel>
-                                        <Slider x:Name="AudioEqMidSlider" Style="{StaticResource ThinSlider}" Minimum="-15" Maximum="15"
-                                                TickFrequency="1" IsSnapToTickEnabled="False" Value="0" ValueChanged="AudioEqMid_ValueChanged" ToolTip="EQ monitor: ganho de médios (Mid)"/>
-                                    </StackPanel>
-                                    <StackPanel Grid.Column="2" Margin="4,0,0,0">
-                                        <DockPanel>
-                                            <TextBlock Text="HI (agudos)" FontSize="12" Foreground="{StaticResource Faint}"/>
-                                            <TextBlock x:Name="AudioEqHiText" Text="0dB" Style="{StaticResource Mono}" FontSize="12" HorizontalAlignment="Right"/>
-                                        </DockPanel>
-                                        <Slider x:Name="AudioEqHiSlider" Style="{StaticResource ThinSlider}" Minimum="-15" Maximum="15"
-                                                TickFrequency="1" IsSnapToTickEnabled="False" Value="0" ValueChanged="AudioEqHi_ValueChanged" ToolTip="EQ monitor: ganho de agudos (High)"/>
-                                    </StackPanel>
-                                </Grid>
+                                <TextBlock Text="Sem EQ na saida — o monitor e' transparente; o ganho por banda fica em GANHO VISUAL acima."
+                                           FontSize="11" Foreground="{StaticResource Faint}" Margin="0,6,0,0" TextWrapping="Wrap"/>
                                     </StackPanel>
                                 </Expander>
                             </StackPanel>

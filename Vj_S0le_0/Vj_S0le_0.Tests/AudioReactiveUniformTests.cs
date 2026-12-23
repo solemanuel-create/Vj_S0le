@@ -1,5 +1,6 @@
 using System;
 using Vj_S0le_0.Audio;
+using System.IO;
 using Xunit;
 
 namespace Vj_S0le_0.Tests;
@@ -301,5 +302,63 @@ public class AudioReactiveUniformTests
         Assert.Equal(0.99f, r.symmetry, 2);
         Assert.Equal(0.99f, r.scale, 2);
         Assert.Equal(0.5f,  r.speed);
+    }
+
+    // ---------- Ganho visual por banda (2026-12-23) ----------
+
+    [Fact]
+    public void DbToGain_ZeroDb_Is_Unity()
+        => Assert.Equal(1f, AudioReactiveUniforms.DbToGain(0f), 3);
+
+    [Fact]
+    public void DbToGain_Plus6Db_Roughly_Doubles()
+        => Assert.Equal(2f, AudioReactiveUniforms.DbToGain(6f), 1);
+
+    [Fact]
+    public void DbToGain_Minus6Db_Roughly_Halves()
+        => Assert.Equal(0.5f, AudioReactiveUniforms.DbToGain(-6f), 1);
+
+    [Fact]
+    public void DbToGain_Clamps_At_Bounds()
+    {
+        // +/-15 dB do slider nao pode gerar ganho infinito nem zero —
+        // faixa util [0.1, 8] cobre com folga.
+        Assert.True(AudioReactiveUniforms.DbToGain(-60f) >= 0.1f);
+        Assert.True(AudioReactiveUniforms.DbToGain(60f) <= 8f);
+        Assert.Equal(0.1f, AudioReactiveUniforms.DbToGain(-60f), 3);
+        Assert.Equal(8f, AudioReactiveUniforms.DbToGain(60f), 3);
+    }
+
+    [Fact]
+    public void AudioOutput_Chain_Has_No_EQ_Biquads()
+    {
+        // Regressao 2026-12-23: o EQ de 3 bandas do monitor coloria o audio
+        // que o artista ja' tinha ecualizado na mesa — a saida deve ser
+        // bit-transparent (so resample + volume).
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null && !File.Exists(Path.Combine(dir.FullName, "Vj_S0le_0.slnx")))
+            dir = dir.Parent;
+        Assert.NotNull(dir);
+        var cs = File.ReadAllText(Path.Combine(dir.FullName,
+            "Vj_S0le_0", "Audio", "AudioOutputDevice.cs"));
+        Assert.DoesNotContain("Biquad", cs);
+        Assert.DoesNotContain("EqLowDb", cs);
+        Assert.DoesNotContain("SetLowShelf", cs);
+    }
+
+    [Fact]
+    public void AudioModule_Applies_BandGains_To_Visual_Bands()
+    {
+        // Os sliders LOW/MID/HI (Audio.Band*Db) precisam chegar ao _bands
+        // que alimenta u_audio_* — o ganho e' aplicado no AudioModule.
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null && !File.Exists(Path.Combine(dir.FullName, "Vj_S0le_0.slnx")))
+            dir = dir.Parent;
+        Assert.NotNull(dir);
+        var cs = File.ReadAllText(Path.Combine(dir.FullName,
+            "Vj_S0le_0", "Audio", "AudioModule.cs"));
+        Assert.Contains("DbToGain((float)au.BandLowDb)", cs);
+        Assert.Contains("DbToGain((float)au.BandMidDb)", cs);
+        Assert.Contains("DbToGain((float)au.BandHighDb)", cs);
     }
 }

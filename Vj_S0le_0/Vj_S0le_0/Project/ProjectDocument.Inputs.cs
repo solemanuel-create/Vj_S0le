@@ -193,13 +193,15 @@ public sealed class AudioSettings
     [JsonPropertyName("output_volume")]
     public double OutputVolume { get; set; } = 0.8;
 
-    /// <summary>EQ 3 bandas da saida em dB (-15..+15): low-shelf 200 Hz,
-    /// peaking 1 kHz, high-shelf 4 kHz (biquads RBJ).</summary>
-    [JsonPropertyName("eq_low_db")]
-    public double EqLowDb { get; set; }
-    [JsonPropertyName("eq_mid_db")]
-    public double EqMidDb { get; set; }
-    [JsonPropertyName("eq_hi_db")]
-    public double EqHiDb { get; set; }
+    /// <summary>Ganho visual da banda LOW (20-250 Hz) em dB (-15..+15).
+    /// Escala o nivel da banda que alimenta os visuais (u_audio_*, medidores)
+    /// — NAO toca o audio de saida nem a captura. Substitui o antigo EQ de
+    /// monitor (eq_*_db): a saida e' bit-transparent desde 2026-12-23.</summary>
+    [JsonPropertyName("band_low_db")]
+    public double BandLowDb { get; set; }
+    [JsonPropertyName("band_mid_db")]
+    public double BandMidDb { get; set; }
+    [JsonPropertyName("band_high_db")]
+    public double BandHighDb { get; set; }
 }
 

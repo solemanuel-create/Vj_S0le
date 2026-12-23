@@ -342,6 +342,16 @@ public sealed class AudioModule : IModule
         for (var i = 0; i < _bands.Length; i++)
             _bands[i] = Math.Clamp(_bands[i] * AudioReactiveUniforms.CalibrationTrim[i], 0f, 1f);
 
+        // Ganho visual por banda (2026-12-23): sliders LOW/MID/HI do painel
+        // SAIDA agora escalam o nivel que os visuais veem — a captura e a
+        // saida de audio seguem intocadas (o EQ de monitor foi removido).
+        // Aplicado depois do trim de palco para que +dB realmente suba a
+        // banda acima do calibrado; clamp final evita saturacao dura.
+        var au = Settings;
+        _bands[0] = Math.Clamp(_bands[0] * AudioReactiveUniforms.DbToGain((float)au.BandLowDb), 0f, 1f);
+        _bands[1] = Math.Clamp(_bands[1] * AudioReactiveUniforms.DbToGain((float)au.BandMidDb), 0f, 1f);
+        _bands[2] = Math.Clamp(_bands[2] * AudioReactiveUniforms.DbToGain((float)au.BandHighDb), 0f, 1f);
+
         // Auto-range das bandas (depois do gate: e' o valor que o shader ve)
         // e fase de compasso (so com BPM confiavel).
         UpdateBandRanges();

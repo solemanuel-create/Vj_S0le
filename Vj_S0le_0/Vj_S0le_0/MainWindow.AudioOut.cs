@@ -66,9 +66,8 @@ public partial class MainWindow
         o.SetBackend(s.OutputDriver ?? "wasapi");
         o.SetDevice(s.OutputDevice ?? "");
         o.Volume = (float)s.OutputVolume;
-        o.EqLowDb = (float)s.EqLowDb;
-        o.EqMidDb = (float)s.EqMidDb;
-        o.EqHiDb = (float)s.EqHiDb;
+        // Sem EQ no monitor: saida e' bit-transparent. Os sliders LOW/MID/HI
+        // sao ganho visual de banda (Audio.Band*Db) — aplicados no AudioModule.
     }
 
     private string CurrentAudioBackend =>
@@ -147,24 +146,26 @@ public partial class MainWindow
         AudioOut.Volume = (float)(AudioOutVolSlider.Value / 100.0);
     }
 
-    private void AudioEqLow_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
-        => AudioEqChanged("eq_low_db", AudioEqLowSlider, AudioEqLowText, v => AudioOut.EqLowDb = v);
-    private void AudioEqMid_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
-        => AudioEqChanged("eq_mid_db", AudioEqMidSlider, AudioEqMidText, v => AudioOut.EqMidDb = v);
-    private void AudioEqHi_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
-        => AudioEqChanged("eq_hi_db", AudioEqHiSlider, AudioEqHiText, v => AudioOut.EqHiDb = v);
+    private void AudioBandLow_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        => AudioBandChanged("band_low_db", AudioBandLowSlider, AudioBandLowText);
+    private void AudioBandMid_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        => AudioBandChanged("band_mid_db", AudioBandMidSlider, AudioBandMidText);
+    private void AudioBandHi_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        => AudioBandChanged("band_high_db", AudioBandHiSlider, AudioBandHiText);
 
-    private void AudioEqChanged(string field, Slider slider, TextBlock? text, Action<float> apply)
+    /// <summary>Sliders de ganho visual por banda: persistem em
+    /// Audio.Band*Db e o AudioModule aplica no nivel das bandas a cada
+    /// frame — a saida de audio nao e' tocada.</summary>
+    private void AudioBandChanged(string field, Slider slider, TextBlock? text)
     {
         if (_syncingAudioUi || _project == null || slider == null) return;
         var v = (float)slider.Value;
         var s = _project.Current.Audio;
-        if (field == "eq_low_db") s.EqLowDb = v;
-        else if (field == "eq_mid_db") s.EqMidDb = v;
-        else s.EqHiDb = v;
+        if (field == "band_low_db") s.BandLowDb = v;
+        else if (field == "band_mid_db") s.BandMidDb = v;
+        else s.BandHighDb = v;
         if (text != null) text.Text = $"{v:+0;-0;0}dB";
-        _project.MarkDirty("audio-out");
-        apply(v);
+        _project.MarkDirty("audio-band");
     }
 
     private bool _syncingAudioUi;
@@ -217,9 +218,9 @@ public partial class MainWindow
                     AudioOutVolSlider.Value = Math.Clamp(ps.OutputVolume * 100.0, 0, 125);
                     if (AudioOutVolText != null) AudioOutVolText.Text = $"{AudioOutVolSlider.Value:F0}%";
                 }
-                SetEqSlider(AudioEqLowSlider, AudioEqLowText, ps.EqLowDb);
-                SetEqSlider(AudioEqMidSlider, AudioEqMidText, ps.EqMidDb);
-                SetEqSlider(AudioEqHiSlider, AudioEqHiText, ps.EqHiDb);
+                SetEqSlider(AudioBandLowSlider, AudioBandLowText, ps.BandLowDb);
+                SetEqSlider(AudioBandMidSlider, AudioBandMidText, ps.BandMidDb);
+                SetEqSlider(AudioBandHiSlider, AudioBandHiText, ps.BandHighDb);
             }
             finally { _syncingAudioUi = false; }
             ApplyAudioOutputSettings();

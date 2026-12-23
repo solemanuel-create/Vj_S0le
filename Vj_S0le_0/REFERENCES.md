@@ -2172,3 +2172,13 @@ Pesquisa para a decisão "shader `.fs` como efeito de layer" (pendência do ROAD
 | **MediaPipe TouchDesigner** | GitHub | Exemplo de pipeline de webcam → landmarks → controles visuais, incluindo calibração da faixa de coordenadas; confirma a arquitetura de captura única e saída de landmarks. | https://github.com/LucieMrc/MediaPipe_TD_EN |
 
 **Aplicação:** o hand tracking deste projeto também usa captura única: o app abre a HD User Facing e publica frames para o sidecar via memória compartilhada. A causa verificada aqui está depois da captura: selecionar `hand: osc` apenas abre OSC In, mas não inicia o sidecar Python; sem ele o status ficava em `waiting`. A interface agora explica como iniciar o detector e diferencia a ausência inicial de dados de um fluxo OSC interrompido. Não foi possível validar landmarks neste laptop enquanto o runtime Python estava ausente.
+
+### Complemento 2026-12-23 (ganho visual por banda × EQ de monitor — separação análise/saída)
+
+| Fonte | Tipo | O que foi observado | Link |
+|---|---|---|---|
+| **Resolume Forum — "Increase audio FFT gain & multiple external audio inputs" (Rene/Tecno`)** | Fórum | Pedido idêntico ao do usuário: "EQ no clip afeta o master output — e isso não deveria acontecer". Workaround da comunidade = EQ no clip só para o FFT, mas a solução correta é ganho dedicado no caminho de **análise**, separado da saída. | https://resolume.com/forum/viewtopic.php?t=9884 |
+| **Resolume manual — Audio Preferences / Parameter Animation** | Doc oficial | "External FFT Input — you can boost the gain if the signal is coming too low" é preferência de **análise**, independente do audio output; e o "Gain" por parâmetro (L/M/H + fall) é o controle de sensibilidade visual por banda. | https://resolume.com/support/en/preferences |
+| **TouchDesigner — AudioReactiveVisuals workflow / TDAudioAnalysis (JonathanDCohen)** | Comunidade/GitHub | Pipeline padrão: ganho/trim na etapa de **análise** (Analyze CHOP + bandas), EQ (Audio Band EQ / MEqualizer) só existe como insert na cadeia de áudio quando o artista quer timbre — nunca como controle reativo. | https://github.com/JonathanDCohen/TDAudioAnalysis |
+
+**Decisão aplicada:** os sliders LOW/MID/HI saíram da cadeia de saída (`AudioOutputDevice` perdeu os biquads RBJ — monitor agora é resample+volume, bit-transparent) e viraram `audio.band_*_db` → `AudioModule` multiplica `_bands` por `DbToGain(dB)` após o trim de palco, antes do auto-range — mesmo ponto onde `CalibrationTrim` já atuava, então todos os consumidores (`u_audio_*`, medidores, generativos) veem o mesmo nível.

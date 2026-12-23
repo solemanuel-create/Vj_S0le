@@ -18,6 +18,14 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - Medir FPS e latência do point cloud 3D colorido/depth com Kinect v1 físico antes/depois; confirmar alinhamento de cor, preenchimento nas bordas e comportamento do fallback SDK. Avaliar VBO streaming só com perfil OpenGL real e medição comparativa.
 - Validar `--kinect pointcloud3d-test` visualmente no OpenGL real sem sensor e, com Kinect conectado, selecionar `Point Cloud 3D` para confirmar contagem crescente no painel e comparar cor/depth.
 
+### 2026-12-23 — `[IA-devin]` EQ de monitor → ganho visual de banda (LOW/MID/HI)
+
+- **Pedido:** sliders LOW/MID/HI da aba SAÍDA coloriam o áudio já ecualizado na mesa/interface — deviam afetar só os visuais; shaders "não reagiam à guitarra".
+- **Decisão (pesquisa em REFERENCES.md — Resolume separa FFT gain da saída; fórum registra a queixa idêntica):** `AudioOutputDevice` perdeu os biquads RBJ (saída = resample+volume, bit-transparent); settings `audio.eq_*_db` → `audio.band_*_db`; `AudioModule` aplica `DbToGain(dB)` sobre `_bands` após `CalibrationTrim`; sliders movidos p/ "AUDIO REATIVO" como GAIN LOW/MID/HI.
+- **Guitarra:** fundamental ~80-400 Hz cai em LOW/MID, atenuadas pelo CalibrationTrim (0.12×/0.48×) — GAIN LOW/MID positivo compensa sem tocar o áudio.
+- **Verificação:** build Debug+Release 0/0, suíte **390/390** Debug (+6 testes). Pendente: validação visual do usuário.
+- **Coexistência:** `[IA-codex]` tem WIP **não commitado** em `KinectBridge/main.cpp`, `RenderModule.PointCloud.cs`, `KinectPointCloudContractTests.cs` (rework grade fixa + mesh + modo 11) — não tocar; commit `[IA-devin]` incluiu só os arquivos de áudio/UI.
+
 ### 2026-12-22 — `[IA-codex]` Otimização point cloud Kinect
 
 - **Mudanças:** coordenadas color por frame via Kinect SDK (fallback pixel), registros em buffer pré-alocado, sem cópia C# do pacote exato e leitura atômica buffer+contagem pelo renderer.

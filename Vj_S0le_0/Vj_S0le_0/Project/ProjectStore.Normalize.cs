@@ -242,9 +242,9 @@ public sealed partial class ProjectStore
 
         var au = doc.Audio;
         au.OutputVolume = ClampV("audio.output_volume", au.OutputVolume, 0.0, 1.25, 0.8);
-        au.EqLowDb = ClampV("audio.eq_low_db", au.EqLowDb, -15.0, 15.0, 0.0);
-        au.EqMidDb = ClampV("audio.eq_mid_db", au.EqMidDb, -15.0, 15.0, 0.0);
-        au.EqHiDb = ClampV("audio.eq_hi_db", au.EqHiDb, -15.0, 15.0, 0.0);
+        au.BandLowDb = ClampV("audio.band_low_db", au.BandLowDb, -15.0, 15.0, 0.0);
+        au.BandMidDb = ClampV("audio.band_mid_db", au.BandMidDb, -15.0, 15.0, 0.0);
+        au.BandHighDb = ClampV("audio.band_high_db", au.BandHighDb, -15.0, 15.0, 0.0);
         tr.Smoothing = ClampV("tracking.smoothing", tr.Smoothing, 0.0, 0.95, 0.35);
         tr.MidiChannel = Math.Clamp(tr.MidiChannel, -1, 15);
         var trSource = (tr.Source ?? "").Trim().ToLowerInvariant();

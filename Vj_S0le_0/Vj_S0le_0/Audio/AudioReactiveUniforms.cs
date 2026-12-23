@@ -64,6 +64,13 @@ public static class AudioReactiveUniforms
     public static float BoostHigh(float x)
         => Math.Clamp(MathF.Pow(Math.Clamp(x, 0f, 1f), 0.6f) * 1.5f, 0f, 1f);
 
+    /// <summary>Ganho visual por banda em dB -> multiplicador linear.
+    /// Sliders da UI vao de -15..+15 dB; clamp em [0.1, 8] evita ganho
+    /// infinito/zero e mantem a resposta dos shaders util em qualquer
+    /// posicao. 0 dB = unity (default dos projetos).</summary>
+    public static float DbToGain(float db)
+        => Math.Clamp(MathF.Pow(10f, db / 20f), 0.1f, 8f);
+
     /// <summary>
     /// Lightweight 3-uniform version (sym/scale/speed only). Kept for the
     /// few callers that don't need the extended contract; <see cref="ComputeAll"/>

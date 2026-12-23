@@ -2413,3 +2413,19 @@ Renderizar uma imagem estática de 160×90 por shader em FBO compartilhado, com 
 **Trade-off:** sem player-index, o fallback pode incluir objetos próximos do performer na faixa de profundidade selecionada; continua preferível a ocultar todo o corpo. RGB e IR não podem ser simultâneos no Kinect v1. A onda é espacial/temporal no shader, não uma simulação física nem um buffer de partículas persistente; mantém baixo custo e a silhueta estável.
 
 **Validação física (2026-12-22):** uma pessoa sentada diante do Kinect apareceu nos frames RGB e depth. Os streams RGB/depth/rawdepth/IR e PointCloud RGB/depth/IR produziram pacotes. Skeleton reportou `seen=0` em ~6 s, mas após 20 s registrou 143 frames rastreados. Em 25 s, `pointcloud3d` emitiu 614 pacotes; a contagem caiu de 19.111 no primeiro para 9.680 no último, indicando ativação da máscara. A projeção XYZ do pacote final mostrou a pessoa isolada. A causa observada foi avaliar antes do aquecimento (~20 s), não falha de captura. Falta apenas smoke visual na interface do aplicativo.
+
+## 2026-12-23 — LOW/MID/HI da aba SAÍDA viram ganho visual de banda (EQ de monitor removido)
+
+**Contexto:** o usuário reportou que os sliders LOW(graves)/MID/HIGH da aba SAÍDA "alteram a equalização das entradas que chegam de outro equipamento que já está ecualizado" — mic, guitarra e interface saíam coloridos pelo monitor. O pedido: a opção é para os **visuais** captarem mais cada frequência, sem tocar o som.
+
+**Pesquisa (REFERENCES.md):** Resolume separa "External FFT Input gain" (análise) do audio output — e o fórum registra exatamente a queixa do usuário ("EQ no clip afeta o master — não deveria"); TouchDesigner coloca ganho/trim no caminho do Analyze CHOP, com EQ só como insert de timbre.
+
+**Decisão:** (a) `AudioOutputDevice` perde a cadeia de biquads RBJ inteira — saída monitorada = resample linear + volume, bit-transparent; (b) os sliders passam a escrever `audio.band_low_db`/`band_mid_db`/`band_high_db` (renomeados de `eq_*_db` — sem migração, defaults 0 dB); (c) `AudioModule.Update` aplica `DbToGain(dB)` (=10^(dB/20), clamp [0.1,8]) sobre `_bands` depois do `CalibrationTrim` e antes do auto-range — posição idêntica ao trim de palco, então `u_audio_low/mid/high`, `u_audio_symmetry/scale/speed`, `u_audio_burst/hue`, medidores e generativos veem a banda boostada; (d) UI: sliders movidos do expander "MONITOR OUT" para a seção "AUDIO REATIVO (niveis)" como "GAIN LOW/MID/HI" com tooltip explícito "só afeta os visuais".
+
+**Alternativas rejeitadas:** (a) EQ só no tap de análise (filtrar PCM antes do FFT) — custo de 3 biquads por amostra para um resultado que o ganho de banda já dá, e filtragem muda a fase/correlação dos onsets; (b) manter EQ no monitor como opção — o usuário foi explícito que não deve existir; (c) ganho por banda dentro do `ComputeAll` — deixaria medidores/log-bands fora do boost e criaria duas verdades sobre "o nível da banda".
+
+**Trade-offs:** `_bands` boostadas alimentam também `NormalizeBand`/auto-range — um ganho constante é absorvido pelo `_bandHi` em regime, então `u_audio_*_n` (normalizados) não refletem o boost; os uniforms absolutos (`sym/scale/speed`, `u_audio_low/mid/high`) refletem — é o comportamento desejado ("capta mais" = mais energia absoluta). Sliders negativos agora atenuam bandas (útil para isolar agudos/graves). Projetos com `eq_*_db` salvos perdem os valores — eram EQ sônico, não visual.
+
+**Consequências:** `AudioReactiveUniformTests` +6 (DbToGain, contrato "output sem biquad", banda ganha no módulo). Sobre a queixa "shaders não reagem à guitarra": o ganho visual é o controle que faltava — guitarra fundamental ~80-400 Hz cai em LOW/MID, que o `CalibrationTrim` atenua forte (0.12×/0.48×); com GAIN LOW/MID positivo o artista compensa sem tocar o áudio.
+
+**Status:** Aceito — pendente validação visual do usuário (slider → shader reagindo à guitarra).
