@@ -92,6 +92,20 @@ public class InspectorTabContractTests
     }
 
     [Fact]
+    public void Piano_Has_Own_Always_Visible_Strip_Outside_Status_Block()
+    {
+        var xaml = Xaml;
+        var piano = xaml.IndexOf("x:Name=\"PianoSectionExp\"", StringComparison.Ordinal);
+        var status = xaml.IndexOf("// STATUS DO SISTEMA", StringComparison.Ordinal);
+        Assert.True(piano >= 0 && status >= 0);
+        // Piano é uma FONTE de input (câmera→notas), não leitura de módulo:
+        // vive na própria faixa sempre visível, acima do bloco de status.
+        Assert.True(piano < status, "PianoSectionExp deve aparecer antes do bloco // STATUS DO SISTEMA");
+        var statusBlock = xaml.Substring(status, xaml.IndexOf("</Border>", status, StringComparison.Ordinal) - status);
+        Assert.DoesNotContain("PianoSectionExp", statusBlock);
+    }
+
+    [Fact]
     public void Tab_Visibility_Map_Covers_All_Panels()
     {
         var code = File.ReadAllText(RepoFile("MainWindow.Inspector.cs"));

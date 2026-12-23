@@ -4,6 +4,10 @@ Historico de mudancas no formato Keep a Changelog.
 
 ## [Unreleased]
 
+### Changed
+
+- **Piano por câmera sai do bloco de status e ganha faixa própria (`[IA-devin]`, 2026-12-23):** `PianoSectionExp` (fonte de input câmera→notas) estava embutido no `// STATUS DO SISTEMA`, misturado entre `MidiText` e `AudioText` — status do sistema passou a conter um painel de controle, incoerente com o rótulo. O expander agora vive em `Border` próprio `Grid.Row=2` do inspector, sempre visível em qualquer aba (é ferramenta de performance, acessível sob pressão), e o bloco de status ficou só com leituras de módulo (GL/MIDI/áudio/shader/generativo/cinema). Sem mudança de comportamento: `x:Name`s, handlers, auto-expand por transição e workspaces intactos. Novo teste `Piano_Has_Own_Always_Visible_Strip_Outside_Status_Block` em `InspectorTabContractTests`.
+
 ### Fixed
 
 - **Áudio ficava mudo para sempre se o app abrisse antes do dispositivo enumerar (`[IA-devin]`, 2026-12-23):** após reboot inesperado do laptop, o app abriu com o Studio 24c ainda enumerando no waveIn — `No input device (count=5)` uma vez e o `AudioModule` permanecia `unavailable` até reiniciar o app (log da sessão: `rms=0,000`, `blocks=0`, nenhum onset — shaders "sem reação" mesmo com a guitarra ligada). `AudioModule.Update` agora tenta `OpenDevice()` a cada 5 s enquanto `Enabled && !DeviceOpen && !_smokeSource` (mesmo padrão do `KinectModule.TryStart`); o warn "No input device" é throttled a 1×/30 s para o retry não inundar o log. `FindDeviceIndex` já fazia match por `Contains`, então assim que o endpoint aparece o device certo abre sozinho.

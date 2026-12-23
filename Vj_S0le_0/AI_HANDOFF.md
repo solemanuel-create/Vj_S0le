@@ -18,6 +18,13 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - Medir FPS e latência do point cloud 3D colorido/depth com Kinect v1 físico antes/depois; confirmar alinhamento de cor, preenchimento nas bordas e comportamento do fallback SDK. Avaliar VBO streaming só com perfil OpenGL real e medição comparativa.
 - Validar `--kinect pointcloud3d-test` visualmente no OpenGL real sem sensor e, com Kinect conectado, selecionar `Point Cloud 3D` para confirmar contagem crescente no painel e comparar cor/depth.
 
+### 2026-12-23 — `[IA-devin]` Piano por câmera fora do bloco de status
+
+- **Pedido:** continuar a organização coerente da interface (auditoria do chrome/inspector após menus e abas).
+- **Achado:** `PianoSectionExp` — fonte de input câmera→notas — estava dentro do `// STATUS DO SISTEMA`, entre `MidiText` e `AudioText`; o bloco de "status" continha um painel de controle.
+- **Mudança:** expander movido para `Border` próprio em `Grid.Row=2` do inspector (sempre visível, fora das abas — é ferramenta de performance); status ficou só com TextBlocks de módulo. XAML-only, zero mudança de comportamento.
+- **Verificação:** build Debug+Release 0/0, suíte **411/411** (+1 `InspectorTabContractTests`).
+
 ### 2026-12-23 — `[IA-devin]` EQ de monitor → ganho visual de banda (LOW/MID/HI)
 
 - **Pedido:** sliders LOW/MID/HI da aba SAÍDA coloriam o áudio já ecualizado na mesa/interface — deviam afetar só os visuais; shaders "não reagiam à guitarra".
