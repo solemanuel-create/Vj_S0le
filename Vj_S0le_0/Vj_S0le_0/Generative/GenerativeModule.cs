@@ -611,9 +611,14 @@ void main(){
   float pulseRing = smoothstep(pw, 0.0, prd) * k_energy();
   col += vec3(0.4, 0.7, 1.0) * pulseRing * 0.15;
 
-  // piso de energia p/ nunca morrer em silencio + vinheta
+  // piso de energia p/ nunca morrer em silencio
   col *= 0.78 + 0.32 * clamp(A() + k_energy() * 0.4, 0.0, 1.4);
-  col *= 1.0 - smoothstep(0.9, 1.7, length(p0)) * 0.4;
+  // vinheta: queda suave e longa (max ~18%, fora do centro de interesse)
+  // + filete luminoso na borda — profundidade sem o corte circular duro
+  // que o artista reprovou (era smoothstep(0.9,1.7)*0.4).
+  float edgeD = length(p0);
+  col *= 1.0 - smoothstep(1.05, 1.95, edgeD) * 0.18;
+  col += ramp(hue + 0.45, 0.6) * smoothstep(1.10, 1.80, edgeD) * (0.04 + R(u_audio_high) * 0.05);
   gl_FragColor = vec4(clamp(col, 0.0, 1.0), u_alpha);
   gl_FragColor.rgb = applyInputReactivity(gl_FragColor.rgb, gl_FragCoord.xy / u_resolution);
 }";
