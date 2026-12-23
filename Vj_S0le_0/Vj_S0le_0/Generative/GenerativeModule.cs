@@ -881,10 +881,6 @@ void main(){
   float belly = smoothstep(0.02,-0.30,q.y)*smoothstep(0.62,0.25,abs(q.x));
   frogCol = mix(frogCol, vec3(0.72,1.0,0.55), belly*0.55);
   col = mix(col, frogCol, fill);
-  // pintas Moche (polka dots) no dorso/corpo
-  vec2 dg = q*vec2(8.5,6.5); vec2 df = abs(fract(dg)-0.5);
-  float dotm = smoothstep(0.17,0.11,length(df)) * fill * smoothstep(0.12,-0.05,q.y);
-  col = mix(col, vec3(0.10,0.05,0.16), dotm*0.85);
   // bandas estriadas das coxas dobradas
   float thighZone = smoothstep(0.30,0.42,abs(q.x))*smoothstep(0.15,-0.05,q.y)*smoothstep(-0.45,-0.30,q.y);
   float thighStripe = step(0.5,fract((q.y+0.20)*7.0 + abs(q.x)*2.0)) * thighZone * fill;
