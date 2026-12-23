@@ -9,7 +9,7 @@ using Vj_S0le_0.Project;
 namespace Vj_S0le_0;
 
 /// <summary>
-/// I7 fatia 8 — abas contextuais do inspector (I1), menu Configuracoes,
+/// I7 fatia 8 — abas contextuais do inspector (I1), menu Dispositivos,
 /// ApplyProjectToRuntime e chip de fingerprint. Extraido de
 /// MainWindow.xaml.cs sem mudanca de logica (partial class).
 /// _inspectorTabLive/_inspectorTabMapping sao compartilhados com
@@ -18,7 +18,7 @@ namespace Vj_S0le_0;
 /// </summary>
 public partial class MainWindow
 {
-    // ---- Menu Configuracoes: abre/foca o painel certo (drivers/hardware/protocolos) ----
+    // ---- Menu Dispositivos: abre/foca o painel certo (drivers/hardware/protocolos) ----
 
     /// <summary>
     /// Abas contextuais do inspector (I1): alternam a visibilidade dos grupos

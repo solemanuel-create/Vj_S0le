@@ -1211,3 +1211,12 @@ Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
 - **Causa 1:** `if (enabled && !IsExpanded) IsExpanded = true` dentro de refreshes periódicos (`RefreshConsoleUi` ~1 s, tick GL por frame) em 7 seções — WALL/PIANO/KINECT/LIGHT/OSC/program-out/SCHEDULE. Com o módulo ligado era impossível recolher. **Fix:** `AutoExpandSectionOnce` — expande só na transição off→on; estado do usuário persiste.
 - **Causa 2:** `GenParamsBox.Visibility` escrita por `GlDraw` (só `g.Enabled`) e `RefreshGenerativePanel` (`g.Enabled || shaderOn`) — condições divergentes → abre/fecha sozinho com shader on/gen off. **Fix:** mesma condição nos dois lados.
 - **Verificado:** suíte **401/401** Debug+Release, build Release 0/0. `ExpanderAutoExpandContractTests` (4).
+
+### 2026-12-23 — `[IA-devin]` Reorganização da barra de menus (UI)
+
+- **Pedido:** "aprimorar a interface sem estragar nada — menus confusos e bagunçados".
+- **Pesquisa:** REFERENCES.md — convenção VJ separa conteúdo/efeitos/saída (Resolume vocabulary/layouts, sistema TouchDesigner do monoton).
+- **Antes:** Opções (gaveta: REC+fullscreen+testcard+wall+qualidade+mídia) e Configurações (status drivers + painéis de entrada + saídas Program Out/NDI out).
+- **Depois:** Arquivo · **Saída** (REC, tela cheia, test card, wall, program out, NDI out, qualidade▸, mídia▸) · **Dispositivos** (drivers, áudio, câmera, kinect, protocolos▸) · **Efeitos** (+ "Só vídeo (V)") · **Ajuda**.
+- **Cuidados:** handlers intactos (só XAML reparented); `SyncOptionsMenu` varre `MainMenuBar` (checkmarks não podem depender de um único menu-pai); ajuda/tooltips/doc-comments atualizados.
+- **Verificado:** suíte **406/406** Debug+Release, build Release 0/0. `MenuStructureContractTests` (5).

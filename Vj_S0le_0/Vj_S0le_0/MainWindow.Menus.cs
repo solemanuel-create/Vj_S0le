@@ -13,8 +13,9 @@ namespace Vj_S0le_0;
 
 /// <summary>
 /// I7 fatia 7 — chrome de menus: menu bar, devices overlay, ajuda guiada,
-/// menu Opcoes (supersampling/media aspect/fullscreen/record/test card) e
-/// Configuracoes. Extraido de MainWindow.xaml.cs sem mudanca de logica
+/// menu Saída (supersampling/media aspect/fullscreen/record/test card/
+/// wall/program out/NDI out) e Dispositivos (drivers/hardware/protocolos).
+/// Extraido de MainWindow.xaml.cs sem mudanca de logica
 /// (partial class). _devicesPopulating migrou junto (uso exclusivo).
 /// </summary>
 public partial class MainWindow
@@ -153,16 +154,19 @@ public partial class MainWindow
 
     private void DmxHelpMenu_Click(object sender, RoutedEventArgs e) => ShowHelp(HelpSecDmx);
 
-    // ---- Opções menu: supersampling, media aspect, monitor size, devices ----
+    // ---- Menu Saída: supersampling, media aspect, fullscreen, record, test card, wall, program/NDI out ----
 
     private void OptionsMenu_SubmenuOpened(object sender, RoutedEventArgs e) => SyncOptionsMenu();
 
     private void SyncOptionsMenu()
     {
-        if (OptionsMenuRoot == null) return;
+        if (MainMenuBar == null) return;
         var scale = _render?.RenderScale ?? 1f;
         var mode = _render?.MediaMode ?? Vj_S0le_0.Render.MediaFillMode.Fill;
-        foreach (var item in OptionsMenuRoot.Items.OfType<MenuItem>())
+        // Varre a barra inteira (não só um menu): os itens com Tag scale:/
+        // media:/out: podem estar em qualquer menu depois da reorganização
+        // Opções→Saída/Dispositivos — SyncOptionItem ignora os demais Tags.
+        foreach (var item in MainMenuBar.Items.OfType<MenuItem>())
             SyncOptionItem(item, scale, mode);
     }
 

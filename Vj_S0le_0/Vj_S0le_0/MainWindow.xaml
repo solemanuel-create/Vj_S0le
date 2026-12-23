@@ -296,7 +296,7 @@
     </Window.Resources>
 
     <DockPanel>
-    <Menu DockPanel.Dock="Top" Background="{StaticResource Panel}" Foreground="{StaticResource Text}"
+    <Menu x:Name="MainMenuBar" DockPanel.Dock="Top" Background="{StaticResource Panel}" Foreground="{StaticResource Text}"
           Padding="6,0" FontSize="12" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1">
         <MenuItem Header="Arquivo" ToolTip="Projeto: novo, abrir, salvar, reverter">
             <MenuItem Header="Novo projeto" Click="NewProjectBtn_Click" ToolTip="Cria um novo projeto vazio"/>
@@ -308,11 +308,19 @@
             <Separator/>
             <MenuItem Header="Sair" Click="ExitMenu_Click" ToolTip="Fecha o Vj_S0le_0"/>
         </MenuItem>
-        <MenuItem x:Name="OptionsMenuRoot" Header="Opcoes" ToolTip="Opções de saída: gravação REC, tela cheia, test card, video wall e qualidade de render" SubmenuOpened="OptionsMenu_SubmenuOpened">
-            <MenuItem Header="REC - Gravar saida (Ctrl+R)" IsCheckable="True" Tag="out:record" Click="OptRecord_Click" ToolTip="Inicia/para gravação da saída (FFmpeg). Atalho: Ctrl+R"/>
+        <!-- SAÍDA: tudo que determina o frame final que sai do app —
+             gravação, tela cheia, calibração, telas/projetor, NDI e a
+             apresentação (qualidade/media fit). Regra de organização:
+             ação de saída primeiro, painéis de configuração depois,
+             preferências de render por último. -->
+        <MenuItem Header="Saída" ToolTip="Tudo que vai para a tela/projetor/rede: gravação, tela cheia, video wall, program out, NDI e qualidade" SubmenuOpened="OptionsMenu_SubmenuOpened">
+            <MenuItem Header="REC - Gravar saída (Ctrl+R)" IsCheckable="True" Tag="out:record" Click="OptRecord_Click" ToolTip="Inicia/para gravação da saída (FFmpeg). Atalho: Ctrl+R"/>
             <MenuItem Header="Tela cheia na saída (F11)" Click="OptFullscreen_Click" ToolTip="Alterna tela cheia na saída de programa (F11)"/>
             <MenuItem Header="Carta de teste / test card (T)" IsCheckable="True" Tag="out:testcard" Click="OptTestCard_Click" ToolTip="Mostra carta de teste na saída (T) para calibrar projetor"/>
+            <Separator/>
             <MenuItem x:Name="FxWallItem" Header="Ajustes do Video Wall e saídas…" Tag="wall" Click="FxToggle_Click" ToolTip="Escolher tela, fontes e shaders"/>
+            <MenuItem Header="Program Out / projetor…" Click="CfgProgramOut_Click" ToolTip="Posição, escala e corte do frame final no projetor"/>
+            <MenuItem Header="Saída NDI (rede)…" Click="DevNdiOut_Click" ToolTip="Envia a saída como fonte NDI pela rede"/>
             <Separator/>
             <MenuItem Header="Qualidade de render" SubmenuOpened="OptionsMenu_SubmenuOpened" ToolTip="Supersampling do render (1x = nativo, maior = mais nítido e mais GPU)">
                 <MenuItem Header="Supersampling 1x (nativo)" IsCheckable="True" Tag="scale:1" Click="OptScale_Click" ToolTip="Render em resolução nativa (menor custo de GPU)"/>
@@ -320,35 +328,37 @@
                 <MenuItem Header="Supersampling 2x" IsCheckable="True" Tag="scale:2" Click="OptScale_Click" ToolTip="Render 2x (nítido, maior custo de GPU)"/>
                 <MenuItem Header="Supersampling 4x (max)" IsCheckable="True" Tag="scale:4" Click="OptScale_Click" ToolTip="Render 4x (máxima nitidez, alto custo de GPU)"/>
             </MenuItem>
-            <MenuItem Header="Midia (ajuste no quadro)" SubmenuOpened="OptionsMenu_SubmenuOpened" ToolTip="Como a mídia se ajusta ao quadro (fill/fit/...)">
+            <MenuItem Header="Mídia (ajuste no quadro)" SubmenuOpened="OptionsMenu_SubmenuOpened" ToolTip="Como a mídia se ajusta ao quadro (fill/fit/…)">
                 <MenuItem Header="Preencher tela (Fill, corta bordas)" IsCheckable="True" Tag="media:fill" Click="OptMediaMode_Click" ToolTip="Fill: preenche a tela cortando bordas se necessário"/>
                 <MenuItem Header="Ajustar inteiro (Fit, sem cortar)" IsCheckable="True" Tag="media:fit" Click="OptMediaMode_Click" ToolTip="Fit: mostra a mídia inteira sem cortar (pode sobrar borda)"/>
             </MenuItem>
         </MenuItem>
-        <MenuItem Header="Configuracoes" SubmenuOpened="OptionsMenu_SubmenuOpened" ToolTip="Abre painéis de drivers, hardware e protocolos">
-            <MenuItem Header="Drivers e hardware (audio / video / MIDI / NDI)..." Click="DevicesMenu_Click" ToolTip="Resumo/status de drivers e hardware detectados"/>
+        <!-- DISPOSITIVOS: entradas de hardware e protocolos de controle —
+             status geral primeiro, depois áudio/vídeo/Kinect e por fim
+             MIDI/OSC/DMX. Saídas (NDI out, program out) ficam em Saída. -->
+        <MenuItem Header="Dispositivos" ToolTip="Drivers, entradas de hardware (áudio, câmera, Kinect) e protocolos de controle (MIDI, OSC, DMX)">
+            <MenuItem Header="Drivers e hardware (áudio / vídeo / MIDI / NDI)…" Click="DevicesMenu_Click" ToolTip="Resumo/status de drivers e hardware detectados"/>
             <Separator/>
-            <MenuItem Header="Audio e captura (abrir painel)" Click="CfgAudio_Click" ToolTip="Abre painel de áudio/captura"/>
-            <MenuItem Header="Camera / sensores (abrir painel)" Click="CfgCamera_Click" ToolTip="Foca o painel de câmera/sensores"/>
-            <MenuItem Header="Kinect (abrir painel)" Click="CfgKinect_Click" ToolTip="Foca o painel do Kinect"/>
+            <MenuItem Header="Áudio e captura…" Click="CfgAudio_Click" ToolTip="Abre painel de áudio/captura"/>
+            <MenuItem Header="Câmera / sensores…" Click="CfgCamera_Click" ToolTip="Foca o painel de câmera/sensores"/>
+            <MenuItem Header="Kinect…" Click="CfgKinect_Click" ToolTip="Foca o painel do Kinect"/>
             <Separator/>
-            <MenuItem Header="Protocolos e controle" ToolTip="MIDI, OSC, DMX e NDI">
+            <MenuItem Header="Protocolos e controle" ToolTip="MIDI, OSC e DMX/iluminação">
                 <MenuItem Header="MIDI / learn (Ctrl+M / mapa)" Click="CfgMidi_Click" ToolTip="Abre mapeamento MIDI/learn (Ctrl+M)"/>
-                <MenuItem Header="OSC (abrir painel)" Click="CfgOsc_Click" ToolTip="Foca o painel OSC"/>
-                <MenuItem Header="DMX / Iluminacao (SL3000, Lumikit Pro2 RDM, QLC/GrandMA...)..." Click="CfgLight_Click" ToolTip="Abre configuração DMX/iluminação"/>
-                <MenuItem Header="NDI output (rede)" Click="DevNdiOut_Click" ToolTip="Configura saída NDI pela rede"/>
+                <MenuItem Header="OSC…" Click="CfgOsc_Click" ToolTip="Foca o painel OSC"/>
+                <MenuItem Header="DMX / Iluminação (SL3000, Lumikit Pro2 RDM, QLC/GrandMA…)…" Click="CfgLight_Click" ToolTip="Abre configuração DMX/iluminação"/>
             </MenuItem>
-            <Separator/>
-            <MenuItem Header="Program Out / projetor (abrir painel)" Click="CfgProgramOut_Click" ToolTip="Foca painel da saída de programa/projetor"/>
         </MenuItem>
-        <MenuItem Header="Efeitos" SubmenuOpened="EffectsMenu_SubmenuOpened" ToolTip="Shader/FX e generativo">
+        <MenuItem Header="Efeitos" SubmenuOpened="EffectsMenu_SubmenuOpened" ToolTip="Shader/FX, generativo e modos visuais globais">
             <MenuItem Header="Biblioteca de shaders…" Click="ShaderLibrary_Click" ToolTip="Ver miniaturas e escolher o shader global"/>
             <MenuItem x:Name="FxShaderItem" Header="Shader (arquivo GLSL/ISF)" IsCheckable="True" Tag="shader" Click="FxToggle_Click" ToolTip="Aplica um shader GLSL/ISF (arquivo externo) sobre a composição inteira"/>
             <MenuItem x:Name="FxGenItem" Header="Generativo (visual reativo)" IsCheckable="True" Tag="generative" Click="FxToggle_Click" ToolTip="Liga o visual generativo reativo (áudio/sinais) sobre a composição inteira"/>
+            <Separator/>
+            <MenuItem Header="Só vídeo — composição crua (V)" Click="VideoOnlyBtn_Click" ToolTip="Desliga shader e generativo para ver a composição crua; aperte de novo (ou tecla V) para religar"/>
         </MenuItem>
         <MenuItem Header="Ajuda" ToolTip="Guia rápido, atalhos e sobre">
-            <MenuItem Header="Como funciona (guia rapido)" Click="HelpMenu_Click" ToolTip="Guia rápido de uso do Vj_S0le_0"/>
-            <MenuItem Header="Iluminacao DMX (guia)" Click="DmxHelpMenu_Click" ToolTip="Guia de iluminação DMX (endereços, perfis, dicas)"/>
+            <MenuItem Header="Como funciona (guia rápido)" Click="HelpMenu_Click" ToolTip="Guia rápido de uso do Vj_S0le_0"/>
+            <MenuItem Header="Iluminação DMX (guia)" Click="DmxHelpMenu_Click" ToolTip="Guia de iluminação DMX (endereços, perfis, dicas)"/>
             <MenuItem Header="Tela cheia e Video Wall" Click="WallHelpMenu_Click" ToolTip="Passo a passo para o projetor e o splitter"/>
             <MenuItem Header="Atalhos de teclado" Click="ShortcutsMenu_Click" ToolTip="Lista de atalhos de teclado"/>
             <MenuItem Header="Sobre o Vj_S0le_0" Click="AboutMenu_Click" ToolTip="Versão e informações do projeto"/>
@@ -1810,7 +1820,7 @@
                                     </DockPanel>
                                     <ComboBox x:Name="LayerFitCombo" FontSize="12" Margin="0,0,0,4"
                                               SelectionChanged="LayerFitCombo_SelectionChanged"
-                                              ToolTip="Como a fonte preenche o rect desta layer: FIT = letterbox (aspecto preservado, barras), COVER = preenche cortando overflow, STRETCH = estica ignorando aspecto. AUTO herda o modo global (Opções → Mídia)."/>
+                                              ToolTip="Como a fonte preenche o rect desta layer: FIT = letterbox (aspecto preservado, barras), COVER = preenche cortando overflow, STRETCH = estica ignorando aspecto. AUTO herda o modo global (Saída → Mídia)."/>
                                     <DockPanel Margin="0,6,0,2">
                                         <TextBlock Text="LAYER RECT" Style="{StaticResource Mono}" FontSize="12" Foreground="{StaticResource Faint}"/>
                                         <TextBlock x:Name="LayerRectText" Text="--" Style="{StaticResource Mono}" FontSize="12" HorizontalAlignment="Right"/>
@@ -2390,7 +2400,7 @@
                             <Run Text="3) Compor: "/><Run Text="selecione a layer no inspector e ajuste opacidade, posição e efeitos. O PREVIEW só confirma: edite sempre a cena ativa."/><LineBreak/>
                             <Run Text="4) Ver no projetor: "/><Run Text="Tela cheia abre a saída escolhida. F11 ou Esc na saída volta ao console."/><LineBreak/>
                             <Run Text="5) Trocar o look: "/><Run Text="use o DECK (01-09) ou a MATRIX. CUT/FADE/WIPE definem a transição e o slider, a duração."/><LineBreak/>
-                            <Run Text="6) Gravar: "/><Run Text="Opções → REC (Ctrl+R) grava a COMPOSITION em MP4."/>
+                            <Run Text="6) Gravar: "/><Run Text="Saída → REC (Ctrl+R) grava a COMPOSITION em MP4."/>
                         </TextBlock>
 
                         <TextBlock x:Name="HelpSecLayout" Text="2. COMO LER A TELA" Style="{StaticResource Lbl}" Margin="0,4,0,2" Foreground="{StaticResource Acc}"/>
@@ -2404,8 +2414,8 @@
                         <TextBlock x:Name="HelpSecMenus" Text="3. MENUS (onde fica cada coisa)" Style="{StaticResource Lbl}" Margin="0,4,0,2" Foreground="{StaticResource Acc}"/>
                         <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="12" Margin="0,0,0,8">
                             <Run Text="Arquivo  "/><Run Text="Novo, Abrir, Salvar, Salvar como, Reverter (volta ao salvo em disco)."/><LineBreak/>
-                            <Run Text="Opções  "/><Run Text="REC/gravar, Tela cheia, Test card, Vídeo Wall e ajustes de render/mídia (qualidade e Fill/Fit)."/><LineBreak/>
-                            <Run Text="Configurações  "/><Run Text="drivers e hardware num lugar só: áudio (entrada/monitor/driver WASAPI/MME/ASIO), câmera/sensores, Kinect, protocolos (MIDI learn, OSC, DMX/Art-Net/sACN/Serial, NDI) e Program Out/projetor."/><LineBreak/>
+                            <Run Text="Saída  "/><Run Text="tudo que vai para a tela/rede: REC/gravar, Tela cheia, Test card, Video Wall, Program Out, saída NDI e ajustes de render/mídia (qualidade e Fill/Fit)."/><LineBreak/>
+                            <Run Text="Dispositivos  "/><Run Text="drivers e hardware num lugar só: áudio (entrada/monitor/driver WASAPI/MME), câmera/sensores, Kinect e protocolos (MIDI learn, OSC, DMX/Art-Net/sACN/Serial)."/><LineBreak/>
                             <Run Text="Efeitos  "/><Run Text="liga/desliga Shader e Generativo (módulos opcionais; desligados ficam neutros/pass-through)."/><LineBreak/>
                             <Run Text="Ajuda  "/><Run Text="abre este guia; 'Atalhos' salta para a seção de teclas e 'DMX' salta para a seção de iluminação."/>
                         </TextBlock>
@@ -2423,7 +2433,7 @@
                             <Run Text="PREVIEW / CONSOLE  "/><Run Text="cópia da COMPOSITION para conferir. Não é uma cena separada: se os dois monitores divergirem, é bug."/><LineBreak/>
                             <Run Text="Programa · saída ao vivo  "/><Run Text="layers + efeitos + mapeamento. É este frame que o projetor, a gravação e o NDI recebem."/><LineBreak/>
                             <Run Text="Tela cheia  "/><Run Text="ou F11 alterna a saída. Wall 2×2 ou W alterna o mosaico. Ajustes escolhe a tela e os shaders."/><LineBreak/>
-                            <Run Text="Program Out  "/><Run Text="saída limpa dedicada num display (Configurações → Program Out). Confira sempre no monitor COMPOSITION."/>
+                            <Run Text="Program Out  "/><Run Text="saída limpa dedicada num display (Saída → Program Out). Confira sempre no monitor COMPOSITION."/>
                         </TextBlock>
 
                         <TextBlock x:Name="HelpSecWall" Text="5A. TELA CHEIA E VIDEO WALL 2×2" Style="{StaticResource Lbl}" Margin="0,4,0,2" Foreground="{StaticResource Acc}"/>
@@ -2450,13 +2460,13 @@
                             <Run Text="Ordem  "/><Run Text="L01 é o fundo; as layers seguintes são pintadas por cima (a última fica na frente). Z-order move frente/trás."/><LineBreak/>
                             <Run Text="Escopo  "/><Run Text="opacidade de LAYER não é a mesma de CLIP: o slider da lista controla a layer inteira na cena ativa."/><LineBreak/>
                             <Run Text="Fontes  "/><Run Text="Câmera / NDI / Kinect viram layers na cena ativa (Kinect: um modo por vez, limite do SDK v1)."/><LineBreak/>
-                            <Run Text="MIDI/OSC  "/><Run Text="em Configurações → Protocolos. MIDI learn: Ctrl+M (mapa) ou L (opacidade da layer 0)."/>
+                            <Run Text="MIDI/OSC  "/><Run Text="em Dispositivos → Protocolos e controle. MIDI learn: Ctrl+M (mapa) ou L (opacidade da layer 0)."/>
                         </TextBlock>
 
                         <TextBlock x:Name="HelpSecDmx" Text="8. ILUMINAÇÃO DMX (separada do vídeo)" Style="{StaticResource Lbl}" Margin="0,4,0,2" Foreground="{StaticResource Acc}"/>
                         <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="12" Margin="0,0,0,8">
                             <Run Text="DMX acende lanternas/par LEDs. É um domínio SEPARADO do vídeo: compartilham só as entradas (áudio/sensores); a luz nunca escreve no estado dos shaders nem troca a saída do projetor."/><LineBreak/>
-                            <Run Text="Interface  "/><Run Text="Configurações → DMX / Iluminação: SL3000 = serial USB (COM, 250k), Lumikit Pro2 RDM = Art-Net pela rede (IP do aparelho), Art-Net/sACN = consoles (QLC+, GrandMA)."/><LineBreak/>
+                            <Run Text="Interface  "/><Run Text="Dispositivos → DMX / Iluminação: SL3000 = serial USB (COM, 250k), Lumikit Pro2 RDM = Art-Net pela rede (IP do aparelho), Art-Net/sACN = consoles (QLC+, GrandMA)."/><LineBreak/>
                             <Run Text="Fixture  "/><Run Text="cada ParLED tem um ENDERECO DMX inicial (o dip-switch do aparelho). Canais seguintes = funcoes (Dim, R, G, B, W, efeitos)."/><LineBreak/>
                             <Run Text="Patch  "/><Run Text="liga um canal DMX a uma FONTE: audio.low (grave), audio.mid (medio), audio.high (agudo), audio.slow (nivel geral ritmico), const (fixo) etc. Varias fontes no mesmo canal = mistura (combine=add)."/><LineBreak/>
                             <Run Text="Zonas  "/><Run Text="LOW ~20-250 Hz, MID ~250-2000 Hz, HI ~2000-8000 Hz — medidos pelo LightingBandAnalyzer (analise propria da luz, nao mistura com as bandas dos shaders)."/><LineBreak/>

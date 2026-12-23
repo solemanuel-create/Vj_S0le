@@ -2182,3 +2182,12 @@ Pesquisa para a decisão "shader `.fs` como efeito de layer" (pendência do ROAD
 | **TouchDesigner — AudioReactiveVisuals workflow / TDAudioAnalysis (JonathanDCohen)** | Comunidade/GitHub | Pipeline padrão: ganho/trim na etapa de **análise** (Analyze CHOP + bandas), EQ (Audio Band EQ / MEqualizer) só existe como insert na cadeia de áudio quando o artista quer timbre — nunca como controle reativo. | https://github.com/JonathanDCohen/TDAudioAnalysis |
 
 **Decisão aplicada:** os sliders LOW/MID/HI saíram da cadeia de saída (`AudioOutputDevice` perdeu os biquads RBJ — monitor agora é resample+volume, bit-transparent) e viraram `audio.band_*_db` → `AudioModule` multiplica `_bands` por `DbToGain(dB)` após o trim de palco, antes do auto-range — mesmo ponto onde `CalibrationTrim` já atuava, então todos os consumidores (`u_audio_*`, medidores, generativos) veem o mesmo nível.
+
+### Complemento 2026-12-23 (reorganização da barra de menus — convenção VJ)
+
+| Fonte | Tipo | O que foi observado | Link |
+|---|---|---|---|
+| **Resolume manual/support — Vocabulary, Layouts, Decks** | Doc oficial | Vocabulário separa Clip/Layer/Group/Composition/Deck/Effect; painéis são escondíveis (View menu) e customizáveis; a organização mental é por FUNÇÃO (conteúdo × efeitos × saída), não por tipo de hardware. Decks = "record bag" organizado por contexto de uso. | https://resolume.com/support/en/vocabulary · https://resolume.com/support/en/layouts |
+| **monoton / Haruma Tasaki — "Screen layout and MIDI controller mapping of my current VJ system"** | Comunidade VJ | Sistema VJ próprio (TouchDesigner): esquerda = material visual, direita = efeitos, topo = status/controles de saída — separação conteúdo/efeitos/saída como convenção de layout. | https://monotonmusic.com/articles/vj-system-layout-2025-12/en/ |
+
+**Decisão aplicada:** barra de menus reorganizada de 5 grupos "gaveta" (Opções misturava REC+wall+qualidade; Configurações misturava status+painéis+saídas) para 5 grupos por função: **Arquivo** (projeto), **Saída** (tudo que determina o frame final: REC, tela cheia, test card, wall, program out, NDI out, qualidade, mídia fit), **Dispositivos** (entradas de hardware e protocolos: drivers, áudio, câmera, Kinect, MIDI/OSC/DMX), **Efeitos** (shader/generativo/só-vídeo), **Ajuda**. Nenhum handler mudou — só reparenting no XAML. `SyncOptionsMenu` passou a varrer `MainMenuBar` inteira (antes iterava `OptionsMenuRoot` — itens movidos de menu perderiam o check de scale:/media:/out:). Overlay de ajuda atualizado com os novos nomes.
