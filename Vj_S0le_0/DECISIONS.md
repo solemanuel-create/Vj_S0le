@@ -2429,3 +2429,18 @@ Renderizar uma imagem estática de 160×90 por shader em FBO compartilhado, com 
 **Consequências:** `AudioReactiveUniformTests` +6 (DbToGain, contrato "output sem biquad", banda ganha no módulo). Sobre a queixa "shaders não reagem à guitarra": o ganho visual é o controle que faltava — guitarra fundamental ~80-400 Hz cai em LOW/MID, que o `CalibrationTrim` atenua forte (0.12×/0.48×); com GAIN LOW/MID positivo o artista compensa sem tocar o áudio.
 
 **Status:** Aceito — pendente validação visual do usuário (slider → shader reagindo à guitarra).
+
+## 2026-12-23 — Modo `precolombian` vira rã botânica Moche com chakana dissolvente
+
+**Contexto:** o artista pediu para trocar o visual do modo generativo `precolombian` ("G") por uma **rã em estilo pré-colombiano** (referência Instagram — bloqueada por login; substituída por pesquisa em acervos: British Museum, The Met, McClelland/Arqueologia Iberoamericana), com paleta melhorada e a **cruz chakana misturada com equilíbrio e elegância "para se dissolver com a rã"**.
+
+**Decisão:** reescrita do `PrecolombianSource` (GLSL #version 120, zero mudança de renderer/uniforms):
+- **Hero SDF `frogDist`** — sapo botânico Moche: corpo elíptico largo, 2 olhos esbugalados, coxas dobradas, pés; `smin` une as partes organicamente; `breath` (0..1, derivado de MID+beat+kinect) infla o corpo — o sapo "respira" com a música.
+- **Chakana dissolvente** — em vez de traço sobreposto (design anterior), a chakana é desenhada **atrás e 30% maior** que a silhueta e sofre dupla atenuação: oclusão pela rã (`frogOcc`) + erosão `fbm` guiada por LOW+movimento+kinect. O resultado é o traço se desfazendo na borda do animal — leitura "chakana → rã" em vez de duas figuras disputando.
+- **Iconografia Moche aplicada:** pintas no dorso, bandas estriadas nas coxas, crista dorsal em 3 degraus (stepped fret andino), boca larga com dentição em ticks, pupila + glint reagindo a HI/kinect.
+- **Paleta:** `andean()` com ink/cream mais profundos + jade `frogJade` no dorso; serpent mantido como fauna de fundo a peso 0.35 e ocluído pela rã (não compete).
+- **Reatividade por banda:** LOW = cor/fundação + dissolve da chakana; MID = respiração/ondas da boca; HI = brilho dos olhos/glints; beat/kinect = glow e presença.
+
+**Alternativas rejeitadas:** (a) morph SDF rã→chakana (técnica iq/Shadertoy já usada no `nasca-zigzag`/hand-tracking) — o artista pediu *dissolver*, não *transicionar*; morph trocaria a silhueta em vez de integrar as duas figuras; (b) chakana como textura do dorso — literal demais, quebraria a leitura do animal; (c) manter serpent em peso cheio — duas figuras hero competiriam.
+
+**Consequências:** aliases (`moche`, `chakana`, `andean`…) e uniforms intactos; labels de UI "Pré-colombiano" → "Rã Andina" (LayerEffectCatalog + PlaybackPanels). Smoke `--smoke-generative`: `compile ok mode=precolombian`, probe `nonblack=100% lit=2294/2304`. Pendente: validação estética do artista ao vivo.

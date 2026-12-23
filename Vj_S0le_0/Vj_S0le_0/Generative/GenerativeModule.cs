@@ -739,6 +739,16 @@ void main(){
   gl_FragColor.rgb = applyInputReactivity(gl_FragColor.rgb, gl_FragCoord.xy / u_resolution);
 }";
 
+    // RÃ PRÉ-COLUMBIANA (2026-12-23, [IA-devin]) — hero = sapo botânico
+    // Moche (550-800 d.C.): olhos esbugalados, boca larga estriada, pintas,
+    // coxa dobrada com bandas e crista dorsal em degraus andinos. A cruz
+    // CHAKANA fica ATRÁS da silhueta e se dissolve nela por erosão fbm +
+    // oclusão — equilíbrio/elegância em vez de sobreposição. Paleta slip
+    // enriquecida (creme/terracota/ocre/turquesa + jade). Reatividade:
+    // respiração no corpo (MID+beat+kinect), olhos no HI, bandas da boca
+    // no LOW, dissolução da chakana segue LOW+movimento.
+    // Referências: British Museum Am1920,0212.3 (botanical frog), Met 316720,
+    // McClelland "The Moche Botanical Frog" (AI 10:30-42).
     private const string PrecolombianSource = @"#version 120
 " + CommonUniforms + @"
 float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
@@ -746,9 +756,11 @@ float noise(vec2 p){ vec2 i=floor(p); vec2 f=fract(p); vec2 u=f*f*(3.0-2.0*f);
   return mix(mix(hash(i),hash(i+vec2(1,0)),u.x), mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),u.x), u.y); }
 float fbm(vec2 p){ float v=0.0; float a=0.5; for(int i=0;i<5;i++){ v+=a*noise(p); p=p*2.03+vec2(17.3,9.1); a*=0.55; } return v; }
 float sdBox(vec2 p, vec2 b){ vec2 d=abs(p)-b; return length(max(d,0.0))+min(max(d.x,d.y),0.0); }
+float sdEllipse(vec2 p, vec2 r){ vec2 k=p/r; return (length(k)-1.0)*min(r.x,r.y); }
+float smin(float a, float b, float k){ float h=clamp(0.5+0.5*(b-a)/k,0.0,1.0); return mix(b,a,h)-k*h*(1.0-h); }
 vec3 andean(float i){
-  vec3 ink=vec3(0.055,0.045,0.035); vec3 cream=vec3(0.90,0.84,0.66); vec3 terra=vec3(0.62,0.22,0.09);
-  vec3 red=vec3(0.42,0.07,0.05); vec3 ochre=vec3(0.80,0.55,0.18); vec3 turq=vec3(0.13,0.50,0.52); vec3 maya=vec3(0.10,0.30,0.58);
+  vec3 ink=vec3(0.045,0.038,0.030); vec3 cream=vec3(0.93,0.86,0.66); vec3 terra=vec3(0.58,0.20,0.08);
+  vec3 red=vec3(0.46,0.08,0.05); vec3 ochre=vec3(0.82,0.56,0.18); vec3 turq=vec3(0.12,0.48,0.52); vec3 maya=vec3(0.09,0.28,0.56);
   float x = fract(i + u_color*0.25);
   vec3 col = mix(ink, red, smoothstep(0.0,0.18,x));
   col = mix(col, terra, smoothstep(0.18,0.38,x));
@@ -787,13 +799,42 @@ float entoptic(vec2 p,float t){ vec2 c=vec2(u_kinect_cx*0.45,u_kinect_cy*0.40); 
 float serpent(vec2 p,float t){ float y=-0.42+0.10*sin(t*0.5+u_seed*0.2);
   float wave=sin(p.x*6.0+t*0.9)*0.055*(0.5+R(u_audio_mid)*2.0 + R(u_kinect_motion)*1.2);
   float d=abs(p.y-y-wave); float hx=0.80; float head=abs(p.y-y)*0.6+abs(p.x-hx); return min(d,head); }
+// ---- SDF da rã (sapo botânico Moche): corpo largo + olhos + coxas
+// dobradas + pés; `breath` (0..1) infla levemente o corpo inteiro.
+float frogDist(vec2 q, float breath){
+  float b = 1.0 + breath*0.025;
+  float body  = sdEllipse(q - vec2(0.0,-0.02), vec2(0.60,0.40)*b);
+  float eyeL  = length(q - vec2(-0.28,0.30)) - 0.145*b;
+  float eyeR  = length(q - vec2( 0.28,0.30)) - 0.145*b;
+  float thighL= sdEllipse(q - vec2(-0.50,-0.20), vec2(0.24,0.30)*b);
+  float thighR= sdEllipse(q - vec2( 0.50,-0.20), vec2(0.24,0.30)*b);
+  float footL = sdEllipse(q - vec2(-0.40,-0.52), vec2(0.18,0.10)*b);
+  float footR = sdEllipse(q - vec2( 0.40,-0.52), vec2(0.18,0.10)*b);
+  float d = smin(body, eyeL, 0.10);
+  d = smin(d, eyeR, 0.10);
+  d = smin(d, thighL, 0.12);
+  d = smin(d, thighR, 0.12);
+  d = smin(d, footL, 0.10);
+  d = smin(d, footR, 0.10);
+  return d;
+}
 void main(){
   vec2 uv=gl_FragCoord.xy/u_resolution; vec2 aspect=vec2(u_resolution.x/u_resolution.y,1.0);
   vec2 p=(uv-0.5)*aspect*u_scale*2.0; p=kaleido(p,u_symmetry); float r=length(p); float t=u_time*u_speed+u_seed*0.173;
   float warpAmt=0.05 + R(u_audio_low)*0.6 + R(u_kinect_motion)*0.5 + R(u_beat)*0.2;
   vec2 w=vec2(fbm(p*1.7+vec2(0.0,t*0.05)), fbm(p*1.7+vec2(5.2,1.3)-t*0.04)) - 0.5;
   vec2 q=p + w*warpAmt*0.9;
-  vec3 col=vec3(0.055,0.040,0.030) + (fbm(p*6.0)-0.5)*0.05;
+
+  // ---- drivers de banda (contrato visual: LOW=cor/fundação, MID=movimento,
+  // HI=brilho/detalhe) + presença corporal ----
+  float lowD  = R(u_audio_low);
+  float midD  = R(u_audio_mid);
+  float highD = R(u_audio_high);
+  float beatD = R(u_beat);
+  float kinD  = clamp(k_energy()*0.7 + t_drive()*0.5, 0.0, 1.6);
+  float breath = 0.5 + 0.5*sin(t*1.4 + u_seed*0.7) * clamp(0.55 + midD*0.30 + beatD*0.45 + kinD*0.35, 0.0, 1.0);
+
+  vec3 col=vec3(0.045,0.035,0.028) + (fbm(p*6.0)-0.5)*0.05;
   float border=step(0.78,abs(p.y))*step(abs(p.x),0.98);
   float bz=nascaZigzag(vec2(p.x*0.8,p.y*1.4));
   col += border*smoothstep(0.06,0.015,bz)*andean(0.15)*0.9;
@@ -805,21 +846,75 @@ void main(){
   else if(mi==2||mi==6) mini=nascaZigzag(q*1.8);
   else mini=entoptic(q*1.4,t)*0.4;
   col += smoothstep(0.05,0.01,mini)*andean(0.25+0.5*mod(cellIdx,3.0))*0.55;
-  float ck=chakana(q*1.15); float ckStroke=smoothstep(0.035,0.008,ck);
-  float circ=smoothstep(0.015,0.0,abs(length(q*1.15)-0.14));
-  vec3 ckCol=andean(0.30 + R(u_audio_low)*0.2 + R(u_audio_mid)*0.12);
-  col += ckStroke*ckCol*(0.75 + R(u_audio_low)*0.9 + R(u_beat)*0.8);
-  col += circ*andean(0.62+R(u_audio_high)*0.1)*(0.6+R(u_audio_mid)*0.5);
-  col += ckStroke*R(u_beat)*0.6*andean(0.58);
   float fieldD=min(wariChecker(q*0.9+vec2(3.7,1.2)), nascaZigzag(q*vec2(0.7,1.3)+vec2(0.0,t*0.02)));
   float field=smoothstep(0.05,0.01,fieldD)*step(0.72,r)*step(r,1.35);
   col += field*andean(0.42)*0.18;
-  float ep=entoptic(q,t)*(0.25+R(u_kinect_presence)*0.85+R(u_kinect_motion)*0.5);
-  col += ep*andean(0.78+R(u_audio_high)*0.1)*0.35;
+  float ep=entoptic(q,t)*(0.22+R(u_kinect_presence)*0.7+R(u_kinect_motion)*0.4);
+  col += ep*andean(0.78+R(u_audio_high)*0.1)*0.32;
+
+  // ---- CHAKANA de fundo: maior que a rã, erosão fbm + oclusão da
+  // silhueta -> o traço se dissolve na rã em vez de sobrepor ----
+  float ck = chakana((q - vec2(0.0,-0.06)) * 1.30);
+  float ckStroke = smoothstep(0.030,0.007,ck);
+  float dissolve = smoothstep(0.28,0.72,
+      fbm(q*3.1 + vec2(t*0.04,-t*0.03)) + lowD*0.30 + kinD*0.25 + midD*0.10);
+  float fd = frogDist(q, breath);
+  float frogOcc = smoothstep(0.03,-0.04,fd);
+  float ckVis = ckStroke * (1.0 - frogOcc*0.92) * (0.30 + 0.70*dissolve);
+  col += ckVis * andean(0.30 + R(u_audio_low)*0.2 + R(u_audio_mid)*0.12)
+       * (0.50 + beatD*0.65 + highD*0.30);
+  float circ=smoothstep(0.015,0.0,abs(length(q*1.30)-0.16));
+  col += circ*andean(0.62+R(u_audio_high)*0.1)*(0.5+R(u_audio_mid)*0.45)*(1.0-frogOcc*0.8);
+
+  // ---- RÃ (hero) ----
+  float fill = 1.0 - smoothstep(-0.02,0.05,fd);
+  float edge = smoothstep(0.055,0.0,abs(fd));
+  vec3 frogInk  = vec3(0.06,0.05,0.04);
+  vec3 frogJade = vec3(0.16,0.46,0.33);
+  vec3 frogTerra= vec3(0.55,0.19,0.07);
+  vec3 frogCream= vec3(0.92,0.84,0.63);
+  vec3 frogCol = mix(frogCream, frogTerra, smoothstep(-0.38,0.40,q.y));
+  frogCol = mix(frogCol, frogJade, smoothstep(0.10,0.42,q.y)*0.55);
+  float belly = smoothstep(0.02,-0.30,q.y)*smoothstep(0.62,0.25,abs(q.x));
+  frogCol = mix(frogCol, vec3(0.95,0.90,0.74), belly*0.65);
+  col = mix(col, frogCol, fill);
+  // pintas Moche (polka dots) no dorso/corpo
+  vec2 dg = q*vec2(8.5,6.5); vec2 df = abs(fract(dg)-0.5);
+  float dotm = smoothstep(0.17,0.11,length(df)) * fill * smoothstep(0.12,-0.05,q.y);
+  col = mix(col, vec3(0.09,0.07,0.05), dotm*0.85);
+  // bandas estriadas das coxas dobradas
+  float thighZone = smoothstep(0.30,0.42,abs(q.x))*smoothstep(0.15,-0.05,q.y)*smoothstep(-0.45,-0.30,q.y);
+  float thighStripe = step(0.5,fract((q.y+0.20)*7.0 + abs(q.x)*2.0)) * thighZone * fill;
+  col = mix(col, frogTerra, thighStripe*0.55);
+  // crista dorsal em degraus (eco andino do Chakana)
+  float crestD = 10.0;
+  crestD = min(crestD, sdBox(q-vec2(0.0,0.10), vec2(0.13,0.05)));
+  crestD = min(crestD, sdBox(q-vec2(0.0,0.20), vec2(0.10,0.05)));
+  crestD = min(crestD, sdBox(q-vec2(0.0,0.30), vec2(0.065,0.045)));
+  col = mix(col, frogTerra, smoothstep(0.03,0.0,crestD)*fill*0.8);
+  // boca larga estriada (bandas = dentição estilizada)
+  float my = -0.155 + 0.035*sin(q.x*4.5 + t*2.2*clamp(midD+lowD,0.0,1.0));
+  float mouthD = abs(q.y - my);
+  float mouthZone = step(abs(q.x),0.44) * fill * smoothstep(0.10,0.02,mouthD);
+  float teeth = step(0.42,fract(abs(q.x)*7.0)) * smoothstep(0.022,0.004,mouthD) * step(abs(q.x),0.40) * fill;
+  col = mix(col, frogInk, mouthZone*0.85);
+  col = mix(col, vec3(0.95,0.88,0.66), teeth*0.8);
+  // olhos: pupila escura + brilho que acende com HI/kinect
+  float eL = length(q - vec2(-0.28,0.30));
+  float eR = length(q - vec2( 0.28,0.30));
+  float pup = clamp(smoothstep(0.075,0.055,eL) + smoothstep(0.075,0.055,eR), 0.0, 1.0);
+  col = mix(col, frogInk, pup*0.9);
+  float glint = smoothstep(0.028,0.0,length(q-vec2(-0.255,0.325)))
+              + smoothstep(0.028,0.0,length(q-vec2( 0.255,0.325)));
+  col += vec3(1.0,0.98,0.90) * glint * (0.45 + highD*0.8 + kinD*0.4);
+  // contorno ink da silhueta
+  col = mix(col, frogInk, edge*0.85);
+  // serpent vira fauna de fundo bem sutil (não compete com a rã)
   float srMask=smoothstep(0.04,0.14,R(u_audio_mid)+R(u_kinect_presence)*0.8);
-  float srStroke=smoothstep(0.035,0.008,serpent(q,t))*srMask;
-  col += srStroke*andean(0.50)*0.95;
-  float glow=0.75 + R(u_audio_low)*0.45 + R(u_audio_mid)*0.25 + R(u_audio_high)*0.18 + k_energy()*0.5 + R(u_beat)*0.35 + R(u_kinect_peak)*0.25;
+  float srStroke=smoothstep(0.035,0.008,serpent(q,t))*srMask*(1.0-frogOcc);
+  col += srStroke*andean(0.50)*0.35;
+
+  float glow=0.75 + lowD*0.40 + midD*0.25 + highD*0.18 + k_energy()*0.5 + beatD*0.35 + R(u_kinect_peak)*0.25;
   col *= glow;
   col *= 1.0 - smoothstep(0.9,1.6,r)*0.45;
   gl_FragColor=vec4(clamp(col,0.0,1.0),u_alpha);

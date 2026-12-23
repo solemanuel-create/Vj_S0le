@@ -18,6 +18,13 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - Medir FPS e latência do point cloud 3D colorido/depth com Kinect v1 físico antes/depois; confirmar alinhamento de cor, preenchimento nas bordas e comportamento do fallback SDK. Avaliar VBO streaming só com perfil OpenGL real e medição comparativa.
 - Validar `--kinect pointcloud3d-test` visualmente no OpenGL real sem sensor e, com Kinect conectado, selecionar `Point Cloud 3D` para confirmar contagem crescente no painel e comparar cor/depth.
 
+### 2026-12-23 — `[IA-devin]` Modo `precolombian` → rã botânica Moche + chakana dissolvente
+
+- **Pedido:** trocar o shader do modo `G` pré-colombiano por uma **rã** em estilo pré-colombiano (referência Instagram — login wall; pesquisa substituta em acervos: British Museum Am1920,0212.3, The Met 316720, McClelland AI 10:30-42), paleta melhorada, chakana "misturada com equilíbrio e elegância para se dissolver com a rã".
+- **Implementação:** `PrecolombianSource` reescrito em `GenerativeModule.cs` — SDF `frogDist` (sapo botânico: corpo elíptico + olhos + coxas + pés via `smin`, `breath` por MID/beat/kinect), chakana atrás/maior com oclusão+erosão fbm (dissolve na silhueta), iconografia Moche (pintas, bandas, crista em degraus, boca estriada, glint no HI), paleta `andean()`+jade, serpent→fundo. Labels → "Rã Andina" (id `precolombian` e aliases intactos).
+- **Verificação:** Debug+Release 0/0, suíte **411/411**, smoke `--smoke-generative` → `compile ok mode=precolombian`, probe `nonblack=100% lit=2294/2304`. ADR em DECISIONS.md; fontes em REFERENCES.md.
+- **Pendente:** validação estética do artista ao vivo (densidade das pintas/bandas, tamanho da chakana, quanto o dissolve aparece).
+
 ### 2026-12-23 — `[IA-devin]` Piano por câmera fora do bloco de status
 
 - **Pedido:** continuar a organização coerente da interface (auditoria do chrome/inspector após menus e abas).
