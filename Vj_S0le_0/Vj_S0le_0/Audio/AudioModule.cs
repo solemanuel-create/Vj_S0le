@@ -66,6 +66,7 @@ public sealed class AudioModule : IModule
     private WasapiRecorder? _wasapi;
     private double _reopenMs;
     private double _lastNoDeviceWarnMs = -30000;
+    private bool _warnedVirtualDefault;
 
     private int _fftSize = 2048;
     private int _builtFftSize = -1;
@@ -607,6 +608,16 @@ public sealed class AudioModule : IModule
             Health = ModuleHealth.Healthy;
             LastError = null;
             _logger.Info($"[Audio] Input open '{DeviceName}' rate={_sampleRate} ch={_captureChannels} buffers={BufferCount}x{BufferSamples} device_rates={SupportedRatesText} caps_channels={caps.Channels}");
+            // input_device vazio = "padrão do Windows" — se o padrão for um
+            // loopback virtual (Studio 24c Virtual 1/2 etc.) a guitarra física
+            // não entra e o visual fica mudo (incidente 2026-12-23). Warn
+            // único por sessão apontando a causa e a correção.
+            if (!_warnedVirtualDefault && string.IsNullOrWhiteSpace(Settings.InputDevice)
+                && DeviceName.Contains("virtual", StringComparison.OrdinalIgnoreCase))
+            {
+                _warnedVirtualDefault = true;
+                _logger.Warn($"[Audio] '{DeviceName}' é loopback virtual — input_device vazio segue o padrão do Windows; se a fonte física não entrar, selecione-a explicitamente no AUDIO INPUT");
+            }
             if (rates.Count > 1)
                 _logger.Debug($"[Audio] Device anuncia {SupportedRatesText} — aberto em {_sampleRate} Hz. Se a DAW estiver em outra taxa, o driver resampleia (atraso extra + onsets borrados): alinhe a DAW em {_sampleRate} Hz.");
         }

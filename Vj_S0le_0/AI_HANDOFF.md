@@ -18,6 +18,14 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - Medir FPS e latência do point cloud 3D colorido/depth com Kinect v1 físico antes/depois; confirmar alinhamento de cor, preenchimento nas bordas e comportamento do fallback SDK. Avaliar VBO streaming só com perfil OpenGL real e medição comparativa.
 - Validar `--kinect pointcloud3d-test` visualmente no OpenGL real sem sensor e, com Kinect conectado, selecionar `Point Cloud 3D` para confirmar contagem crescente no painel e comparar cor/depth.
 
+### 2026-12-23 (noite) — `[IA-devin]` Áudio mudo: default do Windows virou loopback virtual
+
+- **Sintoma:** shaders pararam de reagir ao som; log `rms≈0.01 onsets=0` por horas.
+- **Causa raiz:** `input_device=""` no projeto = "padrão do Windows"; o Windows re-resolveu o default de captura para `Virtual 1/2 (3- Studio 24c)` (loopback DAW, sem a guitarra). Não é bug de captura — é drift de device default.
+- **Fix:** projeto `kinect-check` com `input_device="Mic/Inst/Line In 1/2"` (verificado ao vivo: `rms=0.208 onsets=2 bpm=142`); warn único em `AudioModule` quando spec vazio resolve para nome com "virtual".
+- **Lição:** nunca deixar `input_device` vazio em projeto de performance — o default do Windows muda silenciosamente com drivers/re-enumeração.
+- **Verificação:** build Debug+Release 0/0, suíte **411/411**.
+
 ### 2026-12-23 — `[IA-devin]` Modo `precolombian` → rã botânica Moche + chakana dissolvente
 
 - **Pedido:** trocar o shader do modo `G` pré-colombiano por uma **rã** em estilo pré-colombiano (referência Instagram — login wall; pesquisa substituta em acervos: British Museum Am1920,0212.3, The Met 316720, McClelland AI 10:30-42), paleta melhorada, chakana "misturada com equilíbrio e elegância para se dissolver com a rã".
