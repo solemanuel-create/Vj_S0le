@@ -9,7 +9,7 @@ Requisitos de sistema operacional, GPU, drivers e dispositivos por fase.
 | **OS** | Windows 11 (22H2+) | Windows 11 (latest) | Windows 11 Pro |
 | **GPU** | NVIDIA com OpenGL 4.5 | NVIDIA GTX 1660+ | GTX 1650 4GB |
 | **Driver NVIDIA** | 500.0+ | Latest | 546.0+ |
-| **.NET Runtime** | 9.0.0 | 9.0.0 (latest patch) | 9.0.0 |
+| **.NET Runtime** | 10.0.16 | 10.0 LTS (latest patch) | 10.0.16 |
 | **RAM** | 8 GB | 16 GB | 16 GB DDR4 |
 | **Storage** | 2 GB SSD | 10 GB SSD | 256 GB NVMe |
 | **Monitor** | 1920x1080 60Hz | 2560x1440 60Hz+ | 1920x1080@60Hz |
@@ -81,5 +81,5 @@ dotnet run --project Vj_S0le_0/Vj_S0le_0.csproj
 
 ---
 
-**Última atualização:** 2026-12-03  
+**Última atualização:** 2026-12-25
 **Responsável:** @sole87

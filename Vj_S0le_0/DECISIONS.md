@@ -2508,3 +2508,13 @@ Renderizar uma imagem estática de 160×90 por shader em FBO compartilhado, com 
 **Limites:** a classificação de codec depende do erro oferecido pelo backend e é apresentada como falha ao abrir; não se infere suporte a codec a partir de uma lista fixa. DPI, contraste e distância de palco requerem validação visual física antes de ajustar tipografia ou espaçamento.
 
 **Referências e trade-offs:** Media Manager e Output Transformation do Resolume; ver `REFERENCES.md`. O badge só cobre a cena ativa para evitar resolução implícita de cenas inativas e trabalho recorrente nos painéis.
+
+## ADR — Retarget de .NET 10 e atualização seletiva de pacotes (2026-12-25)
+
+**Contexto:** .NET 9 encerrou suporte em 2026-11-10. O projeto ainda apontava para net9 e marcava .NET 9 incorretamente como LTS; dependências NuGet e documentação também estavam divergentes. O host já tem SDK 11 e runtimes .NET 10/WindowsDesktop 10.0.16.
+
+**Decisão:** retargetar app e testes para `net10.0-windows10.0.22621`; alinhar `System.IO.Ports` a 10.0.16; atualizar NAudio/NAudio.Asio para 3.4.0 e tooling xUnit/Test SDK para versões estáveis atuais. Remover `System.Drawing.Common` explícito porque restore reportou NU1510 e o app usa apenas `System.Drawing.Primitives`. Manter SharpGL 3.1.1: é a última versão NuGet disponível e a substituição do renderer não tem gate de palco.
+
+**Trade-offs:** mudança de runtime demanda build, suíte integral, smokes de áudio/serial/GL e publicação portátil. Não houve pacote vulnerável no scan NuGet; a motivação principal é manter runtime suportado e evitar referências obsoletas/redundantes. Projetos continuam em JSON schema v29, sem migração de dados.
+
+**Pesquisa:** ciclo oficial de suporte .NET, release notes NAudio e páginas NuGet; links e observações em `REFERENCES.md`.

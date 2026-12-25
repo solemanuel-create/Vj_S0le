@@ -63,4 +63,4 @@ Porque VJ software aberto é raro — a maioria dos projetos bons está fechada 
 - Roadmap e decisões: `ROADMAP.md`, `DECISIONS.md`, `AI_HANDOFF.md`
 - Referências de comunidades e projetos similares: `REFERENCES.md`
 
-*Feito com C#, .NET 9, WPF, OpenGL e muita paciência.*
+*Feito com C#, .NET 10 LTS, WPF, OpenGL e muita paciência.*

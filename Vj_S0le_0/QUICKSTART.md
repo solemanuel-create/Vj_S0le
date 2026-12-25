@@ -8,8 +8,8 @@ Comece em 5 minutos.
 # Windows 11+
 Verify-OSVersion
 
-# .NET 9.0 SDK
-dotnet --version        # Output: 9.0.100 ou superior
+# .NET 10 SDK (ou SDK posterior compatível)
+dotnet --version        # SDK 10.0+; SDK 11 também compila o target net10.0
 
 # Visual Studio 2026 com workload WindowsDesktop
 # File > New Project > .NET C# > WPF App > criar teste simples
@@ -72,7 +72,7 @@ Ver [ROADMAP.md > Phase 1](./ROADMAP.md#fase-1--motor-básico) para detalhes.
 |----------|----------|
 | **Como compilo?** | `dotnet build -c Release` |
 | **Como executo?** | `dotnet run --project Vj_S0le_0/Vj_S0le_0.csproj -c Release` |
-| **Qual versão .NET?** | 9.0 LTS (suporte até 2026-11) |
+| **Qual versão .NET?** | .NET 10 LTS (patch 10.0.16 testado; suporte até 2028-11) |
 | **Qual GPU?** | NVIDIA com OpenGL 4.5+ (referência: GTX 1650) |
 | **Qual SO?** | Windows 11+ |
 | **Qual licença?** | GPL v3 |

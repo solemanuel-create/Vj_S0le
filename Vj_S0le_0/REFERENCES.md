@@ -2243,3 +2243,13 @@ Pesquisa para a decisão "shader `.fs` como efeito de layer" (pendência do ROAD
 - Resolume Support, “Output Transformation” — https://resolume.com/support/en/output-transformation — seleção de entrada, geometria de slice e transformação de saída são ajustes distintos; referência para manter mapping de surface independente da transformação da layer e do programa.
 
 **Aplicação:** os avisos acompanham somente a cena em audição, porque cenas inativas não têm suas fontes resolvidas pelo renderer. A consulta à assinatura de estado acontece no pulso de interface de 1 s; painéis só são refeitos quando o estado/erro muda.
+
+## 2026-12-25 — Runtime LTS e dependências NuGet
+- Microsoft .NET lifecycle — https://learn.microsoft.com/en-us/dotnet/core/releases-and-support — .NET 9 saiu de suporte em 2026-11-10; .NET 10 LTS está ativo até 2028-11-14. Base para retargetar o app antes de permanecer sem correções de runtime.
+- NAudio 3.4.0 release notes — https://github.com/naudio/NAudio/releases — corrige descarte WASAPI concorrente com `PlaybackStopped` e corrida de Stop/Dispose em WaveOut; mudança relevante para playback/captura sem alterar os contratos usados pelo app.
+- NuGet `System.IO.Ports` 10.0.16 — https://www.nuget.org/packages/System.IO.Ports/10.0.16 — patch estável da linha .NET 10 disponível para a dependência serial do DMX.
+- NuGet `System.Drawing.Common` — https://www.nuget.org/packages/System.Drawing.Common/10.0.16 — a restauração reportou NU1510 para o pin explícito no app WPF; remoção deixa o pacote do Windows Desktop fornecer a assembly e elimina uma referência direta redundante.
+- xUnit Visual Studio adapter 4.0.2 — https://xunit.net/releases/visualstudio/4.0.2 e NuGet `Microsoft.NET.Test.Sdk` 18.13.0 — adapter atual declara suporte a xUnit v1/v2/v3 e .NET 8+; SDK atual mantém integração VSTest.
+- SharpGL 3.1.1 — https://www.nuget.org/packages/SharpGL/3.1.1 — pacote sem atualização NuGet mais recente desde 2020; sem alternativa compatível validada, manter e monitorar é menos arriscado que trocar o renderer.
+
+**Trade-off:** upgrade de runtime é uma mudança grande, mas .NET 10 já está instalado neste host e o projeto é Windows-only. As versões de Microsoft `System.*` foram alinhadas ao patch .NET 10; NAudio/test tooling foram atualizados nas versões estáveis disponíveis. Não migrar xUnit v2 para v3 nem trocar SharpGL neste lote.

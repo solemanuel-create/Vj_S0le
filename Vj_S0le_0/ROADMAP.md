@@ -2,6 +2,14 @@
 
 Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 
+## 2026-12-25 — Auditoria de dependências e runtime
+- [x] Migrar aplicação e testes do .NET 9 fora de suporte para .NET 10 LTS.
+- [x] Atualizar NAudio 3.4.0, System.IO.Ports 10.0.16 e pacotes de teste; remover a referência redundante System.Drawing.Common.
+- [x] Corrigir inventários e requisitos de runtime desatualizados; scan NuGet sem vulnerabilidades, build Debug/Release sem avisos/erros, suíte Release 418/418 e smoke agregado com shutdown limpo.
+- [x] Abrir o binário .NET 10 e inspecionar a composição principal/inspector; estados vazios não causaram crash.
+- [ ] Validar em instalação limpa no computador de palco; confirmar pacote portátil e drivers opcionais após o retarget.
+- Pesquisa e trade-off: ver `REFERENCES.md` e `DECISIONS.md`.
+
 ## 2026-12-25 — Isolamento de exceções no ciclo de módulos
 - [x] Registrar a primeira exceção que escapa de initialize/update/render e parar chamadas repetidas no restante da sessão.
 - [x] Expor no status o nome do módulo afetado; preservar `Shutdown` para liberação de recursos.

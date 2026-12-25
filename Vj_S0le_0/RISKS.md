@@ -14,7 +14,7 @@ SharpGL é mantida pela comunidade, não por empresa. Pode haver abandono ou fal
 **Criticidade:** 🔴 CRÍTICA (20% × 100% = 20)
 
 **Mitigação:**
-1. Usar versão estável (2.6.1) já comprovada
+1. A versão usada e comprovada é SharpGL/SharpGL.WPF 3.1.1; o NuGet não publica versão mais nova (última atualização observada em 2020).
 2. Manter dependência explícita e versionada
 3. Se SharpGL for abandonada:
    - Fallback: Veldrid (ativa, bem mantida)
@@ -22,7 +22,7 @@ SharpGL é mantida pela comunidade, não por empresa. Pode haver abandono ou fal
 4. Documentar alternativas em DECISIONS.md
 
 **Responsável:** @sole87  
-**Revisão:** Phase 1 (após integração bem-sucedida)
+**Revisão:** contínua; manter teste de integração WPF/OpenGL e avaliar substituição isolada se surgir versão incompatível ou falha reproduzível.
 
 ---
 

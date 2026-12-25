@@ -5,7 +5,7 @@
 
 ## Como rodar
 
-Todos os comandos a partir de `Vj_S0le_0/bin/Debug/net9.0-windows10.0.22621/`
+Todos os comandos a partir de `Vj_S0le_0/bin/Debug/net10.0-windows10.0.22621/`
 (ou `dotnet run --project ... -c Release -- --args`).
 
 ---

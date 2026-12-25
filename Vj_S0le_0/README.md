@@ -2,7 +2,7 @@
 
 **Plataforma audiovisual modular profissional para VJ, videoarte, videodanca, performance, instalacoes interativas, iluminacao cenica, Video Mapping e cinema ao vivo.**
 
-**Status em 2026-12-22:** Fases 0-22 concluídas no software (ver `DIAGNOSTICO_2026-12-18.md` para o mapa de pendências e `ROADMAP.md` para o estado canônico). Em desenvolvimento ativo: **Fase 23** (FX/shaders como camadas, modelo Resolume) e **Fase 24** (hand tracking via OSC + MediaPipe — ver abaixo). Verificação atual: build Release 0 avisos/0 erros, suíte **384/384** testes, schema de projeto **v29**.
+**Status em 2026-12-25:** Fases 0–24 implementadas no software; gates físicos e pendências estão listados em `ROADMAP.md` e `PHYSICAL_GATES.md`. A iniciativa recente de transformação por layer concluiu as Fases 1–3 no software; validação de palco continua pendente. Stack atualizado para **.NET 10 LTS**. Verificação desta revisão: build Release 0 avisos/0 erros e suíte **418/418** testes, schema de projeto **v29**.
 
 **Novidades recentes (2026-12):**
 - **Fase 24 — Hand Tracking (`hand: osc`):** sidecar Python `tools/handtrack/hand_track_osc.py` (MediaPipe Hands + OpenCV) envia landmarks das mãos por OSC `/vj/hand/lm`; o app lê os sinais somente-leitura e alimenta os mesmos `u_tracking_*`/`u_finger_*` dos shaders. Frame forwarding app→sidecar via `MemoryMappedFile` (a webcam UVC é exclusiva — o app publica frames e o sidecar consome, sem abrir a câmera duas vezes). **Dedos emissores** com modo selecionável `tracking.finger_mode`: `glow` (padrão), `orb` (orbe com halo e anel orbital) e `portal` (vídeo vivo dentro das esferas) — injetado nos 11 shaders `.fs`; pontas usam filtro One Euro adaptativo.
@@ -13,7 +13,7 @@
 - **Biblioteca de shaders:** busca + miniaturas reais + cartão de teste; shaders por tela do Wall herdáveis ou independentes.
 - **Vídeo local:** `sync_offset` por layer (±2 s, schema v26), `audio_enabled` por layer, playlist de pasta (`playlist_dir`) com Auto Pilot — Fase 22 fechada no software.
 - **Áudio:** captura MME com capability bits corrigidas e buffers 4×256 (~5 ms); sinais aditivos `u_audio_*_n` (auto-range) e `u_beat_phase`/`u_bpm` para shaders.
-**Stack:** C# / .NET 9.0 / WPF / SharpGL 3.1.1 / OpenGL 4.5+ / Windows 11 / GPL-3.0.
+**Stack:** C# / .NET 10 LTS / WPF / SharpGL 3.1.1 / OpenGL 4.5+ / Windows 11 / GPL-3.0.
 
 **Regra de ouro:** antes de decisões de arquitetura, UX, protocolos ou performance,
 consultar periodicamente comunidades VJ, creative coding, projection mapping e
@@ -767,7 +767,7 @@ Equivalente manual: `Vj_S0le_0.exe --list-audio` / `--list-cameras` listam dispo
   - **Onde fica (UI):** menu superior `Kinect (v1 1473)` e painel lateral `// CAMERA` > secao plegavel `KINECT v1 / 1473 (SDK 1.8)` com os 7 modos. Clicar adiciona como **camada** na cena (reage a qualquer shader/FX/opacity/blend/mapping/wall/recorder, igual webcam/NDI).
   - **Modos (referencia TouchDesigner Kinect TOP / Freenect / Processing Kinect):** `Color` (RGB 640x480), `Depth` (distancia colorida), `Raw Depth` (cinza, perto=claro ? bom para mascara/threshold), `Infrared` (IR, funciona em baixa luz), `Player Index` (silhueta/segmentacao por pessoa ? otimo para recorte/mask), `Color Point Cloud` e `Depth Point Cloud` (nuvem de pontos 3D reprojetada em 2D, via `NuiTransformDepthImageToSkeleton` + `MapDepthToColor`).
   - **Performance/limites reais (SDK 1.8 / 1473):** 640x480 ~30fps; Color e IR compartilham a camera de cor (nao simultaneos nativos); Depth/Player vem do mesmo stream (`DEPTH_AND_PLAYER_INDEX`); USB ~50% por stream. O app usa **1 modo por vez** (uma bridge nativa) para respeitar banda/estabilidade. Point cloud e render 2D (splat) ? coerente com o pipeline 2D de shaders do projeto (nao e malha 3D).
-  - **Arquitetura:** `KinectBridge.exe` (nativo, `Vj_S0le_0/KinectBridge/main.cpp`) fala com a NuiApi e envia frames BGRA por stdout (protocolo `KFB1`); `Media/KinectMediaSource.cs` consome como `IMediaSource`. Isso contorna o `TypeLoadException` do `Microsoft.Kinect.dll` no .NET 9 e isola crash do SDK (o show nao cai).
+- **Arquitetura:** `KinectBridge.exe` (nativo, `Vj_S0le_0/KinectBridge/main.cpp`) fala com a NuiApi e envia frames BGRA por stdout (protocolo `KFB1`); `Media/KinectMediaSource.cs` consome como `IMediaSource`. Isso mantém o SDK Kinect 1.8 fora do processo .NET 10 e isola crash do driver (o show nao cai).
   - **Limitacao importante (single-owner do SDK v1):** enquanto um stream visual `kinect:*` esta ativo, o bridge de esqueleto (`KinectModule`, sinal para piano/rea?ao) e **pausado** e retoma no OFF. Motivo: o SDK v1 nao compartilha o sensor entre processos/modos com seguranca.
   - **OFF/liberacao:** o botao `desligar camera (OFF)` tambem remove/libera camadas `kinect:*` (mata a bridge) e o LED/uso do sensor e liberado.
   - **Interruptor mestre ON/OFF:** botao no painel KINECT (`kinect.enabled`, schema v14) desliga o Kinect inteiro — para o bridge do skeleton sem retry e bloqueia fontes `kinect:*` (layers salvas viram placeholder), devolvendo o sensor ao Windows e o USB a camera local. Persistido no projeto.
@@ -1099,7 +1099,7 @@ Referencias de mapeamento, protocolo e UX de learn usadas para o `MidiModule` e 
 
 ### Toolchain Microsoft (MSVC) e suporte
 
-O app e 100% gerenciado (.NET 9/WPF): **nao redistribui MSVC**. Estas referencias entram quando houver dependencia nativa (Spout/NDI) e para diagnosticar maquinas de show:
+O app gerenciado usa .NET 10/WPF; o KinectBridge é um executável nativo separado. O app não redistribui MSVC hoje. Estas referências entram quando houver dependência nativa adicional (Spout/NDI) e para diagnosticar máquinas de show:
 
 | Referencia | Tipo | O que observar |
 |---|---|---|
@@ -1114,9 +1114,7 @@ Detalhes, links de comunidades e a varredura completa: [REFERENCES.md](./REFEREN
 
 ## CI e politica de publicacao
 
-O repositorio roda **GitHub Actions** (`.github/workflows/ci.yml`) em todo push para `main`: setup do .NET, `dotnet restore`, `dotnet build -c Release` e `dotnet test` sobre `Vj_S0le_0/Vj_S0le_0.slnx`. O `global.json` fixa o SDK **11.0.100** (`rollForward: latestFeature`) porque `LangVersion=latest` gera C# mais novo no SDK 11 do que no 10; a matrix tambem instala o runtime **9.0.x**, usado para executar o assembly de teste `net9.0`.
-
-- **Estado:** run [#33](https://github.com/solemanuel-create/Vj_S0le/actions/runs/47909565950) verde em `ac573dc` (restore, build e test executados). As runs anteriores falhavam no restore por apontar para um `.slnx` inexistente na raiz — o projeto vive em `Vj_S0le_0/`.
+Neste checkout não há workflow GitHub Actions nem `global.json` versionados. Verificação local: `dotnet restore Vj_S0le_0.slnx`, `dotnet build Vj_S0le_0.slnx -c Release` e `dotnet test Vj_S0le_0.Tests/Vj_S0le_0.Tests.csproj -c Release`. A aplicação e os testes miram `net10.0-windows10.0.22621`; instalar o runtime .NET 10 ou publicar self-contained.
 - **Regra de publicacao:** cada mudanca deve ser commitada e enviada ao `origin/main` **periodicamente**, enquanto o trabalho acontece — nao apenas no final. Agrupe commits por assunto coerente (prefixo `AREA:` no titulo, corpo explicando o porque), valide com `dotnet build` + `dotnet test` antes de enviar e confira `git status` limpo (sem artefatos de debug no repositorio).
 - **Verificar o CI:** `gh` nao esta instalado nesta maquina; use a API REST, ex.: `Invoke-RestMethod https://api.github.com/repos/solemanuel-create/Vj_S0le/actions/runs?per_page=5`.
 

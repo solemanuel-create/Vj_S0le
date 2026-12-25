@@ -6,6 +6,14 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 
 ## Sessao Atual
 
+### Auditoria geral, runtime e interface (2026-12-25)
+
+- Migrados app e testes para `net10.0-windows10.0.22621`; NAudio 3.4.0, System.IO.Ports 10.0.16 e tooling de teste atualizado. O inventário de pacote ficou alinhado com os csproj; System.Drawing.Common redundante removido após NU1510. `System.IO.Ports 11.0.1` aparece como mais recente no feed, mas foi mantido 10.0.16 para alinhar com runtime LTS net10.
+- Corrigidos conflitos entre os tipos WPF e WinForms `MenuItem`/`ContextMenu` introduzidos pelo retarget, com aliases explícitos nos três partials que usam esses controles.
+- Release e Debug compilam sem avisos/erros; Release 418/418 testes. Smoke agregado Release (projeto roundtrip, autosave, gravação, mídia/vídeo, output, cenas, mapping, shader/generativo/cinema/videoart, áudio/MIDI/tracking) encerrou com código 0, heartbeat saudável, projeto salvo e shutdown limpo. Scan NuGet sem vulnerabilidades reportadas.
+- Validação visual no binário net10: janela abriu; preview/programa, menus, transições, efeitos, inspector em CAMADAS e status visíveis. Cena inicial vazia e saída sem destino aparecem como estados neutros; leitura de texto pequeno e alcance de sliders no rodapé precisam ser avaliados no monitor/DPI de palco. Nenhuma alteração visual foi inferida sem esse gate.
+- O próximo passo técnico é validar instalação limpa/publicação portátil e drivers no computador de palco; depois medir legibilidade a distância e operar os botões com hardware real. Não declarar compatibilidade física de Kinect, ASIO, NDI ou DMX apenas com smoke sintético.
+
 ### Continuidade — Fase 3 (2026-12-25)
 
 - Fases 1 e 2 do bloco “Grade Layers × Colunas” concluídas no software; o bloco antigo do ROADMAP foi consolidado para remover status conflitante.
@@ -24,10 +32,10 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 
 | Campo | Valor |
 |-------|-------|
-| **Data/Sessao** | 2026-12-22 (**Hand Tracking**: One Euro nos indicadores, orbe com halo+órbita nos 11 shaders; pesquisa em REFERENCES; suíte **373/373**, compile GL real ×11. HD User Facing aparece na lista, mas o teste físico ficou bloqueado: Python só tem alias Store indisponível e a janela observada está sem cena ativa.) |
+| **Data/Sessao** | Histórico de 2026-12-22 (Hand Tracking; a contagem de testes abaixo é histórica, consulte a seção Auditoria geral acima para o estado atual). |
 | **Fase Atual** | Diagnóstico consolidado em `DIAGNOSTICO_2026-12-18.md`. Software com fases 0-22 mapeadas (FX/Shaders por camada = Fase 23 ✅ implementada); pendências P0 (gates físicos) e P1/P2 (código/estrutura). Fila estrutural P1 **completa** (RenderModule/MainWindow/Project*). P1-5/P1-6 parcial dependem de hardware; P1-4 WASAPI implementado — decisão de default aguarda checklist em show. |
 | **Branch/Commits locais** | `main`; últimos `[IA-devin]`: `f64cc63` (Kinect replug), `874d7d7` (atalhos), `e5dfaf7` (heartbeat), `d408e1d`, `79a4656`, `38f423b`, `cdf3158`, `db514df`, `1c963de`, `1572584`, `8a160f7`. Confirme com `git log` antes de continuar. |
-| **Status** | Build Release 0 avisos/0 erros; suíte **373/373**. **WIP do usuário preservado:** `Vj_S0le_0/projects/kinect-check.vjs0le.json` (??, projeto de bancada Kinect — não commitar). Seções abaixo são histórico por data; o estado vivo é `git status` + `DIAGNOSTICO_2026-12-18.md`. |
+| **Status** | Build .NET 10 Release/Debug 0 avisos/0 erros; suíte Release **418/418**. Use `git status` para alterações vivas. Seções abaixo são histórico por data. |
 
 ### Sugestões
 
@@ -658,11 +666,11 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 
 ---
 
-## ⚠️ Bloqueio conhecido — Kinect v1 não conversa com .NET 9
+## ⚠️ Bloqueio conhecido — Kinect v1 não conversa diretamente com .NET moderno
 
 O sensor está **fisicamente OK** (`Kinect for Windows Camera`, `Audio Array
 Control`, `Security Control`; `Connected`/`IsRunning` via SDK). O
-`Microsoft.Kinect.dll` (SDK v1.8) carrega em .NET 9, mas **falha ao ler o
+`Microsoft.Kinect.dll` (SDK v1.8) carrega em .NET moderno, mas **falha ao ler o
 esqueleto**:
 
 ```
@@ -671,7 +679,7 @@ TypeLoadException: Could not load type
 ```
 
 Causa: o SDK é compilado contra .NET Framework (usa `EventDescriptor`), que não
-existe no .NET Core/9. O código novo (`Kinect` folder + `KinectModule`)
+existe no .NET moderno. O código novo (`Kinect` folder + `KinectModule`)
 **degrada honestamente** para `unavailable:…` em vez de derrubar o app, e a
 referência ao assembly é condicional (`Exists(...)` no `.csproj`): CI e
 máquinas sem SDK continuam compilando.
@@ -680,7 +688,7 @@ Saídas possíveis, em ordem de custo:
 1. **Bridge out-of-process** — processo nativo que usa `NuiApi` e publica
    esqueleto em JSON/OSC (padrão da comunidade; `REFERENCES.md`). FEITO.
 2. **Cliente OSC nativo** — falar com Kinect v2/libfreenect/OSCEleton.
-3. **Reescrever o sensor no .NET 9** — inviável; o driver não é público.
+3. **Reescrever o sensor em .NET** — inviável; o driver não é público.
 
 ### Implementado: KinectBridge.exe (nativo)
 

@@ -1,65 +1,42 @@
 # DEPENDENCIES.md
 
-Registro de todas as dependências diretas e suas licenças.
+Inventário das dependências declaradas diretamente pelos projetos e da stack de execução.
 
-## NuGet Packages
+## Aplicação — NuGet
 
-| Pacote | Versão | Licença | Propósito | Status |
-|--------|--------|---------|----------|--------|
-| **SharpGL** | 3.1.1 | MIT | Renderização OpenGL em .NET | ✅ Incorporada |
-| **SharpGL.WPF** | 3.1.1 | MIT | Integração SharpGL + WPF | ✅ Incorporada |
-| **System.Drawing.Common** | 9.0.23 | MIT | Transitiva (via SharpGL.SceneGraph) — pinada para limpar o CVE-2021-24112 | ✅ Incorporada |
+| Pacote | Versão | Licença | Uso |
+|---|---:|---|---|
+| `NAudio` | 3.4.0 | MIT | Áudio, playback, WASAPI e WinMM |
+| `NAudio.Asio` | 3.4.0 | MIT | Adapter ASIO opcional |
+| `SharpGL` | 3.1.1 | MIT | API OpenGL |
+| `SharpGL.WPF` | 3.1.1 | MIT | Contexto OpenGL no WPF |
+| `System.IO.Ports` | 10.0.16 | MIT | Portas seriais para DMX/iluminação |
 
-> **Nota sobre System.Drawing.Common:** `SharpGL.SceneGraph` exige exatamente
-> 4.7.0, que carrega [CVE-2021-24112](https://github.com/advisories/GHSA-rxg9-xrhp-64gj)
-> (Critical, RCE ao parsear arquivos gráficos). O pin em 9.0.23 é
-> *higiene de dependência*: o DLL que realmente vai para o artefato vem do
-> runtime pack WindowsDesktop (9.0.2326.52207, versão corrigida) — o 4.7.0 do
-> NuGet nunca foi embarcado, e o CVE só se manifesta em macOS/Linux
-> (`libgdiplus`). O app não usa GDI+ e nem referencia `SharpGL.SceneGraph`
-> (só `SharpGL` + `SharpGL.WPF`); usa apenas `System.Drawing.Point/Rectangle`,
-> que vivem em `System.Drawing.Primitives` (in-box). Ver o ADR em
-> `DECISIONS.md` e a pesquisa em `REFERENCES.md` (Adendo 7).
+`System.Drawing.Common` não é uma referência explícita: o Windows Desktop fornece a assembly, e o código usa `System.Drawing.Point/Rectangle` de `System.Drawing.Primitives`. Remover o pin explícito eliminou o aviso NU1510; o scanner NuGet não reporta pacote vulnerável no grafo restaurado.
 
-## Sistema Operacional & Runtime
+## Testes — NuGet
 
-| Componente | Versão | Licença | Notas |
-|-----------|--------|---------|-------|
-| **.NET** | 9.0 LTS | MIT | Runtime e SDKs |
-| **Windows** | 11+ | Proprietária | SO alvo |
-| **winmm.dll** | API do SO | Proprietária (Windows) | MIDI in/out (Fase 7) e captura waveIn (Fase 9), via P/Invoke |
-| **Visual Studio** | 2026 | Proprietária | IDE desenvolvimento |
+| Pacote | Versão | Licença | Uso |
+|---|---:|---|---|
+| `Microsoft.NET.Test.Sdk` | 18.13.0 | MIT | Integração com `dotnet test`/VSTest |
+| `xunit` | 2.9.3 | Apache-2.0 | Framework dos 418 testes |
+| `xunit.runner.visualstudio` | 4.0.2 | Apache-2.0 | Adapter VSTest para xUnit v2 |
 
-## Dependências de Desenvolvimento
+## Runtime e ferramentas
 
-| Tool | Versão | Propósito |
-|------|--------|----------|
-| **dotnet CLI** | 9.0+ | Build e test runner |
-| **xUnit** | 2.9.2 | Testes unitários (44 testes) |
+| Componente | Requisito/versão | Notas |
+|---|---|---|
+| .NET | 10.0 LTS, patch 10.0.16 testado | Suporte ativo até novembro de 2028 |
+| Windows | Windows 11, build 22621+ | WPF/WinForms e APIs multimídia nativas |
+| .NET SDK | 10.0+ | SDK 11.0.101 também compila o TFM net10.0 |
+| `winmm.dll` | API do Windows | MIDI e captura waveIn via P/Invoke |
+| Kinect SDK | 1.8, opcional | Isolado no `KinectBridge.exe`; não referenciado pelo app .NET |
 
-## Verificabilidade
+## Avaliação
 
-[✅ EXECUTADO] Stack confirmado em Visual Studio 2026.  
-[⚪ NAO VERIFICADO] Compatibilidade com drivers NVIDIA antigos (< 2020).
+- Nenhum pacote vulnerável foi reportado por `dotnet list package --vulnerable --include-transitive` nas fontes NuGet configuradas.
+- SharpGL 3.1.1 segue como última versão publicada no NuGet (2020); está em observação por idade, mas mantido porque não há atualização compatível ou substituição validada no renderer ao vivo.
+- NAudio foi atualizado de 3.3.0 para 3.4.0, que corrige sincronização de descarte no WASAPI e corrida de parada/limpeza em WaveOut.
+- Todas as atualizações devem passar por build, testes Release e smoke de áudio/GL/MIDI antes da publicação.
 
-## Gerenciamento de Dependências
-
-1. **Novas dependências** exigem:
-   - Verificação de licença (compatível com GPL v3)
-   - Teste em máquina de referência (GTX 1650)
-   - Registro em DEPENDENCIES.md
-   - ADR se impacto > arquitetura
-
-2. **Atualizações de versão**:
-   - Testar em CI
-   - Validar compatibilidade com .NET 9.0
-   - Documentar breaking changes
-
-3. **Deprecações**:
-   - Comunicar com 2 fases de antecedência
-   - Manter branch de compatibilidade se necessário
-
----
-
-**Última atualização:** 2026-12-10  
-**Responsável:** @sole87
+**Última atualização:** 2026-12-25

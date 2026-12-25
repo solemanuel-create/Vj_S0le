@@ -5,6 +5,8 @@ using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using ContextMenu = System.Windows.Controls.ContextMenu;
+using MenuItem = System.Windows.Controls.MenuItem;
 using Color = System.Windows.Media.Color;
 using Button = System.Windows.Controls.Button;
 using Brush = System.Windows.Media.Brush;

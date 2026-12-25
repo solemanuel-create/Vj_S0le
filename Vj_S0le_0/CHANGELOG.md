@@ -9,6 +9,10 @@ Historico de mudancas no formato Keep a Changelog.
 
 ## [Unreleased]
 
+### Changed
+
+- **Runtime e dependências atualizados (`[IA-codex]`, 2026-12-25):** aplicação/testes passam a .NET 10 LTS porque .NET 9 encerrou suporte em 10/11/2026. NAudio 3.4.0 e pacotes de sistema/teste alinhados; aliases explícitos resolvem colisão WPF/WinForms no .NET 10. Builds Debug/Release, 418 testes, smoke agregado e inicialização visual passaram; nenhum pacote vulnerável apareceu na auditoria NuGet.
+
 ### Added
 
 - **Contrato de status e smoke de exceção de módulo (`[IA-codex]`, 2026-12-25):** o smoke controlado confirmou um único erro de `Render update`, módulo degradado no resumo e shutdown limpo; novo teste impede que `FaultSummary` deixe de alimentar o status global. A captura visual ficou pendente porque a ferramenta selecionou a janela Codex.
