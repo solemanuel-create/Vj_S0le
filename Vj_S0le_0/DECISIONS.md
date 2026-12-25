@@ -2496,3 +2496,13 @@ Renderizar uma imagem estática de 160×90 por shader em FBO compartilhado, com 
 **Trade-off:** reduzir a resolução diminui custo de fill rate/memória, mas suaviza detalhes; ampliar pode melhorar detalhes finos e aumentar custo. A falha de todas as tentativas preserva a layer sem a cadeia de shader, mantendo saída visível.
 
 **Transformação da layer:** escala/rotação são aplicadas na composição final; o arraste usa a transform inversa para manter o gesto alinhado ao ponteiro. Reordenar cenas remapeia índices de referências persistidas e não confirma drafts de preview.
+
+## ADR — Diagnóstico visual da mídia ativa e isolamento de mapping (2026-12-25)
+
+**Decisão:** expor `MÍDIA AUSENTE` ou `FALHA AO ABRIR` na linha da layer e na célula correspondente da matriz da cena em audição. O tooltip inclui o erro informado pela fonte. Atualizar a interface em pulso de 1 s e reconstruir os painéis apenas quando estado ou erro mudar; cenas inativas continuam sem resolução de mídia.
+
+**Isolamento:** manter edição de canto/máscara na surface selecionada. Testes verificam que uma alteração não muda surface irmã, transform de layer nem transform global de programa.
+
+**Limites:** a classificação de codec depende do erro oferecido pelo backend e é apresentada como falha ao abrir; não se infere suporte a codec a partir de uma lista fixa. DPI, contraste e distância de palco requerem validação visual física antes de ajustar tipografia ou espaçamento.
+
+**Referências e trade-offs:** Media Manager e Output Transformation do Resolume; ver `REFERENCES.md`. O badge só cobre a cena ativa para evitar resolução implícita de cenas inativas e trabalho recorrente nos painéis.

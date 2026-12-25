@@ -6,6 +6,15 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 
 ## Sessao Atual
 
+### Continuidade — Fase 3 (2026-12-25)
+
+- Fases 1 e 2 do bloco “Grade Layers × Colunas” concluídas no software; o bloco antigo do ROADMAP foi consolidado para remover status conflitante.
+- Fase 3 adiciona indicador de mídia ausente/falha ao abrir na lista e matriz da cena em audição, com refresh por mudança de estado (pulso UI 1 s). Testes de isolamento de mapping/layer/output adicionados.
+- Verificação: testes Release 417/417; build Debug em saída separada 0 avisos/0 erros (a janela já aberta bloqueia o binário Debug padrão).
+- Fechamento: implementação Fase 3 e regressões concluídas. Inspeção de janela foi tentada, mas a captura devolveu a janela Codex, não a do VJ; não considerar isso aprovação visual.
+- Gate restante: validar contraste/DPI/distância no monitor de palco; depois decidir snap/atalhos e revisar extração de UI.
+- Não fazer commit/push sem solicitação explícita. O app aberto pode bloquear o apphost Debug; não encerrar o processo sem pedido. Para compilar, tentar `dotnet build ... -p:UseAppHost=false` se houver lock.
+
 | Campo | Valor |
 |-------|-------|
 | **Data/Sessao** | 2026-12-22 (**Hand Tracking**: One Euro nos indicadores, orbe com halo+órbita nos 11 shaders; pesquisa em REFERENCES; suíte **373/373**, compile GL real ×11. HD User Facing aparece na lista, mas o teste físico ficou bloqueado: Python só tem alias Store indisponível e a janela observada está sem cena ativa.) |

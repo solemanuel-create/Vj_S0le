@@ -96,6 +96,7 @@ public partial class MainWindow
                 // cena ativa (RefreshTransport nao e' chamado a cada frame).
                 var hasVt = FindVideoLayer() != null;
                 if (hasVt != _vtStripVisible) RefreshTransport();
+                RefreshActiveMediaStatusIfChanged();
                 if (MidiText != null)
                 {
                     var learn = _midi is { Learn: not MidiLearnTarget.None } ? " | LEARN" : "";

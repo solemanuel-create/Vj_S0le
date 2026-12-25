@@ -373,6 +373,16 @@ public class UiLabelContractTests
     }
 
     [Fact]
+    public void MissingMediaState_IsVisibleInLayerListAndMatrix()
+    {
+        var panels = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.Panels.cs"));
+        var draw = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.GlDraw.cs"));
+        Assert.Contains("MediaSourceState.Missing => \"MÍDIA AUSENTE\"", panels);
+        Assert.Contains("MediaSourceState.Faulted => \"FALHA AO ABRIR\"", panels);
+        Assert.Contains("ToolTip = $\"{failureLabel}: {layer.Source.LastError ?? uri}\"", panels);
+        Assert.Contains("RefreshActiveMediaStatusIfChanged();", draw);
+    }
+    [Fact]
     public void LayerFitMode_AndPreviewDrag_AreWired()
     {
         var xaml = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.xaml"));

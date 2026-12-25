@@ -263,6 +263,28 @@ public class SceneModuleTests : IDisposable
     // ---- Arena audition: PREVIEW/edit target a non-active scene until TAKE ----
 
     [Fact]
+    public void SetLayerTransform_IsolatedFromOtherLayersAndOutput()
+    {
+        var (scenes, project, sceneIndex, firstData) = CreateAudition();
+        var secondData = Layer("d2", "img:d2.png");
+        project.Current.Scenes[sceneIndex].Layers.Add(secondData);
+        project.Current.OutputTransform.Scale = 1.75;
+        var surface = new SurfaceData { Name = "mapping" };
+        project.Current.Surfaces.Add(surface);
+        scenes.Reapply();
+        scenes.SetEditingScene(sceneIndex);
+
+        var first = scenes.EditingLayers.Single(layer => layer.Data?.Id == firstData.Id);
+        Assert.True(scenes.SetLayerTransform(first, 2.0, 1.5, 35));
+
+        Assert.Equal(2.0, scenes.EditingLayers.Single(layer => layer.Data?.Id == firstData.Id).Data!.TransformScaleX);
+        Assert.Equal(1.0, firstData.TransformScaleX); // audition is still a draft
+        Assert.Equal(1.0, secondData.TransformScaleX);
+        Assert.Equal(0.0, secondData.TransformRotation);
+        Assert.Equal(1.75, project.Current.OutputTransform.Scale);
+        Assert.True(surface.CornersEqual(new SurfaceData()));
+    }
+    [Fact]
     public void Audition_EditingLayersResolveOtherScene_AndSettersTargetIt()
     {
         var (scenes, project) = Create();

@@ -2237,3 +2237,9 @@ Pesquisa para a decisão "shader `.fs` como efeito de layer" (pendência do ROAD
 - Khronos OpenGL Registry, `glGetIntegerv` / `GL_MAX_TEXTURE_SIZE` — https://registry.khronos.org/OpenGL-Refpages/gl4/html/glGet.xhtml — limite máximo de textura consultado no contexto; usado para evitar FBO acima da capacidade declarada.
 - TouchDesigner GLSL TOP — https://docs.derivative.ca/GLSL_TOP — resolução de render customizável e impacto da resolução em custo/detalhe; usado como referência para escala de FX independente da saída.
 - Resolume Support, “Clips” — https://resolume.com/support/clips — modos de ajuste/recorte e disparo por coluna, referência para vocabulário de enquadramento e organização da grade.
+
+## 2026-12-25 — Fase 3: estado de mídia e isolamento de mapping
+- Resolume Support, “Media Manager” — https://resolume.com/support/en/media-manager — mídia offline é um estado operacional que precisa ser localizado e reconectado pelo operador; referência para identificar erro junto ao clip/layer em uso.
+- Resolume Support, “Output Transformation” — https://resolume.com/support/en/output-transformation — seleção de entrada, geometria de slice e transformação de saída são ajustes distintos; referência para manter mapping de surface independente da transformação da layer e do programa.
+
+**Aplicação:** os avisos acompanham somente a cena em audição, porque cenas inativas não têm suas fontes resolvidas pelo renderer. A consulta à assinatura de estado acontece no pulso de interface de 1 s; painéis só são refeitos quando o estado/erro muda.

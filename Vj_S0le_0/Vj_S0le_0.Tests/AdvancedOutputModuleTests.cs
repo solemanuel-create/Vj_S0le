@@ -118,6 +118,23 @@ public class AdvancedOutputModuleTests : IDisposable
     }
 
     [Fact]
+    public void SetSliceMaskPoint_IsolatedPerSlice()
+    {
+        var module = Create();
+        module.AddScreen("A", "", 1920, 1080);
+        var first = module.AddSlice("first");
+        var second = module.AddSlice("second");
+        module.SetSliceMaskEnabled(first, true);
+        module.SetSliceMaskEnabled(second, true);
+
+        Assert.True(module.SetSliceMaskPoint(first, 0, 0.2, 0.3));
+
+        Assert.Equal(0.2, first.Mask!.Polygon[0].X, 6);
+        Assert.Equal(0.3, first.Mask.Polygon[0].Y, 6);
+        Assert.Equal(0.06, second.Mask!.Polygon[0].X, 6);
+        Assert.Equal(0.06, second.Mask.Polygon[0].Y, 6);
+    }
+    [Fact]
     public void AddSlice_SelectsNewSlice_AndBumpsBakeRevision()
     {
         var m = Create();

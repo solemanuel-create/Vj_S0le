@@ -313,12 +313,28 @@ public partial class MainWindow
         StatusText.Text = $"Status: slice {sliceIndex + 1} removido";
     }
 
+    private string _activeMediaStatusSignature = "";
+
+    /// <summary>Refreshes error badges only when the active scene source state changes.</summary>
+    private void RefreshActiveMediaStatusIfChanged()
+    {
+        if (_scenes == null) return;
+        var signature = string.Join("|", _scenes.EditingLayers.Select(layer =>
+            $"{layer.Data?.Id}:{(int)layer.Source.State}:{layer.Source.LastError}"));
+        if (signature == _activeMediaStatusSignature) return;
+        _activeMediaStatusSignature = signature;
+        _layerSig = "";
+        _matrixSig = "";
+        RefreshLayers();
+        RefreshLayerMatrix();
+    }
     private void RefreshLayerMatrix()
     {
         if (_scenes == null || _project == null) return;
         var scenes = _project.Current.Scenes;
         var maxLayers = scenes.Count == 0 ? 0 : scenes.Max(scene => scene.Layers.Count);
-        var sig = $"{_scenes.ActiveSceneIndex}|{_scenes.EditingSceneIndex}|{_selectedLayerIndex}|{scenes.Count}|{maxLayers}|" +
+        var activeMediaStates = string.Join("|", _scenes.EditingLayers.Select(layer => $"{layer.Data?.Id}:{(int)layer.Source.State}:{layer.Source.LastError}"));
+        var sig = $"{_scenes.ActiveSceneIndex}|{_scenes.EditingSceneIndex}|{_selectedLayerIndex}|{scenes.Count}|{maxLayers}|{activeMediaStates}|" +
             string.Join('|', scenes.Select(scene => string.Join(',', scene.Layers.Select(layer =>
                 $"{layer.Name}:{layer.MediaUri}:{layer.GenMode}:{layer.Opacity:F2}:{layer.Visible}"))));
         MatrixInfoText.Text = $"{scenes.Count}×{maxLayers}";
@@ -443,11 +459,22 @@ public partial class MainWindow
                     : !string.IsNullOrWhiteSpace(layerData.GenMode) ? layerData.GenMode
                     : !string.IsNullOrWhiteSpace(mediaName) ? mediaName
                     : string.IsNullOrWhiteSpace(layerData.Name) ? $"Layer {layerIndex + 1:D2}" : layerData.Name;
+                var activeResolvedIndex = sceneIndex == activeIdx && activeRawToResolved != null &&
+                    layerIndex < activeRawToResolved.Length ? activeRawToResolved[layerIndex] : -1;
+                var activeSource = activeResolvedIndex >= 0 && activeResolvedIndex < _scenes.EditingLayers.Count
+                    ? _scenes.EditingLayers[activeResolvedIndex].Source : null;
+                var mediaErrorLabel = activeSource?.State switch
+                {
+                    MediaSourceState.Missing => "MÍDIA AUSENTE",
+                    MediaSourceState.Faulted => "FALHA AO ABRIR",
+                    _ => ""
+                };
                 var cellContent = new StackPanel { Orientation = Orientation.Vertical, IsHitTestVisible = false };
                 cellContent.Children.Add(new TextBlock
                 {
-                    Text = exists ? clipName : "—",
+                    Text = exists ? (mediaErrorLabel.Length > 0 ? "⚠ " + clipName : clipName) : "—",
                     Style = (Style)FindResource("Mono"),
+                    Foreground = mediaErrorLabel.Length > 0 ? (Brush)FindResource("Red") : (Brush)FindResource("Text"),
                     FontSize = 7,
                     TextTrimming = TextTrimming.CharacterEllipsis,
                     MaxWidth = 110,
@@ -481,7 +508,7 @@ public partial class MainWindow
                             : layerData != null ? (Brush)FindResource("Acc") : (Brush)FindResource("Hairline"),
                     BorderThickness = new Thickness(1),
                     ToolTip = exists
-                        ? $"{sceneName} · Layer {layerIndex + 1:D2}: {clipName} — clique coloca a cena em audição e seleciona a layer"
+                        ? $"{sceneName} · Layer {layerIndex + 1:D2}: {clipName} — clique coloca a cena em audição e seleciona a layer" + (mediaErrorLabel.Length > 0 ? $"{Environment.NewLine}{mediaErrorLabel}: {activeSource?.LastError}" : "")
                         : $"{sceneName} · Layer {layerIndex + 1:D2}: slot vazio"
                 };
                 cell.Click += MatrixCell_Click;
@@ -519,6 +546,7 @@ public partial class MainWindow
         var sig = $"{active}|{_scenes.ActiveSceneIndex}|{_selectedLayerIndex}|{_scenes.PendingDraftCount}|" + string.Join(',', _scenes.EditingLayers.Select(l =>
             (l.Data?.Name ?? l.Source.Uri) + ":" + l.Opacity.ToString("F2")
             + (l.Data?.AudioEnabled == true ? ":A" : "")
+            + $":{(int)l.Source.State}:{l.Source.LastError}"
             + ":" + (LayerData.NormalizeFitMode(l.Data?.FitMode) ?? "auto")
             + (!string.IsNullOrEmpty(l.Data?.PlaylistDir) ? ":PL" : "")
             + (!string.IsNullOrEmpty(l.Data?.GenMode) ? ":G" + l.Data!.GenMode : "")));
@@ -636,6 +664,20 @@ public partial class MainWindow
             };
             var namePanel = new StackPanel { Orientation = Orientation.Horizontal };
             namePanel.Children.Add(nameText);
+            if (layer.Source.State is MediaSourceState.Missing or MediaSourceState.Faulted)
+            {
+                var failureLabel = layer.Source.State == MediaSourceState.Missing ? "MÍDIA AUSENTE" : "FALHA AO ABRIR";
+                namePanel.Children.Add(new TextBlock
+                {
+                    Text = "⚠",
+                    FontSize = 12,
+                    FontWeight = FontWeights.Bold,
+                    Foreground = (Brush)FindResource("Red"),
+                    Margin = new Thickness(4, 0, 0, 0),
+                    VerticalAlignment = System.Windows.VerticalAlignment.Center,
+                    ToolTip = $"{failureLabel}: {layer.Source.LastError ?? uri}"
+                });
+            }
             namePanel.Children.Add(fitChip);
             // O FX aparece dentro da própria linha da fonte, sem depender do inspector.
             var shaderPicker = new System.Windows.Controls.ComboBox

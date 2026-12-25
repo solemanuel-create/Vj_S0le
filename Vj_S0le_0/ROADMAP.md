@@ -16,11 +16,14 @@ Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 - [ ] Validar a leitura dos estados ativos com o artista em escala/DPI de palco.
 - Pesquisa e trade-off: ver `REFERENCES.md` e `DECISIONS.md`.
 
-## 2026-12-25 — Fase 3: estados e legibilidade
+## 2026-12-25 — Fase 3: software concluído; gate de palco pendente
 - [x] Dar estado visual de indisponível aos botões do estilo compartilhado.
 - [x] Manter explícito o escopo global do ajuste de mídia e a possibilidade de sobrescrita por layer.
-- [ ] Validar contraste, tamanho de texto e espaçamento em monitor de palco com DPI e distância reais.
-- [ ] Revisar extração de fluxos de UI depois da validação de layout, sem mexer no render ou nos handlers de performance.
+- [x] Mostrar mídia ausente/falha de abertura na lista de layers e na célula da matriz da cena em audição; atualizar o estado somente quando a fonte muda.
+- [x] Cobrir o isolamento de edição de máscara/surface entre superfícies, layers e transform da saída global.
+- [ ] Gate externo: validar contraste, tamanho de texto e espaçamento no monitor de palco com DPI e distância reais.
+- [ ] Após esse gate, revisar extração de fluxos de UI sem mexer no render ou nos handlers de performance.
+- Fechamento no software: build Debug 0 avisos/0 erros e testes Release 417/417. Captura de tela automatizada não validou o app: a ferramenta retornou a janela do Codex no lugar da janela VJ.
 - Pesquisa e trade-off: ver `REFERENCES.md` e `DECISIONS.md`.
 
 ## 2026-12-22 — Reatividade em toda a biblioteca S/G
@@ -861,25 +864,28 @@ Nenhuma fase pode iniciar sem aprovação do Gate da fase anterior.
 
 ## 2026-12-25 — Grade Layers × Colunas e transformação por layer
 
-**Fase 1 — em andamento**
+**Estado consolidado (Fases 1 e 2 e implementação da Fase 3 concluídas no software):** os checklists anteriores foram consolidados na seção “Fases 1 e 2: transformação e resolução por layer” acima. Falta o gate visual no monitor de palco; a extração de UI depende dessa avaliação.
+
+**Fase 1 — concluída no software**
 - [x] Registrar o modelo atual: cenas guardam listas próprias de layers; a matriz sintetiza linhas por índice e colunas por cena.
 - [x] Persistir escala X/Y (0.1–4.0) e rotação (−180..180°) por layer, com defaults compatíveis (1×/0°), aplicar no desenho OpenGL da mídia.
 - [x] Expor escala por eixo e rotação no inspector da layer; guardar alterações no draft Preview/Take.
-- [ ] Fazer a prévia/handles refletirem escala e rotação e suportarem drag consistente sobre a geometria transformada.
-- [ ] Adicionar reordenação explícita de cenas/colunas e validar que células, layer selecionada e dados persistidos acompanham a operação.
-- [ ] Adicionar controles de reset e leitura numérica; confirmar visualmente legibilidade em escala/DPI de palco.
-- Gate: build Debug + regressões de persistência, draft/Take, matriz e render; smoke visual com vídeo, shader e mapping.
+- [x] Prévia/handles acompanham escala e rotação; drag usa transformação inversa.
+- [x] Reordenar cenas e remapear referências persistidas, sem confirmar drafts.
+- [x] Controles de reset e leitura numérica implementados.
+- Gate de software concluído; legibilidade em escala/DPI de palco permanece no gate da Fase 3.
 
-**Fase 2 — planejada**
-- [ ] Definir Fit/Fill/Stretch/Native sem trocar silenciosamente a semântica legada; exibir resolução original, resolução da saída do projeto e escala de render.
-- [ ] Configurar resolução interna de shader com fallback verificável para GPU limitada.
-- Gate: roundtrip de projeto legado, comparação visual de enquadramento e medição de frame time.
+**Fase 2 — concluída no software**
+- [x] Definir enquadramento por layer e mostrar SRC/OUT/RENDER sem substituir silenciosamente o modo global legado.
+- [x] Configurar resolução dos FX por layer com fallback verificável para GPU limitada.
+- Gate de software concluído; comparação de palco segue sujeita à validação visual real.
 
-**Fase 3 — planejada**
-- [ ] Manter transformação independente por superfície/máscara e provar que uma edição não altera outras layers ou saídas.
-- [ ] Dar estado de erro visível à célula para mídia ausente/codec não suportado; adicionar snap, atalhos e reset após validar o fluxo.
-- [ ] Validar contraste, tamanho e espaçamento a distância e com DPI de palco.
-- Gate: smoke de mapping/superfícies, testes de isolamento e validação visual com o artista.
+**Fase 3 — software concluído; validação de palco pendente**
+- [x] Cobrir por teste que edição de surface/máscara não altera outra surface, layer ou transform global de saída.
+- [x] Mostrar estado de mídia ausente/falha ao abrir na lista e na matriz da cena em audição. “Codec não suportado” aparece como falha ao abrir se o backend reportar erro; a mensagem específica depende do backend.
+- [ ] Validar contraste, tamanho e espaçamento a distância e com DPI de palco; depois decidir se snap/atalhos agregam valor ao fluxo observado (reset já existe na Fase 1).
+- [ ] Revisar extração de fluxos de UI depois da validação de layout.
+- Gate de software concluído: build Debug em saída separada (0 avisos/0 erros) e testes Release 417/417. Falta validação visual em monitor de palco.
 
 **Riscos transversais:** ordem das layers define composição; cenas atuais têm arrays independentes, não IDs globais de slot. Transformações novas usam defaults neutros e campos opcionais para compatibilidade JSON. Alteração de ordem exige rever drafts, índice selecionado, matriz e persistência antes de mudar o modelo.
 

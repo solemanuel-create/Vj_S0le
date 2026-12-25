@@ -9,6 +9,10 @@ Historico de mudancas no formato Keep a Changelog.
 
 ## [Unreleased]
 
+### Added
+
+- **Fase 3 — diagnóstico de mídia e isolamento de mapping (`[IA-codex]`, 2026-12-25):** lista de layers e matriz mostram mídia ausente/falha de abertura da cena em audição; a interface só atualiza os painéis quando a assinatura de estado muda. Testes cobrem isolamento de transformação/máscara entre surfaces, layers e saída.
+
 ### Fixed
 
 - **Exceção escapada de módulo interrompe chamadas repetidas (`[IA-codex]`, 2026-12-25):** `ModuleManager` agora registra o primeiro erro de lifecycle, deixa de chamar aquele módulo em initialize/update/render pelo restante da sessão e mantém shutdown disponível para limpeza. O status da janela mostra o módulo afetado e direciona ao log. Exceções esperadas tratadas dentro do módulo e estados `Degraded` não mudam. Pesquisa e trade-off em `REFERENCES.md` e `DECISIONS.md`.
