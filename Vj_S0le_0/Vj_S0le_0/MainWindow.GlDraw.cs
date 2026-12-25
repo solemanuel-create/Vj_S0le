@@ -90,7 +90,8 @@ public partial class MainWindow
                 var smoke = _smokeSeconds > 0 ? $" | smoke {elapsed}/{_smokeSeconds}s" : "";
                 var proj = _project != null ? $" | proj {(_project.IsDirty ? "dirty" : "saved")}" : "";
                 var rec = _recorder is { IsRecording: true } recording ? $" | REC {recording.Seconds:F0}s" : "";
-                StatusText.Text = (_render?.Health == ModuleHealth.Healthy ? "Status: rodando" : $"Status: {_render?.Health} {_render?.LastError}") + rec + smoke + proj;
+                StatusText.Text = (_modules?.FaultSummary
+                    ?? (_render?.Health == ModuleHealth.Healthy ? "Status: rodando" : $"Status: {_render?.Health} {_render?.LastError}")) + rec + smoke + proj;
                 // Transport strip: aparece/some conforme ha clip de video na
                 // cena ativa (RefreshTransport nao e' chamado a cada frame).
                 var hasVt = FindVideoLayer() != null;

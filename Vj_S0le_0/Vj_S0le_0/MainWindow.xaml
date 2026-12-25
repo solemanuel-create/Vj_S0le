@@ -71,6 +71,10 @@
                                 <Setter TargetName="b" Property="BorderBrush" Value="{StaticResource Acc}"/>
                                 <Setter TargetName="b" Property="BorderThickness" Value="1"/>
                             </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.58"/>
+                                <Setter Property="Cursor" Value="Arrow"/>
+                            </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
@@ -88,6 +92,12 @@
         <Style x:Key="SegBtnOn" TargetType="Button" BasedOn="{StaticResource SegBtn}">
             <Setter Property="Background" Value="#2645C8F0"/>
             <Setter Property="Foreground" Value="{StaticResource Acc}"/>
+        </Style>
+        <Style x:Key="RecBtnOn" TargetType="Button" BasedOn="{StaticResource PanelBtn}">
+            <Setter Property="Background" Value="#3DFF4D4D"/>
+            <Setter Property="Foreground" Value="#FFFF8A80"/>
+            <Setter Property="BorderBrush" Value="#FFFF6B60"/>
+            <Setter Property="BorderThickness" Value="1"/>
         </Style>
         <Style x:Key="ClipPadBtn" TargetType="Button" BasedOn="{StaticResource SegBtn}">
             <Setter Property="Background" Value="#161E2A36"/>
@@ -308,29 +318,28 @@
             <Separator/>
             <MenuItem Header="Sair" Click="ExitMenu_Click" ToolTip="Fecha o Vj_S0le_0"/>
         </MenuItem>
-        <!-- SAÍDA: tudo que determina o frame final que sai do app —
-             gravação, tela cheia, calibração, telas/projetor, NDI e a
-             apresentação (qualidade/media fit). Regra de organização:
-             ação de saída primeiro, painéis de configuração depois,
-             preferências de render por último. -->
-        <MenuItem Header="Saída" ToolTip="Tudo que vai para a tela/projetor/rede: gravação, tela cheia, video wall, program out, NDI e qualidade" SubmenuOpened="OptionsMenu_SubmenuOpened">
+        <!-- Saída separa ação imediata de palco, destino e preferências. -->
+        <MenuItem Header="Saída" ToolTip="Ações ao vivo, destino do programa e qualidade de saída" SubmenuOpened="OptionsMenu_SubmenuOpened">
             <MenuItem Header="REC - Gravar saída (Ctrl+R)" IsCheckable="True" Tag="out:record" Click="OptRecord_Click" ToolTip="Inicia/para gravação da saída (FFmpeg). Atalho: Ctrl+R"/>
             <MenuItem Header="Tela cheia na saída (F11)" Click="OptFullscreen_Click" ToolTip="Alterna tela cheia na saída de programa (F11)"/>
             <MenuItem Header="Carta de teste / test card (T)" IsCheckable="True" Tag="out:testcard" Click="OptTestCard_Click" ToolTip="Mostra carta de teste na saída (T) para calibrar projetor"/>
             <Separator/>
-            <MenuItem x:Name="FxWallItem" Header="Ajustes do Video Wall e saídas…" Tag="wall" Click="FxToggle_Click" ToolTip="Escolher tela, fontes e shaders"/>
-            <MenuItem Header="Program Out / projetor…" Click="CfgProgramOut_Click" ToolTip="Posição, escala e corte do frame final no projetor"/>
-            <MenuItem Header="Saída NDI (rede)…" Click="DevNdiOut_Click" ToolTip="Envia a saída como fonte NDI pela rede"/>
-            <Separator/>
-            <MenuItem Header="Qualidade de render" SubmenuOpened="OptionsMenu_SubmenuOpened" ToolTip="Supersampling do render (1x = nativo, maior = mais nítido e mais GPU)">
-                <MenuItem Header="Supersampling 1x (nativo)" IsCheckable="True" Tag="scale:1" Click="OptScale_Click" ToolTip="Render em resolução nativa (menor custo de GPU)"/>
-                <MenuItem Header="Supersampling 1.5x" IsCheckable="True" Tag="scale:1.5" Click="OptScale_Click" ToolTip="Render 1.5x (mais nítido, custo moderado de GPU)"/>
-                <MenuItem Header="Supersampling 2x" IsCheckable="True" Tag="scale:2" Click="OptScale_Click" ToolTip="Render 2x (nítido, maior custo de GPU)"/>
-                <MenuItem Header="Supersampling 4x (max)" IsCheckable="True" Tag="scale:4" Click="OptScale_Click" ToolTip="Render 4x (máxima nitidez, alto custo de GPU)"/>
+            <MenuItem Header="Destino da saída">
+                <MenuItem x:Name="FxWallItem" Header="Ajustes do Video Wall e saídas…" Tag="wall" Click="FxToggle_Click" ToolTip="Escolher tela, fontes e shaders"/>
+                <MenuItem Header="Program Out / projetor…" Click="CfgProgramOut_Click" ToolTip="Posição, escala e corte do frame final no projetor"/>
+                <MenuItem Header="Saída NDI (rede)…" Click="DevNdiOut_Click" ToolTip="Envia a saída como fonte NDI pela rede"/>
             </MenuItem>
-            <MenuItem Header="Mídia (ajuste no quadro)" SubmenuOpened="OptionsMenu_SubmenuOpened" ToolTip="Como a mídia se ajusta ao quadro (fill/fit/…)">
-                <MenuItem Header="Preencher tela (Fill, corta bordas)" IsCheckable="True" Tag="media:fill" Click="OptMediaMode_Click" ToolTip="Fill: preenche a tela cortando bordas se necessário"/>
-                <MenuItem Header="Ajustar inteiro (Fit, sem cortar)" IsCheckable="True" Tag="media:fit" Click="OptMediaMode_Click" ToolTip="Fit: mostra a mídia inteira sem cortar (pode sobrar borda)"/>
+            <MenuItem Header="Qualidade e enquadramento">
+                <MenuItem Header="Qualidade de render" SubmenuOpened="OptionsMenu_SubmenuOpened" ToolTip="Supersampling do render (1x = nativo, maior = mais nítido e mais GPU)">
+                    <MenuItem Header="Supersampling 1x (nativo)" IsCheckable="True" Tag="scale:1" Click="OptScale_Click" ToolTip="Render em resolução nativa (menor custo de GPU)"/>
+                    <MenuItem Header="Supersampling 1.5x" IsCheckable="True" Tag="scale:1.5" Click="OptScale_Click" ToolTip="Render 1.5x (mais nítido, custo moderado de GPU)"/>
+                    <MenuItem Header="Supersampling 2x" IsCheckable="True" Tag="scale:2" Click="OptScale_Click" ToolTip="Render 2x (nítido, maior custo de GPU)"/>
+                    <MenuItem Header="Supersampling 4x (max)" IsCheckable="True" Tag="scale:4" Click="OptScale_Click" ToolTip="Render 4x (máxima nitidez, alto custo de GPU)"/>
+                </MenuItem>
+                <MenuItem Header="Mídia (ajuste global no quadro)" SubmenuOpened="OptionsMenu_SubmenuOpened" ToolTip="Ajuste global; cada layer pode sobrescrever fit/cover/stretch">
+                    <MenuItem Header="Preencher tela (Fill, corta bordas)" IsCheckable="True" Tag="media:fill" Click="OptMediaMode_Click" ToolTip="Fill: preenche a tela cortando bordas se necessário"/>
+                    <MenuItem Header="Ajustar inteiro (Fit, sem cortar)" IsCheckable="True" Tag="media:fit" Click="OptMediaMode_Click" ToolTip="Fit: mostra a mídia inteira sem cortar (pode sobrar borda)"/>
+                </MenuItem>
             </MenuItem>
         </MenuItem>
         <!-- DISPOSITIVOS: entradas de hardware e protocolos de controle —
@@ -354,7 +363,7 @@
             <MenuItem x:Name="FxShaderItem" Header="Shader (arquivo GLSL/ISF)" IsCheckable="True" Tag="shader" Click="FxToggle_Click" ToolTip="Aplica um shader GLSL/ISF (arquivo externo) sobre a composição inteira"/>
             <MenuItem x:Name="FxGenItem" Header="Generativo (visual reativo)" IsCheckable="True" Tag="generative" Click="FxToggle_Click" ToolTip="Liga o visual generativo reativo (áudio/sinais) sobre a composição inteira"/>
             <Separator/>
-            <MenuItem Header="Só vídeo — composição crua (V)" Click="VideoOnlyBtn_Click" ToolTip="Desliga shader e generativo para ver a composição crua; aperte de novo (ou tecla V) para religar"/>
+            <MenuItem x:Name="VideoOnlyMenuItem" Header="Só vídeo — composição crua (V)" IsCheckable="True" Click="VideoOnlyBtn_Click" ToolTip="Desliga shader e generativo para ver a composição crua; aperte de novo (ou tecla V) para religar"/>
         </MenuItem>
         <MenuItem Header="Ajuda" ToolTip="Guia rápido, atalhos e sobre">
             <MenuItem Header="Como funciona (guia rápido)" Click="HelpMenu_Click" ToolTip="Guia rápido de uso do Vj_S0le_0"/>
@@ -924,7 +933,7 @@
                                     <Button Style="{StaticResource SegBtn}" Padding="6,2" Margin="0,0,6,0" Click="ShaderLibrary_Click" ToolTip="Visualizar shaders antes de aplicar">
                                         <TextBlock Text="Shaders…" FontSize="12" FontWeight="Bold"/>
                                     </Button>
-                                    <Button x:Name="VideoOnlyBtn" Style="{StaticResource SegBtn}" Padding="6,2" Click="VideoOnlyBtn_Click" ToolTip="Alternar só vídeo: desliga shader e generativo para ver a composição crua; aperte de novo (ou tecla V) para religar o que estava ativo">
+                                    <Button x:Name="VideoOnlyBtn" Style="{StaticResource SegBtnOn}" Padding="6,2" Click="VideoOnlyBtn_Click" ToolTip="Só vídeo ativo: FX globais desligados. Clique para restaurar o FX anterior.">
                                         <TextBlock Text="Só vídeo" FontSize="12" FontWeight="Bold"/>
                                     </Button>
                                     <TextBlock x:Name="GenStateText" Text="off" Style="{StaticResource Mono}" FontSize="12"
@@ -1835,7 +1844,20 @@
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Text="H" Style="{StaticResource Mono}" FontSize="12" Foreground="{StaticResource Faint}" VerticalAlignment="Center"/>
                                         <Slider Grid.Column="1" x:Name="LayerRectHSlider" Style="{StaticResource ThinSlider}" Minimum="0.02" Maximum="1"
-                                                ValueChanged="MappingInspectorSlider_ValueChanged" Tag="layer-rect-h" ToolTip="Altura do recorte/escala da camada na composição"/>
+                                                ValueChanged="MappingInspectorSlider_ValueChanged" Tag="layer-rect-h" ToolTip="Altura do retângulo da layer, em % da saída"/>
+                                    </Grid>
+                                    <DockPanel Margin="0,6,0,2"><TextBlock Text="TRANSFORMAÇÃO DA LAYER · ESCALA %" Style="{StaticResource Mono}" FontSize="12" Foreground="{StaticResource Faint}"/></DockPanel>
+                                    <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="14"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                        <TextBlock Text="X" Style="{StaticResource Mono}" FontSize="12" Foreground="{StaticResource Faint}" VerticalAlignment="Center"/>
+                                        <Slider Grid.Column="1" x:Name="LayerScaleXSlider" Style="{StaticResource ThinSlider}" Minimum="0.1" Maximum="4" Value="1" ValueChanged="MappingInspectorSlider_ValueChanged" Tag="layer-scale-x" ToolTip="Escala horizontal da layer, 10–400% do tamanho atual"/>
+                                    </Grid>
+                                    <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="14"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                        <TextBlock Text="Y" Style="{StaticResource Mono}" FontSize="12" Foreground="{StaticResource Faint}" VerticalAlignment="Center"/>
+                                        <Slider Grid.Column="1" x:Name="LayerScaleYSlider" Style="{StaticResource ThinSlider}" Minimum="0.1" Maximum="4" Value="1" ValueChanged="MappingInspectorSlider_ValueChanged" Tag="layer-scale-y" ToolTip="Escala vertical da layer, 10–400% do tamanho atual"/>
+                                    </Grid>
+                                    <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="14"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                        <TextBlock Text="ROT °" Style="{StaticResource Mono}" FontSize="12" Foreground="{StaticResource Faint}" VerticalAlignment="Center"/>
+                                        <Slider Grid.Column="1" x:Name="LayerRotationSlider" Style="{StaticResource ThinSlider}" Minimum="-180" Maximum="180" Value="0" ValueChanged="MappingInspectorSlider_ValueChanged" Tag="layer-rotation" ToolTip="Rotação da layer em graus, ao redor do centro do retângulo"/>
                                     </Grid>
                                     <DockPanel Margin="0,5,0,2">
                                         <Rectangle Width="3" Height="9" Fill="{StaticResource Mag}" VerticalAlignment="Center" Margin="0,0,5,0"/>

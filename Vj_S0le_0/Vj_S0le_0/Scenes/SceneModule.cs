@@ -318,6 +318,9 @@ public sealed class SceneModule : IModule
             real.RectY = kv.Value.RectY;
             real.RectW = kv.Value.RectW;
             real.RectH = kv.Value.RectH;
+            real.TransformScaleX = kv.Value.TransformScaleX;
+            real.TransformScaleY = kv.Value.TransformScaleY;
+            real.TransformRotation = kv.Value.TransformRotation;
             real.GenMode = kv.Value.GenMode;
             real.GenScale = kv.Value.GenScale;
             real.GenOpacity = kv.Value.GenOpacity;
@@ -872,6 +875,22 @@ public sealed class SceneModule : IModule
             layer.RectX = Math.Clamp(x, 0.0, 1.0 - layer.RectW);
             layer.RectY = Math.Clamp(y, 0.0, 1.0 - layer.RectH);
             RefreshAfterEdit(editIndex);
+            return true;
+        }
+    }
+
+    /// <summary>Set per-layer scale and rotation; center remains the layer rect center.</summary>
+    public bool SetLayerTransform(SceneLayer layer, double scaleX, double scaleY, double rotation)
+    {
+        lock (_gate)
+        {
+            var diverged = PreviewDiverges;
+            var target = diverged ? DraftTarget(layer) : FindLayerData(EditingSceneIndex, layer);
+            if (target == null) return false;
+            target.TransformScaleX = Math.Clamp(double.IsFinite(scaleX) ? scaleX : 1.0, 0.1, 4.0);
+            target.TransformScaleY = Math.Clamp(double.IsFinite(scaleY) ? scaleY : 1.0, 0.1, 4.0);
+            target.TransformRotation = Math.Clamp(double.IsFinite(rotation) ? rotation : 0.0, -180.0, 180.0);
+            if (!diverged) RefreshAfterEdit(EditingSceneIndex);
             return true;
         }
     }

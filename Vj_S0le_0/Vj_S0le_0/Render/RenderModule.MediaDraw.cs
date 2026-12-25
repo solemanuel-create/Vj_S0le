@@ -61,8 +61,8 @@ public sealed partial class RenderModule
         GetLayerQuad(srcW, srcH, data, out var x0, out var y0, out var x1, out var y1, out var viewAspect);
         GetSourceFraming(srcW, srcH, viewAspect, data, out var u0, out var v0, out var u1, out var v1);
 
-        if (tex.Nv12) DrawNv12(gl, tex, x0, y0, x1, y1, alpha, u0, v0, u1, v1);
-        else DrawBgra(gl, tex, x0, y0, x1, y1, alpha, u0, v0, u1, v1);
+        if (tex.Nv12) DrawNv12(gl, tex, x0, y0, x1, y1, alpha, u0, v0, u1, v1, data);
+        else DrawBgra(gl, tex, x0, y0, x1, y1, alpha, u0, v0, u1, v1, data);
         _genVideoSrc = src;
     }
 
@@ -87,7 +87,7 @@ public sealed partial class RenderModule
     }
 
     private void DrawBgra(OpenGL gl, LayerTexture tex, float x0, float y0, float x1, float y1, float alpha,
-        float u0 = 0f, float v0 = 0f, float u1 = 1f, float v1 = 1f)
+        float u0 = 0f, float v0 = 0f, float u1 = 1f, float v1 = 1f, LayerData? data = null)
     {
         gl.UseProgram(0);
         gl.ActiveTexture(OpenGL.GL_TEXTURE0);
@@ -96,17 +96,17 @@ public sealed partial class RenderModule
         gl.Color(1f, 1f, 1f, alpha);
 
         gl.Begin(OpenGL.GL_QUADS);
-        gl.TexCoord(u0, v1); gl.Vertex(x0, y0);
-        gl.TexCoord(u1, v1); gl.Vertex(x1, y0);
-        gl.TexCoord(u1, v0); gl.Vertex(x1, y1);
-        gl.TexCoord(u0, v0); gl.Vertex(x0, y1);
+        gl.TexCoord(u0, v1); LayerVertex(gl, data, x0, y0);
+        gl.TexCoord(u1, v1); LayerVertex(gl, data, x1, y0);
+        gl.TexCoord(u1, v0); LayerVertex(gl, data, x1, y1);
+        gl.TexCoord(u0, v0); LayerVertex(gl, data, x0, y1);
         gl.End();
 
         gl.BindTexture(OpenGL.GL_TEXTURE_2D, 0);
     }
 
     private void DrawNv12(OpenGL gl, LayerTexture tex, float x0, float y0, float x1, float y1, float alpha,
-        float u0 = 0f, float v0 = 0f, float u1 = 1f, float v1 = 1f)
+        float u0 = 0f, float v0 = 0f, float u1 = 1f, float v1 = 1f, LayerData? data = null)
     {
         gl.UseProgram(_nv12Program);
         gl.ActiveTexture(OpenGL.GL_TEXTURE0);
@@ -121,15 +121,31 @@ public sealed partial class RenderModule
         gl.Uniform1(_uAlpha, alpha);
 
         gl.Begin(OpenGL.GL_QUADS);
-        gl.TexCoord(u0, v1); gl.Vertex(x0, y0);
-        gl.TexCoord(u1, v1); gl.Vertex(x1, y0);
-        gl.TexCoord(u1, v0); gl.Vertex(x1, y1);
-        gl.TexCoord(u0, v0); gl.Vertex(x0, y1);
+        gl.TexCoord(u0, v1); LayerVertex(gl, data, x0, y0);
+        gl.TexCoord(u1, v1); LayerVertex(gl, data, x1, y0);
+        gl.TexCoord(u1, v0); LayerVertex(gl, data, x1, y1);
+        gl.TexCoord(u0, v0); LayerVertex(gl, data, x0, y1);
         gl.End();
 
         gl.ActiveTexture(OpenGL.GL_TEXTURE0);
         gl.BindTexture(OpenGL.GL_TEXTURE_2D, 0);
         gl.UseProgram(0);
+    }
+
+    private void LayerVertex(OpenGL gl, LayerData? data, float x, float y)
+    {
+        var sx = Math.Clamp(data?.TransformScaleX ?? 1.0, 0.1, 4.0);
+        var sy = Math.Clamp(data?.TransformScaleY ?? 1.0, 0.1, 4.0);
+        var angle = (data?.TransformRotation ?? 0.0) * Math.PI / 180.0;
+        if (sx == 1.0 && sy == 1.0 && Math.Abs(angle) < 1e-9) { gl.Vertex(x, y); return; }
+        var cx = ((data?.RectX ?? 0.0) + (data?.RectW ?? 1.0) / 2.0) * 2.0 - 1.0;
+        var cy = 1.0 - ((data?.RectY ?? 0.0) + (data?.RectH ?? 1.0) / 2.0) * 2.0;
+        var aspect = ViewportWidth > 0 && ViewportHeight > 0 ? (double)ViewportWidth / ViewportHeight : 1.0;
+        var px = (x - cx) * aspect * sx;
+        var py = (y - cy) * sy;
+        var rx = px * Math.Cos(angle) - py * Math.Sin(angle);
+        var ry = px * Math.Sin(angle) + py * Math.Cos(angle);
+        gl.Vertex((float)(cx + rx / aspect), (float)(cy + ry));
     }
 
     private void UploadBgra(OpenGL gl, LayerTexture tex, IMediaSource src, byte[] pixels)

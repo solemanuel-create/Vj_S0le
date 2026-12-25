@@ -163,6 +163,14 @@ public sealed class LayerData
     [JsonPropertyName("rect_h")]
     public double RectH { get; set; } = 1.0;
 
+    /// <summary>Transform scale per axis, around the layer rectangle center (0.1..4).</summary>
+    [JsonPropertyName("transform_scale_x")]
+    public double TransformScaleX { get; set; } = 1.0;
+    [JsonPropertyName("transform_scale_y")]
+    public double TransformScaleY { get; set; } = 1.0;
+    [JsonPropertyName("transform_rotation")]
+    public double TransformRotation { get; set; }
+
     /// <summary>
     /// Shallow copy used by <c>SceneModule</c> for per-layer audition drafts —
     /// the draft clone is mutated privately and only the visual fields are

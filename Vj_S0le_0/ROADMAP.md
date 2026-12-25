@@ -2,6 +2,27 @@
 
 Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 
+## 2026-12-25 — Isolamento de exceções no ciclo de módulos
+- [x] Registrar a primeira exceção que escapa de initialize/update/render e parar chamadas repetidas no restante da sessão.
+- [x] Expor no status o nome do módulo afetado; preservar `Shutdown` para liberação de recursos.
+- [x] Manter exceções internas e estados `Degraded` sob responsabilidade do módulo.
+- [ ] Validar por smoke uma falha de render/update e confirmar status, ausência de repetição no log e shutdown limpo.
+- Pesquisa e trade-off: ver `REFERENCES.md` e `DECISIONS.md`.
+
+## 2026-12-25 — Fase 2: agrupamento e estados de palco
+- [x] Separar ações imediatas, destino e qualidade/enquadramento dentro de Saída, preservando os cinco menus de topo existentes.
+- [x] Dar estado persistente a REC e Só vídeo; manter checkmarks sincronizados com o estado efetivo dos FX.
+- [x] Refletir quarentena do ModuleManager nos LEDs de GL/projetor e no indicador global de saúde.
+- [ ] Validar a leitura dos estados ativos com o artista em escala/DPI de palco.
+- Pesquisa e trade-off: ver `REFERENCES.md` e `DECISIONS.md`.
+
+## 2026-12-25 — Fase 3: estados e legibilidade
+- [x] Dar estado visual de indisponível aos botões do estilo compartilhado.
+- [x] Manter explícito o escopo global do ajuste de mídia e a possibilidade de sobrescrita por layer.
+- [ ] Validar contraste, tamanho de texto e espaçamento em monitor de palco com DPI e distância reais.
+- [ ] Revisar extração de fluxos de UI depois da validação de layout, sem mexer no render ou nos handlers de performance.
+- Pesquisa e trade-off: ver `REFERENCES.md` e `DECISIONS.md`.
+
 ## 2026-12-22 — Reatividade em toda a biblioteca S/G
 - [x] Auditar os 13 shaders da biblioteca S e os 9 modos generativos G para sinais de Kinect, tracking e pixels ao vivo.
 - [x] Uniformizar a leitura de câmera e profundidade Kinect em todos os modos G, preservando o desenho principal e usando flags quando fontes faltam.
@@ -837,3 +858,27 @@ Nenhuma fase pode iniciar sem aprovação do Gate da fase anterior.
 
 - [x] Adicionar busca e miniaturas de shaders globais e por tela do Wall.
 - [ ] Validar a leitura das miniaturas e o custo de abertura na máquina do show.
+
+## 2026-12-25 — Grade Layers × Colunas e transformação por layer
+
+**Fase 1 — em andamento**
+- [x] Registrar o modelo atual: cenas guardam listas próprias de layers; a matriz sintetiza linhas por índice e colunas por cena.
+- [x] Persistir escala X/Y (0.1–4.0) e rotação (−180..180°) por layer, com defaults compatíveis (1×/0°), aplicar no desenho OpenGL da mídia.
+- [x] Expor escala por eixo e rotação no inspector da layer; guardar alterações no draft Preview/Take.
+- [ ] Fazer a prévia/handles refletirem escala e rotação e suportarem drag consistente sobre a geometria transformada.
+- [ ] Adicionar reordenação explícita de cenas/colunas e validar que células, layer selecionada e dados persistidos acompanham a operação.
+- [ ] Adicionar controles de reset e leitura numérica; confirmar visualmente legibilidade em escala/DPI de palco.
+- Gate: build Debug + regressões de persistência, draft/Take, matriz e render; smoke visual com vídeo, shader e mapping.
+
+**Fase 2 — planejada**
+- [ ] Definir Fit/Fill/Stretch/Native sem trocar silenciosamente a semântica legada; exibir resolução original, resolução da saída do projeto e escala de render.
+- [ ] Configurar resolução interna de shader com fallback verificável para GPU limitada.
+- Gate: roundtrip de projeto legado, comparação visual de enquadramento e medição de frame time.
+
+**Fase 3 — planejada**
+- [ ] Manter transformação independente por superfície/máscara e provar que uma edição não altera outras layers ou saídas.
+- [ ] Dar estado de erro visível à célula para mídia ausente/codec não suportado; adicionar snap, atalhos e reset após validar o fluxo.
+- [ ] Validar contraste, tamanho e espaçamento a distância e com DPI de palco.
+- Gate: smoke de mapping/superfícies, testes de isolamento e validação visual com o artista.
+
+**Riscos transversais:** ordem das layers define composição; cenas atuais têm arrays independentes, não IDs globais de slot. Transformações novas usam defaults neutros e campos opcionais para compatibilidade JSON. Alteração de ordem exige rever drafts, índice selecionado, matriz e persistência antes de mudar o modelo.

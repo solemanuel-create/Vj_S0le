@@ -331,13 +331,19 @@ public partial class MainWindow
             LayerRectYSlider.IsEnabled = rectEnabled;
             LayerRectWSlider.IsEnabled = rectEnabled;
             LayerRectHSlider.IsEnabled = rectEnabled;
+            LayerScaleXSlider.IsEnabled = rectEnabled;
+            LayerScaleYSlider.IsEnabled = rectEnabled;
+            LayerRotationSlider.IsEnabled = rectEnabled;
             if (hasLayer)
             {
                 LayerRectXSlider.Value = layerData!.RectX;
                 LayerRectYSlider.Value = layerData.RectY;
                 LayerRectWSlider.Value = layerData.RectW;
                 LayerRectHSlider.Value = layerData.RectH;
-                LayerRectText.Text = $"x{layerData.RectX:0%} y{layerData.RectY:0%} · {layerData.RectW:0%}×{layerData.RectH:0%}";
+                LayerScaleXSlider.Value = layerData.TransformScaleX;
+                LayerScaleYSlider.Value = layerData.TransformScaleY;
+                LayerRotationSlider.Value = layerData.TransformRotation;
+                LayerRectText.Text = $"x{layerData.RectX:0%} y{layerData.RectY:0%} · {layerData.RectW:0%}×{layerData.RectH:0%} · S{layerData.TransformScaleX:0%}×{layerData.TransformScaleY:0%} · {layerData.TransformRotation:0}°";
             }
             else LayerRectText.Text = "--";
             PositionLayerXYDot();
@@ -477,6 +483,22 @@ public partial class MainWindow
                 if (_scenes.SetLayerRect(sl, x, y, w, h))
                 {
                     _project!.MarkDirty("layer-rect");
+                    RefreshLayerOverlays();
+                }
+            }
+        }
+        else if (target is "layer-scale-x" or "layer-scale-y" or "layer-rotation" && _scenes != null)
+        {
+            var sl = _scenes.EditingLayers.ElementAtOrDefault(_selectedLayerIndex);
+            var layer = sl?.Data;
+            if (sl != null && layer != null)
+            {
+                var sx = target == "layer-scale-x" ? e.NewValue : layer.TransformScaleX;
+                var sy = target == "layer-scale-y" ? e.NewValue : layer.TransformScaleY;
+                var rotation = target == "layer-rotation" ? e.NewValue : layer.TransformRotation;
+                if (_scenes.SetLayerTransform(sl, sx, sy, rotation))
+                {
+                    _project!.MarkDirty("layer-transform");
                     RefreshLayerOverlays();
                 }
             }

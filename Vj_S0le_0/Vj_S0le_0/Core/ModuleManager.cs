@@ -5,6 +5,8 @@ namespace Vj_S0le_0.Core;
 public sealed class ModuleManager
 {
     private readonly List<IModule> _modules = new();
+    private readonly HashSet<IModule> _managerFaulted = new();
+    private readonly HashSet<(IModule Module, string Operation)> _loggedFaults = new();
     private readonly ILogger _logger;
 
     public ModuleManager(ILogger logger)
@@ -14,14 +16,22 @@ public sealed class ModuleManager
 
     public IReadOnlyList<IModule> Modules => _modules;
 
+    /// <summary>Modules whose lifecycle call escaped with an exception.</summary>
+    public IReadOnlyCollection<IModule> ManagerFaultedModules => _managerFaulted;
+
+    public string? FaultSummary => _managerFaulted.Count == 0
+        ? null
+        : $"Falha em módulo: {string.Join(", ", _managerFaulted.Select(m => m.Name))} (detalhes no log)";
+
     public void Add(IModule module) => _modules.Add(module);
 
     public void InitializeAll()
     {
         foreach (var m in _modules)
         {
+            if (_managerFaulted.Contains(m)) continue;
             try { m.Initialize(); _logger.Info($"[OK] {m.Name} initialized"); }
-            catch (Exception ex) { _logger.Error($"[FAIL] {m.Name} initialize", ex); }
+            catch (Exception ex) { RecordFault(m, "initialize", ex); }
         }
     }
 
@@ -29,9 +39,9 @@ public sealed class ModuleManager
     {
         foreach (var m in _modules)
         {
-            if (m.Health == ModuleHealth.Faulted) continue;
+            if (_managerFaulted.Contains(m) || m.Health == ModuleHealth.Faulted) continue;
             try { m.Update(dt); }
-            catch (Exception ex) { _logger.Error($"[FAIL] {m.Name} update", ex); }
+            catch (Exception ex) { RecordFault(m, "update", ex); }
         }
     }
 
@@ -39,9 +49,9 @@ public sealed class ModuleManager
     {
         foreach (var m in _modules)
         {
-            if (m.Health == ModuleHealth.Faulted) continue;
+            if (_managerFaulted.Contains(m) || m.Health == ModuleHealth.Faulted) continue;
             try { m.Render(); }
-            catch (Exception ex) { _logger.Error($"[FAIL] {m.Name} render", ex); }
+            catch (Exception ex) { RecordFault(m, "render", ex); }
         }
     }
 
@@ -51,7 +61,14 @@ public sealed class ModuleManager
         {
             var m = _modules[i];
             try { m.Shutdown(); _logger.Info($"[OK] {m.Name} shutdown"); }
-            catch (Exception ex) { _logger.Error($"[FAIL] {m.Name} shutdown", ex); }
+            catch (Exception ex) { RecordFault(m, "shutdown", ex); }
         }
+    }
+
+    private void RecordFault(IModule module, string operation, Exception exception)
+    {
+        _managerFaulted.Add(module);
+        if (_loggedFaults.Add((module, operation)))
+            _logger.Error($"[FAIL] {module.Name} {operation}; module disabled for this session", exception);
     }
 }

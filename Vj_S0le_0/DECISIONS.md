@@ -2444,3 +2444,47 @@ Renderizar uma imagem estática de 160×90 por shader em FBO compartilhado, com 
 **Alternativas rejeitadas:** (a) morph SDF rã→chakana (técnica iq/Shadertoy já usada no `nasca-zigzag`/hand-tracking) — o artista pediu *dissolver*, não *transicionar*; morph trocaria a silhueta em vez de integrar as duas figuras; (b) chakana como textura do dorso — literal demais, quebraria a leitura do animal; (c) manter serpent em peso cheio — duas figuras hero competiriam.
 
 **Consequências:** aliases (`moche`, `chakana`, `andean`…) e uniforms intactos; labels de UI "Pré-colombiano" → "Rã Andina" (LayerEffectCatalog + PlaybackPanels). Smoke `--smoke-generative`: `compile ok mode=precolombian`, probe `nonblack=100% lit=2294/2304`. Pendente: validação estética do artista ao vivo.
+
+## ADR — Quarentena de módulo após exceção escapada (2026-12-25)
+
+**Status:** aplicado; smoke de falha injetada pendente.
+
+**Contexto:** `ModuleManager` isolava exceções para impedir que uma falha derrubasse o loop principal, mas continuava invocando o módulo a cada frame. Isso podia repetir a mesma exceção em `Update`/`Render` indefinidamente. Os módulos já expõem `ModuleHealth`, porém a interface é somente leitura e vários tratam degradação/reconexão internamente.
+
+**Decisão:** quando uma exceção escapar de `Initialize`, `Update` ou `Render`, o manager registra o módulo numa lista de falhas da sessão, emite um único erro com etapa e exceção, e pula chamadas futuras de initialize/update/render para aquele módulo. `Shutdown` continua sendo tentado para todos, inclusive os isolados. A janela mostra um resumo persistente com o nome do módulo e indicação para consultar o log.
+
+**Limites e trade-offs:** a quarentena é conservadora: exceção inesperada desativa o módulo até reiniciar o app, sem tentativa automática de recuperação. Falhas internas que o módulo captura, `Degraded` e reconnects continuam sob responsabilidade daquele módulo. A saúde pública da interface `IModule` não foi alterada; `ManagerFaultedModules` distingue exceções escapadas.
+
+**Pesquisa:** Microsoft Learn recomenda capturar exceções somente quando a aplicação consegue deixar estado conhecido; projetos de plugins mantêm falhas isoladas do restante do host. Fontes e observações em `REFERENCES.md`.
+
+**Validação pendente:** smoke controlado de módulo que lança em `Update`/`Render`, conferindo uma única ocorrência no log, resumo visível e shutdown.
+
+## ADR — Grupos de saída e feedback de toggles (2026-12-25)
+
+**Status:** aplicado; validação visual em escala de palco pendente.
+
+**Contexto:** o contrato de menu atual congela cinco grupos no topo. Saída continha ações imediatas, escolha/configuração de destino e preferências de render no mesmo nível; REC e Só vídeo também precisavam de estado visível fora do momento do clique.
+
+**Decisão:** preservar os cinco grupos de topo e manter as ações ao vivo no primeiro nível de Saída; destino e qualidade/enquadramento ficam em submenus próprios. Manter os checks de menu como reflexo do estado real. O botão REC fica vermelho e muda para PARAR durante gravação; o botão e o item de menu Só vídeo ficam realçados/marcados quando os FX globais estão desligados. LEDs de GL/projetor e estado global incluem falhas do manager.
+
+**Trade-off:** os itens de configuração exigem um nível adicional de navegação; REC, tela cheia e test card continuam acessíveis no primeiro nível. PREVIEW/PROGRAM e TAKE continuam como acesso principal na área de performance.
+
+**Pesquisa:** WPF oferece estado checkable e submenus; a documentação Resolume separa efeito por escopo (clip/layer/composition). Referências e observações em `REFERENCES.md`.
+
+**Validação pendente:** build Release, contratos de menu/inspector e leitura dos estados em DPI/monitor de palco.
+
+## Fase 3 — estado indisponível e validação tipográfica (2026-12-25)
+
+**Decisão aplicada:** o estilo compartilhado `PanelBtn` indica `IsEnabled=false` com opacidade reduzida e cursor de seta, incluindo os controles segmentados que herdam esse estilo. O escopo de mídia global já está explícito no menu e informa a sobrescrita por layer.
+
+**Adiado por falta de evidência visual:** mudança em tamanhos, espaçamento ou contraste de texto. O código não informa distância de operação, DPI nem tamanho do monitor da apresentação; manter os valores atuais até revisão no ambiente real evita aumentar painéis e reduzir espaço do canvas sem medida.
+
+**Fonte:** Microsoft Learn sobre estados de controle WPF e precedência de propriedades; ver `REFERENCES.md`.
+
+### ADR — Transformação incremental por layer (2026-12-25)
+
+**Contexto:** `LayerData` já persistia posição/tamanho e fit, enquanto rotação/espelhamento/crop estavam no escopo da saída. Cenas guardam listas independentes de layers, e a grade usa índice para alinhar slots.
+
+**Decisão inicial:** adicionar escala X/Y e rotação opcionais à própria layer, default 1×/0°, range validado, manter os campos de retângulo e o schema compatível. Aplicação inicial calcula vértices no CPU e deixa rasterização no OpenGL. Não converter cenas em slots globais e não alterar Kinect/PointCloud até mapear seu pipeline dedicado.
+
+**Trade-offs/gates:** caminho CPU reduz dependência de shader novo, mas transformações podem exceder o retângulo e o overlay da prévia ainda precisa acompanhar rotação/escala. Mudança de ordem exige preservar IDs, drafts/Take e índices da UI. Validar build, roundtrip e custo/frame antes de fechar Fase 1.

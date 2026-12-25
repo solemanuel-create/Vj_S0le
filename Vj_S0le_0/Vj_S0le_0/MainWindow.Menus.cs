@@ -28,6 +28,7 @@ public partial class MainWindow
     {
         if (FxShaderItem != null) FxShaderItem.IsChecked = _shader?.Enabled == true;
         if (FxGenItem != null) FxGenItem.IsChecked = _generative?.Enabled == true;
+        SyncVideoOnlyButton();
     }
 
     private void FxToggle_Click(object sender, RoutedEventArgs e)

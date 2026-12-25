@@ -125,6 +125,7 @@ public partial class MainWindow
         GenReactVal.Text = $"{GenReactSlider.Value:F2}";
         GenSymVal.Text = $"{(int)Math.Round(GenSymmetrySlider.Value)}";
         _uiSync = false;
+        SyncVideoOnlyButton();
     }
 
     private void RefreshCinemaPanel()
@@ -394,10 +395,13 @@ public partial class MainWindow
                 ? $"OUT → {_output.CurrentScreen} fullscreen"
                 : $"OUT → {_output?.CurrentScreen ?? "preview"}";
 
-        LedGl.Fill = (Brush)FindResource(_render?.Health == ModuleHealth.Healthy ? "Green" : "Red");
-        LedProj.Fill = (Brush)FindResource(_output?.Health == ModuleHealth.Healthy ? "Green" : "Red");
+        var managerFaults = _modules?.ManagerFaultedModules;
+        var renderFaulted = _render != null && managerFaults?.Contains(_render) == true;
+        var outputFaulted = _output != null && managerFaults?.Contains(_output) == true;
+        LedGl.Fill = (Brush)FindResource(_render?.Health == ModuleHealth.Healthy && !renderFaulted ? "Green" : "Red");
+        LedProj.Fill = (Brush)FindResource(_output?.Health == ModuleHealth.Healthy && !outputFaulted ? "Green" : "Red");
         LedWall.Fill = WallLed.Background;
-        var anyBad = _modules?.Modules.Any(m => m.Health != ModuleHealth.Healthy) == true;
+        var anyBad = managerFaults?.Count > 0 || _modules?.Modules.Any(m => m.Health != ModuleHealth.Healthy) == true;
         LedMid.Fill = (Brush)FindResource(anyBad ? "Amber" : "Green");
         StatusLed.Fill = LedMid.Fill;
     }

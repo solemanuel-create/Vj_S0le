@@ -128,6 +128,9 @@ public sealed partial class ProjectStore
                 if (genScale != layer.GenScale) fixes.Add($"scene '{scene.Name}' layer '{layer.Name}'.gen_scale normalized");
                 layer.GenScale = genScale;
                 layer.GenOpacity = Math.Clamp(double.IsFinite(layer.GenOpacity) ? layer.GenOpacity : 0.7, 0.0, 1.0);
+                layer.TransformScaleX = Math.Clamp(double.IsFinite(layer.TransformScaleX) ? layer.TransformScaleX : 1.0, 0.1, 4.0);
+                layer.TransformScaleY = Math.Clamp(double.IsFinite(layer.TransformScaleY) ? layer.TransformScaleY : 1.0, 0.1, 4.0);
+                layer.TransformRotation = Math.Clamp(double.IsFinite(layer.TransformRotation) ? layer.TransformRotation : 0.0, -180.0, 180.0);
                 if (layer.Effects != null) layer.Effects = LayerEffect.Normalize(layer.Effects);
                 var fit = LayerData.NormalizeFitMode(layer.FitMode);
                 if (fit != layer.FitMode)

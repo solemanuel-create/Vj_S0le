@@ -3,8 +3,6 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using Button = System.Windows.Controls.Button;
-using Brush = System.Windows.Media.Brush;
-using Brushes = System.Windows.Media.Brushes;
 using Vj_S0le_0.Media;
 using Vj_S0le_0.Project;
 
@@ -94,10 +92,8 @@ public partial class MainWindow
     {
         if (RecordBtn == null) return;
         var recording = _recorder is { IsRecording: true };
+        RecordBtn.Style = (Style)FindResource(recording ? "RecBtnOn" : "PanelBtn");
         RecordBtn.Content = recording ? "PARAR" : "REC";
-        RecordBtn.Foreground = recording
-            ? Brushes.OrangeRed
-            : (Brush)(TryFindResource("Acc") ?? Brushes.White);
         RecordBtn.ToolTip = recording
             ? "Parar e salvar o MP4"
             : "Gravar a saida em MP4 H.264 (Ctrl+R)";

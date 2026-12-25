@@ -2202,3 +2202,33 @@ Pesquisa para a decisão "shader `.fs` como efeito de layer" (pendência do ROAD
 | **Donnan/McClelland categories — Dumbarton Oaks Moche Archive** | Arquivo | Categoria "Botanical Frogs" = 71 peças; "Geometric Designs" = 77 — a iconografia geométrica (incl. chakana/stepped fret) coexiste com o figural na mesma cultura. | https://www.doaks.org/resources/moche-iconography/donnan-mcclelland-categories |
 
 **Decisão aplicada:** o modo `precolombian` do `GenerativeModule` foi reescrito com a rã como hero SDF (`frogDist`: corpo elíptico largo + 2 olhos + coxas dobradas + pés, `smin` orgânico, `breath` 0..1 inflando pelo MID/beat/kinect). Chakana renderizada **atrás e maior** que a silhueta, com oclusão `frogOcc` + erosão `fbm` → o traço se dissolve na rã (equilíbrio pedido pelo artista, em vez da sobreposição anterior). Detalhes iconográficos: pintas (polka dots) no dorso, bandas nas coxas, crista dorsal em 3 degraus (eco do stepped fret), boca larga com "dentição" em ticks, pupilas + glint que acende com HI/kinect. Paleta `andean()` enriquecida (ink/cream/terra/red/ochre/turq/maya) + jade `frogJade` para o dorso. Serpent rebaixado a fauna de fundo (peso 0.35, ocluído pela rã). Aliases e `u_*` intactos — zero mudança de renderer.
+### 2026-12-25 — Exceções escapadas em módulo
+
+| Fonte | Tipo | O que foi observado | Link |
+|---|---|---|---|
+| **Microsoft Learn — Exceptions and Exception Handling (C#)** | Documentação oficial | Recomenda capturar exceção somente quando a aplicação pode tratá-la e deixar o estado conhecido; uma captura genérica que apenas engole o erro não basta. Isso apoia marcar/quarentenar a unidade que falhou e tornar a falha visível. | https://learn.microsoft.com/dotnet/csharp/fundamentals/exceptions/ |
+| **EXILED Loader — EnablePlugins** | GitHub / sistema de plugins | Cada plugin é habilitado dentro de try/catch próprio; uma exceção é contextualizada no log sem impedir o processamento dos demais plugins. O projeto adota o isolamento por módulo, sem copiar implementação. | https://github.com/Exiled-Team/EXILED/blob/master/Exiled.Loader/Loader.cs |
+
+**Aplicação:** `ModuleManager` registra a primeira exceção escapada, deixa de invocar o módulo no ciclo de frames, tenta `Shutdown` normalmente e informa o nome no status. Não houve alteração na política de falhas tratadas internamente por cada módulo.
+
+### Complemento 2026-12-25 — estados persistentes e agrupamento da saída
+
+| Fonte | Tipo | O que foi observado | Link |
+|---|---|---|---|
+| **Microsoft Learn — MenuItem (WPF)** | Documentação oficial | `IsCheckable`/`IsChecked` representam o estado persistente de uma ação; submenus e separadores permitem agrupar comandos por função. O app mantém sincronização explícita porque alguns estados também mudam por atalhos e pelo painel de efeitos. | https://learn.microsoft.com/en-us/dotnet/desktop/wpf/controls/menuitem |
+| **Resolume — Effects** | Documentação oficial / VJ | Efeitos podem atuar em clip, layer ou composição; efeitos de composição ocorrem após a mistura de layers. Isso reforça manter efeitos e saída em grupos distintos e nomear o escopo do FX. | https://resolume.com/support/effects |
+
+**Aplicação:** a raiz do menu não mudou por causa do contrato existente. Dentro de Saída, ações ao vivo continuam diretas; destino e qualidade/enquadramento ficam em submenus separados. REC e Só vídeo mostram o estado também fora do menu; os LEDs de saúde incorporam falhas isoladas pelo manager.
+
+### Complemento 2026-12-25 — estado indisponível de botões
+
+| Fonte | Tipo | O que foi observado | Link |
+|---|---|---|---|
+| **Microsoft Learn — WPF dependency property value precedence** | Documentação oficial | Um `ControlTemplate` customizado pode substituir o feedback padrão do tema; um trigger explícito `IsEnabled=False` é o caminho para manter o estado desabilitado visível. Propriedades locais de texto podem prevalecer sobre o Foreground do estilo, por isso o estilo comum usa também opacidade e cursor. | https://learn.microsoft.com/en-us/dotnet/desktop/wpf/properties/dependency-property-value-precedence |
+
+**Aplicação:** `PanelBtn` agora reduz opacidade e usa cursor de seta quando desabilitado. Não alterei os tamanhos tipográficos: a conferência de leitura a distância precisa do monitor/DPI de palco.
+
+## 2026-12-25 — Grade e transformações por layer
+- Resolume Support, “Clips” — https://resolume.com/support/clips — documentação da relação entre layers, slots de clipe e disparo por coluna; usada como referência de modelo de interação, sem impor mudança no schema atual.
+- Resolume Support, “Decks” — https://resolume.com/support/en/decks — descreve layer como linha de slots e coluna como disparo conjunto; informa a diferença entre grade de performance e organização do deck.
+- MadMapper, “Introduction to the User Interface” — https://madmapper.com/files/01-Introduction%20to%20the%20User%20Interface.pdf — separa coordenadas da fonte das coordenadas de superfície/output e documenta gestos de scale/rotate/corner; referência para manter transform da layer separado de mapping.

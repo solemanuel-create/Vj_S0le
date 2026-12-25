@@ -682,6 +682,7 @@ public partial class MainWindow
             _shader?.SetEnabled(false);
             _generative?.SetEnabled(false);
             RefreshGenerativePanel();
+            SyncVideoOnlyButton();
             StatusText.Text = "Status: só vídeo (shader/generativo desligados — V volta)";
             return;
         }
@@ -691,6 +692,7 @@ public partial class MainWindow
         // forma — restaura só o shader (era o que aparecia na tela).
         if (_videoOnlyGenWasOn && !_videoOnlyShaderWasOn) _generative?.SetEnabled(true);
         RefreshGenerativePanel();
+        SyncVideoOnlyButton();
         var shaderTag = _shader?.Enabled == true ? $"shader:{_shader.ActiveFile ?? "on"}" : null;
         var genTag = _generative?.Enabled == true ? $"gen:{_generative.Mode}" : null;
         var joined = string.Join(" ", new[] { shaderTag, genTag }.Where(s => s != null));
@@ -700,6 +702,19 @@ public partial class MainWindow
     }
 
     private void VideoOnlyBtn_Click(object sender, RoutedEventArgs e) => ToggleVideoOnly();
+
+    private void SyncVideoOnlyButton()
+    {
+        var fxOn = _shader?.Enabled == true || _generative?.Enabled == true;
+        if (VideoOnlyBtn != null)
+        {
+            VideoOnlyBtn.Style = (Style)FindResource(fxOn ? "SegBtn" : "SegBtnOn");
+            VideoOnlyBtn.ToolTip = fxOn
+                ? "Ativar só vídeo: desligar FX globais; clique de novo ou pressione V para restaurar."
+                : "Só vídeo ativo: FX globais desligados. Clique para restaurar o FX anterior.";
+        }
+        if (VideoOnlyMenuItem != null) VideoOnlyMenuItem.IsChecked = !fxOn;
+    }
 
     private void GenParamSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {

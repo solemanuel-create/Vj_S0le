@@ -1,10 +1,22 @@
+## 2026-12-25 — Fase 1: transformação por layer (início)
+
+- Adicionados campos persistidos opcionais de escala X/Y e rotação por layer, defaults neutros, normalização de faixa, controles no inspector e aplicação CPU da transformação nos vértices OpenGL da mídia. Draft de Preview/Take copia os campos.
+- Grade/colunas, reordenação, overlay transformado e validação de palco continuam pendentes no `ROADMAP.md`.
+- Não foi feita alteração em Kinect/PointCloud: o caminho usa render dedicado e precisa de integração própria antes de declarar suporte integral.
 # CHANGELOG.md
 
 Historico de mudancas no formato Keep a Changelog.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Exceção escapada de módulo interrompe chamadas repetidas (`[IA-codex]`, 2026-12-25):** `ModuleManager` agora registra o primeiro erro de lifecycle, deixa de chamar aquele módulo em initialize/update/render pelo restante da sessão e mantém shutdown disponível para limpeza. O status da janela mostra o módulo afetado e direciona ao log. Exceções esperadas tratadas dentro do módulo e estados `Degraded` não mudam. Pesquisa e trade-off em `REFERENCES.md` e `DECISIONS.md`.
+
 ### Changed
+
+- **Estado desabilitado legível nos botões (`[IA-codex]`, 2026-12-25):** o estilo compartilhado reduz a opacidade e troca o cursor quando a ação não está disponível. Mantive os tamanhos de fonte até validar escala/DPI em um monitor de palco.
+- **Saída agrupada por momento de uso e toggles ativos (`[IA-codex]`, 2026-12-25):** o menu Saída separa ações ao vivo, destino e qualidade/enquadramento sem mudar a ordem dos cinco menus de topo. REC ganha realce vermelho persistente; Só vídeo mostra seu estado por realce e checkmark, atualizado também quando o FX muda pelo painel. LEDs de GL/projetor e alerta de módulos incluem falhas capturadas pelo ModuleManager. README, ROADMAP e ADR atualizados; pesquisa registrada em REFERENCES.md.
 
 - **Modo generativo `precolombian` → rã botânica Moche + chakana dissolvente (`[IA-devin]`, 2026-12-23):** a pedido do artista (referência visual pré-colombiana com rã), o shader do modo `G` foi reescrito: hero SDF `frogDist` (corpo largo, olhos esbugalados, coxas dobradas, pés — sapo botânico Moche 550-800 d.C., pesquisa em British Museum/Met/McClelland registrada em REFERENCES.md), respiração dirigida por MID/beat/kinect, iconografia (pintas, bandas nas coxas, crista dorsal em degraus, boca estriada, pupila+glint no HI). A chakana agora é desenhada atrás e maior que a silhueta e se dissolve na rã por oclusão + erosão fbm — equilíbrio pedido, sem sobreposição. Paleta `andean()` enriquecida + jade no dorso; serpent rebaixado a fundo. Labels "Pré-colombiano" → "Rã Andina". Aliases/uniforms/renderer intactos. Smoke: `compile ok`, probe 100% lit. **Revisão do artista (mesmo dia):** corpo da rã trocado para **degrade violeta→verde flúor** (o eixo do gradiente respira com LOW/HIGH/MID) e reatividade sonora amplificada — `breath` mais profundo, glow com `onset` somado, boca ondula mais rápido, glint dos olhos e dissolução da chakana mais responsivos.
 - **Piano por câmera sai do bloco de status e ganha faixa própria (`[IA-devin]`, 2026-12-23):** `PianoSectionExp` (fonte de input câmera→notas) estava embutido no `// STATUS DO SISTEMA`, misturado entre `MidiText` e `AudioText` — status do sistema passou a conter um painel de controle, incoerente com o rótulo. O expander agora vive em `Border` próprio `Grid.Row=2` do inspector, sempre visível em qualquer aba (é ferramenta de performance, acessível sob pressão), e o bloco de status ficou só com leituras de módulo (GL/MIDI/áudio/shader/generativo/cinema). Sem mudança de comportamento: `x:Name`s, handlers, auto-expand por transição e workspaces intactos. Novo teste `Piano_Has_Own_Always_Visible_Strip_Outside_Status_Block` em `InspectorTabContractTests`.
