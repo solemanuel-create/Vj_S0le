@@ -15,6 +15,13 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - Gate restante: validar contraste/DPI/distância no monitor de palco; depois decidir snap/atalhos e revisar extração de UI.
 - Não fazer commit/push sem solicitação explícita. O app aberto pode bloquear o apphost Debug; não encerrar o processo sem pedido. Para compilar, tentar `dotnet build ... -p:UseAppHost=false` se houver lock.
 
+### Continuidade — smoke de exceção do ModuleManager (2026-12-25)
+
+- Fase 3 commitada e enviada em `12130d4` (`[IA-codex] Fecha implementação da Fase 3`).
+- Fechado o próximo item de software já previsto no ROADMAP: smoke Release com falha simulada em `Render.Update`, uma linha `[FAIL]`, `render_health=Degraded`, exit 0 e `shutdown clean`; contrato cobre `FaultSummary` no status global.
+- Suíte Release atual: 418/418. Falta só confirmar o status na janela em captura visual válida; a captura disponível apontou para o Codex.
+- O ROADMAP não define uma Fase 4 para a iniciativa de transformação/UI. Próxima fase de produto precisa ser escolhida a partir do backlog existente, sem inferir escopo.
+
 | Campo | Valor |
 |-------|-------|
 | **Data/Sessao** | 2026-12-22 (**Hand Tracking**: One Euro nos indicadores, orbe com halo+órbita nos 11 shaders; pesquisa em REFERENCES; suíte **373/373**, compile GL real ×11. HD User Facing aparece na lista, mas o teste físico ficou bloqueado: Python só tem alias Store indisponível e a janela observada está sem cena ativa.) |

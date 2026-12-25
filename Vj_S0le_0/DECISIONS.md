@@ -2457,7 +2457,9 @@ Renderizar uma imagem estática de 160×90 por shader em FBO compartilhado, com 
 
 **Pesquisa:** Microsoft Learn recomenda capturar exceções somente quando a aplicação consegue deixar estado conhecido; projetos de plugins mantêm falhas isoladas do restante do host. Fontes e observações em `REFERENCES.md`.
 
-**Validação pendente:** smoke controlado de módulo que lança em `Update`/`Render`, conferindo uma única ocorrência no log, resumo visível e shutdown.
+**Validação:** smoke Release com `--simulate-failure-at 1` gerou uma única linha `[FAIL] Render update`, resumiu `render_health=Degraded`, saiu com código 0 e registrou `=== shutdown clean ===`. Um teste de contrato confirma que `FaultSummary` alimenta o status global da janela.
+
+**Limite:** não foi possível observar o resumo na tela: a captura automatizada mostrou a janela Codex em vez da janela do app. A inspeção visual desse status fica pendente de captura manual ou de correção do alvo da ferramenta.
 
 ## ADR — Grupos de saída e feedback de toggles (2026-12-25)
 

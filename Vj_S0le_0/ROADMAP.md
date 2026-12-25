@@ -6,7 +6,9 @@ Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 - [x] Registrar a primeira exceção que escapa de initialize/update/render e parar chamadas repetidas no restante da sessão.
 - [x] Expor no status o nome do módulo afetado; preservar `Shutdown` para liberação de recursos.
 - [x] Manter exceções internas e estados `Degraded` sob responsabilidade do módulo.
-- [ ] Validar por smoke uma falha de render/update e confirmar status, ausência de repetição no log e shutdown limpo.
+- [x] Smoke Release: `--simulate-failure-at 1 --smoke-seconds 5 --smoke-exit`; uma falha `Render update`, resumo `render_health=Degraded`, saída 0 e `shutdown clean`.
+- [x] Contrato UI confirma que `FaultSummary` alimenta o status global da janela.
+- [ ] Confirmar visualmente o resumo de falha na janela durante o smoke; a captura automatizada selecionou a janela Codex no lugar do VJ.
 - Pesquisa e trade-off: ver `REFERENCES.md` e `DECISIONS.md`.
 
 ## 2026-12-25 — Fase 2: agrupamento e estados de palco

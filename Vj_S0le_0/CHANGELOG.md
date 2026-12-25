@@ -11,6 +11,7 @@ Historico de mudancas no formato Keep a Changelog.
 
 ### Added
 
+- **Contrato de status e smoke de exceção de módulo (`[IA-codex]`, 2026-12-25):** o smoke controlado confirmou um único erro de `Render update`, módulo degradado no resumo e shutdown limpo; novo teste impede que `FaultSummary` deixe de alimentar o status global. A captura visual ficou pendente porque a ferramenta selecionou a janela Codex.
 - **Fase 3 — diagnóstico de mídia e isolamento de mapping (`[IA-codex]`, 2026-12-25):** lista de layers e matriz mostram mídia ausente/falha de abertura da cena em audição; a interface só atualiza os painéis quando a assinatura de estado muda. Testes cobrem isolamento de transformação/máscara entre surfaces, layers e saída.
 
 ### Fixed

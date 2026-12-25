@@ -382,6 +382,18 @@ public class UiLabelContractTests
         Assert.Contains("ToolTip = $\"{failureLabel}: {layer.Source.LastError ?? uri}\"", panels);
         Assert.Contains("RefreshActiveMediaStatusIfChanged();", draw);
     }
+
+    [Fact]
+    public void EscapedModuleFailure_IsConnectedToGlobalStatus()
+    {
+        var draw = ReadSource(Path.Combine("Vj_S0le_0", "MainWindow.GlDraw.cs"));
+        var manager = ReadSource(Path.Combine("Vj_S0le_0", "Core", "ModuleManager.cs"));
+
+        Assert.Contains("_modules?.FaultSummary", draw);
+        Assert.Contains("ManagerFaultedModules", manager);
+        Assert.Contains("Falha em módulo:", manager);
+    }
+
     [Fact]
     public void LayerFitMode_AndPreviewDrag_AreWired()
     {
