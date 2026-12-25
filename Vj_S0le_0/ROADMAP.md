@@ -882,3 +882,13 @@ Nenhuma fase pode iniciar sem aprovação do Gate da fase anterior.
 - Gate: smoke de mapping/superfícies, testes de isolamento e validação visual com o artista.
 
 **Riscos transversais:** ordem das layers define composição; cenas atuais têm arrays independentes, não IDs globais de slot. Transformações novas usam defaults neutros e campos opcionais para compatibilidade JSON. Alteração de ordem exige rever drafts, índice selecionado, matriz e persistência antes de mudar o modelo.
+
+## 2026-12-25 — Fases 1 e 2: transformação e resolução por layer
+- [x] Fechar transformação de layer: escala X/Y, rotação, bloqueio de proporção e reset.
+- [x] Aplicar transform no preview, no arraste de edição e na composição de mídia, generativo e point cloud.
+- [x] Reordenar cenas pela lista e remapear referências persistidas (MIDI, cinema, scheduler, wall e crossfader), sem confirmar drafts de preview.
+- [x] Adicionar enquadramento `native` por layer, readout SRC/OUT/RENDER e escala de resolução dos FX por layer (0.25×–2×).
+- [x] Limitar os FBOs ao máximo de textura reportado pelo GL e tentar resoluções menores em falha de alocação.
+- [ ] Validar visualmente em GPU integrada e dedicada; medir custo/FPS por escala e comparar Native/letterbox/cover.
+- Limites: escala FX governa os FBOs da cadeia de FX por layer; o FX global e a resolução final de saída mantêm seus controles próprios.
+- Pesquisa e trade-offs: ver `REFERENCES.md` e `DECISIONS.md`.

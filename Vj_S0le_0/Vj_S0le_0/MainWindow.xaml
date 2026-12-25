@@ -336,9 +336,17 @@
                     <MenuItem Header="Supersampling 2x" IsCheckable="True" Tag="scale:2" Click="OptScale_Click" ToolTip="Render 2x (nítido, maior custo de GPU)"/>
                     <MenuItem Header="Supersampling 4x (max)" IsCheckable="True" Tag="scale:4" Click="OptScale_Click" ToolTip="Render 4x (máxima nitidez, alto custo de GPU)"/>
                 </MenuItem>
-                <MenuItem Header="Mídia (ajuste global no quadro)" SubmenuOpened="OptionsMenu_SubmenuOpened" ToolTip="Ajuste global; cada layer pode sobrescrever fit/cover/stretch">
-                    <MenuItem Header="Preencher tela (Fill, corta bordas)" IsCheckable="True" Tag="media:fill" Click="OptMediaMode_Click" ToolTip="Fill: preenche a tela cortando bordas se necessário"/>
-                    <MenuItem Header="Ajustar inteiro (Fit, sem cortar)" IsCheckable="True" Tag="media:fit" Click="OptMediaMode_Click" ToolTip="Fit: mostra a mídia inteira sem cortar (pode sobrar borda)"/>
+                <MenuItem x:Name="LayerFxResolutionMenu" Header="Resolução do FX por layer" SubmenuOpened="OptionsMenu_SubmenuOpened">
+                    <MenuItem Header="¼ · Mais leve" Tag="fxres:0.25" Click="OptLayerFxResolution_Click" IsCheckable="True"/>
+                    <MenuItem Header="½ · Leve" Tag="fxres:0.5" Click="OptLayerFxResolution_Click" IsCheckable="True"/>
+                    <MenuItem Header="¾ · Equilibrado" Tag="fxres:0.75" Click="OptLayerFxResolution_Click" IsCheckable="True"/>
+                    <MenuItem Header="1× · Padrão" Tag="fxres:1" Click="OptLayerFxResolution_Click" IsCheckable="True"/>
+                    <MenuItem Header="1.5× · Mais detalhe" Tag="fxres:1.5" Click="OptLayerFxResolution_Click" IsCheckable="True"/>
+                    <MenuItem Header="2× · Máximo" Tag="fxres:2" Click="OptLayerFxResolution_Click" IsCheckable="True"/>
+                </MenuItem>                <MenuItem Header="Mídia (ajuste global no quadro)" SubmenuOpened="OptionsMenu_SubmenuOpened" ToolTip="Ajuste global; cada layer pode sobrescrever fit/cover/stretch">
+
+                    <MenuItem Header="Mostrar inteiro (letterbox)" IsCheckable="True" Tag="media:fill" Click="OptMediaMode_Click" ToolTip="Mantém a imagem inteira; pode deixar barras nas laterais ou acima/abaixo"/>
+                    <MenuItem Header="Preencher com corte (cover)" IsCheckable="True" Tag="media:fit" Click="OptMediaMode_Click" ToolTip="Preenche o quadro mantendo proporção; corta o excesso"/>
                 </MenuItem>
             </MenuItem>
         </MenuItem>
@@ -1793,6 +1801,7 @@
                                     <ComboBox x:Name="LayerFitCombo" FontSize="12" Margin="0,0,0,4"
                                               SelectionChanged="LayerFitCombo_SelectionChanged"
                                               ToolTip="Como a fonte preenche o rect desta layer: FIT = letterbox (aspecto preservado, barras), COVER = preenche cortando overflow, STRETCH = estica ignorando aspecto. AUTO herda o modo global (Saída → Mídia)."/>
+                                    <TextBlock x:Name="LayerResolutionText" Text="SRC --×-- · OUT --×-- · RENDER 1×" Style="{StaticResource Mono}" FontSize="10" Foreground="{StaticResource AccDim}" Margin="0,1,0,3"/>
                                     <DockPanel Margin="0,6,0,2">
                                         <TextBlock Text="LAYER RECT" Style="{StaticResource Mono}" FontSize="12" Foreground="{StaticResource Faint}"/>
                                         <TextBlock x:Name="LayerRectText" Text="--" Style="{StaticResource Mono}" FontSize="12" HorizontalAlignment="Right"/>
@@ -1846,7 +1855,11 @@
                                         <Slider Grid.Column="1" x:Name="LayerRectHSlider" Style="{StaticResource ThinSlider}" Minimum="0.02" Maximum="1"
                                                 ValueChanged="MappingInspectorSlider_ValueChanged" Tag="layer-rect-h" ToolTip="Altura do retângulo da layer, em % da saída"/>
                                     </Grid>
-                                    <DockPanel Margin="0,6,0,2"><TextBlock Text="TRANSFORMAÇÃO DA LAYER · ESCALA %" Style="{StaticResource Mono}" FontSize="12" Foreground="{StaticResource Faint}"/></DockPanel>
+                                    <DockPanel Margin="0,6,0,2">
+                                        <TextBlock Text="TRANSFORMAÇÃO DA LAYER · ESCALA %" Style="{StaticResource Mono}" FontSize="12" Foreground="{StaticResource Faint}"/>
+                                        <Button Content="RESET" Style="{StaticResource SegBtn}" Padding="5,1" Margin="4,0,0,0" Click="LayerTransformResetBtn_Click" ToolTip="Restaura posição, tamanho, escala e rotação desta layer"/>
+                                        <CheckBox x:Name="LayerScaleLockCheck" Content="🔒" IsChecked="True" Margin="5,0,0,0" VerticalAlignment="Center" ToolTip="Manter proporção: escala X e Y juntas"/>
+                                    </DockPanel>
                                     <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="14"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                                         <TextBlock Text="X" Style="{StaticResource Mono}" FontSize="12" Foreground="{StaticResource Faint}" VerticalAlignment="Center"/>
                                         <Slider Grid.Column="1" x:Name="LayerScaleXSlider" Style="{StaticResource ThinSlider}" Minimum="0.1" Maximum="4" Value="1" ValueChanged="MappingInspectorSlider_ValueChanged" Tag="layer-scale-x" ToolTip="Escala horizontal da layer, 10–400% do tamanho atual"/>

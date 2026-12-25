@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using SharpGL;
 using Vj_S0le_0.Media;
 using Vj_S0le_0.Project;
@@ -7,12 +8,12 @@ namespace Vj_S0le_0.Render;
 
 /// <summary>
 /// GPU point-cloud renderer for the kinect:pointcloud3d* stream modes
-/// (KFB1 9/10). The bridge emits raw camera-space points (f32 x,y,z meters
-/// + u8 rgb); this path projects them as round sprites with gl_PointSize —
-/// the TouchDesigner Point Sprite / openFrameworks VBO approach, adapted
-/// to the fixed-function-compatible pipeline (gl_Vertex/gl_Color client
-/// arrays, #version 120). No CPU splat, no intermediate texture: the
-/// vertex buffer is pinned and drawn directly each frame.
+/// (KFB1 9/10/11). The bridge emits raw camera-space points (f32 x,y,z meters
+/// + u8 rgba) on a fixed 320x240 grid; this path projects them as round
+/// sprites and optionally connects grid neighbors into a wire/mesh so the
+/// form reads as real 3D (TouchDesigner POP/point-cloud style), adapted to
+/// SharpGL's fixed-function-compatible pipeline (gl_Vertex/gl_Color client
+/// arrays, #version 120). No CPU splat, no intermediate texture.
 /// </summary>
 public sealed partial class RenderModule
 {
@@ -20,10 +21,11 @@ public sealed partial class RenderModule
     private const uint PcPointSprite = 0x8861;       // GL_POINT_SPRITE
     private uint _pcProgram;
     private int _pcURect, _pcUAlpha, _pcUSizeNear, _pcUSizeFar, _pcUNear, _pcUFar;
-    private int _pcUTime, _pcULow, _pcUMid, _pcUHigh, _pcUBeat;
+    private int _pcUTime, _pcULow, _pcUMid, _pcUHigh, _pcUBeat, _pcUSprite;
+    private int _pcUScale, _pcURotation, _pcUAspect;
     private bool _pcProgramFailed;
 
-    // Kinect v1 optics (640x480): HFOV ~57.5deg, VFOV ~43.3deg — the
+    // Kinect v1 optics (640x480): HFOV ~57.5deg, VFOV ~43.3deg - the
     // angular->NDC conversion uses tan(fov/2) per axis.
     private const float PcTanH = 0.548f;  // tan(57.5/2 deg)
     private const float PcTanV = 0.397f;  // tan(43.3/2 deg)
@@ -32,13 +34,20 @@ public sealed partial class RenderModule
     // Kinect samples one point per 2x2 depth pixels. Larger screen-space
     // sprites close the visible gaps at 1080p while retaining perspective
     // attenuation so near geometry still reads as nearer.
-    private const float PcSizeNearPx = 4.8f;
-    private const float PcSizeFarPx = 2.5f;
+    private const float PcSizeNearPx = 5.4f;
+    private const float PcSizeFarPx = 1.8f;
+    // Fixed 3D grid emitted by the bridge (step=2 over 640x480).
+    private const int PcGridW = 320;
+    private const int PcGridH = 240;
+    private const float PcLineDepthJumpM = 0.08f; // break lines across depth discontinuities
 
     private const string PointCloudVertexShader = @"#version 120
 varying vec4 vColor;
 varying float vDepth;
 uniform vec4 u_rect;      // layer quad in NDC: x0,y0,x1,y1
+uniform vec2 u_scale;
+uniform float u_rotation;
+uniform float u_aspect;
 uniform float u_near;
 uniform float u_far;
 uniform float u_sizeNear;
@@ -51,6 +60,14 @@ uniform float u_beat;
 void main()
 {
     vec3 p = gl_Vertex.xyz;              // camera space: x right, y up, z fwd (m)
+    // Invalid grid slot (bridge sentinel): keep it offscreen / invisible.
+    if (gl_Color.a < 0.01 || p.z <= 0.01) {
+        gl_Position = vec4(2.0, 2.0, 0.0, 1.0);
+        gl_PointSize = 0.0;
+        vColor = vec4(0.0);
+        vDepth = 99.0;
+        return;
+    }
     float low = clamp(u_audio_low, 0.0, 1.0);
     float mid = clamp(u_audio_mid, 0.0, 1.0);
     float high = clamp(u_audio_high, 0.0, 1.0);
@@ -60,17 +77,35 @@ void main()
     // beat transients; displacement is in camera-space metres.
     float wave = sin(p.y * 25.0 + p.x * 8.0 + u_time * (1.4 + high * 2.0));
     float grain = cos(p.x * 31.0 - p.y * 11.0 - u_time * (1.0 + mid * 2.5));
-    p.x += wave * grain * (0.004 + mid * 0.025 + beat * 0.018);
+    p.x += wave * grain * (0.003 + mid * 0.018 + beat * 0.012);
     p.y += sin(p.x * 17.0 + p.z * 3.0 + u_time * (1.0 + low * 1.5))
-         * (0.003 + low * 0.014 + beat * 0.020);
+         * (0.002 + low * 0.010 + beat * 0.014);
+
+    // Gentle auto-orbit around the capture volume so the cloud reads as real
+    // 3D (parallax), not a flat billboard. Pivot near typical body distance.
+    float yaw = sin(u_time * 0.28) * 0.42 + sin(u_time * 0.11) * 0.10;
+    float pitch = cos(u_time * 0.22) * 0.08;
+    vec3 pivot = vec3(0.0, -0.05, 2.2);
+    vec3 q = p - pivot;
+    float cy = cos(yaw); float sy = sin(yaw);
+    q = vec3(q.x * cy + q.z * sy, q.y, -q.x * sy + q.z * cy);
+    float cp = cos(pitch); float sp = sin(pitch);
+    q = vec3(q.x, q.y * cp - q.z * sp, q.y * sp + q.z * cp);
+    p = q + pivot;
+
     float z = max(p.z, 0.05);
     // Pinhole: angular coords -> scene NDC -> remap into the layer rect.
     vec2 ang = vec2(p.x, p.y) / z;
     vec2 scene = vec2(ang.x / 0.548, ang.y / 0.397); // tan(hfov/2), tan(vfov/2)
     vec2 rect = mix(u_rect.xy, u_rect.zw, scene * 0.5 + 0.5);
+    vec2 center = (u_rect.xy + u_rect.zw) * 0.5;
+    vec2 pixelSpace = (rect - center) * vec2(u_aspect, 1.0) * u_scale;
+    float cr = cos(u_rotation); float sr = sin(u_rotation);
+    pixelSpace = mat2(cr, -sr, sr, cr) * pixelSpace;
+    rect = center + pixelSpace / vec2(u_aspect, 1.0);
     gl_Position = vec4(rect, 0.0, 1.0);
     float t = clamp((z - u_near) / max(u_far - u_near, 0.01), 0.0, 1.0);
-    gl_PointSize = mix(u_sizeNear, u_sizeFar, t) * (1.0 + beat * 0.45 + high * 0.18);
+    gl_PointSize = mix(u_sizeNear, u_sizeFar, t) * (1.0 + beat * 0.35 + high * 0.12);
     vColor = gl_Color;
     vDepth = z;
 }";
@@ -85,6 +120,7 @@ uniform float u_audio_high;
 uniform float u_beat;
 void main()
 {
+    if (vColor.a < 0.01) discard; // invalid grid slot
     vec2 d = gl_PointCoord - vec2(0.5);
     float r = length(d) * 2.0;                    // 0 center -> 1 edge
     // GLSL leaves smoothstep undefined when edge0 >= edge1. The reversed
@@ -92,10 +128,9 @@ void main()
     float a = 1.0 - smoothstep(0.35, 1.0, r);     // soft round sprite
     if (a <= 0.004) discard;
     float t = clamp((vDepth - u_near) / max(u_far - u_near, 0.01), 0.0, 1.0);
-    float fade = mix(1.0, 0.38, t);               // far points sink into haze
-    float energy = clamp(u_audio_high * 0.20 + u_beat * 0.32, 0.0, 0.42);
-    // vColor.a is the record pad byte (0) — sprite alpha comes from shape
-    // only; rgb still carries the per-point color.
+    float fade = mix(1.0, 0.42, t);               // far points sink into haze
+    float energy = clamp(u_audio_high * 0.18 + u_beat * 0.28, 0.0, 0.40);
+    // rgb carries per-point color (RGB mode) or mono luminance (depth/IR).
     gl_FragColor = vec4(vColor.rgb * (1.0 + energy), a * fade * u_alpha);
 }";
 
@@ -135,6 +170,9 @@ void main()
             }
             _pcProgram = program;
             _pcURect = gl.GetUniformLocation(program, "u_rect");
+            _pcUScale = gl.GetUniformLocation(program, "u_scale");
+            _pcURotation = gl.GetUniformLocation(program, "u_rotation");
+            _pcUAspect = gl.GetUniformLocation(program, "u_aspect");
             _pcUAlpha = gl.GetUniformLocation(program, "u_alpha");
             _pcUSizeNear = gl.GetUniformLocation(program, "u_sizeNear");
             _pcUSizeFar = gl.GetUniformLocation(program, "u_sizeFar");
@@ -145,7 +183,8 @@ void main()
             _pcUMid = gl.GetUniformLocation(program, "u_audio_mid");
             _pcUHigh = gl.GetUniformLocation(program, "u_audio_high");
             _pcUBeat = gl.GetUniformLocation(program, "u_beat");
-            _logger.Info("[Render] PointCloud program ready (GL_POINTS sprites)");
+            _pcUSprite = gl.GetUniformLocation(program, "u_sprite");
+            _logger.Info("[Render] PointCloud program ready (GL_POINTS sprites + wire grid)");
             return true;
         }
         catch (Exception ex)
@@ -162,7 +201,9 @@ void main()
     }
 
     /// <summary>Draw the latest GPU point buffer inside the layer quad.
-    /// Client-side vertex/color arrays feed gl_Vertex/gl_Color directly.</summary>
+    /// Client-side vertex/color arrays feed gl_Vertex/gl_Color directly.
+    /// Also draws a lightweight wire grid over the fixed 320x240 depth grid
+    /// so the cloud reads as a 3D surface (\"linhas que unem os pontos\").</summary>
     private void DrawKinectPointCloud(OpenGL gl, KinectMediaSource src, float alpha, LayerData? data)
     {
         if (!src.TryGetPointCloudFrame(out var verts, out var count) || verts == null) return;
@@ -174,6 +215,9 @@ void main()
 
         gl.UseProgram(_pcProgram);
         gl.Uniform4(_pcURect, x0, y0, x1, y1);
+        gl.Uniform2(_pcUScale, (float)Math.Clamp(data?.TransformScaleX ?? 1.0, 0.1, 4.0), (float)Math.Clamp(data?.TransformScaleY ?? 1.0, 0.1, 4.0));
+        gl.Uniform1(_pcURotation, (float)((data?.TransformRotation ?? 0.0) * Math.PI / 180.0));
+        gl.Uniform1(_pcUAspect, ViewportWidth > 0 && ViewportHeight > 0 ? (float)ViewportWidth / ViewportHeight : 1f);
         gl.Uniform1(_pcUAlpha, alpha);
         gl.Uniform1(_pcUSizeNear, PcSizeNearPx);
         gl.Uniform1(_pcUSizeFar, PcSizeFarPx);
@@ -186,8 +230,8 @@ void main()
         gl.Uniform1(_pcUHigh, _audio == null ? 0f : Math.Clamp(_audio.NormHigh * react, 0f, 1f));
         gl.Uniform1(_pcUBeat, _audio == null ? 0f : Math.Clamp(_audio.OnsetPulse * react, 0f, 1f));
 
-        // 16B records: f32 x,y,z @0 + u8 r,g,b,pad @12. The buffer starts
-        // with a u32 count — skip PointRecordOffset bytes.
+        // 16B records: f32 x,y,z @0 + u8 r,g,b,a @12. The buffer starts
+        // with a u32 count - skip PointRecordOffset bytes.
         var stride = KinectMediaSource.PointRecordSize;
         var baseOff = KinectMediaSource.PointRecordOffset;
         var hadProgramPointSize = gl.IsEnabled(PcProgramPointSize);
@@ -204,7 +248,24 @@ void main()
                 gl.VertexPointer(3, OpenGL.GL_FLOAT, stride, vptr);
                 gl.EnableClientState(OpenGL.GL_COLOR_ARRAY);
                 gl.ColorPointer(4, OpenGL.GL_UNSIGNED_BYTE, stride, cptr);
+
+                // 1) Wire grid (lines connecting neighboring valid points).
+                // Only when the bridge emitted the fixed grid (count == grid points or grid+tracked joints).
+                var gridCount = PcGridW * PcGridH;
+                if (count >= gridCount)
+                {
+                    gl.Uniform1(_pcUSprite, 0.0f);
+                    gl.Uniform1(_pcUAlpha, alpha * 0.75f);
+                    DrawPointCloudWireGrid(gl, p + baseOff, count);
+                }
+
+                // 2) Point sprites on top.
+                gl.Uniform1(_pcUSprite, 1.0f);
+                gl.Uniform1(_pcUSizeNear, PcSizeNearPx);
+                gl.Uniform1(_pcUSizeFar, PcSizeFarPx);
+                gl.Uniform1(_pcUAlpha, alpha);
                 gl.DrawArrays(OpenGL.GL_POINTS, 0, count);
+
                 gl.DisableClientState(OpenGL.GL_COLOR_ARRAY);
                 gl.DisableClientState(OpenGL.GL_VERTEX_ARRAY);
             }
@@ -213,5 +274,81 @@ void main()
         if (!hadProgramPointSize) gl.Disable(PcProgramPointSize);
         gl.UseProgram(0);
         _genVideoSrc = src;
+    }
+
+    /// <summary>
+    /// Builds index pairs for adjacent valid grid points (4-neighborhood, stride 2 in grid
+    /// to keep draw count reasonable) and draws GL_LINES. Skips invalid slots (a==0) and
+    /// depth discontinuities to avoid long \"rubber bands\" at object edges.
+    /// </summary>
+    private static unsafe void DrawPointCloudWireGrid(OpenGL gl, byte* basePtr, int totalCount)
+    {
+        var gridCount = PcGridW * PcGridH;
+        if (totalCount < gridCount) return;
+        // Stride 2 => ~half density lines; good perf/visual tradeoff.
+        const int s = 2;
+        // Worst case: two neighbors per visited cell, 2 indices per segment.
+        var maxPairs = ((PcGridH / s) * (PcGridW / s) * 4);
+        var indices = ArrayPool<ushort>.Shared.Rent(maxPairs);
+        int n = 0;
+        try
+        {
+            for (int y = 0; y < PcGridH; y += s)
+            {
+                int y2 = y + s;
+                for (int x = 0; x < PcGridW; x += s)
+                {
+                    int i = y * PcGridW + x;
+                    if (!IsValidPcPoint(basePtr, i)) continue;
+                    float zi = ReadPcZ(basePtr, i);
+
+                    int x2 = x + s;
+                    if (x2 < PcGridW)
+                    {
+                        int j = y * PcGridW + x2;
+                        if (IsValidPcPoint(basePtr, j) && MathF.Abs(zi - ReadPcZ(basePtr, j)) <= PcLineDepthJumpM)
+                        {
+                            indices[n++] = (ushort)i;
+                            indices[n++] = (ushort)j;
+                        }
+                    }
+                    if (y2 < PcGridH)
+                    {
+                        int j = y2 * PcGridW + x;
+                        if (IsValidPcPoint(basePtr, j) && MathF.Abs(zi - ReadPcZ(basePtr, j)) <= PcLineDepthJumpM)
+                        {
+                            indices[n++] = (ushort)i;
+                            indices[n++] = (ushort)j;
+                        }
+                    }
+                }
+            }
+
+            if (n >= 2)
+            {
+                // Slightly dimmer/thinner look than points: we reuse same shader/alpha
+                // but drawing lines gives the \"mesh\" feel requested.
+                gl.LineWidth(1.0f);
+                fixed (ushort* ip = indices)
+                {
+                    gl.DrawElements(OpenGL.GL_LINES, n, OpenGL.GL_UNSIGNED_SHORT, (IntPtr)(void*)ip);
+                }
+            }
+        }
+        finally
+        {
+            ArrayPool<ushort>.Shared.Return(indices);
+        }
+    }
+
+    private static unsafe bool IsValidPcPoint(byte* basePtr, int index)
+    {
+        // record layout: float xyz (12B) + rgba (4B), alpha at offset 15.
+        return basePtr[index * KinectMediaSource.PointRecordSize + 15] > 10;
+    }
+
+    private static unsafe float ReadPcZ(byte* basePtr, int index)
+    {
+        return *(float*)(basePtr + index * KinectMediaSource.PointRecordSize + 8);
     }
 }

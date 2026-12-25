@@ -1,0 +1,209 @@
+{
+  "schema_version": 29,
+  "app_version": "0.25.0-floating-panels",
+  "created_at": "2026-12-22T00:00:00+00:00",
+  "modified_at": "2026-12-23T14:19:30.4699957+00:00",
+  "name": "KINECT CHECK - skeleton seated/near-range \u002B player index",
+  "settings": {
+    "target_fps": 60,
+    "output_width": 1920,
+    "output_height": 1080,
+    "active_scene": 0,
+    "transition_ms": 200,
+    "transition_kind": "fade"
+  },
+  "scenes": [
+    {
+      "id": "s1",
+      "name": "Cena 1",
+      "enabled": true,
+      "layers": [
+        {
+          "id": "1a28125b0b4e4ad7bbbafc918548dd8d",
+          "name": "kinect:Color Point Cloud",
+          "media_uri": "kinect:pointcloud-color",
+          "opacity": 1,
+          "visible": true,
+          "loop": "loop",
+          "in_point": 0,
+          "out_point": -1,
+          "speed": 1,
+          "audio_enabled": false,
+          "sync_offset": 0,
+          "gen_scale": 1,
+          "gen_opacity": 0.7,
+          "playlist_dir": "",
+          "rect_x": 0,
+          "rect_y": 0,
+          "rect_w": 1,
+          "rect_h": 1
+        }
+      ]
+    }
+  ],
+  "presets": [],
+  "surfaces": [],
+  "mapping_routes": [],
+  "midi": {
+    "input_device": "",
+    "output_device": "",
+    "mappings": [],
+    "apc_preset": ""
+  },
+  "piano": {
+    "enabled": false,
+    "webcam": "kinect:pointcloud-color",
+    "grid_x": 8,
+    "grid_y": 6,
+    "root_note": 36,
+    "scale": "pentatonic",
+    "threshold": 0.02,
+    "decay": 0.5,
+    "velocity_mult": 20,
+    "channel": 0,
+    "flip_horizontal": true
+  },
+  "tracking": {
+    "enabled": true,
+    "source": "kinect_skeleton",
+    "webcam": "webcam:default",
+    "smoothing": 0.5,
+    "midi_channel": -1,
+    "finger_mode": "glow"
+  },
+  "kinect": {
+    "enabled": true
+  },
+  "audio": {
+    "enabled": true,
+    "input_device": "Mic/Inst/Line In 1/2",
+    "input_driver": "mme",
+    "gain": 1,
+    "smoothing": 0.6,
+    "auto_gain": true,
+    "gate_threshold": 0,
+    "preset": "",
+    "reactivity": 1,
+    "fft_size": 2048,
+    "show_overlay": true,
+    "output_driver": "asio",
+    "output_device": "",
+    "output_volume": 0.9596715328467164,
+    "band_low_db": 0,
+    "band_mid_db": 0,
+    "band_high_db": 0
+  },
+  "shader": {
+    "enabled": true,
+    "file": "blob-field.fs",
+    "alpha": 1
+  },
+  "generative": {
+    "enabled": false,
+    "mode": "acid",
+    "speed": 4,
+    "scale": 4,
+    "seed": 526,
+    "trail": 0.92,
+    "alpha": 0.7009884678747943,
+    "detail": 1,
+    "color": 0.5,
+    "react": 1,
+    "symmetry": 1
+  },
+  "cinema": {
+    "enabled": false,
+    "playing": false,
+    "position": 0,
+    "loop": false,
+    "bpm": 0,
+    "speed": 1,
+    "clock_sync": false,
+    "mtc_sync": false,
+    "ltc_sync": false,
+    "ltc_fps": 0,
+    "setlists": [],
+    "active_setlist": "",
+    "auto_next": false,
+    "cues": []
+  },
+  "wall": {
+    "sources": [],
+    "cell_enabled": [],
+    "solo_cell": -1,
+    "shaders": [],
+    "calibrations": [],
+    "enabled": false,
+    "screens": [],
+    "scenes": [],
+    "quadrants": false,
+    "console_screen": -1,
+    "mirror": false
+  },
+  "output_transform": {
+    "scale": 1,
+    "offset_x": 0,
+    "offset_y": 0,
+    "rotation": 0,
+    "mirror_x": false,
+    "mirror_y": false,
+    "crop_left": 0,
+    "crop_top": 0,
+    "crop_right": 0,
+    "crop_bottom": 0
+  },
+  "scheduler": {
+    "enabled": false,
+    "items": []
+  },
+  "lighting": {
+    "enabled": false,
+    "master": 1,
+    "smoothing": 0.5,
+    "sensitivity": 1,
+    "interface_profile": "sl3000",
+    "interface_name": "SL3000",
+    "outputs": [],
+    "patches": [],
+    "pixel_maps": [],
+    "fixtures": [],
+    "dmx_input": {
+      "enabled": false,
+      "protocol": "artnet",
+      "artnet_port": 6454,
+      "sacn_port": 5568,
+      "universe": -1,
+      "target": ""
+    }
+  },
+  "osc": {
+    "enabled": false,
+    "out_enabled": true,
+    "out_host": "127.0.0.1",
+    "out_port": 9000,
+    "in_port": 9001,
+    "timetag": false,
+    "out_hz": 30
+  },
+  "program_out": {
+    "enabled": false,
+    "screen": 1,
+    "screen_device": "\\\\.\\DISPLAY5",
+    "width": 0,
+    "height": 0
+  },
+  "ui": {
+    "workspaces": [],
+    "floating_panels": []
+  },
+  "advanced_output": {
+    "enabled": false,
+    "use_uv_remap": false,
+    "test_card": false,
+    "editor_mode": "output",
+    "snap_distance": 0.015,
+    "screens": []
+  },
+  "media_bank": [],
+  "metadata": {}
+}

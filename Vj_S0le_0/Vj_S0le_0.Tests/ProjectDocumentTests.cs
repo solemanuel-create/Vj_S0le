@@ -93,6 +93,7 @@ public class ProjectDocumentTests
         Assert.Equal("fit", LayerData.NormalizeFitMode("FIT"));
         Assert.Equal("cover", LayerData.NormalizeFitMode(" cover "));
         Assert.Equal("stretch", LayerData.NormalizeFitMode("stretch"));
+        Assert.Equal("native", LayerData.NormalizeFitMode("NATIVE"));
         Assert.Null(LayerData.NormalizeFitMode("bogus"));
         Assert.Null(LayerData.NormalizeFitMode(null));
         Assert.Null(LayerData.NormalizeFitMode("  "));

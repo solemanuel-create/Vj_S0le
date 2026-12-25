@@ -93,6 +93,25 @@ public class SceneModuleTests : IDisposable
     }
 
     [Fact]
+    public void MoveScene_RemapAllPersistedReferences()
+    {
+        var (scenes, project) = Create();
+        project.Current.Scenes.Add(new SceneData { Name = "B" });
+        project.Current.Scenes.Add(new SceneData { Name = "C" });
+        project.Current.Midi.Mappings.Add(new MidiMappingData { Action = "scene.switch", Target = "2" });
+        project.Current.Wall.Scenes.Add(2);
+        project.Current.Scheduler.Items.Add(new SchedulerItem { Action = "scene", Scene = 2 });
+        project.Current.Cinema.Cues.Add(new CinemaCueData { Action = "scene.switch", Target = "2" });
+
+        Assert.True(scenes.MoveScene(1, 1));
+
+        Assert.Equal(new[] { "Scene 1", "C", "B" }, project.Current.Scenes.Select(x => x.Name));
+        Assert.Equal("1", project.Current.Midi.Mappings[0].Target);
+        Assert.Equal(1, project.Current.Wall.Scenes[0]);
+        Assert.Equal(1, project.Current.Scheduler.Items[0].Scene);
+        Assert.Equal("1", project.Current.Cinema.Cues[0].Target);
+    }
+    [Fact]
     public void AddLayer_EmptyLayerResolvesTransparent_AndIsSelectable()
     {
         var (scenes, project) = Create();

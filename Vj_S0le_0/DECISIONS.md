@@ -2488,3 +2488,11 @@ Renderizar uma imagem estática de 160×90 por shader em FBO compartilhado, com 
 **Decisão inicial:** adicionar escala X/Y e rotação opcionais à própria layer, default 1×/0°, range validado, manter os campos de retângulo e o schema compatível. Aplicação inicial calcula vértices no CPU e deixa rasterização no OpenGL. Não converter cenas em slots globais e não alterar Kinect/PointCloud até mapear seu pipeline dedicado.
 
 **Trade-offs/gates:** caminho CPU reduz dependência de shader novo, mas transformações podem exceder o retângulo e o overlay da prévia ainda precisa acompanhar rotação/escala. Mudança de ordem exige preservar IDs, drafts/Take e índices da UI. Validar build, roundtrip e custo/frame antes de fechar Fase 1.
+
+## 2026-12-25 — Resolução escalável dos FX por layer
+
+**Decisão:** manter a resolução do encadeamento de FX por layer independente da resolução final do programa. O padrão é 1×; o operador pode escolher 0,25×, 0,5×, 0,75×, 1×, 1,5× ou 2×. O renderer limita cada FBO ao máximo de textura reportado pelo OpenGL e tenta escalas menores se a alocação falhar.
+
+**Trade-off:** reduzir a resolução diminui custo de fill rate/memória, mas suaviza detalhes; ampliar pode melhorar detalhes finos e aumentar custo. A falha de todas as tentativas preserva a layer sem a cadeia de shader, mantendo saída visível.
+
+**Transformação da layer:** escala/rotação são aplicadas na composição final; o arraste usa a transform inversa para manter o gesto alinhado ao ponteiro. Reordenar cenas remapeia índices de referências persistidas e não confirma drafts de preview.

@@ -164,14 +164,15 @@ public partial class MainWindow
         if (MainMenuBar == null) return;
         var scale = _render?.RenderScale ?? 1f;
         var mode = _render?.MediaMode ?? Vj_S0le_0.Render.MediaFillMode.Fill;
+        var fxScale = _project?.Current.Shader.LayerFxResolutionScale ?? 1.0;
         // Varre a barra inteira (não só um menu): os itens com Tag scale:/
         // media:/out: podem estar em qualquer menu depois da reorganização
         // Opções→Saída/Dispositivos — SyncOptionItem ignora os demais Tags.
         foreach (var item in MainMenuBar.Items.OfType<MenuItem>())
-            SyncOptionItem(item, scale, mode);
+            SyncOptionItem(item, scale, mode, fxScale);
     }
 
-    private void SyncOptionItem(MenuItem item, float scale, Vj_S0le_0.Render.MediaFillMode mode)
+    private void SyncOptionItem(MenuItem item, float scale, Vj_S0le_0.Render.MediaFillMode mode, double fxScale)
     {
         if (item.Tag is string tag)
         {
@@ -181,10 +182,11 @@ public partial class MainWindow
                 item.IsChecked = Math.Abs(scale - s) < 0.01f;
             else if (tag == "media:fill") item.IsChecked = mode == Vj_S0le_0.Render.MediaFillMode.Fill;
             else if (tag == "media:fit") item.IsChecked = mode == Vj_S0le_0.Render.MediaFillMode.Fit;
+            else if (tag.StartsWith("fxres:", StringComparison.Ordinal) && double.TryParse(tag[6..], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var fxs)) item.IsChecked = Math.Abs(fxScale - fxs) < 0.01;
             else if (tag == "out:record") item.IsChecked = _recorder is { IsRecording: true };
             else if (tag == "out:testcard") item.IsChecked = _advancedOutput?.TestCardEnabled == true;
         }
-        foreach (var sub in item.Items.OfType<MenuItem>()) SyncOptionItem(sub, scale, mode);
+        foreach (var sub in item.Items.OfType<MenuItem>()) SyncOptionItem(sub, scale, mode, fxScale);
     }
 
     private void OptScale_Click(object sender, RoutedEventArgs e)
@@ -197,6 +199,19 @@ public partial class MainWindow
         StatusText.Text = $"Status: supersampling {_render.RenderScale:0.##}x";
     }
 
+    private void OptLayerFxResolution_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not MenuItem { Tag: string tag } || !tag.StartsWith("fxres:", StringComparison.Ordinal)) return;
+        if (!double.TryParse(tag[6..], System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out var scale)) return;
+        var value = Math.Clamp(scale, 0.25, 2.0);
+        if (_project?.Current.Shader == null) return;
+        _project.Current.Shader.LayerFxResolutionScale = value;
+        _project.MarkDirty("layer-fx-resolution");
+        if (_render != null) _render.LayerFxResolutionScale = value;
+        SyncOptionsMenu();
+        StatusText.Text = $"Status: FX por layer {value:0.##}×";
+    }
     private void OptMediaMode_Click(object sender, RoutedEventArgs e)
     {
         if (_render == null || sender is not MenuItem { Tag: string tag }) return;

@@ -280,10 +280,11 @@ public partial class MainWindow
         }
         if (LayerFitCombo.Items.Count == 0)
         {
-            LayerFitCombo.Items.Add(new ComboBoxItem { Content = "auto (global)", Tag = "" });
-            LayerFitCombo.Items.Add(new ComboBoxItem { Content = "fit — letterbox", Tag = "fit" });
-            LayerFitCombo.Items.Add(new ComboBoxItem { Content = "cover — preenche", Tag = "cover" });
-            LayerFitCombo.Items.Add(new ComboBoxItem { Content = "stretch — estica", Tag = "stretch" });
+            LayerFitCombo.Items.Add(new ComboBoxItem { Content = "auto — global legado", Tag = "" });
+            LayerFitCombo.Items.Add(new ComboBoxItem { Content = "mostrar inteiro — barras", Tag = "fit" });
+            LayerFitCombo.Items.Add(new ComboBoxItem { Content = "preencher — corta bordas", Tag = "cover" });
+            LayerFitCombo.Items.Add(new ComboBoxItem { Content = "esticar — distorce", Tag = "stretch" });
+            LayerFitCombo.Items.Add(new ComboBoxItem { Content = "nativo — pixels da fonte", Tag = "native" });
         }
 
         _uiSync = true;
@@ -344,6 +345,10 @@ public partial class MainWindow
                 LayerScaleYSlider.Value = layerData.TransformScaleY;
                 LayerRotationSlider.Value = layerData.TransformRotation;
                 LayerRectText.Text = $"x{layerData.RectX:0%} y{layerData.RectY:0%} · {layerData.RectW:0%}×{layerData.RectH:0%} · S{layerData.TransformScaleX:0%}×{layerData.TransformScaleY:0%} · {layerData.TransformRotation:0}°";
+                var source = _scenes?.EditingLayers.ElementAtOrDefault(_selectedLayerIndex)?.Source;
+                var srcW = source?.Width ?? 0; var srcH = source?.Height ?? 0;
+                var settings = _project?.Current.Settings;
+                LayerResolutionText.Text = $"SRC {srcW}×{srcH} · OUT {settings?.OutputWidth ?? 0}×{settings?.OutputHeight ?? 0} · RENDER {_render?.RenderScale ?? 1:0.##}×";
             }
             else LayerRectText.Text = "--";
             PositionLayerXYDot();
@@ -446,6 +451,21 @@ public partial class MainWindow
         _project.MarkDirty("layer-gen-opacity");
     }
 
+    private void LayerTransformResetBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_scenes == null || _project == null) return;
+        var layer = _scenes.EditingLayers.ElementAtOrDefault(_selectedLayerIndex);
+        if (layer == null) return;
+        _uiSync = true;
+        LayerRectXSlider.Value = 0; LayerRectYSlider.Value = 0; LayerRectWSlider.Value = 1; LayerRectHSlider.Value = 1;
+        LayerScaleXSlider.Value = 1; LayerScaleYSlider.Value = 1; LayerRotationSlider.Value = 0;
+        _uiSync = false;
+        _scenes.SetLayerRect(layer, 0, 0, 1, 1);
+        _scenes.SetLayerTransform(layer, 1, 1, 0);
+        _project.MarkDirty("layer-transform-reset");
+        RefreshLayerOverlays(); RefreshLayers();
+    }
+
     private void LayerFitCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_uiSync || _scenes == null || _project == null) return;
@@ -495,6 +515,13 @@ public partial class MainWindow
             {
                 var sx = target == "layer-scale-x" ? e.NewValue : layer.TransformScaleX;
                 var sy = target == "layer-scale-y" ? e.NewValue : layer.TransformScaleY;
+                if (LayerScaleLockCheck.IsChecked == true && target is ("layer-scale-x" or "layer-scale-y"))
+                {
+                    sx = sy = e.NewValue;
+                    _uiSync = true;
+                    if (target == "layer-scale-x") LayerScaleYSlider.Value = e.NewValue; else LayerScaleXSlider.Value = e.NewValue;
+                    _uiSync = false;
+                }
                 var rotation = target == "layer-rotation" ? e.NewValue : layer.TransformRotation;
                 if (_scenes.SetLayerTransform(sl, sx, sy, rotation))
                 {

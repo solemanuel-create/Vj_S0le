@@ -469,9 +469,17 @@ public partial class MainWindow
         qx = rx * dispW; qy = ry * dispH; qw = rw * dispW; qh = rh * dispH;
         var data = layer.Data;
         if (data == null || !string.IsNullOrEmpty(data.GenMode)) return;
-        if (!OverlayFitLocksAspect(layer)) return;
+        var mode = LayerData.NormalizeFitMode(data.FitMode) ?? (_render?.MediaMode == Vj_S0le_0.Render.MediaFillMode.Fit ? "cover" : "fit");
         var sw = layer.Source?.Width ?? 0;
         var sh = layer.Source?.Height ?? 0;
+        if (mode == "native" && sw > 0 && sh > 0 && _monitorFrameW > 0 && _monitorFrameH > 0)
+        {
+            var scaleX = dispW / _monitorFrameW; var scaleY = dispH / _monitorFrameH;
+            qw = sw * scaleX; qh = sh * scaleY;
+            qx += (rw * dispW - qw) / 2.0; qy += (rh * dispH - qh) / 2.0;
+            return;
+        }
+        if (!OverlayFitLocksAspect(layer)) return;
         if (sw <= 0 || sh <= 0 || qw <= 0 || qh <= 0) return;
         var srcAspect = (double)sw / sh;
         var rectAspect = qw / qh;
@@ -579,7 +587,16 @@ public partial class MainWindow
             {
                 Width = x1 - x0,
                 Height = y1 - y0,
-                Tag = i
+                Tag = i,
+                RenderTransformOrigin = new System.Windows.Point(0.5, 0.5),
+                RenderTransform = new TransformGroup
+                {
+                    Children = new TransformCollection
+                    {
+                        new ScaleTransform(Math.Clamp(data.TransformScaleX, 0.1, 4.0), Math.Clamp(data.TransformScaleY, 0.1, 4.0)),
+                        new RotateTransform(Math.Clamp(data.TransformRotation, -180.0, 180.0))
+                    }
+                }
             };
             var outline = new System.Windows.Shapes.Rectangle
             {

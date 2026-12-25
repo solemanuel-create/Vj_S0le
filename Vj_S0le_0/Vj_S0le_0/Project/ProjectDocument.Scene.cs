@@ -118,7 +118,7 @@ public sealed class LayerData
     public string? FitMode { get; set; }
 
     /// <summary>Valid <see cref="FitMode"/> values (lowercase).</summary>
-    public static readonly string[] FitModes = { "fit", "cover", "stretch" };
+    public static readonly string[] FitModes = { "fit", "cover", "stretch", "native" };
 
     /// <summary>Normalizes a fit_mode value; returns null for invalid/empty.</summary>
     public static string? NormalizeFitMode(string? mode)

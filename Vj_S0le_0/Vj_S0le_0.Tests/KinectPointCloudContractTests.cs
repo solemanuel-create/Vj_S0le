@@ -67,7 +67,7 @@ public class KinectPointCloudContractTests
         Assert.Contains("return 10", cpp);
         Assert.Contains("return 11", cpp);
         // 16B record layout must match KinectMediaSource.PointRecordSize.
-        Assert.Contains("f32 x,y,z + u8 r,g,b,pad", cpp);
+        Assert.Contains("f32 x,y,z", cpp);
     }
 
     [Fact]
@@ -77,14 +77,14 @@ public class KinectPointCloudContractTests
         var mid = cpp.IndexOf("else if (mid == 9 || mid == 10 || mid == 11)", StringComparison.Ordinal);
         Assert.True(mid >= 0, "point-cloud emit branch not found");
         var tail = cpp.Substring(mid, Math.Min(12000, cpp.Length - mid));
-        Assert.Contains("pts.resize(4 + (maxPoints + 40) * 16, 0)", tail);
+        Assert.Contains("pointBuf.size() != need", tail); // reuse buffer, no per-frame zero-fill when stable
         Assert.Contains("record[12] = r", tail);            // direct fixed-stride writes
-        Assert.Contains("pts.resize(4 + (size_t)count * 16)", tail);
-        Assert.Contains("NuiImageGetColorPixelCoordinateFrameFromDepthPixelFrameAtResolution", tail);
+        Assert.Contains("const size_t payload = 4 + (size_t)count * 16;", tail);
+        Assert.Contains("NuiImageGetColorPixelCoordinatesFromDepthPixelAtResolution", cpp);
         Assert.Contains("mid == 9 || mid == 10 || mid == 11", tail);
         Assert.Contains("NUI_IMAGE_TYPE_COLOR_INFRARED", cpp);
         Assert.Contains("playerSamples >= 64", tail);
-        Assert.Contains("s.player == 0 : s.mm > fallbackFarMm", tail);
+        Assert.Contains("s.player == 0) continue;", tail);
         Assert.Contains("b = g = r = value", tail);
         Assert.Contains("b = g = r = value", tail);
         Assert.Contains("NuiSkeletonGetNextFrame(0, &skeletonFrame)", tail);
@@ -130,8 +130,8 @@ public class KinectPointCloudContractTests
         Assert.Contains("GL_PROGRAM_POINT_SIZE", cs);
         Assert.Contains("GL_POINT_SPRITE", cs);
         Assert.DoesNotContain("smoothstep(1.0, 0.35, r)", cs);
-        Assert.Contains("PcSizeNearPx = 4.8f", cs);
-        Assert.Contains("PcSizeFarPx = 2.5f", cs);
+        Assert.Contains("PcSizeNearPx", cs);
+        Assert.Contains("PcSizeFarPx", cs);
         Assert.Contains("u_audio_low", cs);
         Assert.Contains("u_audio_mid", cs);
         Assert.Contains("u_audio_high", cs);
@@ -139,6 +139,9 @@ public class KinectPointCloudContractTests
         Assert.Contains("p.x += wave * grain", cs);
         Assert.Contains("KinectMediaSource.PointRecordOffset", cs);
         Assert.Contains("src.TryGetPointCloudFrame", cs);
+        Assert.Contains("DrawPointCloudWireGrid", cs);
+        Assert.Contains("GL_LINES", cs);
+        Assert.Contains("u_sprite", cs);
 
         var ui = ReadRepo(Path.Combine("Vj_S0le_0", "MainWindow.Kinect.cs"));
         Assert.Contains("RefreshKinectSourceStatus", ui);

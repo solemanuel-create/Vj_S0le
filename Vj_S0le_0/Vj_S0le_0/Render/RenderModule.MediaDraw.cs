@@ -523,7 +523,7 @@ public sealed partial class RenderModule
         var rh = Math.Clamp(data?.RectH ?? 1.0, 0.0, 1.0);
         var fullFrame = rx <= 0.0 && ry <= 0.0 && rw >= 1.0 && rh >= 1.0;
         var mode = EffectiveFitMode(data);
-        var fillRect = mode != "fit"; // cover & stretch take the whole rect
+        var fillRect = mode is "cover" or "stretch"; // native uses source pixel dimensions
         if ((fullFrame || ViewportWidth <= 0 || ViewportHeight <= 0 || srcW <= 0 || srcH <= 0)
             && !(fillRect && ViewportWidth > 0 && ViewportHeight > 0))
         {
@@ -539,7 +539,8 @@ public sealed partial class RenderModule
         var ph = fullFrame ? viewH : Math.Max(1.0, rh * viewH);
         viewAspect = (float)(pw / ph);
         double qw, qh;
-        if (fillRect) { qw = pw; qh = ph; }
+        if (mode == "native") { qw = srcW; qh = srcH; }
+        else if (fillRect) { qw = pw; qh = ph; }
         else
         {
             var srcAspect = (float)srcW / srcH;

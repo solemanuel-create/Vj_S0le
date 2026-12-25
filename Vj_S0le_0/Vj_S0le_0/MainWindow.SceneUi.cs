@@ -95,10 +95,19 @@ public partial class MainWindow
         var dispW = _monitorFrameW * scale;
         var dispH = _monitorFrameH * scale;
         var pos = e.GetPosition(PreviewLayerOverlay);
-        var dx = (pos.X - drag.StartX) / dispW;
-        var dy = (pos.Y - drag.StartY) / dispH;
-
         var sl = _scenes.EditingLayers.ElementAtOrDefault(drag.LayerIndex);
+        var rawDx = pos.X - drag.StartX;
+        var rawDy = pos.Y - drag.StartY;
+        var dx = rawDx / dispW;
+        var dy = rawDy / dispH;
+        if (sl?.Data is { } transform && (Math.Abs(transform.TransformRotation) > 0.001 || transform.TransformScaleX != 1 || transform.TransformScaleY != 1))
+        {
+            var angle = -transform.TransformRotation * Math.PI / 180.0;
+            var px = rawDx * Math.Cos(angle) + rawDy * Math.Sin(angle);
+            var py = -rawDx * Math.Sin(angle) + rawDy * Math.Cos(angle);
+            dx = px / Math.Max(0.1, transform.TransformScaleX) / dispW;
+            dy = py / Math.Max(0.1, transform.TransformScaleY) / dispH;
+        }
         double nx = drag.OrigX, ny = drag.OrigY, nw = drag.OrigW, nh = drag.OrigH;
         // "fit" letterbox: o aspecto do quad é travado na fonte — resize livre
         // por eixo não faria sentido (a letra muda, não o vídeo). Escala

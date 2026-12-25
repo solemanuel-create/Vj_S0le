@@ -98,13 +98,30 @@ public partial class MainWindow
     private ContextMenu BuildSceneContextMenu(int idx)
     {
         var menu = new ContextMenu();
+        var left = new MenuItem { Header = "Mover coluna para esquerda", IsEnabled = idx > 0 };
+        left.Click += (_, _) => MoveSceneColumn(idx, -1);
+        var right = new MenuItem { Header = "Mover coluna para direita", IsEnabled = idx < (_project?.Current.Scenes.Count ?? 0) - 1 };
+        right.Click += (_, _) => MoveSceneColumn(idx, 1);
         var rename = new MenuItem { Header = "Renomear" };
         rename.Click += (_, _) => BeginSceneRename(idx);
         var del = new MenuItem { Header = "Excluir cena" };
         del.Click += (_, _) => DeleteScene(idx);
+        menu.Items.Add(left);
+        menu.Items.Add(right);
+        menu.Items.Add(new Separator());
         menu.Items.Add(rename);
         menu.Items.Add(del);
         return menu;
+    }
+
+    private void MoveSceneColumn(int idx, int delta)
+    {
+        if (_scenes?.MoveScene(idx, delta) != true) return;
+        _sceneSig = "";
+        RefreshSceneList();
+        RefreshLayerMatrix();
+        RefreshLayers();
+        StatusText.Text = "Status: coluna movida";
     }
 
     private void DeleteScene(int idx)

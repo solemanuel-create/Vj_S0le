@@ -55,6 +55,7 @@ public sealed partial class ProjectStore
         doc.Tracking = EnsureSection(doc.Tracking, "tracking", () => new TrackingSettings());
         doc.Audio = EnsureSection(doc.Audio, "audio", () => new AudioSettings());
         doc.Shader = EnsureSection(doc.Shader, "shader", () => new ShaderSettings());
+        doc.Shader.LayerFxResolutionScale = Math.Clamp(double.IsFinite(doc.Shader.LayerFxResolutionScale) ? doc.Shader.LayerFxResolutionScale : 1.0, 0.25, 2.0);
         doc.Generative = EnsureSection(doc.Generative, "generative", () => new GenerativeSettings());
         doc.Cinema = EnsureSection(doc.Cinema, "cinema", () => new CinemaSettings());
         doc.Wall = EnsureSection(doc.Wall, "wall", () => new WallSettings());

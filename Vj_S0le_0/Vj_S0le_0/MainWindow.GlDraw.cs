@@ -230,7 +230,8 @@ public partial class MainWindow
             var prof = "";
             if (_media?.PrimarySource is MediaFoundationVideoSource mf)
                 prof = $" mf_ms {mf.LastReadMs:F2}/{mf.LastCopyMs:F2}";
-            if (_render != null) prof += $" up_ms {_render.LastUploadMs:F2}";
+            if (_render != null) _render.LayerFxResolutionScale = _project?.Current.Shader.LayerFxResolutionScale ?? 1.0;
+        if (_render != null) prof += $" up_ms {_render.LastUploadMs:F2}";
             _logger?.Debug($"FPS {_lastFpsLog:F1} dt_ms {(dt * 1000.0):F2} frames {_frameCount} health {_render?.Health} proj {_project?.Health}/{_project?.IsDirty}{prof}");
             // Heartbeat p/ watchdog de instalacao (Fase 15): ~1 Hz, custo
             // desprezivel, nunca derruba o show se o IO falhar.

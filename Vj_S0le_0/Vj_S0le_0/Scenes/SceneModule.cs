@@ -599,6 +599,45 @@ public sealed class SceneModule : IModule
         }
     }
 
+    /// <summary>Move a scene column and remap every persisted scene-index reference.</summary>
+    public bool MoveScene(int index, int delta)
+    {
+        lock (_gate)
+        {
+            var doc = _project.Current;
+            var scenes = doc.Scenes;
+            var target = index + Math.Sign(delta);
+            if (index < 0 || index >= scenes.Count || target < 0 || target >= scenes.Count || Transitioning) return false;
+            int Remap(int value)
+            {
+                if (value == index) return target;
+                if (index < target && value > index && value <= target) return value - 1;
+                if (index > target && value >= target && value < index) return value + 1;
+                return value;
+            }
+            var scene = scenes[index];
+            scenes.RemoveAt(index);
+            scenes.Insert(target, scene);
+            ActiveSceneIndex = Remap(ActiveSceneIndex);
+            if (_editingSceneIndex >= 0) _editingSceneIndex = Remap(_editingSceneIndex);
+            CrossfaderSceneA = Remap(CrossfaderSceneA);
+            CrossfaderSceneB = Remap(CrossfaderSceneB);
+            doc.Settings.ActiveScene = ActiveSceneIndex;
+            doc.Wall.Scenes = doc.Wall.Scenes.Select(Remap).ToList();
+            foreach (var mapping in doc.Midi.Mappings)
+                if (mapping.Action == "scene.switch" && int.TryParse(mapping.Target, out var mapped))
+                    mapping.Target = Remap(mapped).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            foreach (var cue in doc.Cinema.Cues.Concat(doc.Cinema.Setlists.SelectMany(s => s.Cues)))
+                if (cue.Action == "scene.switch" && int.TryParse(cue.Target, out var mapped))
+                    cue.Target = Remap(mapped).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            foreach (var item in doc.Scheduler.Items)
+                if (item.Action == "scene" && item.Scene >= 0) item.Scene = Remap(item.Scene);
+            InvalidateWallCache();
+            _project.MarkDirty("scene-reorder");
+            return true;
+        }
+    }
+
     /// <summary>Rename a scene. Returns false when index is out of range or name is empty.</summary>
     public bool RenameScene(int index, string name)
     {

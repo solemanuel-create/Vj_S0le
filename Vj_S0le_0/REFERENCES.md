@@ -2232,3 +2232,8 @@ Pesquisa para a decisão "shader `.fs` como efeito de layer" (pendência do ROAD
 - Resolume Support, “Clips” — https://resolume.com/support/clips — documentação da relação entre layers, slots de clipe e disparo por coluna; usada como referência de modelo de interação, sem impor mudança no schema atual.
 - Resolume Support, “Decks” — https://resolume.com/support/en/decks — descreve layer como linha de slots e coluna como disparo conjunto; informa a diferença entre grade de performance e organização do deck.
 - MadMapper, “Introduction to the User Interface” — https://madmapper.com/files/01-Introduction%20to%20the%20User%20Interface.pdf — separa coordenadas da fonte das coordenadas de superfície/output e documenta gestos de scale/rotate/corner; referência para manter transform da layer separado de mapping.
+
+## 2026-12-25 — resolução e enquadramento de layer
+- Khronos OpenGL Registry, `glGetIntegerv` / `GL_MAX_TEXTURE_SIZE` — https://registry.khronos.org/OpenGL-Refpages/gl4/html/glGet.xhtml — limite máximo de textura consultado no contexto; usado para evitar FBO acima da capacidade declarada.
+- TouchDesigner GLSL TOP — https://docs.derivative.ca/GLSL_TOP — resolução de render customizável e impacto da resolução em custo/detalhe; usado como referência para escala de FX independente da saída.
+- Resolume Support, “Clips” — https://resolume.com/support/clips — modos de ajuste/recorte e disparo por coluna, referência para vocabulário de enquadramento e organização da grade.

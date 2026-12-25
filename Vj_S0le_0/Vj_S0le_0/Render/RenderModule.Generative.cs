@@ -279,10 +279,10 @@ public sealed partial class RenderModule
         gl.BindTexture(OpenGL.GL_TEXTURE_2D, target.Tex);
         gl.Color(1f, 1f, 1f, Math.Clamp(alpha * genOpacity, 0f, 1f));
         gl.Begin(OpenGL.GL_QUADS);
-        gl.TexCoord(0f, 0f); gl.Vertex(x0, y0);
-        gl.TexCoord(1f, 0f); gl.Vertex(x1, y0);
-        gl.TexCoord(1f, 1f); gl.Vertex(x1, y1);
-        gl.TexCoord(0f, 1f); gl.Vertex(x0, y1);
+        gl.TexCoord(0f, 0f); LayerVertex(gl, data, x0, y0);
+        gl.TexCoord(1f, 0f); LayerVertex(gl, data, x1, y0);
+        gl.TexCoord(1f, 1f); LayerVertex(gl, data, x1, y1);
+        gl.TexCoord(0f, 1f); LayerVertex(gl, data, x0, y1);
         gl.End();
         gl.BindTexture(OpenGL.GL_TEXTURE_2D, 0);
         gl.Color(1f, 1f, 1f, 1f);
@@ -333,11 +333,26 @@ public sealed partial class RenderModule
         var fh = aspect >= 1f ? (int)(1024 / aspect) : 1024;
         fw = Math.Clamp(fw, 32, 2048);
         fh = Math.Clamp(fh, 32, 2048);
+        var maxTextureSize = new int[1];
+        gl.GetInteger(0x0D33, maxTextureSize); // GL_MAX_TEXTURE_SIZE
+        var maxSize = maxTextureSize[0] > 0 ? maxTextureSize[0] : 2048;
+        var requestedScale = Math.Clamp(LayerFxResolutionScale, 0.25, 2.0);
+        var requestedW = Math.Clamp((int)Math.Round(fw * requestedScale), 32, Math.Min(4096, maxSize));
+        var requestedH = Math.Clamp((int)Math.Round(fh * requestedScale), 32, Math.Min(4096, maxSize));
 
         var keyA = "__layerfx_" + data.Id;
         var keyB = keyA + "_b";
-        var targetA = GetLayerFxTarget(gl, keyA, fw, fh);
-        var targetB = GetLayerFxTarget(gl, keyB, fw, fh);
+        LayerGenTarget? targetA = null, targetB = null;
+        var candidates = new[] { 1.0, 0.75, 0.5, 0.375, 0.25 };
+        foreach (var factor in candidates)
+        {
+            var tryW = Math.Clamp((int)Math.Round(requestedW * factor), 32, maxSize);
+            var tryH = Math.Clamp((int)Math.Round(requestedH * factor), 32, maxSize);
+            targetA = GetLayerFxTarget(gl, keyA, tryW, tryH);
+            targetB = GetLayerFxTarget(gl, keyB, tryW, tryH);
+            if (targetA != null && targetB != null) { fw = tryW; fh = tryH; break; }
+            targetA = targetB = null;
+        }
         if (targetA == null || targetB == null)
         {
             DrawLayerMediaAndGenEffects(gl, layer, alpha, effects);
@@ -353,6 +368,7 @@ public sealed partial class RenderModule
         // clone keeps every fit mode (fit/cover/stretch) pixel-identical.
         var dataFull = data.Clone();
         dataFull.RectX = 0; dataFull.RectY = 0; dataFull.RectW = 1; dataFull.RectH = 1;
+        dataFull.TransformScaleX = 1; dataFull.TransformScaleY = 1; dataFull.TransformRotation = 0;
         var layerFull = new SceneLayer(layer.Source, 1.0, dataFull);
 
         var savedFbo = new int[1];
@@ -428,10 +444,10 @@ public sealed partial class RenderModule
         gl.BindTexture(OpenGL.GL_TEXTURE_2D, cur.Tex);
         gl.Color(1f, 1f, 1f, Math.Clamp(alpha, 0f, 1f));
         gl.Begin(OpenGL.GL_QUADS);
-        gl.TexCoord(0f, 0f); gl.Vertex(x0, y0);
-        gl.TexCoord(1f, 0f); gl.Vertex(x1, y0);
-        gl.TexCoord(1f, 1f); gl.Vertex(x1, y1);
-        gl.TexCoord(0f, 1f); gl.Vertex(x0, y1);
+        gl.TexCoord(0f, 0f); LayerVertex(gl, data, x0, y0);
+        gl.TexCoord(1f, 0f); LayerVertex(gl, data, x1, y0);
+        gl.TexCoord(1f, 1f); LayerVertex(gl, data, x1, y1);
+        gl.TexCoord(0f, 1f); LayerVertex(gl, data, x0, y1);
         gl.End();
         gl.BindTexture(OpenGL.GL_TEXTURE_2D, 0);
         gl.Color(1f, 1f, 1f, 1f);
