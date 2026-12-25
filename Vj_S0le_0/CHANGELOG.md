@@ -9,6 +9,10 @@ Historico de mudancas no formato Keep a Changelog.
 
 ## [Unreleased]
 
+### Changed
+
+- **Perfil automático de GPU híbrida (`[IA-codex]`, 2026-12-25):** script reversível configura preferência Windows High Performance só para o executável selecionado quando NVIDIA está presente; se não, remove override e deixa o sistema decidir. Documentado que OpenGL usa um adaptador de render por vez, Intel pode seguir na saída/DWM e RAM permanece sob GC desktop automático sem reserva fixa. Host detectado: GTX 1650 4 GB; confirmar renderer OpenGL após relançar.
+
 ### Fixed
 
 - **Studio 24c no áudio reativo (`[IA-codex]`, 2026-12-25):** interfaces estéreo agora tentam abrir em 2 canais e fazem downmix L+R, com fallback mono, em vez de capturar só o canal 1. A seleção equivalente é reaberta ao trocar MME/WASAPI, inclusive com nome MME truncado; painel mostra driver, entrada, canais e erro, oferece refresh e toggle sempre visível. A tecla A funciona depois de seleção no ComboBox fechado; toggle/status sincronizam imediatamente no boot e nas ações.

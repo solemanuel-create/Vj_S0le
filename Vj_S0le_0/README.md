@@ -655,7 +655,9 @@ Se o aparelho não estiver disponível, o teste fica registrado como **pendente 
 
 **Como ler o FPS:** o motor entrega bem mais que 60 (janela 1440x810 deu `96,27` FPS na GTX 1650 e a GPU leva 0,38 ms por frame). Em fullscreen numa saída de 60 Hz o número cai para 56–60 porque o Windows (DWM/vsync) só apresenta 60 quadros por segundo — não é gargalo do app.
 
-**Forçar a GTX 1650 (opcional, reversível):** em Configurações > Vídeo > Gráficos, adicione `Vj_S0le_0.exe` e escolha "Alto desempenho". O equivalente por registro é `HKCU\Software\Microsoft\DirectX\UserGpuPreferences` com o caminho do exe e valor `GpuPreference=2;` (apagar o valor desfaz). Sem isso, o app usa a Intel UHD no laptop híbrido.
+**GPU híbrida (NVIDIA + Intel):** um contexto OpenGL usa um adaptador por vez; no modo de palco, o render do app deve ir para a GPU NVIDIA de alto desempenho, enquanto a Intel pode continuar dirigindo a tela e o compositor do Windows. Para configurar o executável atual automaticamente, rode `pwsh -File tools/configure-gpu-preference.ps1`; para uma publicação fora de `bin/Release`, passe `-ExecutablePath <caminho\Vj_S0le_0.exe>`. O script só grava a preferência por aplicativo do usuário atual quando `nvidia-smi` confirma NVIDIA; sem NVIDIA, remove a preferência específica e deixa o Windows decidir. `-Reset` remove a preferência. O efeito começa ao reabrir o app.
+
+**RAM:** não reservar nem limitar memória por máquina. O runtime .NET usa o GC de desktop automaticamente, e os buffers de vídeo/OpenGL dependem da resolução, mídia e GPU; um limite fixo reduziria a margem para projetos maiores e poderia causar pausas. Perfis de qualidade/resolução existentes continuam sendo os controles de palco.
 
 **Controlador 2x2 (MacroSilicon):** o Windows enxerga **uma** tela. Em 1920x1080 roda a 60 Hz; em 4K (3840x2160) só 24–30 Hz. Serve para validar a imagem numa saída externa; não substitui duas telas independentes.
 

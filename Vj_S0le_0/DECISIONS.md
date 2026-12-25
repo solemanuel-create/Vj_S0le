@@ -2528,3 +2528,11 @@ Renderizar uma imagem estática de 160×90 por shader em FBO compartilhado, com 
 **Trade-offs:** downmix estéreo inclui sinais do canal 1 ou 2, porém combina os canais e pode cancelar material fora de fase; escolha de canal individual fica como melhoria futura se necessário. WASAPI enumera nomes completos, MME expõe nomes menores; ao trocar backend, a UI mapeia por substring quando possível e persiste o nome realmente selecionado para que o endpoint reabra sem erro. Se não houver correspondência, mantém o estado indisponível sem trocar para o padrão.
 
 **Referências:** Microsoft `waveInGetDevCapsW` e recomendação de WASAPI, guia NAudio `WasapiRecorder` e fluxo de áudio reativo do Resolume; detalhes e evidência do host em `REFERENCES.md`.
+
+## ADR — GPU híbrida e memória de desktop (2026-12-25)
+
+**Contexto:** o host possui NVIDIA GeForce GTX 1650 de 4 GB; medições anteriores do projeto também registram Intel UHD. O render OpenGL/SharpGL não distribui um único contexto entre as duas GPUs, e o .NET não deve receber um limite fixo de RAM sem uma medição de pressão/pausas.
+
+**Decisão:** preferir a GPU de alto desempenho por executável na configuração de gráficos do Windows quando `nvidia-smi` detectar NVIDIA. O script `tools/configure-gpu-preference.ps1` faz a configuração por usuário, permite reset e deixa o Windows decidir quando não há NVIDIA. O app continua sem preferência global de GPU; a Intel pode permanecer como adaptador de exibição/DWM. Manter o GC padrão do runtime desktop e não reservar ou limitar RAM.
+
+**Trade-offs:** a preferência do Windows vale para o caminho exato do executável e só entra em vigor após reiniciar o processo; builds/publicações em outro caminho precisam executar o script novamente. O driver pode continuar compondo a saída pela integrada. Confirmar qual GPU executou o OpenGL via log/Task Manager depois do relançamento.

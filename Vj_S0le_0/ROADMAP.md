@@ -919,3 +919,9 @@ Nenhuma fase pode iniciar sem aprovação do Gate da fase anterior.
 - [ ] Medir o passe shader por layer em GPU integrada e dedicada; comparar custo/FPS por escala e Native/letterbox/cover. O host reportou somente Intel UHD.
 - Limites: escala FX governa os FBOs da cadeia de FX por layer; o FX global e a resolução final de saída mantêm seus controles próprios.
 - Pesquisa e trade-offs: ver `REFERENCES.md` e `DECISIONS.md`.
+
+## GPU híbrida e RAM — configuração por máquina (2026-12-25)
+- [x] Detectar a NVIDIA GTX 1650 do host e configurar High Performance por executável no Windows; Intel segue disponível ao compositor/saída.
+- [x] Incluir script reversível para build Release e publicação externa; sem NVIDIA, remover override e deixar Windows decidir.
+- [x] Manter RAM sem teto/reserva fixa; o runtime desktop e os controles de resolução/qualidade adaptam o trabalho ao perfil real.
+- [ ] Após reiniciar o app, registrar adapter/vendor OpenGL e FPS na GTX 1650; repetir na Intel UHD por perfil Windows Power Saving antes de comparar.

@@ -1285,3 +1285,8 @@ Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
 - **Depois:** SISTEMA = schedule+OSC (automação/protocolos); SAÍDA = áudio+monitor+transform+WALL+PROGRAM OUT (tudo de saída).
 - **Movidos:** `WallSectionExp`/`ProgramOutSectionExp` de `TabPanelSistemaA`→`TabPanelSaida`; `CfgProgramOut_Click` "sistema"→"saida" (bug pego na auditoria — abriria aba errada).
 - **Verificado:** suíte **410/410** Debug+Release, build Release 0/0. `InspectorTabContractTests` (4).
+
+### GPU híbrida / RAM (2026-12-25)
+- Preferência Windows por executável configurada para `Vj_S0le_0.exe` Release net10; script `tools/configure-gpu-preference.ps1` reaplica em qualquer caminho e `-Reset` remove.
+- Host: NVIDIA GeForce GTX 1650 (4 GB); registros do projeto têm Intel UHD. Reiniciar o app e confirmar vendor/renderer OpenGL/FPS; comparar com Windows Power Saving para a Intel.
+- Nenhum limite/reserva RAM foi adicionado. O inventário CIM está bloqueado nesta sessão, então não há RAM física total medida.
