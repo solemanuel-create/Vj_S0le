@@ -32,6 +32,9 @@ public partial class MainWindow
         SyncVideoOnlyButton();
     }
 
+    private void DevicesMenu_SubmenuOpened(object sender, RoutedEventArgs e)
+        => SyncAudioReactiveUi();
+
     private void FxToggle_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not MenuItem item) return;
@@ -40,13 +43,80 @@ public partial class MainWindow
             case "shader": _shader?.SetEnabled(_shader.Enabled != true); break;
             case "generative": _generative?.SetEnabled(_generative.Enabled != true); break;
             case "piano": _piano?.SetEnabled(_piano.Enabled != true); break;
-            case "audio": _audio?.SetEnabled(_audio.Enabled != true); break;
+            case "audio": ToggleAudioReactive(); break;
             case "wall": WallShaders_Click(sender, e); break;
         }
         EffectsMenu_SubmenuOpened(sender, e);
     }
 
     private bool _devicesPopulating;
+
+    private void ToggleAudioReactive()
+    {
+        if (_audio == null) return;
+        var enabled = _audio.Toggle();
+        RefreshAudioPanel();
+        StatusText.Text = enabled
+            ? _audio.DeviceOpen
+                ? $"Status: áudio reativo ON · {_audio.DeviceName} · {_audio.SampleRate} Hz · ch{_audio.CaptureChannels}"
+                : $"Status: áudio reativo ON · sem captura ({_audio.LastError ?? "tentando abrir entrada"})"
+            : "Status: áudio reativo OFF (A liga)";
+    }
+
+    private void SyncAudioReactiveUi()
+    {
+        var enabled = _audio?.Enabled == true;
+        var buttonText = enabled ? "DESLIGAR (A)" : "LIGAR (A)";
+        if (AudioReactiveToggleBtn != null)
+        {
+            if (!string.Equals(AudioReactiveToggleBtn.Content as string, buttonText, StringComparison.Ordinal))
+                AudioReactiveToggleBtn.Content = buttonText;
+            var style = (Style)FindResource(enabled ? "SegBtnOn" : "SegBtn");
+            if (!ReferenceEquals(AudioReactiveToggleBtn.Style, style)) AudioReactiveToggleBtn.Style = style;
+            AudioReactiveToggleBtn.ToolTip = enabled
+                ? "Desliga a captura/análise; tecla A alterna quando esta janela está ativa"
+                : "Liga a captura/análise; tecla A alterna quando esta janela está ativa";
+        }
+        if (AudioReactiveMenuItem != null) AudioReactiveMenuItem.IsChecked = enabled;
+    }
+
+    private void AudioReactiveToggle_Click(object sender, RoutedEventArgs e) => ToggleAudioReactive();
+
+    private void AudioReactiveConfig_Click(object sender, RoutedEventArgs e) => DevicesMenu_Click(sender, e);
+
+    private void PopulateAudioInputChoices()
+    {
+        if (AudioInCombo == null) return;
+        var desired = _audio?.Settings.InputDevice?.Trim() ?? "";
+        var names = (_audio?.InputDeviceNames ?? (IReadOnlyList<string>)Array.Empty<string>())
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var selected = string.IsNullOrWhiteSpace(desired)
+            ? "(padrão)"
+            : names.FirstOrDefault(name => name.Contains(desired, StringComparison.OrdinalIgnoreCase)
+                || desired.Contains(name, StringComparison.OrdinalIgnoreCase));
+        var choices = new System.Collections.Generic.List<string> { "(padrão)" };
+        choices.AddRange(names);
+        if (!string.IsNullOrWhiteSpace(desired) && selected == null)
+        {
+            selected = $"(indisponível) {desired}";
+            choices.Insert(1, selected);
+        }
+
+        _devicesPopulating = true;
+        try
+        {
+            AudioInCombo.ItemsSource = choices;
+            AudioInCombo.SelectedItem = selected;
+        }
+        finally { _devicesPopulating = false; }
+    }
+
+    private void AudioInRefresh_Click(object sender, RoutedEventArgs e)
+    {
+        PopulateAudioInputChoices();
+        SyncAudioReactiveUi();
+        StatusText.Text = $"Status: entradas de áudio atualizadas · {_audio?.InputDeviceNames.Count ?? 0} disponíveis";
+    }
 
     private void DevicesMenu_Click(object sender, RoutedEventArgs e)
     {
@@ -55,7 +125,7 @@ public partial class MainWindow
         {
             MidiInCombo.ItemsSource = new[] { "(auto)" }.Concat(_midi?.InputDevices ?? Array.Empty<string>()).ToList();
             MidiOutCombo.ItemsSource = new[] { "(auto)" }.Concat(_midi?.OutputDevices ?? Array.Empty<string>()).ToList();
-            AudioInCombo.ItemsSource = new[] { "(padrão)" }.Concat(_audio?.InputDeviceNames ?? (IReadOnlyList<string>)Array.Empty<string>()).ToList();
+            PopulateAudioInputChoices();
             MidiInCombo.SelectedItem = string.IsNullOrWhiteSpace(_midi?.Settings.InputDevice) ? "(auto)" : _midi.Settings.InputDevice;
             MidiOutCombo.SelectedItem = string.IsNullOrWhiteSpace(_midi?.Settings.OutputDevice) ? "(auto)" : _midi.Settings.OutputDevice;
             AudioInCombo.SelectedItem = string.IsNullOrWhiteSpace(_audio?.Settings.InputDevice) ? "(padrão)" : _audio.Settings.InputDevice;
@@ -68,6 +138,7 @@ public partial class MainWindow
         }
         finally { _devicesPopulating = false; }
         RefreshDeviceButtons();
+        SyncAudioReactiveUi();
         DevicesOverlay.Visibility = Visibility.Visible;
         _logger?.Info("[UI] devices panel opened");
     }
@@ -94,7 +165,7 @@ public partial class MainWindow
 
     private void DevAudio_Click(object sender, RoutedEventArgs e)
     {
-        _audio?.SetEnabled(_audio.Enabled != true);
+        ToggleAudioReactive();
         RefreshDeviceButtons();
     }
 
@@ -112,8 +183,10 @@ public partial class MainWindow
 
     private void AudioInCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_devicesPopulating || AudioInCombo.SelectedItem is not string name) return;
+        if (_devicesPopulating || AudioInCombo.SelectedItem is not string name
+            || name.StartsWith("(indisponível) ", StringComparison.Ordinal)) return;
         _audio?.SetInputDevice(name == "(padrão)" ? "" : name);
+        RefreshAudioPanel();
     }
 
     // Driver de captura (schema v28): "mme" = waveIn validado, "wasapi" =
@@ -124,13 +197,15 @@ public partial class MainWindow
         var driver = item.Tag as string ?? "mme";
         _audio?.SetInputDriver(driver);
         // A lista de dispositivos muda de backend (nomes MME != endpoints WASAPI).
-        _devicesPopulating = true;
-        try
-        {
-            AudioInCombo.ItemsSource = new[] { "(padrão)" }.Concat(_audio?.InputDeviceNames ?? (IReadOnlyList<string>)Array.Empty<string>()).ToList();
-            AudioInCombo.SelectedItem = "(padrão)";
-        }
-        finally { _devicesPopulating = false; }
+        PopulateAudioInputChoices();
+        // WAVEINCAPS guarda nomes com até 31 caracteres visíveis; ao sair do
+        // WASAPI, a seleção completa pode não casar com o nome MME truncado.
+        // Reaplique a opção equivalente exibida para o endpoint realmente abrir.
+        if (AudioInCombo.SelectedItem is string selectedName
+            && selectedName != "(padrão)"
+            && !selectedName.StartsWith("(indisponível) ", StringComparison.Ordinal))
+            _audio?.SetInputDevice(selectedName);
+        RefreshAudioPanel();
         StatusText.Text = $"Status: captura {(driver == "wasapi" ? "WASAPI (taxa nativa)" : "MME / waveIn")}";
     }
 

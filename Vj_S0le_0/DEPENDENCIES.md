@@ -19,7 +19,7 @@ Inventário das dependências declaradas diretamente pelos projetos e da stack d
 | Pacote | Versão | Licença | Uso |
 |---|---:|---|---|
 | `Microsoft.NET.Test.Sdk` | 18.13.0 | MIT | Integração com `dotnet test`/VSTest |
-| `xunit` | 2.9.3 | Apache-2.0 | Framework dos 418 testes |
+| `xunit` | 2.9.3 | Apache-2.0 | Framework dos 423 testes |
 | `xunit.runner.visualstudio` | 4.0.2 | Apache-2.0 | Adapter VSTest para xUnit v2 |
 
 ## Runtime e ferramentas

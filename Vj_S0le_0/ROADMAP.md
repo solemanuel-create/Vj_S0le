@@ -2,6 +2,16 @@
 
 Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 
+## 2026-12-25 — Studio 24c e operação do áudio reativo
+- [x] Preferir captura estéreo em interfaces com 2+ canais; manter downmix L+R e fallback mono para capturar o canal 2 da Studio 24c.
+- [x] Unir toggle A/ON/OFF, status de driver/entrada/canais e atalho para configuração ao painel dos medidores; atualizar fontes após conectar hardware. Estado do painel sincroniza no boot e imediatamente após ações.
+- [x] Preservar entrada escolhida ao mudar MME/WASAPI quando houver correspondência; indicar entrada indisponível sem reset silencioso para `(padrão)`.
+- [x] Corrigir atalho A após selecionar um ComboBox fechado, mantendo bloqueio durante digitação e com dropdown aberto.
+- [x] Compilar Release e passar 423/423 testes; smoke MME da Studio real abriu em 48 kHz/ch2 e recebeu buffers.
+- [ ] A captura final da label ON após o sync de boot foi interrompida pelo Escape físico; verificar visualmente na próxima validação.
+- [ ] Confirmar nível com sinal controlado em cada entrada física (1/2) e latência; houve RMS/onsets no host, mas a fonte individual por jack não foi isolada.
+- Pesquisa e trade-off: ver `REFERENCES.md` e `DECISIONS.md`.
+
 ## 2026-12-25 — Auditoria de dependências e runtime
 - [x] Migrar aplicação e testes do .NET 9 fora de suporte para .NET 10 LTS.
 - [x] Atualizar NAudio 3.4.0, System.IO.Ports 10.0.16 e pacotes de teste; remover a referência redundante System.Drawing.Common.

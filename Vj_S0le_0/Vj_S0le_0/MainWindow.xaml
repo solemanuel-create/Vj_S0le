@@ -354,9 +354,10 @@
         <!-- DISPOSITIVOS: entradas de hardware e protocolos de controle —
              status geral primeiro, depois áudio/vídeo/Kinect e por fim
              MIDI/OSC/DMX. Saídas (NDI out, program out) ficam em Saída. -->
-        <MenuItem Header="Dispositivos" ToolTip="Drivers, entradas de hardware (áudio, câmera, Kinect) e protocolos de controle (MIDI, OSC, DMX)">
+        <MenuItem Header="Dispositivos" SubmenuOpened="DevicesMenu_SubmenuOpened" ToolTip="Drivers, entradas de hardware (áudio, câmera, Kinect) e protocolos de controle (MIDI, OSC, DMX)">
             <MenuItem Header="Drivers e hardware (áudio / vídeo / MIDI / NDI)…" Click="DevicesMenu_Click" ToolTip="Resumo/status de drivers e hardware detectados"/>
             <Separator/>
+            <MenuItem x:Name="AudioReactiveMenuItem" Header="Áudio reativo: ligar/desligar (A)" IsCheckable="True" Tag="audio" Click="FxToggle_Click" ToolTip="Ativa ou desativa captura e análise de áudio para os medidores e visuais"/>
             <MenuItem Header="Áudio e captura…" Click="CfgAudio_Click" ToolTip="Abre painel de áudio/captura"/>
             <MenuItem Header="Câmera / sensores…" Click="CfgCamera_Click" ToolTip="Foca o painel de câmera/sensores"/>
             <MenuItem Header="Kinect…" Click="CfgKinect_Click" ToolTip="Foca o painel do Kinect"/>
@@ -1986,10 +1987,20 @@
 
                             <StackPanel x:Name="TabPanelSaida" Visibility="Collapsed">
                             <Border Padding="12,9" BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,1" Background="#121821">
-                                <DockPanel>
-                                    <TextBlock Text="AUDIO REATIVO (niveis)" Style="{StaticResource Lbl}"/>
-                                    <Ellipse x:Name="AudioLed" Width="5" Height="5" Fill="{StaticResource Faint}"/>
-                                </DockPanel>
+                                    <StackPanel>
+                                        <DockPanel LastChildFill="True">
+                                            <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+                                                <Button x:Name="AudioReactiveConfigBtn" Content="ENTRADA…" Style="{StaticResource SegBtn}" Padding="6,2" Margin="0,0,5,0"
+                                                        Click="AudioReactiveConfig_Click" ToolTip="Seleciona entrada e driver do áudio reativo"/>
+                                                <Button x:Name="AudioReactiveToggleBtn" Content="LIGAR (A)" Style="{StaticResource SegBtn}" Padding="7,2"
+                                                        Click="AudioReactiveToggle_Click" ToolTip="Liga a captura/análise; tecla A alterna quando esta janela está ativa"/>
+                                                <Ellipse x:Name="AudioLed" Width="7" Height="7" Fill="{StaticResource Faint}" Margin="7,0,0,0"/>
+                                            </StackPanel>
+                                            <TextBlock Text="ÁUDIO REATIVO" Style="{StaticResource Lbl}" VerticalAlignment="Center"/>
+                                        </DockPanel>
+                                        <TextBlock x:Name="AudioReactiveStatusText" Text="OFF · escolha ENTRADA… e ligue com A ou pelo botão"
+                                                   FontSize="11" Foreground="{StaticResource Faint}" TextWrapping="Wrap" Margin="0,5,0,0"/>
+                                    </StackPanel>
                             </Border>
                             <StackPanel Margin="12,8">
                                 <DockPanel Margin="0,0,0,3">
@@ -2400,7 +2411,11 @@
                     <ComboBox x:Name="MidiOutCombo" Margin="0,2,0,6"
                               Background="#FF1B1B22" Foreground="{StaticResource Text}"
                               SelectionChanged="MidiOutCombo_SelectionChanged" ToolTip="Dispositivo MIDI de saída (feedback/clock)"/>
-                    <TextBlock Text="AUDIO INPUT" Style="{StaticResource Lbl}"/>
+                    <DockPanel Margin="0,0,0,2">
+                        <TextBlock Text="ÁUDIO REATIVO · ENTRADA" Style="{StaticResource Lbl}" VerticalAlignment="Center"/>
+                        <Button x:Name="AudioInRefreshBtn" Content="↻" Style="{StaticResource SegBtn}" Padding="5,1" DockPanel.Dock="Right"
+                                Click="AudioInRefresh_Click" ToolTip="Atualiza entradas MME/WASAPI; use após conectar ou reativar a Studio 24c"/>
+                    </DockPanel>
                     <ComboBox x:Name="AudioInDriverCombo" Margin="0,2,0,4"
                               Background="#FF1B1B22" Foreground="{StaticResource Text}"
                               SelectionChanged="AudioInDriverCombo_SelectionChanged"

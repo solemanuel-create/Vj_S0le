@@ -9,6 +9,10 @@ Historico de mudancas no formato Keep a Changelog.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Studio 24c no áudio reativo (`[IA-codex]`, 2026-12-25):** interfaces estéreo agora tentam abrir em 2 canais e fazem downmix L+R, com fallback mono, em vez de capturar só o canal 1. A seleção equivalente é reaberta ao trocar MME/WASAPI, inclusive com nome MME truncado; painel mostra driver, entrada, canais e erro, oferece refresh e toggle sempre visível. A tecla A funciona depois de seleção no ComboBox fechado; toggle/status sincronizam imediatamente no boot e nas ações.
+
 ### Changed
 
 - **Runtime e dependências atualizados (`[IA-codex]`, 2026-12-25):** aplicação/testes passam a .NET 10 LTS porque .NET 9 encerrou suporte em 10/11/2026. NAudio 3.4.0 e pacotes de sistema/teste alinhados; aliases explícitos resolvem colisão WPF/WinForms no .NET 10. Builds Debug/Release, 418 testes, smoke agregado e inicialização visual passaram; nenhum pacote vulnerável apareceu na auditoria NuGet.

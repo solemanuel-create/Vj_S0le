@@ -352,18 +352,48 @@ public partial class MainWindow
     private void RefreshAudioPanel()
     {
         var a = _audio;
+        SyncAudioReactiveUi();
+        if (AudioReactiveStatusText != null)
+        {
+            if (a == null || !a.Enabled)
+                SetAudioReactiveStatus("OFF · selecione a entrada e ligue com A ou pelo botão", "Faint");
+            else if (!a.DeviceOpen)
+                SetAudioReactiveStatus($"SEM CAPTURA · {a.LastError ?? "tentando reconectar"}", "Amber");
+            else
+            {
+                var driver = string.Equals(a.Settings.InputDriver, "wasapi", StringComparison.OrdinalIgnoreCase)
+                    ? "WASAPI" : "MME / waveIn";
+                var channels = a.CaptureChannels > 1 ? $"ch{a.CaptureChannels} · mix L+R" : "mono";
+                SetAudioReactiveStatus($"{driver} · {a.DeviceName} · {a.SampleRate} Hz · {channels}", "Green");
+            }
+        }
         if (a == null || !a.Active)
         {
             AudioLed.Fill = (Brush)FindResource("Faint");
+            SetBand(BandLowFill, BandLowVal, 0f);
+            SetBand(BandMidFill, BandMidVal, 0f);
+            SetBand(BandHighFill, BandHighVal, 0f);
+            AudioBpmText.Text = "-";
+            AudioOnsetText.Text = "0";
+            AudioRmsText.Text = "0.00";
             return;
         }
-        AudioLed.Fill = (Brush)FindResource(a.Enabled ? "Green" : "Acc");
+        AudioLed.Fill = (Brush)FindResource(a.DeviceOpen ? "Green" : "Amber");
         SetBand(BandLowFill, BandLowVal, a.LowBand);
         SetBand(BandMidFill, BandMidVal, a.MidBand);
         SetBand(BandHighFill, BandHighVal, a.HighBand);
         AudioBpmText.Text = a.Bpm > 0 ? a.Bpm.ToString("F1") : "-";
         AudioOnsetText.Text = a.OnsetCount.ToString();
         AudioRmsText.Text = a.Rms.ToString("F2");
+    }
+
+    private void SetAudioReactiveStatus(string text, string brushKey)
+    {
+        if (!string.Equals(AudioReactiveStatusText.Text, text, StringComparison.Ordinal))
+            AudioReactiveStatusText.Text = text;
+        var brush = (Brush)FindResource(brushKey);
+        if (!ReferenceEquals(AudioReactiveStatusText.Foreground, brush))
+            AudioReactiveStatusText.Foreground = brush;
     }
 
     private void SetBand(Border fill, TextBlock val, float v)

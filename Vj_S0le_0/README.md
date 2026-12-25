@@ -2,7 +2,7 @@
 
 **Plataforma audiovisual modular profissional para VJ, videoarte, videodanca, performance, instalacoes interativas, iluminacao cenica, Video Mapping e cinema ao vivo.**
 
-**Status em 2026-12-25:** Fases 0–24 implementadas no software; gates físicos e pendências estão listados em `ROADMAP.md` e `PHYSICAL_GATES.md`. A iniciativa recente de transformação por layer concluiu as Fases 1–3 no software; validação de palco continua pendente. Stack atualizado para **.NET 10 LTS**. Verificação desta revisão: build Release 0 avisos/0 erros e suíte **418/418** testes, schema de projeto **v29**.
+**Status em 2026-12-25:** Fases 0–24 implementadas no software; gates físicos e pendências estão listados em `ROADMAP.md` e `PHYSICAL_GATES.md`. A iniciativa recente de transformação por layer concluiu as Fases 1–3 no software; validação de palco continua pendente. Stack atualizado para **.NET 10 LTS**. Verificação desta revisão: build Release 0 avisos/0 erros e suíte **423/423** testes, schema de projeto **v29**.
 
 **Novidades recentes (2026-12):**
 - **Fase 24 — Hand Tracking (`hand: osc`):** sidecar Python `tools/handtrack/hand_track_osc.py` (MediaPipe Hands + OpenCV) envia landmarks das mãos por OSC `/vj/hand/lm`; o app lê os sinais somente-leitura e alimenta os mesmos `u_tracking_*`/`u_finger_*` dos shaders. Frame forwarding app→sidecar via `MemoryMappedFile` (a webcam UVC é exclusiva — o app publica frames e o sidecar consome, sem abrir a câmera duas vezes). **Dedos emissores** com modo selecionável `tracking.finger_mode`: `glow` (padrão), `orb` (orbe com halo e anel orbital) e `portal` (vídeo vivo dentro das esferas) — injetado nos 11 shaders `.fs`; pontas usam filtro One Euro adaptativo.

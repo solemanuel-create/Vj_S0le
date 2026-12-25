@@ -75,6 +75,15 @@ public static class AudioCaptureFormat
     public static bool SupportsStereo(uint formats, int rate)
         => Supports(formats, StereoFlag(rate));
 
+    /// <summary>
+    /// Tenta estéreo primeiro em interfaces que anunciam dois canais. Em
+    /// entradas como Studio 24c, abrir mono pode fixar a captura no canal 1 e
+    /// ignorar um instrumento ligado ao canal 2. O downmix L+R mantém os dois
+    /// canais reativos; se o driver recusar estéreo, tenta mono como fallback.
+    /// </summary>
+    public static int[] ChannelCandidates(ushort maxChannels)
+        => maxChannels >= 2 ? new[] { 2, 1 } : new[] { 1, 2 };
+
     /// <summary>Flag MME do formato mono 16-bit na taxa dada.</summary>
     public static uint MonoFlag(int rate) => rate >= 48000 ? Format48M16 : Format44M16;
 

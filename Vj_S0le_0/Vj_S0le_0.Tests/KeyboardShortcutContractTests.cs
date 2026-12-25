@@ -48,6 +48,8 @@ public class KeyboardShortcutContractTests
         Assert.True(guard > handler, "editing guard missing after PreviewKeyDown start");
         Assert.True(shaderKey > guard, "guard must precede the S (shader) shortcut");
         Assert.True(genKey > guard, "guard must precede the G (generative) shortcut");
+        Assert.Contains("focusedCombo is { IsDropDownOpen: true }", cs);
+        Assert.Contains("audioToggleFromClosedCombo", cs);
     }
 
     [Fact]

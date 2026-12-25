@@ -2518,3 +2518,13 @@ Renderizar uma imagem estática de 160×90 por shader em FBO compartilhado, com 
 **Trade-offs:** mudança de runtime demanda build, suíte integral, smokes de áudio/serial/GL e publicação portátil. Não houve pacote vulnerável no scan NuGet; a motivação principal é manter runtime suportado e evitar referências obsoletas/redundantes. Projetos continuam em JSON schema v29, sem migração de dados.
 
 **Pesquisa:** ciclo oficial de suporte .NET, release notes NAudio e páginas NuGet; links e observações em `REFERENCES.md`.
+
+## ADR — Entrada estéreo e operação do áudio reativo (2026-12-25)
+
+**Contexto observado:** o host enumera a entrada física Studio 24c pelo MME como `Mic/Inst/Line In 1/2…` com capacidade de 2 canais. O caminho de captura abria mono primeiro (`ch=1`), podendo deixar fora da análise um sinal conectado ao segundo canal. Com WASAPI shared, a mesma entrada aparece com nome completo e abre em estéreo. A tecla `A` era recusada sempre que um ComboBox mantinha o foco após seleção; os controles de entrada ficavam no overlay Dispositivos, longe dos medidores `ÁUDIO REATIVO`.
+
+**Decisão:** tentar estéreo primeiro em dispositivos MME com 2 ou mais canais e downmixar L+R para a análise; manter tentativa mono como fallback e não alterar devices mono. Conservar MME como backend default já validado e WASAPI shared como alternativa explícita. Colocar toggle ligado/desligado (A), estado da captura e atalho para configuração junto dos medidores; adicionar refresh de entradas no painel de dispositivos. Ao mudar backend, preservar a seleção se ela continuar disponível e indicar seleção indisponível sem trocá-la silenciosamente pelo padrão. Permitir A com ComboBox fechado focado; continuar bloqueando atalhos quando o dropdown está aberto ou texto está sendo digitado. A tecla continua exigindo a janela do app ativa.
+
+**Trade-offs:** downmix estéreo inclui sinais do canal 1 ou 2, porém combina os canais e pode cancelar material fora de fase; escolha de canal individual fica como melhoria futura se necessário. WASAPI enumera nomes completos, MME expõe nomes menores; ao trocar backend, a UI mapeia por substring quando possível e persiste o nome realmente selecionado para que o endpoint reabra sem erro. Se não houver correspondência, mantém o estado indisponível sem trocar para o padrão.
+
+**Referências:** Microsoft `waveInGetDevCapsW` e recomendação de WASAPI, guia NAudio `WasapiRecorder` e fluxo de áudio reativo do Resolume; detalhes e evidência do host em `REFERENCES.md`.

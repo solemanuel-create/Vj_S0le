@@ -112,6 +112,7 @@ public partial class MainWindow
             StatusText.Text = "Status: rodando";
             _logger?.Info("Initialization complete");
             SyncAudioUi();
+            RefreshAudioPanel();
             TryLoadDefaultMedia();
             StartRenderLoop();
             _uiTimer.Tick += (_, _) => RefreshConsoleUi();

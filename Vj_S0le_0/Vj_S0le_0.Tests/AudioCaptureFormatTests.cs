@@ -87,6 +87,22 @@ public class AudioCaptureFormatTests
     }
 
     [Fact]
+    public void ChannelCandidates_PreferStereoForTwoChannelInterfaces()
+    {
+        Assert.Equal(new[] { 2, 1 }, AudioCaptureFormat.ChannelCandidates(2));
+        Assert.Equal(new[] { 1, 2 }, AudioCaptureFormat.ChannelCandidates(1));
+        Assert.Equal(new[] { 1, 2 }, AudioCaptureFormat.ChannelCandidates(0));
+    }
+
+    [Fact]
+    public void TwoChannelFallbackStillTriesMonoIfStereoIsRejected()
+    {
+        var formats = AudioCaptureFormat.ChannelCandidates(2);
+        Assert.Equal(2, formats[0]);
+        Assert.Contains(1, formats);
+    }
+
+    [Fact]
     public void DescribeRates_ReportsWhatTheDeviceAdvertises()
     {
         Assert.Equal("48k/44.1k",

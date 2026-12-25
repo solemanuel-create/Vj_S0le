@@ -6,11 +6,19 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 
 ## Sessao Atual
 
+### Studio 24c / áudio reativo (2026-12-25)
+
+- Enumeração real: 7 entradas MME; Studio físico `Mic/Inst/Line In 1/2 (3- Studio…` tinha `caps_channels=2`. MME antes abria mono; MME e WASAPI shared foram reproduzidos com entrada aberta. Correção: interfaces com 2+ canais tentam estéreo primeiro e downmix L+R; smoke real MME passou em `48 kHz ch=2` e recebeu 722 buffers.
+- UI agora tem toggle `LIGAR/DESLIGAR (A)`, botão de entrada, estado explícito backend/device/rate/canais/erro, refresh de dispositivos no overlay e item de toggle em Dispositivos. Seleção equivalente é reaplicada após mudar backend (MME truncava o nome físico); entrada sem correspondência fica marcada indisponível.
+- A volta a funcionar quando um ComboBox fechado conserva o foco; texto digitado e dropdown aberto continuam protegidos. Estado visual é sincronizado no boot e na ação de toggle/seleção, não depende de aguardar o timer de baixa prioridade.
+- Release compile + suite: 423/423 e `git diff --check` sem erros. A captura anterior detectou a divergência “AUDIO on” no status global contra `LIGAR (A)` no painel; o sync de boot foi então acrescentado e coberto por teste.
+- A tentativa de screenshot final após essa correção foi interrompida pelo Escape físico e não houve nova chamada de Computer Use. Gate restante: confirmar a label ON no monitor da interface e testar níveis com sinal controlado em Input 1 e Input 2; a captura observada teve RMS/onsets, mas a fonte individual por jack não foi isolada.
+
 ### Auditoria geral, runtime e interface (2026-12-25)
 
 - Migrados app e testes para `net10.0-windows10.0.22621`; NAudio 3.4.0, System.IO.Ports 10.0.16 e tooling de teste atualizado. O inventário de pacote ficou alinhado com os csproj; System.Drawing.Common redundante removido após NU1510. `System.IO.Ports 11.0.1` aparece como mais recente no feed, mas foi mantido 10.0.16 para alinhar com runtime LTS net10.
 - Corrigidos conflitos entre os tipos WPF e WinForms `MenuItem`/`ContextMenu` introduzidos pelo retarget, com aliases explícitos nos três partials que usam esses controles.
-- Release e Debug compilam sem avisos/erros; Release 418/418 testes. Smoke agregado Release (projeto roundtrip, autosave, gravação, mídia/vídeo, output, cenas, mapping, shader/generativo/cinema/videoart, áudio/MIDI/tracking) encerrou com código 0, heartbeat saudável, projeto salvo e shutdown limpo. Scan NuGet sem vulnerabilidades reportadas.
+- Release e Debug compilam sem avisos/erros; Release 423/423 testes. Smoke agregado Release (projeto roundtrip, autosave, gravação, mídia/vídeo, output, cenas, mapping, shader/generativo/cinema/videoart, áudio/MIDI/tracking) encerrou com código 0, heartbeat saudável, projeto salvo e shutdown limpo. Scan NuGet sem vulnerabilidades reportadas.
 - Validação visual no binário net10: janela abriu; preview/programa, menus, transições, efeitos, inspector em CAMADAS e status visíveis. Cena inicial vazia e saída sem destino aparecem como estados neutros; leitura de texto pequeno e alcance de sliders no rodapé precisam ser avaliados no monitor/DPI de palco. Nenhuma alteração visual foi inferida sem esse gate.
 - O próximo passo técnico é validar instalação limpa/publicação portátil e drivers no computador de palco; depois medir legibilidade a distância e operar os botões com hardware real. Não declarar compatibilidade física de Kinect, ASIO, NDI ou DMX apenas com smoke sintético.
 
@@ -27,7 +35,7 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 
 - Fase 3 commitada e enviada em `12130d4` (`[IA-codex] Fecha implementação da Fase 3`).
 - Fechado o próximo item de software já previsto no ROADMAP: smoke Release com falha simulada em `Render.Update`, uma linha `[FAIL]`, `render_health=Degraded`, exit 0 e `shutdown clean`; contrato cobre `FaultSummary` no status global.
-- Suíte Release atual: 418/418. Falta só confirmar o status na janela em captura visual válida; a captura disponível apontou para o Codex.
+- Suíte Release no fechamento da Fase 3: 418/418 (histórico; suíte atual 423/423, ver sessão Studio 24c acima). A captura disponível naquele momento apontou para o Codex.
 - O ROADMAP não define uma Fase 4 para a iniciativa de transformação/UI. Próxima fase de produto precisa ser escolhida a partir do backlog existente, sem inferir escopo.
 
 | Campo | Valor |
@@ -35,9 +43,12 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 | **Data/Sessao** | Histórico de 2026-12-22 (Hand Tracking; a contagem de testes abaixo é histórica, consulte a seção Auditoria geral acima para o estado atual). |
 | **Fase Atual** | Diagnóstico consolidado em `DIAGNOSTICO_2026-12-18.md`. Software com fases 0-22 mapeadas (FX/Shaders por camada = Fase 23 ✅ implementada); pendências P0 (gates físicos) e P1/P2 (código/estrutura). Fila estrutural P1 **completa** (RenderModule/MainWindow/Project*). P1-5/P1-6 parcial dependem de hardware; P1-4 WASAPI implementado — decisão de default aguarda checklist em show. |
 | **Branch/Commits locais** | `main`; últimos `[IA-devin]`: `f64cc63` (Kinect replug), `874d7d7` (atalhos), `e5dfaf7` (heartbeat), `d408e1d`, `79a4656`, `38f423b`, `cdf3158`, `db514df`, `1c963de`, `1572584`, `8a160f7`. Confirme com `git log` antes de continuar. |
-| **Status** | Build .NET 10 Release/Debug 0 avisos/0 erros; suíte Release **418/418**. Use `git status` para alterações vivas. Seções abaixo são histórico por data. |
+| **Status** | Build .NET 10 Release/Debug 0 avisos/0 erros; suíte Release **423/423**. Use `git status` para alterações vivas. Seções abaixo são histórico por data. |
 
 ### Sugestões
+
+- Validar a Studio 24c com sinal real em Input 1 e Input 2 (ambos devem mexer RMS/LOW/MID/HIGH no modo `ch2 · mix L+R`); medir WASAPI shared e MME após troca USB/reboot. Se houver cancelamento por fase, adicionar seleção de canal L/R/mix ao projeto e à UI.
+- Para hotkeys de palco, manter foco da janela principal claro e considerar opção para configurar uma tecla alternativa ao A; não registrar hook global sem avaliar conflito com DAW/atalhos do sistema.
 
 - Medir FPS e latência do point cloud 3D colorido/depth com Kinect v1 físico antes/depois; confirmar alinhamento de cor, preenchimento nas bordas e comportamento do fallback SDK. Avaliar VBO streaming só com perfil OpenGL real e medição comparativa.
 - Validar `--kinect pointcloud3d-test` visualmente no OpenGL real sem sensor e, com Kinect conectado, selecionar `Point Cloud 3D` para confirmar contagem crescente no painel e comparar cor/depth.

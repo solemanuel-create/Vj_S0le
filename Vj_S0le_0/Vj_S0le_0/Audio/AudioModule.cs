@@ -581,15 +581,15 @@ public sealed class AudioModule : IModule
             // Negociacao de formato. As capability bits do MME finally make
             // sentido (ver AudioCaptureFormat): a taxa vem do que o device
             // anuncia, nao de um 48000 fixo. Ordem: 48 kHz (padrao) e depois
-            // 44,1 kHz; mono primeiro (o sinal do artista entra pelo canal 1)
-            // e stereo como rede de seguranca (driver que so aceita stereo ->
-            // abre stereo e faz downmix (L+R)/2, nunca fica sem audio).
+            // 44,1 kHz; interfaces estéreo tentam stereo primeiro e fazem
+            // downmix L+R para também captar sinal ligado ao canal 2. Se o
+            // driver não aceitar, mono continua como fallback.
             var rates = AudioCaptureFormat.NegotiateRates(caps.Formats);
             var openError = AudioInterop.MmsyserrNoError;
             var opened = false;
             foreach (var rate in rates)
             {
-                foreach (var channels in new[] { 1, 2 })
+                foreach (var channels in AudioCaptureFormat.ChannelCandidates(caps.Channels))
                 {
                     if (opened) break;
                     opened = TryOpenFormat(index, rate, channels, out openError);
@@ -842,8 +842,8 @@ public sealed class AudioModule : IModule
                     }
                     else
                     {
-                        // Downmix (L+R)/2 — o sinal do artista vem do canal 1;
-                        // a media mantem o nivel quando so um canal tem conteudo.
+                        // Downmix (L+R)/2 — inclui entradas conectadas em L ou R;
+                        // a média mantém o nível quando só um canal tem conteúdo.
                         for (var i = 0; i < copy; i++)
                             _pending[_pendingCount + i] =
                                 AudioCaptureFormat.DownMixStereo(_scratch[i * 2], _scratch[i * 2 + 1]);

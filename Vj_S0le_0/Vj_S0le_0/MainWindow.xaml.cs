@@ -340,9 +340,13 @@ public partial class MainWindow : System.Windows.Window
         // usuário digita (antes só W verificava foco — 's'/'g'/'m' digitados
         // num campo trocavam shader/generativo/mapping por acidente).
         // Escape continua fluindo p/ cancelar learn/overlays.
+        var focusedCombo = System.Windows.Input.Keyboard.FocusedElement as System.Windows.Controls.ComboBox;
+        var audioToggleFromClosedCombo = e.Key == System.Windows.Input.Key.A
+            && focusedCombo is { IsDropDownOpen: false };
         if (e.Key != System.Windows.Input.Key.Escape
-            && System.Windows.Input.Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase
-                or System.Windows.Controls.ComboBox)
+            && (System.Windows.Input.Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase
+                || focusedCombo is { IsDropDownOpen: true }
+                || focusedCombo != null && !audioToggleFromClosedCombo))
             return;
 
         if (e.Key == System.Windows.Input.Key.W && _project != null
@@ -498,10 +502,7 @@ public partial class MainWindow : System.Windows.Window
 
         if (_audio != null && !ctrl && e.Key == System.Windows.Input.Key.A && !e.IsRepeat)
         {
-            var on = _audio.Toggle();
-            StatusText.Text = on
-                ? $"Status: audio {_audio.SampleRate} Hz fft {_audio.FftSize} ({_audio.DeviceState}) (A sai)"
-                : "Status: audio off";
+            ToggleAudioReactive();
             e.Handled = true;
             return;
         }
