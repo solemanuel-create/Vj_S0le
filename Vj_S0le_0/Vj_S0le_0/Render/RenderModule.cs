@@ -856,6 +856,7 @@ void main()
     public float RenderScale { get; set; } = 1f;
     /// <summary>Resolution multiplier for per-layer shader chains.</summary>
     public double LayerFxResolutionScale { get; set; } = 1.0;
+    private int _maxLayerFxTextureSize;
     private int _screenW, _screenH;
     /// <summary>Physical pixels per WPF DIP of the GL control — 1.0 at 96 DPI,
     /// 1.5 on a 4K screen at 150% scaling. Wall cells arrive in DIPs and are

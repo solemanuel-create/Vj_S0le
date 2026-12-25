@@ -1175,6 +1175,7 @@ Detalhes, riscos e gates estão em `ROADMAP.md`; decisões técnicas e fontes em
 - [x] Reordenar cenas pela lista e remapear referências persistidas (MIDI, cinema, scheduler, wall e crossfader), sem confirmar drafts de preview.
 - [x] Adicionar enquadramento `native` por layer, readout SRC/OUT/RENDER e escala de resolução dos FX por layer (0.25×–2×).
 - [x] Limitar os FBOs ao máximo de textura reportado pelo GL e tentar resoluções menores em falha de alocação.
-- [ ] Validar visualmente em GPU integrada e dedicada; medir custo/FPS por escala e comparar Native/letterbox/cover.
+- [x] Abrir a interface em Intel UHD: controle “Escala do shader na layer” visível; app ficou estável em ~31 FPS com projeto vazio (validação de UI, sem passe shader por layer).
+- [ ] Medir o passe shader por layer em GPU integrada e dedicada; comparar custo/FPS por escala e Native/letterbox/cover. O host reportou somente Intel UHD.
 - Limites: escala FX governa os FBOs da cadeia de FX por layer; o FX global e a resolução final de saída mantêm seus controles próprios.
 - Pesquisa e trade-offs: ver `REFERENCES.md` e `DECISIONS.md`.

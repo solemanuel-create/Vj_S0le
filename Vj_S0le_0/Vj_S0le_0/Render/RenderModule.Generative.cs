@@ -333,9 +333,13 @@ public sealed partial class RenderModule
         var fh = aspect >= 1f ? (int)(1024 / aspect) : 1024;
         fw = Math.Clamp(fw, 32, 2048);
         fh = Math.Clamp(fh, 32, 2048);
-        var maxTextureSize = new int[1];
-        gl.GetInteger(0x0D33, maxTextureSize); // GL_MAX_TEXTURE_SIZE
-        var maxSize = maxTextureSize[0] > 0 ? maxTextureSize[0] : 2048;
+        if (_maxLayerFxTextureSize <= 0)
+        {
+            var maxTextureSize = new int[1];
+            gl.GetInteger(0x0D33, maxTextureSize); // GL_MAX_TEXTURE_SIZE
+            _maxLayerFxTextureSize = maxTextureSize[0] > 0 ? maxTextureSize[0] : 2048;
+        }
+        var maxSize = _maxLayerFxTextureSize;
         var requestedScale = Math.Clamp(LayerFxResolutionScale, 0.25, 2.0);
         var requestedW = Math.Clamp((int)Math.Round(fw * requestedScale), 32, Math.Min(4096, maxSize));
         var requestedH = Math.Clamp((int)Math.Round(fh * requestedScale), 32, Math.Min(4096, maxSize));

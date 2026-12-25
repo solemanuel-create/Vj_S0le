@@ -32,9 +32,6 @@ public sealed class GenerativeSettings
     [JsonPropertyName("enabled")]
     public bool Enabled { get; set; }
 
-    /// <summary>Per-layer shader chain render scale. 1 is the default; lower values reduce GPU cost.</summary>
-    public double LayerFxResolutionScale { get; set; } = 1.0;
-
     /// <summary>Canonical mode names are exposed by GenerativeModule.Modes.</summary>
     [JsonPropertyName("mode")]
     public string Mode { get; set; } = "noise";
@@ -77,9 +74,6 @@ public sealed class CinemaSettings
 {
     [JsonPropertyName("enabled")]
     public bool Enabled { get; set; }
-
-    /// <summary>Per-layer shader chain render scale. 1 is the default; lower values reduce GPU cost.</summary>
-    public double LayerFxResolutionScale { get; set; } = 1.0;
 
     /// <summary>Transport state persisted so a show resumes where it stopped.</summary>
     [JsonPropertyName("playing")]

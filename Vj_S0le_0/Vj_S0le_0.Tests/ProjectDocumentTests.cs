@@ -88,6 +88,17 @@ public class ProjectDocumentTests
     }
 
     [Fact]
+    public void ShaderFxResolutionScale_RoundTrips()
+    {
+        var doc = new ProjectDocument();
+        Assert.Equal(1.0, doc.Shader.LayerFxResolutionScale);
+        doc.Shader.LayerFxResolutionScale = 1.5;
+        var back = ProjectDocument.FromJson(doc.ToJson());
+        Assert.NotNull(back);
+        Assert.Equal(1.5, back!.Shader.LayerFxResolutionScale);
+    }
+
+    [Fact]
     public void LayerFitMode_Normalize_ValidInvalid()
     {
         Assert.Equal("fit", LayerData.NormalizeFitMode("FIT"));

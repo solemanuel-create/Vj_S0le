@@ -343,7 +343,8 @@
                     <MenuItem Header="1× · Padrão" Tag="fxres:1" Click="OptLayerFxResolution_Click" IsCheckable="True"/>
                     <MenuItem Header="1.5× · Mais detalhe" Tag="fxres:1.5" Click="OptLayerFxResolution_Click" IsCheckable="True"/>
                     <MenuItem Header="2× · Máximo" Tag="fxres:2" Click="OptLayerFxResolution_Click" IsCheckable="True"/>
-                </MenuItem>                <MenuItem Header="Mídia (ajuste global no quadro)" SubmenuOpened="OptionsMenu_SubmenuOpened" ToolTip="Ajuste global; cada layer pode sobrescrever fit/cover/stretch">
+                </MenuItem>
+                <MenuItem Header="Mídia (ajuste global no quadro)" SubmenuOpened="OptionsMenu_SubmenuOpened" ToolTip="Ajuste global; cada layer pode sobrescrever fit/cover/stretch">
 
                     <MenuItem Header="Mostrar inteiro (letterbox)" IsCheckable="True" Tag="media:fill" Click="OptMediaMode_Click" ToolTip="Mantém a imagem inteira; pode deixar barras nas laterais ou acima/abaixo"/>
                     <MenuItem Header="Preencher com corte (cover)" IsCheckable="True" Tag="media:fit" Click="OptMediaMode_Click" ToolTip="Preenche o quadro mantendo proporção; corta o excesso"/>
