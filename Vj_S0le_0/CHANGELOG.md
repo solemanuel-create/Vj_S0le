@@ -4,6 +4,11 @@ Historico de mudancas no formato Keep a Changelog.
 
 ## [Unreleased]
 
+### 2026-12-26 — Point cloud 3D: reatividade sonora ampliada (`[IA-devin]`)
+- O renderer dedicado já recebia `u_audio_low/mid/high` + `u_beat`, mas só com bandas — adicionados `u_level` (envelope RMS), `u_centroid` (brilho espectral) e `u_beat_phase` (fase do compasso), alimentados de `AudioModule.Envelope/Centroid/BeatPhase` com `ReactivityScale`.
+- Padrão da comunidade (uisato TouchDesigner presets, tutorial Derivative de point cloud audio-reactive): nível do programa **gateia a amplitude do caos** (`chaos = 0.25 + level*0.75` — silêncio = estátua calma, som alto = agitação), `gl_PointSize` respira com o envelope, centroid alto (harmônicos de violão) adiciona **shimmer em Z** e deriva a cor dos sprites para o quente, e `beat_phase` produz swell lento por compasso quando o BPM trava.
+- Contratos em `KinectPointCloudContractTests.Renderer_DedicatedPointCloudPath` congelam os novos uniforms e bindings; suíte **424/424**, build Debug/Release 0 avisos.
+
 ### 2026-12-26 — Diagnóstico cirúrgico e organização documental (sem mudança de runtime)
 - Auditoria do estado real: HEAD `fb1711a`, working tree limpo, `KinectBridge/build.bat` compilado, build Debug 0 avisos/0 erros, Release **423/423**, `git diff --check` sem erros. Projeto do artista e artefatos de validação preservados.
 - Roteiro e docs alinhados às últimas atualizações: seções 2026-12-25 deslocadas do fim para a ordem cronológica, registro do point cloud 3D estruturada (commit `1498374`) e da validação física com Kinect 1473, correção de observações obsoletas (`0x83010014`, WIP não commitado, contagens de testes antigas). Relatório em `D:\Users\sole8\Documents\Default Project\Relatorios\Diagnostico_Cirurgico_Vj_S0le_0_2026-12-26.md`.

@@ -22,6 +22,7 @@ public sealed partial class RenderModule
     private uint _pcProgram;
     private int _pcURect, _pcUAlpha, _pcUSizeNear, _pcUSizeFar, _pcUNear, _pcUFar;
     private int _pcUTime, _pcULow, _pcUMid, _pcUHigh, _pcUBeat, _pcUSprite;
+    private int _pcULevel, _pcUCentroid, _pcUBeatPhase;
     private int _pcUScale, _pcURotation, _pcUAspect;
     private bool _pcProgramFailed;
 
@@ -57,6 +58,9 @@ uniform float u_audio_low;
 uniform float u_audio_mid;
 uniform float u_audio_high;
 uniform float u_beat;
+uniform float u_level;      // envelope RMS 0..1 (gate do caos global)
+uniform float u_centroid;  // brilho espectral 0..1 (agudos=1)
+uniform float u_beat_phase; // fase do compasso 0..1 quando o BPM trava
 void main()
 {
     vec3 p = gl_Vertex.xyz;              // camera space: x right, y up, z fwd (m)
@@ -72,14 +76,29 @@ void main()
     float mid = clamp(u_audio_mid, 0.0, 1.0);
     float high = clamp(u_audio_high, 0.0, 1.0);
     float beat = clamp(u_beat, 0.0, 1.0);
+    float level = clamp(u_level, 0.0, 1.0);
+    float centroid = clamp(u_centroid, 0.0, 1.0);
+    // Community pattern (uisato TD presets / Derivative tutorial): the whole
+    // cloud breathes with the program level — silent = calm statue, loud =
+    // agitation. Bands shape the motion, level gates its amplitude.
+    float chaos = 0.25 + level * 0.75;
     // Keep the tracked body recognizable while adding POP-like flowing
     // fibres. Distinct bands control vertical breathing, lateral wisps and
     // beat transients; displacement is in camera-space metres.
     float wave = sin(p.y * 25.0 + p.x * 8.0 + u_time * (1.4 + high * 2.0));
     float grain = cos(p.x * 31.0 - p.y * 11.0 - u_time * (1.0 + mid * 2.5));
-    p.x += wave * grain * (0.003 + mid * 0.018 + beat * 0.012);
+    p.x += wave * grain * (0.003 + mid * 0.018 + beat * 0.012) * chaos;
     p.y += sin(p.x * 17.0 + p.z * 3.0 + u_time * (1.0 + low * 1.5))
-         * (0.002 + low * 0.010 + beat * 0.014);
+         * (0.002 + low * 0.010 + beat * 0.014) * chaos;
+    // Bright transients (centroid high) tighten the ripple frequency —
+    // guitar harmonics shimmer instead of just swelling.
+    float shimmer = sin(p.y * 60.0 - u_time * (3.0 + centroid * 4.0) + p.z * 9.0)
+                  * centroid * level * 0.006;
+    p.z += shimmer;
+    // Downbeat swell: a slow breath locked to the bar phase (0 at the beat)
+    // — strummed guitar patterns push the whole cloud forward/back gently.
+    float bar = sin(u_beat_phase * 6.2831853) * 0.5 + 0.5;
+    p.z += (bar - 0.5) * level * 0.010;
 
     // Gentle auto-orbit around the capture volume so the cloud reads as real
     // 3D (parallax), not a flat billboard. Pivot near typical body distance.
@@ -105,7 +124,8 @@ void main()
     rect = center + pixelSpace / vec2(u_aspect, 1.0);
     gl_Position = vec4(rect, 0.0, 1.0);
     float t = clamp((z - u_near) / max(u_far - u_near, 0.01), 0.0, 1.0);
-    gl_PointSize = mix(u_sizeNear, u_sizeFar, t) * (1.0 + beat * 0.35 + high * 0.12);
+    gl_PointSize = mix(u_sizeNear, u_sizeFar, t)
+                 * (1.0 + beat * 0.35 + high * 0.12 + level * 0.18);
     vColor = gl_Color;
     vDepth = z;
 }";
@@ -118,6 +138,8 @@ uniform float u_near;
 uniform float u_far;
 uniform float u_audio_high;
 uniform float u_beat;
+uniform float u_level;
+uniform float u_centroid;
 void main()
 {
     if (vColor.a < 0.01) discard; // invalid grid slot
@@ -129,9 +151,15 @@ void main()
     if (a <= 0.004) discard;
     float t = clamp((vDepth - u_near) / max(u_far - u_near, 0.01), 0.0, 1.0);
     float fade = mix(1.0, 0.42, t);               // far points sink into haze
-    float energy = clamp(u_audio_high * 0.18 + u_beat * 0.28, 0.0, 0.40);
+    float level = clamp(u_level, 0.0, 1.0);
+    float centroid = clamp(u_centroid, 0.0, 1.0);
+    float energy = clamp(u_audio_high * 0.18 + u_beat * 0.28 + level * 0.16, 0.0, 0.55);
+    // Centroid hue drift: dark/low material stays in the captured hue,
+    // bright harmonic content (guitar leads, cymbals) warms toward gold.
+    vec3 warm = vec3(1.0, 0.82, 0.45);
+    vec3 col = mix(vColor.rgb, warm, centroid * level * 0.22);
     // rgb carries per-point color (RGB mode) or mono luminance (depth/IR).
-    gl_FragColor = vec4(vColor.rgb * (1.0 + energy), a * fade * u_alpha);
+    gl_FragColor = vec4(col * (1.0 + energy), a * fade * u_alpha);
 }";
 
     private bool TryBuildPointCloudProgram(OpenGL gl)
@@ -183,6 +211,9 @@ void main()
             _pcUMid = gl.GetUniformLocation(program, "u_audio_mid");
             _pcUHigh = gl.GetUniformLocation(program, "u_audio_high");
             _pcUBeat = gl.GetUniformLocation(program, "u_beat");
+            _pcULevel = gl.GetUniformLocation(program, "u_level");
+            _pcUCentroid = gl.GetUniformLocation(program, "u_centroid");
+            _pcUBeatPhase = gl.GetUniformLocation(program, "u_beat_phase");
             _pcUSprite = gl.GetUniformLocation(program, "u_sprite");
             _logger.Info("[Render] PointCloud program ready (GL_POINTS sprites + wire grid)");
             return true;
@@ -229,6 +260,9 @@ void main()
         gl.Uniform1(_pcUMid, _audio == null ? 0f : Math.Clamp(_audio.NormMid * react, 0f, 1f));
         gl.Uniform1(_pcUHigh, _audio == null ? 0f : Math.Clamp(_audio.NormHigh * react, 0f, 1f));
         gl.Uniform1(_pcUBeat, _audio == null ? 0f : Math.Clamp(_audio.OnsetPulse * react, 0f, 1f));
+        gl.Uniform1(_pcULevel, _audio == null ? 0f : Math.Clamp(_audio.Envelope * react, 0f, 1f));
+        gl.Uniform1(_pcUCentroid, _audio == null ? 0f : Math.Clamp(_audio.Centroid, 0f, 1f));
+        gl.Uniform1(_pcUBeatPhase, _audio == null ? 0f : Math.Clamp(_audio.BeatPhase * react, 0f, 1f));
 
         // 16B records: f32 x,y,z @0 + u8 r,g,b,a @12. The buffer starts
         // with a u32 count - skip PointRecordOffset bytes.

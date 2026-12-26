@@ -159,6 +159,12 @@ public class KinectPointCloudContractTests
         Assert.Contains("u_audio_mid", cs);
         Assert.Contains("u_audio_high", cs);
         Assert.Contains("u_beat", cs);
+        Assert.Contains("u_level", cs);
+        Assert.Contains("u_centroid", cs);
+        Assert.Contains("u_beat_phase", cs);
+        Assert.Contains("_audio.Envelope", cs);
+        Assert.Contains("_audio.Centroid", cs);
+        Assert.Contains("_audio.BeatPhase", cs);
         Assert.Contains("p.x += wave * grain", cs);
         Assert.Contains("KinectMediaSource.PointRecordOffset", cs);
         Assert.Contains("src.TryGetPointCloudFrame", cs);
