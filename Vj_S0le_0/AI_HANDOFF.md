@@ -6,6 +6,23 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 
 ## Sessao Atual
 
+### Auditoria paralela + fix point cloud IR/colorCoords (`[IA-devin]`, 2026-12-26)
+
+- **Pedido:** verificar auditorias paralelas em render/OpenGL, áudio/Kinect/UI; localizar causas exatas antes de mudar; otimizações cirúrgicas.
+- **Estado encontrado:** `[IA-codex]` migrou p/ .NET 10, corrigiu áudio Studio 24c (MME ch2 + WASAPI), Fases 1-3 de transformação/layers, GPU híbrida e point cloud estruturado (grade fixa + wire mesh). HEAD `fb1711a`; working tree tinha só docs/tools/testes não commitados do codex (net9→net10 paths, README/ROADMAP/CI). Baseline: Debug 0/0, suíte **423/423**.
+- **Causa exata achada (Kinect point cloud):** em `KinectBridge/main.cpp` branch `mid==9||10||11`, `packedDepth` e `colorCoordinates` eram **lidos sem nunca serem escritos** (UB por ponto — ~45k leituras/frame) e `pointSensor` era instanciado sem nunca chamar o frame mapper. Modo 11 buscava frame IR mas caía no caminho monocromático de profundidade. Confirmado por leitura do código + suspeita prévia do HANDOFF.
+- **Fix cirúrgico:** packed depth `(mm<<3)|player` + `NuiImageGetColorPixelCoordinateFrameFromDepthPixelFrameAtResolution` 1×/frame (guard 640×480); modo 11 consome luminância IR real com rampa iron-bow. Bridge `build.bat` OK, copiado p/ Debug+Release; novo contract test `Bridge_FillsPackedDepth_And_ColorCoords_Before_PointEmit`; suíte **424/424** Debug+Release.
+- **Pendente:** validação física com Kinect — `pointcloud3d` deve mostrar RGB real (antes fallback cinza) e `pointcloud3d-ir` a rampa termal.
+- **Não tocado:** WIP/docs do `[IA-codex]` não commitados (15 arquivos docs/tools/tests).
+
+### Diagnóstico cirúrgico e organização do roteiro (2026-12-26)
+
+- **Estado verificado:** HEAD `fb1711a` (`main` = `origin/main`), working tree limpo; `KinectBridge/build.bat` compilado; build Debug 0 avisos/0 erros; build Release + suíte **423/423**; `git diff --check` limpo. Nenhum arquivo de runtime ou projeto do artista alterado (`Vj_S0le_0/projects/kinect-check.vjs0le.json` intacto).
+- **Point cloud 3D estruturada (commit `1498374`):** grade fixa 320×240 + `pointBuf` reutilizado, wire/mesh `GL_LINES` por adjacência com corte em salto de profundidade `0,08 m`, sprites `GL_POINTS` por cima, auto-órbita y/p para parallax, RGB real com sombreamento leve (`mid=9`), modos 10/11 e joints como marcadores. Validado com Kinect 1473 real (Kinect Remold, HVCI ligado): `kinect:pointcloud3d` e `kinect:pointcloud3d-depth` streamaram dados; capturas estáticas em `D:\Kinect\capturas\pointcloud3d_0*.png`. Falta medição quantitativa de FPS/latência e parallax ao vivo.
+- **Organização documental:** seções 2026-12-25 do fim do `ROADMAP.md` movidas para o topo em ordem cronológica; itens concluídos com sensor físico atualizados; `CHANGELOG.md` com cabeçalho restaurado e blocos 2026-12-25 consolidados em `[Unreleased]`; ADR e referentes de malha/órbita registrados em `DECISIONS.md` e `REFERENCES.md`. Relatório: `D:\Users\sole8\Documents\Default Project\Relatorios\Diagnostico_Cirurgico_Vj_S0le_0_2026-12-26.md`.
+- **Fora do repositório (host, verificado em 2026-12-26 08:02):** o Erro 28 do DSP (`INTELAUDIO\DSP_CTLR_DEV_43C8...DEV_0222`) **foi resolvido pelo reboot das 08:01:20**, que ativou o pacote Acer já instalado em 21/12: `Intel High Definition DSP` OK (`10.29.0.5152`, `oem128.inf`, `IntcOED`), `Realtek(R) Audio` OK (`6.0.9292.1`, `oem113.inf`, `IntcAzAudAddService`), `IntcAudioBus` OK (`10.29.0.5152`, `oem136.inf`), endpoints `Alto-falantes`/`Grupo de microfones (Realtek(R) Audio)` OK, **0 dispositivos PnP em erro**. Studio 24c (`5.50.0.25248`, `oem103.inf`), NVIDIA HDMI e NDI Webcam Audio intactos; Kinect USB Audio apenas desconectado (`Present=False`, sem erro). Nenhuma ação de driver executada nesta sessão (somente leitura, sem elevação). **Atenção:** `HKLM\...\HypervisorEnforcedCodeIntegrity\Enabled = 0` neste boot (`VBS=2`, `SecurityServicesRunning={0}`), diferente do "HVCI ligado" das validações de 22–25/12 — não alterado; decidir reativação em momento controlado, nunca no dia de show.
+- **Regra de ouro:** não encerrar processos do usuário sem pedido; não mexer em drivers, OneDrive nem programas em `C:`; sem commit/push sem solicitação explícita.
+
 ### Studio 24c / áudio reativo (2026-12-25)
 
 - Enumeração real: 7 entradas MME; Studio físico `Mic/Inst/Line In 1/2 (3- Studio…` tinha `caps_channels=2`. MME antes abria mono; MME e WASAPI shared foram reproduzidos com entrada aberta. Correção: interfaces com 2+ canais tentam estéreo primeiro e downmix L+R; smoke real MME passou em `48 kHz ch=2` e recebeu 722 buffers.
@@ -50,8 +67,8 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - Validar a Studio 24c com sinal real em Input 1 e Input 2 (ambos devem mexer RMS/LOW/MID/HIGH no modo `ch2 · mix L+R`); medir WASAPI shared e MME após troca USB/reboot. Se houver cancelamento por fase, adicionar seleção de canal L/R/mix ao projeto e à UI.
 - Para hotkeys de palco, manter foco da janela principal claro e considerar opção para configurar uma tecla alternativa ao A; não registrar hook global sem avaliar conflito com DAW/atalhos do sistema.
 
-- Medir FPS e latência do point cloud 3D colorido/depth com Kinect v1 físico antes/depois; confirmar alinhamento de cor, preenchimento nas bordas e comportamento do fallback SDK. Avaliar VBO streaming só com perfil OpenGL real e medição comparativa.
-- Validar `--kinect pointcloud3d-test` visualmente no OpenGL real sem sensor e, com Kinect conectado, selecionar `Point Cloud 3D` para confirmar contagem crescente no painel e comparar cor/depth.
+- Medir FPS, latência e alinhamento RGB↔depth do point cloud 3D estruturado com Kinect 1473 físico (pessoa em movimento, ~20 s de aquecimento), comparar A/B com `pointcloud-color` (2.5D) e confirmar que a auto-órbita dá leitura de volume sem custo perceptível; só considerar VBO streaming com perfil OpenGL próprio.
+- Repetir validação visual de `kinect:pointcloud3d-test`, `kinect:pointcloud3d` e `kinect:pointcloud3d-ir` na build atual; corrigir o modo 11 para usar de fato a textura IR (hoje `getInfraredFrame` é chamado, mas a cor cai no caminho monocromático por distância).
 
 ### 2026-12-23 (noite) — `[IA-devin]` Áudio mudo: default do Windows virou loopback virtual
 
@@ -82,7 +99,7 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - **Decisão (pesquisa em REFERENCES.md — Resolume separa FFT gain da saída; fórum registra a queixa idêntica):** `AudioOutputDevice` perdeu os biquads RBJ (saída = resample+volume, bit-transparent); settings `audio.eq_*_db` → `audio.band_*_db`; `AudioModule` aplica `DbToGain(dB)` sobre `_bands` após `CalibrationTrim`; sliders movidos p/ "AUDIO REATIVO" como GAIN LOW/MID/HI.
 - **Guitarra:** fundamental ~80-400 Hz cai em LOW/MID, atenuadas pelo CalibrationTrim (0.12×/0.48×) — GAIN LOW/MID positivo compensa sem tocar o áudio.
 - **Verificação:** build Debug+Release 0/0, suíte **390/390** Debug (+6 testes). Pendente: validação visual do usuário.
-- **Coexistência:** `[IA-codex]` tem WIP **não commitado** em `KinectBridge/main.cpp`, `RenderModule.PointCloud.cs`, `KinectPointCloudContractTests.cs` (rework grade fixa + mesh + modo 11) — não tocar; commit `[IA-devin]` incluiu só os arquivos de áudio/UI.
+- **Coexistência (histórico):** nesta data `[IA-codex]` tinha WIP **não commitado** em `KinectBridge/main.cpp`, `RenderModule.PointCloud.cs`, `KinectPointCloudContractTests.cs` (rework grade fixa + mesh + modo 11); esse WIP foi commitado em `1498374` (2026-12-25) e o commit `[IA-devin]` incluiu só os arquivos de áudio/UI.
 
 ### 2026-12-22 — `[IA-codex]` Otimização point cloud Kinect
 

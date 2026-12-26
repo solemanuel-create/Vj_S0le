@@ -496,6 +496,25 @@ static int runStream(const std::string& modeStr, bool wantMic) {
             // color, so a delayed/empty color frame must not blank the cloud.
             got = gotD;
             if (got) {
+                // packedDepth (mm<<3 | player) alimenta o unproject skeleton;
+                // colorCoordinates vem do frame mapper do INuiSensor — UMA
+                // chamada por frame em vez de ~45k por pixel. Antes ambos
+                // eram lidos vazios (UB) e o cloud 9/11 caía no fallback.
+                if ((size_t)dw * dh != packedDepth.size()) {
+                    packedDepth.resize((size_t)dw * dh);
+                    colorCoordinates.assign((size_t)dw * dh * 2, 0);
+                }
+                for (int i = 0; i < dw * dh; ++i) {
+                    const auto& s = depth[i];
+                    packedDepth[i] = (USHORT)((s.mm << 3) | (s.player & 0x7));
+                }
+                if ((mid == 9 || mid == 11) && pointSensor
+                    && dw == 640 && dh == 480) {
+                    pointSensor->NuiImageGetColorPixelCoordinateFrameFromDepthPixelFrameAtResolution(
+                        NUI_IMAGE_RESOLUTION_640x480, NUI_IMAGE_RESOLUTION_640x480,
+                        (DWORD)(dw * dh), packedDepth.data(),
+                        (DWORD)(dw * dh * 2), colorCoordinates.data());
+                }
                 // Step 2: 320x240 candidates (~77k max). The old baked modes
                 // splat every pixel on CPU — this is the perf win that makes
                 // the GPU path affordable end-to-end.
@@ -560,8 +579,40 @@ static int runStream(const std::string& modeStr, bool wantMic) {
                             if (nearWeight > 1.0f) nearWeight = 1.0f;
                             float shade = 0.72f + nearWeight * 0.28f;
                             r = (uint8_t)(r * shade); g = (uint8_t)(g * shade); b = (uint8_t)(b * shade);
+                        } else if (mid == 11) {
+                            // IR point cloud: luminância do frame IR mapeada
+                            // por depth->color coords; rampa iron-bow
+                            // (azul profundo -> ciano -> âmbar) + shade de
+                            // profundidade. Fallback: profundidade normalizada.
+                            long cx = colorCoordinates[((size_t)y*dw + x) * 2 + 0];
+                            long cy = colorCoordinates[((size_t)y*dw + x) * 2 + 1];
+                            float ir = -1.0f;
+                            if (cx >= 0 && cx < cw && cy >= 0 && cy < ch && !colorBgra.empty()) {
+                                size_t idx = ((size_t)cy*cw + cx) * 4;
+                                ir = colorBgra[idx+1] / 255.0f; // canal gray do BGRA
+                            }
+                            if (ir < 0.0f) ir = 1.0f - (float)(s.mm - 400) / 5600.0f;
+                            float heat = ir * ir * 0.65f + ir * 0.35f;
+                            if (heat > 1.0f) heat = 1.0f;
+                            // iron-bow 3-stop: #0d1b3e -> #1f9e8f -> #f2d8a0
+                            if (heat < 0.5f) {
+                                float h2 = heat * 2.0f;
+                                r = (uint8_t)(13.0f + 18.0f*h2);
+                                g = (uint8_t)(27.0f + 131.0f*h2);
+                                b = (uint8_t)(62.0f + 81.0f*h2);
+                            } else {
+                                float h2 = (heat - 0.5f) * 2.0f;
+                                r = (uint8_t)((31.0f + (242.0f-31.0f)*h2));
+                                g = (uint8_t)((158.0f + (216.0f-158.0f)*h2));
+                                b = (uint8_t)((143.0f + (160.0f-143.0f)*h2));
+                            }
+                            float nearWeight = 1.0f - (v.z - 0.8f) / 4.2f;
+                            if (nearWeight < 0.0f) nearWeight = 0.0f;
+                            if (nearWeight > 1.0f) nearWeight = 1.0f;
+                            float shade = 0.72f + nearWeight * 0.28f;
+                            r = (uint8_t)(r * shade); g = (uint8_t)(g * shade); b = (uint8_t)(b * shade);
                         } else {
-                            // Depth/IR modes: restrained monochrome luminance by distance.
+                            // Depth mode: restrained monochrome luminance by distance.
                             depthColor(s.mm, b, g, r);
                             float nearWeight = 1.0f - (v.z - 0.8f) / 4.2f;
                             if (nearWeight < 0.0f) nearWeight = 0.0f;

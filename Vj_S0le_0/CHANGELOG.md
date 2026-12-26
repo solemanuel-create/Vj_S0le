@@ -1,13 +1,37 @@
-## 2026-12-25 — Fase 1: transformação por layer (início)
-
-- Adicionados campos persistidos opcionais de escala X/Y e rotação por layer, defaults neutros, normalização de faixa, controles no inspector e aplicação CPU da transformação nos vértices OpenGL da mídia. Draft de Preview/Take copia os campos.
-- Grade/colunas, reordenação, overlay transformado e validação de palco continuam pendentes no `ROADMAP.md`.
-- Não foi feita alteração em Kinect/PointCloud: o caminho usa render dedicado e precisa de integração própria antes de declarar suporte integral.
 # CHANGELOG.md
 
 Historico de mudancas no formato Keep a Changelog.
 
 ## [Unreleased]
+
+### 2026-12-26 — Diagnóstico cirúrgico e organização documental (sem mudança de runtime)
+- Auditoria do estado real: HEAD `fb1711a`, working tree limpo, `KinectBridge/build.bat` compilado, build Debug 0 avisos/0 erros, Release **423/423**, `git diff --check` sem erros. Projeto do artista e artefatos de validação preservados.
+- Roteiro e docs alinhados às últimas atualizações: seções 2026-12-25 deslocadas do fim para a ordem cronológica, registro do point cloud 3D estruturada (commit `1498374`) e da validação física com Kinect 1473, correção de observações obsoletas (`0x83010014`, WIP não commitado, contagens de testes antigas). Relatório em `D:\Users\sole8\Documents\Default Project\Relatorios\Diagnostico_Cirurgico_Vj_S0le_0_2026-12-26.md`.
+
+### 2026-12-26 — Point cloud 3D: buffers nunca preenchidos + modo IR real (`[IA-devin]`)
+
+- Auditoria do caminho `mid==9||10||11` no `KinectBridge` achou **dois vetores declarados e nunca escritos**: `packedDepth` (lido por `NuiTransformDepthImageToSkeleton` — UB a cada ponto emitido) e `colorCoordinates` (lido no mapeamento depth→color — UB idem). `pointSensor` era criado mas o frame mapper `NuiImageGetColorPixelCoordinateFrameFromDepthPixelFrameAtResolution` nunca era chamado — o comentário do código já previa "uma chamada por frame em vez de ~40k", mas a chamada não existia. Efeito: modo `pointcloud3d` (cor) caía no fallback monocromático e o XYZ vinha de profundidade inválida; modo `pointcloud3d-ir` buscava o frame IR mas **nunca o usava** (suspeita já registrada no AI_HANDOFF).
+- Correção: packed depth `(mm<<3)|player` preenchido por frame + mapper do `INuiSensor` chamado 1×/frame (guard `dw==640&&dh==480`); modo 11 agora amostra a luminância IR real com rampa iron-bow 3-stop (`#0d1b3e→#1f9e8f→#f2d8a0`) + shade de profundidade. Regressão coberta por `Bridge_FillsPackedDepth_And_ColorCoords_Before_PointEmit`. Bridge recompilado e copiado p/ Debug+Release; suíte **424/424**.
+
+### 2026-12-25 — Fase 1: transformação por layer (início)
+- Adicionados campos persistidos opcionais de escala X/Y e rotação por layer, defaults neutros, normalização de faixa, controles no inspector e aplicação CPU da transformação nos vértices OpenGL da mídia. Draft de Preview/Take copia os campos.
+- Grade/colunas, reordenação, overlay transformado e validação de palco continuam pendentes no `ROADMAP.md`.
+- Não foi feita alteração em Kinect/PointCloud: o caminho usa render dedicado e precisa de integração própria antes de declarar suporte integral (integração concluída no commit `1498374`).
+
+### 2026-12-25 — Point cloud 3D estruturada (`[IA-codex]`, commit `1498374`)
+- Grade fixa 320×240 no bridge com reuso de `pointBuf` e slots inválidos `alpha=0`; malha/wire `GL_LINES` por adjacência com corte em salto de profundidade (`0,08 m`), sprites `GL_POINTS` desenhados por cima e auto-órbita suave para leitura 3D por parallax; cor RGB real preservada no modo `pointcloud3d` com sombreamento leve por profundidade; joints suavizados do SDK como marcadores. Contratos atualizados; validação física com Kinect 1473 e capturas em `D:\Kinect\capturas\`.
+
+### 2026-12-25 — Fases 1 e 2: transformação e resolução por layer
+- [x] Fechar transformação de layer: escala X/Y, rotação, bloqueio de proporção e reset.
+- [x] Aplicar transform no preview, no arraste de edição e na composição de mídia, generativo e point cloud.
+- [x] Reordenar cenas pela lista e remapear referências persistidas (MIDI, cinema, scheduler, wall e crossfader), sem confirmar drafts de preview.
+- [x] Adicionar enquadramento `native` por layer, readout SRC/OUT/RENDER e escala de resolução dos FX por layer (0.25×–2×).
+- [x] Limitar os FBOs ao máximo de textura reportado pelo GL e tentar resoluções menores em falha de alocação.
+- [x] Abrir a interface em Intel UHD: controle “Escala do shader na layer” visível; app ficou estável em ~31 FPS com projeto vazio (validação de UI, sem passe shader por layer).
+- [ ] Medir o passe shader por layer em GPU integrada e dedicada; comparar custo/FPS por escala e Native/letterbox/cover. O host reportou somente Intel UHD até a configuração de GPU híbrida de 2026-12-25.
+- Limites: escala FX governa os FBOs da cadeia de FX por layer; o FX global e a resolução final de saída mantêm seus controles próprios.
+- Pesquisa e trade-offs: ver `REFERENCES.md` e `DECISIONS.md`.
+
 
 ### Changed
 
@@ -1043,14 +1067,3 @@ Historico de mudancas no formato Keep a Changelog.
 - **Seções colapsáveis reabriam sozinhas e a faixa "Ajustes do efeito" tremia (`[IA-devin]`, 2026-12-23):** dois bugs de UI. (a) Sete seções (`// WALL`, `// PIANO`, `// KINECT`, `// LIGHT`, `// OSC`, SAÍDA/program-out, `// SCHEDULE`) tinham `if (enabled && !IsExpanded) IsExpanded = true` dentro dos refreshes periódicos — `RefreshConsoleUi` (~1 s via `_uiTimer`) e o tick GL por frame. Com o módulo ligado, o usuário clicava para fechar e a seção reabria no próximo tick — impossível manter qualquer seção recolhida. Novo helper `AutoExpandSectionOnce(exp, enabled, key)` (`MainWindow.ConsoleUi.cs`): expande **só na transição off→on observada** (`_sectionWasEnabled`); depois o estado é do usuário até o módulo desligar/relidigar. Aplicado nas 7 seções; a chamada no `RefreshWallPanel` ficou antes do early-return do sig para o estado ser rastreado todo refresh. (b) `GenParamsBox` ("Ajustes do efeito" do painel Efeitos globais) tinha **dois escritores de Visibility com condições diferentes**: `GlDraw` (tick) colapsava quando só `g.Enabled`, `RefreshGenerativePanel` expandia quando `g.Enabled || shaderOn` — com shader ligado e generativo off a faixa abria/fechava sozinha. `GlDraw` agora usa a mesma condição. `ExpanderAutoExpandContractTests` (4 testes) congela o helper, proíbe o padrão antigo e exige a condição idêntica nos dois escritores. Suíte **401/401** Debug+Release, build Release 0/0.
 - **Barra de menus reorganizada por função (`[IA-devin]`, 2026-12-23):** pedido "melhorar a interface sem estragar nada, menus confusos e bagunçados". Pesquisa (REFERENCES.md): convenção VJ (Resolume/TouchDesigner) separa conteúdo × efeitos × saída. Antes: "Opções" era gaveta (REC+tela cheia+test card+wall+qualidade+mídia) e "Configurações" misturava status de drivers, painéis de entrada e **saídas** (Program Out, NDI out). Depois: **Arquivo** (projeto) · **Saída** (REC, tela cheia, test card, Video Wall…, Program Out…, Saída NDI…, Qualidade de render▸, Mídia▸ — tudo que determina o frame final) · **Dispositivos** (Drivers e hardware…, Áudio, Câmera, Kinect, Protocolos▸MIDI/OSC/DMX — entradas e protocolos) · **Efeitos** (biblioteca, shader, generativo + novo item "Só vídeo (V)") · **Ajuda**. Acentuação e reticências normalizadas ("…" para itens que abrem painel). **Sem mudança de comportamento:** mesmos handlers, só reparenting no XAML; `SyncOptionsMenu` agora varre `MainMenuBar` inteira para os checkmarks `scale:`/`media:`/`out:`/`wall` continuarem sincronizando de qualquer menu; overlay de ajuda e tooltips atualizados para os novos nomes. `MenuStructureContractTests` (5) congela a ordem dos 5 menus, proíbe Click órfão na menu bar, exige os Tags de saída sob "Saída" e proíbe o retorno dos nomes antigos. Suíte **406/406** Debug+Release, build Release 0/0.
 - **Abas do inspector reorganizadas por função (`[IA-devin]`, 2026-12-23):** continuação da limpeza de UI. A aba **SISTEMA** era gaveta (SCHEDULE + OSC + WALL + PROGRAM OUT) e **SAÍDA** misturava áudio reativo com transform de projetor. Agora: FONTES (câmera/NDI/vídeo/kinect/tracking — entradas) · CAMADAS (layers/matrix/mapping/FX — composição) · LUZ · **SISTEMA** (só schedule + OSC — automação e protocolos) · **SAÍDA** (áudio reativo + monitor out + transform + **WALL + PROGRAM OUT** — tudo que é saída). `// WALL` e `// PROGRAM OUT` movidos de `TabPanelSistemaA` para `TabPanelSaida`; `CfgProgramOut_Click` corrigido `"sistema"→"saida"` (sem isso o menu abria a aba errada); tooltips das abas atualizadas. Workspaces antigos salvos com tab="sistema" + wall expandida passam a mostrar wall na aba SAÍDA (o IsExpanded é restaurado, a aba é a lembrada — comportamento aceitável). `InspectorTabContractTests` (4) congela: expanders de saída dentro de TabPanelSaida, ausência deles nos painéis de sistema/mapa, tab correta do CfgProgramOut e cobertura do ShowInspectorTab. Suíte **410/410** Debug+Release, build Release 0/0.
-
-## 2026-12-25 — Fases 1 e 2: transformação e resolução por layer
-- [x] Fechar transformação de layer: escala X/Y, rotação, bloqueio de proporção e reset.
-- [x] Aplicar transform no preview, no arraste de edição e na composição de mídia, generativo e point cloud.
-- [x] Reordenar cenas pela lista e remapear referências persistidas (MIDI, cinema, scheduler, wall e crossfader), sem confirmar drafts de preview.
-- [x] Adicionar enquadramento `native` por layer, readout SRC/OUT/RENDER e escala de resolução dos FX por layer (0.25×–2×).
-- [x] Limitar os FBOs ao máximo de textura reportado pelo GL e tentar resoluções menores em falha de alocação.
-- [x] Abrir a interface em Intel UHD: controle “Escala do shader na layer” visível; app ficou estável em ~31 FPS com projeto vazio (validação de UI, sem passe shader por layer).
-- [ ] Medir o passe shader por layer em GPU integrada e dedicada; comparar custo/FPS por escala e Native/letterbox/cover. O host reportou somente Intel UHD.
-- Limites: escala FX governa os FBOs da cadeia de FX por layer; o FX global e a resolução final de saída mantêm seus controles próprios.
-- Pesquisa e trade-offs: ver `REFERENCES.md` e `DECISIONS.md`.

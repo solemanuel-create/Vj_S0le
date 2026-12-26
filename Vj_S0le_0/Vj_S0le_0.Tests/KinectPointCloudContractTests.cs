@@ -93,6 +93,29 @@ public class KinectPointCloudContractTests
         Assert.Contains("writeFrame((uint8_t)mid, 640, 480", tail);
     }
 
+    [Fact]
+    public void Bridge_FillsPackedDepth_And_ColorCoords_Before_PointEmit()
+    {
+        // Regressão 2026-12-26: packedDepth e colorCoordinates eram lidos
+        // vazios (UB) — o unproject e o mapa depth->color produziam
+        // coordenadas/cores inválidas e os modos 9/11 caíam no fallback
+        // monocromático. O fill tem que preceder o loop de emissão.
+        var cpp = ReadRepo(Path.Combine("KinectBridge", "main.cpp"));
+        var mid = cpp.IndexOf("else if (mid == 9 || mid == 10 || mid == 11)", StringComparison.Ordinal);
+        Assert.True(mid >= 0);
+        var tail = cpp.Substring(mid, Math.Min(20000, cpp.Length - mid));
+        var fill = tail.IndexOf("packedDepth[i] = (USHORT)", StringComparison.Ordinal);
+        var map = tail.IndexOf("NuiImageGetColorPixelCoordinateFrameFromDepthPixelFrameAtResolution", StringComparison.Ordinal);
+        var emit = tail.IndexOf("record[12] = r", StringComparison.Ordinal);
+        Assert.True(fill >= 0, "packedDepth nunca era preenchido");
+        Assert.True(map >= 0, "frame mapper depth->color nunca era chamado");
+        Assert.True(emit >= 0);
+        Assert.True(fill < emit && map < emit, "fill deve preceder o loop de emissão");
+        // Modo 11 (IR) deve consumir o frame IR — não cair no depth mono.
+        Assert.Contains("mid == 11", tail);
+        Assert.Contains("colorBgra[idx+1]", tail);
+    }
+
     // ---------- C# reader routes packets 9/10 ----------
 
     [Fact]
