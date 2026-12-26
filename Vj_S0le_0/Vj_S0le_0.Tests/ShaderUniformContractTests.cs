@@ -213,6 +213,64 @@ public class ShaderUniformContractTests
             string.Join("\n  ", missing));
     }
 
+    /// <summary>
+    /// Regression for the undefined-behavior sweep (2026-12-26): GLSL leaves
+    /// <c>smoothstep(edge0, edge1, x)</c> undefined when edge0 &gt; edge1.
+    /// NVIDIA tolerates the inverted ramp (it computes the same clamp
+    /// formula), but Intel returned 0 for every call — the point-cloud
+    /// fragment shader shipped invisible sprites because of exactly this.
+    /// 159 call sites across the library + generative sources were rewritten
+    /// to the defined form <c>(1.0 - smoothstep(edge1, edge0, x))</c>.
+    /// This test fails the build if a reversed edge pair comes back.
+    /// </summary>
+    [Fact]
+    public void No_Shader_Uses_Reversed_Smoothstep_Edges()
+    {
+        var offenders = new List<string>();
+        var numericPair = new System.Text.RegularExpressions.Regex(
+            @"smoothstep\(\s*(-?[0-9]+(?:\.[0-9]+)?)\s*,\s*(-?[0-9]+(?:\.[0-9]+)?)\s*,",
+            System.Text.RegularExpressions.RegexOptions.Compiled);
+        // edge1 literal 0.0 with a non-zero/positive edge0 — the "soft disc"
+        // idiom that was always written reversed.
+        var zeroEdge = new System.Text.RegularExpressions.Regex(
+            @"smoothstep\(\s*(?!0\.0\b|-)[^,()]+,\s*0\.0\s*,",
+            System.Text.RegularExpressions.RegexOptions.Compiled);
+        // `smoothstep(v, v * 0.NN, x)` — edge0 is the larger radius.
+        var scaledDown = new System.Text.RegularExpressions.Regex(
+            @"smoothstep\(\s*([A-Za-z_]\w*)\s*,\s*\1\s*\*\s*0\.[0-9]+\s*,",
+            System.Text.RegularExpressions.RegexOptions.Compiled);
+        // `smoothstep(v + a, v - a, x)` — the + edge is always the larger.
+        var plusMinus = new System.Text.RegularExpressions.Regex(
+            @"smoothstep\(\s*([A-Za-z_]\w*)\s*\+\s*[^,()]+,\s*\1\s*-\s*[^,()]+,",
+            System.Text.RegularExpressions.RegexOptions.Compiled);
+
+        var files = ShaderLibraryFiles().ToList();
+        var genPath = Path.Combine(RepoRoot(), "Vj_S0le_0", "Generative", "GenerativeModule.cs");
+        if (File.Exists(genPath)) files.Add(genPath);
+
+        foreach (var path in files)
+        {
+            var text = File.ReadAllText(path);
+            var name = Path.GetRelativePath(RepoRoot(), path).Replace('\\', '/');
+            foreach (System.Text.RegularExpressions.Match m in numericPair.Matches(text))
+            {
+                if (double.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture)
+                    > double.Parse(m.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture))
+                    offenders.Add($"{name}: numeric edges reversed: {m.Value.TrimEnd(',')}");
+            }
+            if (zeroEdge.IsMatch(text))
+                offenders.Add($"{name}: smoothstep(x, 0.0, ...) — edge1 literal zero with positive edge0");
+            foreach (System.Text.RegularExpressions.Match m in scaledDown.Matches(text))
+                offenders.Add($"{name}: scaled-down edge: {m.Value.TrimEnd(',')}");
+            foreach (System.Text.RegularExpressions.Match m in plusMinus.Matches(text))
+                offenders.Add($"{name}: +/- edge pair: {m.Value.TrimEnd(',')}");
+        }
+        Assert.True(offenders.Count == 0,
+            "Reversed smoothstep edges are undefined in GLSL (broke on Intel). " +
+            "Use (1.0 - smoothstep(edge1, edge0, x)) instead:\n  " +
+            string.Join("\n  ", offenders.Distinct().Take(20)));
+    }
+
     private static string RepoRoot()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);

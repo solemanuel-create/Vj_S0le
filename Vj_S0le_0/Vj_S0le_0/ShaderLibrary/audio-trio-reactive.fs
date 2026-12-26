@@ -220,7 +220,7 @@ void main()
     for (int i = 0; i < 12; i++)
         if (abs(float(i) - sector) < 0.5) spec = u_audio_bands[i];
     float bars = spec * (0.6 + 0.4 * cos(rD * (22.0 + high * 30.0) - u_time * speed));
-    bars *= smoothstep(1.4, 0.2, rD);
+    bars *= (1.0 - smoothstep(0.2, 1.4, rD));
 
     // Faiscas de piano/ataque:grelha angulo-radial, so acende com HI + onset.
     vec2 cell = vec2(floor((ang + 3.14159) / 6.28318 * 36.0), floor(rD * 14.0));
@@ -233,7 +233,7 @@ void main()
     // pisca. Intensidade segue o drive normalizado + envelope de batida.
     float sweepAng = u_beat_phase * 6.28318 - 1.5707;
     float arm = pow(max(0.0, cos(ang - sweepAng)), 24.0)
-              * smoothstep(1.05, 0.15, rD)
+              * (1.0 - smoothstep(0.15, 1.05, rD))
               * (0.12 + driveN * 0.55 + beatEnv * 0.33);
 
     // --- Cores separadas por banda (contraste, nao soma branca) -------------
@@ -302,8 +302,8 @@ void main()
         float mode = clamp(u_finger_mode, 0.0, 2.0);
         if (mode < 0.5)
         {
-            float glowL = u_finger_l_on * smoothstep(0.09, 0.0, dL) * (0.55 + 0.45 * u_finger_pinch_l) * pulse;
-            float glowR = u_finger_r_on * smoothstep(0.09, 0.0, dR) * (0.55 + 0.45 * u_finger_pinch_r) * (1.4 - 0.4 * pulse);
+            float glowL = u_finger_l_on * (1.0 - smoothstep(0.0, 0.09, dL)) * (0.55 + 0.45 * u_finger_pinch_l) * pulse;
+            float glowR = u_finger_r_on * (1.0 - smoothstep(0.0, 0.09, dR)) * (0.55 + 0.45 * u_finger_pinch_r) * (1.4 - 0.4 * pulse);
             col += colL * glowL;
             col += colR * glowR;
         }
@@ -314,10 +314,10 @@ void main()
             float radR = (0.052 - 0.020 * u_finger_pinch_r) * (0.92 + 0.08 * pulse);
             float aaL = max(fwidth(dL) * 0.75, 0.0015);
             float aaR = max(fwidth(dR) * 0.75, 0.0015);
-            float mL = u_finger_l_on * smoothstep(radL + aaL, radL - aaL, dL);
-            float mR = u_finger_r_on * smoothstep(radR + aaR, radR - aaR, dR);
-            float rimL = u_finger_l_on * smoothstep(aaL * 2.5, 0.0, abs(dL - radL));
-            float rimR = u_finger_r_on * smoothstep(aaR * 2.5, 0.0, abs(dR - radR));
+            float mL = u_finger_l_on * (1.0 - smoothstep(radL - aaL, radL + aaL, dL));
+            float mR = u_finger_r_on * (1.0 - smoothstep(radR - aaR, radR + aaR, dR));
+            float rimL = u_finger_l_on * (1.0 - smoothstep(0.0, aaL * 2.5, abs(dL - radL)));
+            float rimR = u_finger_r_on * (1.0 - smoothstep(0.0, aaR * 2.5, abs(dR - radR)));
             if (mode > 1.5 && u_video_on > 0.5)
             {
                 // Portal: fora das esferas mostra o feed vivo; dentro fica o shader.
@@ -328,8 +328,8 @@ void main()
             else
             {
                 // Orbe: nucleo translucido + anel de borda — controle futurista.
-                float coreL = u_finger_l_on * smoothstep(radL, radL * 0.30, dL);
-                float coreR = u_finger_r_on * smoothstep(radR, radR * 0.30, dR);
+                float coreL = u_finger_l_on * (1.0 - smoothstep(radL * 0.30, radL, dL));
+                float coreR = u_finger_r_on * (1.0 - smoothstep(radR * 0.30, radR, dR));
                 float haloL = exp(-max(dL - radL, 0.0) * 65.0)
                     * (1.0 - smoothstep(radL * 1.2, radL * 3.0, dL));
                 float haloR = exp(-max(dR - radR, 0.0) * 65.0)

@@ -417,7 +417,7 @@ void main()
     // per-level spectral tints.
     vec3 frogBody = mix(vec3(0.55, 0.22, 0.10), vec3(0.85, 0.55, 0.18),
                         clamp(-pf.y * 0.8 + 0.5, 0.0, 1.0));
-    frogBody = mix(frogBody, vec3(0.92, 0.82, 0.60), smoothstep(0.15, -0.35, pf.y) * 0.6);
+    frogBody = mix(frogBody, vec3(0.92, 0.82, 0.60), (1.0 - smoothstep(-0.35, 0.15, pf.y)) * 0.6);
     vec3 frogCol = frogBody;
     frogCol = mix(frogCol, vec3(0.45, 0.12, 0.08), step(0.5, frog.y) * 0.7);      // haunches/feet redder
     frogCol = mix(frogCol, vec3(0.95, 0.90, 0.75), step(1.5, frog.y));          // eye white
@@ -472,7 +472,7 @@ void main()
     float tickAng = u_beat_phase * 6.28318 - 1.5707;
     float tickD = abs(ang - tickAng);
     tickD = min(tickD, 6.28318 - tickD);
-    float ticks = smoothstep(0.10, 0.02, tickD) * smoothstep(1.25, 0.9, rr)
+    float ticks = (1.0 - smoothstep(0.02, 0.10, tickD)) * (1.0 - smoothstep(0.9, 1.25, rr))
                 * smoothstep(0.75, 0.95, rr);
     col += gold * ticks * (0.25 + beatEnv * 0.9 + u_audio_burst * 0.8) * mS;
     col += gold * (1.0 - smoothstep(0.0, 0.16, abs(dChakana))) * 0.35 * mS
@@ -483,10 +483,10 @@ void main()
     // pisca com o beat. So aparece quando a chakana esta em cena.
     float eyeR = 0.060 * s;
     float eyeD = sdCircle(pc, eyeR);
-    float eyeRing = 1.0 - smoothstep(0.006, 0.0, abs(eyeD - 0.014));
+    float eyeRing = 1.0 - (1.0 - smoothstep(0.0, 0.006, abs(eyeD - 0.014)));
     float lookX = (u_audio_centroid - 0.5) * 0.05 * s;
     float pupilD = sdCircle(pc - vec2(lookX, 0.0), eyeR * 0.38);
-    float eyeFill = 1.0 - smoothstep(0.006, 0.0, pupilD);
+    float eyeFill = 1.0 - (1.0 - smoothstep(0.0, 0.006, pupilD));
     // so' dentro do corpo da cruz (sem anel flutuando fora do icone)
     float inCh = 1.0 - smoothstep(-0.01, 0.03, dChakana);
     col = mix(col, gold * 1.3, eyeRing * mS * inCh * (0.5 + u_audio_amp * 0.5));
@@ -494,7 +494,7 @@ void main()
 
     // Onset/beat sparkle on the icon.
     col += vec3(1.0, 0.95, 0.85) * (u_onset * 0.5 + u_beat * 0.3)
-         * smoothstep(0.12, 0.0, abs(d)) * 0.8;
+         * (1.0 - smoothstep(0.0, 0.12, abs(d))) * 0.8;
 
     // Burst white-out — the morph "pops" on kicks.
     col += vec3(1.0, 0.9, 0.75) * u_audio_burst * (0.25 + chaos * 0.45);
@@ -504,7 +504,7 @@ void main()
     float spark = (u_tracking_hand_l + u_tracking_hand_r) * 0.4
                 + min(u_tracking_blobs, 8.0) * 0.05 * hash1n(floor(u_time * 8.0))
                 + max(u_kinect_motion, u_tracking_motion) * 0.25 * hash1n(floor(u_time * 6.0) + 3.7);
-    col += vec3(1.0, 0.95, 0.8) * spark * smoothstep(0.3, 0.0, abs(d)) * 0.6;
+    col += vec3(1.0, 0.95, 0.8) * spark * (1.0 - smoothstep(0.0, 0.3, abs(d))) * 0.6;
 
     // Gentle vignette keeps the icon readable on bright walls.
     col *= 1.0 - 0.22 * smoothstep(0.6, 1.5, length(uv));
@@ -520,7 +520,7 @@ void main()
         col *= mix(vec3(1.0), vec3(0.72) + vc * 0.75, 0.20);
         col += vc * 0.03;
         // camera: a luz do palco acende a iconografia localmente
-        col += cam * camL * 0.10 * smoothstep(0.45, 0.0, abs(d));
+        col += cam * camL * 0.10 * (1.0 - smoothstep(0.0, 0.45, abs(d)));
         // FUSAO REAL (mascara, estilo Resolume mask/track matte):
         // a silhueta/movimento/luz da camera aparece DENTRO do visual.
                 // presenca base: a camera aparece suavemente no frame inteiro
@@ -554,8 +554,8 @@ void main()
         float mode = clamp(u_finger_mode, 0.0, 2.0);
         if (mode < 0.5)
         {
-            float glowL = u_finger_l_on * smoothstep(0.09, 0.0, dL) * (0.55 + 0.45 * u_finger_pinch_l) * pulse;
-            float glowR = u_finger_r_on * smoothstep(0.09, 0.0, dR) * (0.55 + 0.45 * u_finger_pinch_r) * (1.4 - 0.4 * pulse);
+            float glowL = u_finger_l_on * (1.0 - smoothstep(0.0, 0.09, dL)) * (0.55 + 0.45 * u_finger_pinch_l) * pulse;
+            float glowR = u_finger_r_on * (1.0 - smoothstep(0.0, 0.09, dR)) * (0.55 + 0.45 * u_finger_pinch_r) * (1.4 - 0.4 * pulse);
             col += colL * glowL;
             col += colR * glowR;
         }
@@ -566,10 +566,10 @@ void main()
             float radR = (0.052 - 0.020 * u_finger_pinch_r) * (0.92 + 0.08 * pulse);
             float aaL = max(fwidth(dL) * 0.75, 0.0015);
             float aaR = max(fwidth(dR) * 0.75, 0.0015);
-            float mL = u_finger_l_on * smoothstep(radL + aaL, radL - aaL, dL);
-            float mR = u_finger_r_on * smoothstep(radR + aaR, radR - aaR, dR);
-            float rimL = u_finger_l_on * smoothstep(aaL * 2.5, 0.0, abs(dL - radL));
-            float rimR = u_finger_r_on * smoothstep(aaR * 2.5, 0.0, abs(dR - radR));
+            float mL = u_finger_l_on * (1.0 - smoothstep(radL - aaL, radL + aaL, dL));
+            float mR = u_finger_r_on * (1.0 - smoothstep(radR - aaR, radR + aaR, dR));
+            float rimL = u_finger_l_on * (1.0 - smoothstep(0.0, aaL * 2.5, abs(dL - radL)));
+            float rimR = u_finger_r_on * (1.0 - smoothstep(0.0, aaR * 2.5, abs(dR - radR)));
             if (mode > 1.5 && u_video_on > 0.5)
             {
                 // Portal: fora das esferas mostra o feed vivo; dentro fica o shader.
@@ -580,8 +580,8 @@ void main()
             else
             {
                 // Orbe: nucleo translucido + anel de borda — controle futurista.
-                float coreL = u_finger_l_on * smoothstep(radL, radL * 0.30, dL);
-                float coreR = u_finger_r_on * smoothstep(radR, radR * 0.30, dR);
+                float coreL = u_finger_l_on * (1.0 - smoothstep(radL * 0.30, radL, dL));
+                float coreR = u_finger_r_on * (1.0 - smoothstep(radR * 0.30, radR, dR));
                 float haloL = exp(-max(dL - radL, 0.0) * 65.0)
                     * (1.0 - smoothstep(radL * 1.2, radL * 3.0, dL));
                 float haloR = exp(-max(dR - radR, 0.0) * 65.0)

@@ -6,6 +6,13 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 
 ## Sessao Atual
 
+### Sweep smoothstep invertido + nomes de shaders (`[IA-devin]`, 2026-12-26)
+
+- **Pedido:** cada shader com identidade coerente ao título, otimizar, a travamentos/conflitos.
+- **Achado sistêmico:** `smoothstep(edge0>edge1)` undefined — NVIDIA tolera, Intel retorna 0 (causa raiz do point cloud invisível). 159 sites corrigidos p/ `(1.0 - smoothstep(lo,hi,x))` em 11 `.fs` + `GenerativeModule.cs`. Bloco finger-emitter era copy-paste em todos os shaders.
+- **Nomes:** modo generativo `pointcloud` → "Nuvem procedural" (colidia com a nuvem de pontos real `:pointcloud` de câmera/Kinect).
+- **Verificação:** suíte **433/433** (+1 contract test anti-regressão varrendo edges invertidos), build 0/0. Commit: este.
+
 ### Performance: ping-pong de câmeras + nuvem no Close (`[IA-devin]`, 2026-12-26)
 
 - **Pedido:** app lento/travando com `kinect:pointcloud*` + `webcam:*:pointcloud` na mesma cena — diagnóstico e correção de conflitos com prioridade máxima.

@@ -68,6 +68,8 @@ public class GeometryAntiAliasingContractTests
         var body = GeometryBody();
         // O horizonte nao pode voltar a ser um step duro (linha de aliasing).
         Assert.DoesNotContain("float below = step(p0.y, horizon);", body);
-        Assert.Contains("smoothstep(horizon + fpx * 0.4, horizon - fpx * 0.4, p0.y)", body);
+        // smoothstep com bordas invertidas e' undefined em GLSL — a forma
+        // definida equivalente e' (1.0 - smoothstep(lo, hi, x)).
+        Assert.Contains("(1.0 - smoothstep(horizon - fpx * 0.4, horizon + fpx * 0.4, p0.y))", body);
     }
 }

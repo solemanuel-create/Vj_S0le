@@ -513,7 +513,7 @@ void main(){
         // no de cruzamento: intersecao real dos dois circulos
         float dn = length(fuv - (cc + nc) * 0.5);
         float nodeR = max(0.045 * lw * (0.115 / max(fs, 0.03)), fpxF * 1.2);
-        nodes = max(nodes, smoothstep(nodeR, 0.0, dn) * min(breathe, breatheN));
+        nodes = max(nodes, (1.0 - smoothstep(0.0, nodeR, dn)) * min(breathe, breatheN));
       }
     }
   }
@@ -526,7 +526,7 @@ void main(){
   // da profundidade sem competir com o heroi.
   float horizon = 0.10;
   // Horizonte com transicao de ~1px (era step duro = linha de aliasing).
-  float below = smoothstep(horizon + fpx * 0.4, horizon - fpx * 0.4, p0.y);
+  float below = (1.0 - smoothstep(horizon - fpx * 0.4, horizon + fpx * 0.4, p0.y));
   float z = max(horizon - p0.y, 0.0015);
   float spacing = 0.30 - u_detail * 0.04;
   float scroll = t * (0.22 + lowC * 0.30 + R(u_audio_low) * 0.15);
@@ -537,8 +537,8 @@ void main(){
   // gridD ja carrega a frequencia real (perspectiva z->0 explode perto do
   // horizonte), entao fwidth(gridD) e' o termo correto aqui.
   float gw = max(min(0.30, 0.09 * lw), fwidth(gridD) * 0.75);
-  float gridI = smoothstep(gw, 0.0, gridD) * below;
-  gridI *= (0.35 + 0.65 * clamp(z * 2.2, 0.0, 1.0)) * smoothstep(1.5, 0.5, length(p0));
+  float gridI = (1.0 - smoothstep(0.0, gw, gridD)) * below;
+  gridI *= (0.35 + 0.65 * clamp(z * 2.2, 0.0, 1.0)) * (1.0 - smoothstep(0.5, 1.5, length(p0)));
   gridI *= 0.85 + 0.3 * sin(p0.y * 30.0 + t * 5.0) * hiD;
   col += ramp(hue + 0.30, 0.4) * gridI * 0.5 * (0.55 + 0.45 * R(u_audio_high));
 
@@ -590,7 +590,7 @@ void main(){
   // halo suave atras do heroi (profundidade sem poluir)
   float halo = 0.0;
   for (int i = 0; i < 16; i += 3)
-    halo += smoothstep(0.10 * lw, 0.0, length(pv - TP[i]));
+    halo += (1.0 - smoothstep(0.0, 0.10 * lw, length(pv - TP[i])));
   col += ramp(hue + 0.35, 0.8) * halo * 0.04;
   col += ramp(hue + 0.20, 0.9) * tessW * (0.55 + R(u_audio_high) * 0.3);
 
@@ -601,14 +601,14 @@ void main(){
     float beatR = u_beat_phase * 1.3;
     float bd = abs(length(p0) - beatR);
     float bw = max(0.045 * lw, fwidth(bd) * 0.75);
-    float br = smoothstep(bw, 0.0, bd);
+    float br = (1.0 - smoothstep(0.0, bw, bd));
     col += vec3(0.6, 0.8, 1.0) * br * (0.10 + beatEnv * 0.5);
   }
   col += ramp(hue + 0.05, 1.0) * R(u_beat) * 0.15 * tessW;
   // kinect/tracking: anel de pulso corporal
   float prd = abs(length(p0) - (0.3 + k_energy()*0.4));
   float pw = max(0.02 * lw, fwidth(prd) * 0.75);
-  float pulseRing = smoothstep(pw, 0.0, prd) * k_energy();
+  float pulseRing = (1.0 - smoothstep(0.0, pw, prd)) * k_energy();
   col += vec3(0.4, 0.7, 1.0) * pulseRing * 0.15;
 
   // piso de energia p/ nunca morrer em silencio
@@ -664,12 +664,12 @@ void main(){
     vec2 p2 = home + rot2(vec2(cos(ang-back*speed), sin(ang-back*speed)), t*0.08) * (rad*(1.0-fg*0.12)) / cells;
     float d2 = length((uv-p2)*aspect);
     float s2 = (0.55+0.25*h2)*(1.0+R(u_beat)*0.8)*2.2/cells.y * (1.0-fg*0.25);
-    glow += smoothstep(s2, s2*0.2, d2) * (0.4 - fg*0.1);
+    glow += (1.0 - smoothstep(s2*0.2, s2, d2)) * (0.4 - fg*0.1);
   }
   vec2 dvec = (uv - pos) * aspect;
   float sizeU = (0.55 + 0.35*h2) * (1.0 + R(u_beat)*1.0 + drive*0.2) * 2.2 / cells.y;
   float d = length(dvec);
-  float dotp = smoothstep(sizeU, sizeU*0.25, d);
+  float dotp = (1.0 - smoothstep(sizeU*0.25, sizeU, d));
   col += vec3(1.0,0.92,0.75) * R(u_beat) * 0.45 * (dotp+glow);
   col += pal(u_color+h3, vec3(0.5), vec3(0.5), vec3(1.0,0.7,0.4), vec3(0.3,0.2,0.2)) * glow * 0.6;
   float aout = clamp(dotp + glow*0.6, 0.0, 1.0) * gate * u_alpha;
@@ -721,14 +721,14 @@ void main(){
   prev.b *= 1.0 - lowC * 0.05;
 
   float n = gfbm(p*2.4 + vec2(t*0.10, -t*0.07));
-  float ring = smoothstep(0.02, 0.0, abs(length(p) - (0.35 + 0.2*sin(t*1.3) + R(u_audio_low)*0.15)));
+  float ring = (1.0 - smoothstep(0.0, 0.02, abs(length(p) - (0.35 + 0.2*sin(t*1.3) + R(u_audio_low)*0.15))));
   float sparks = smoothstep(0.82, 1.0, gnoise(p*18.0 + t*2.0)) * R(u_audio_high);
   // braço de varredura do compasso (só com lock de BPM)
   float sweepAng = u_beat_phase * 6.28318 - 1.5707;
   float dA = abs(atan(p.y, p.x) - sweepAng);
   dA = min(dA, 6.28318 - dA);
   float arm = pow(max(0.0, cos(dA)), 24.0)
-            * smoothstep(1.2, 0.2, length(p)) * (0.10 + beatEnv * 0.7);
+            * (1.0 - smoothstep(0.2, 1.2, length(p))) * (0.10 + beatEnv * 0.7);
   vec3 inject = pal(u_color + n*0.4 + t*0.01 + R(u_audio_high)*0.1, vec3(0.5), vec3(0.5), vec3(1.0,1.0,1.0), vec3(0.0,0.1,0.2));
   inject += ring * vec3(1.0,0.9,0.7) * (0.6 + R(u_beat));
   inject += vec3(0.6, 0.8, 1.0) * arm * 0.8;
@@ -799,8 +799,8 @@ float wariChecker(vec2 p){ vec2 g=p*(4.0+u_detail*3.0); float row=floor(g.y); g.
   float d=min(0.5-f.x,0.5-f.y); float cell=mod(floor(g.x)+floor(row),2.0); return d*(0.4+0.6*cell); }
 float entoptic(vec2 p,float t){ vec2 c=vec2(u_kinect_cx*0.45,u_kinect_cy*0.40); vec2 q=p-c; float r=length(q); float th=atan(q.y,q.x);
   float spokes=abs(sin(th*(8.0+u_detail*6.0)+t*0.12)); spokes=smoothstep(0.75,1.0,spokes);
-  float rings=abs(fract(r*(6.0+u_detail*6.0) - t*0.22 + R(k_beat())*1.5) - 0.5); rings=smoothstep(0.16,0.02,rings);
-  float funnel=smoothstep(0.9,0.0,r)*0.35; return rings*(0.35+0.65*spokes)+funnel; }
+  float rings=abs(fract(r*(6.0+u_detail*6.0) - t*0.22 + R(k_beat())*1.5) - 0.5); rings=(1.0 - smoothstep(0.02, 0.16, rings));
+  float funnel=(1.0 - smoothstep(0.0, 0.9, r))*0.35; return rings*(0.35+0.65*spokes)+funnel; }
 float serpent(vec2 p,float t){ float y=-0.42+0.10*sin(t*0.5+u_seed*0.2);
   float wave=sin(p.x*6.0+t*0.9)*0.055*(0.5+R(u_audio_mid)*2.0 + R(u_kinect_motion)*1.2);
   float d=abs(p.y-y-wave); float hx=0.80; float head=abs(p.y-y)*0.6+abs(p.x-hx); return min(d,head); }
@@ -842,17 +842,17 @@ void main(){
   vec3 col=vec3(0.045,0.035,0.028) + (fbm(p*6.0)-0.5)*0.05;
   float border=step(0.78,abs(p.y))*step(abs(p.x),0.98);
   float bz=nascaZigzag(vec2(p.x*0.8,p.y*1.4));
-  col += border*smoothstep(0.06,0.015,bz)*andean(0.15)*0.9;
-  float md=length(q)-0.72; col += smoothstep(0.02,0.0,abs(md))*andean(0.15)*0.9;
+  col += border*(1.0 - smoothstep(0.015, 0.06, bz))*andean(0.15)*0.9;
+  float md=length(q)-0.72; col += (1.0 - smoothstep(0.0, 0.02, abs(md)))*andean(0.15)*0.9;
   float cellAng=atan(q.y,q.x)/6.2831853+0.5; float cellIdx=floor(cellAng*8.0);
   int mi=int(mod(cellIdx,8.0)); float mini=10.0;
   if(mi==0||mi==4) mini=squareSpiral(q*2.6,t);
   else if(mi==1||mi==5) mini=wariChecker(q*2.2);
   else if(mi==2||mi==6) mini=nascaZigzag(q*1.8);
   else mini=entoptic(q*1.4,t)*0.4;
-  col += smoothstep(0.05,0.01,mini)*andean(0.25+0.5*mod(cellIdx,3.0))*0.55;
+  col += (1.0 - smoothstep(0.01, 0.05, mini))*andean(0.25+0.5*mod(cellIdx,3.0))*0.55;
   float fieldD=min(wariChecker(q*0.9+vec2(3.7,1.2)), nascaZigzag(q*vec2(0.7,1.3)+vec2(0.0,t*0.02)));
-  float field=smoothstep(0.05,0.01,fieldD)*step(0.72,r)*step(r,1.35);
+  float field=(1.0 - smoothstep(0.01, 0.05, fieldD))*step(0.72,r)*step(r,1.35);
   col += field*andean(0.42)*0.18;
   float ep=entoptic(q,t)*(0.22+R(u_kinect_presence)*0.7+R(u_kinect_motion)*0.4);
   col += ep*andean(0.78+R(u_audio_high)*0.1)*0.32;
@@ -860,20 +860,20 @@ void main(){
   // ---- CHAKANA de fundo: maior que a rã, erosão fbm + oclusão da
   // silhueta -> o traço se dissolve na rã em vez de sobrepor ----
   float ck = chakana((q - vec2(0.0,-0.06)) * 1.30);
-  float ckStroke = smoothstep(0.030,0.007,ck);
+  float ckStroke = (1.0 - smoothstep(0.007, 0.030, ck));
   float dissolve = smoothstep(0.28,0.72,
       fbm(q*3.1 + vec2(t*0.04,-t*0.03)) + lowD*0.30 + kinD*0.25 + midD*0.10 + beatD*0.18);
   float fd = frogDist(q, breath);
-  float frogOcc = smoothstep(0.03,-0.04,fd);
+  float frogOcc = (1.0 - smoothstep(-0.04, 0.03, fd));
   float ckVis = ckStroke * (1.0 - frogOcc*0.92) * (0.30 + 0.70*dissolve);
   col += ckVis * andean(0.30 + R(u_audio_low)*0.2 + R(u_audio_mid)*0.12)
        * (0.50 + beatD*0.65 + highD*0.30);
-  float circ=smoothstep(0.015,0.0,abs(length(q*1.30)-0.16));
+  float circ=(1.0 - smoothstep(0.0, 0.015, abs(length(q*1.30)-0.16)));
   col += circ*andean(0.62+R(u_audio_high)*0.1)*(0.5+R(u_audio_mid)*0.45)*(1.0-frogOcc*0.8);
 
   // ---- RÃ (hero) ----
   float fill = 1.0 - smoothstep(-0.02,0.05,fd);
-  float edge = smoothstep(0.055,0.0,abs(fd));
+  float edge = (1.0 - smoothstep(0.0, 0.055, abs(fd)));
   vec3 frogInk  = vec3(0.07,0.04,0.10);
   // degrade violeta -> verde flúor: o eixo do gradiente respira com o som
   // (LOW empurra p/ violeta, HIGH p/ verde, MID ondula o ponto médio)
@@ -883,11 +883,11 @@ void main(){
   vec3 frogGreen  = vec3(0.38,1.00,0.16);
   vec3 frogCol = mix(frogViolet, frogGreen, gradT);
   frogCol += frogGreen * smoothstep(0.55,1.0,gradT) * (0.15 + highD*0.35 + beatD*0.25);
-  float belly = smoothstep(0.02,-0.30,q.y)*smoothstep(0.62,0.25,abs(q.x));
+  float belly = (1.0 - smoothstep(-0.30, 0.02, q.y))*(1.0 - smoothstep(0.25, 0.62, abs(q.x)));
   frogCol = mix(frogCol, vec3(0.72,1.0,0.55), belly*0.55);
   col = mix(col, frogCol, fill);
   // bandas estriadas das coxas dobradas
-  float thighZone = smoothstep(0.30,0.42,abs(q.x))*smoothstep(0.15,-0.05,q.y)*smoothstep(-0.45,-0.30,q.y);
+  float thighZone = smoothstep(0.30,0.42,abs(q.x))*(1.0 - smoothstep(-0.05, 0.15, q.y))*smoothstep(-0.45,-0.30,q.y);
   float thighStripe = step(0.5,fract((q.y+0.20)*7.0 + abs(q.x)*2.0)) * thighZone * fill;
   col = mix(col, frogViolet, thighStripe*0.55);
   // crista dorsal em degraus (eco andino do Chakana)
@@ -895,34 +895,34 @@ void main(){
   crestD = min(crestD, sdBox(q-vec2(0.0,0.10), vec2(0.13,0.05)));
   crestD = min(crestD, sdBox(q-vec2(0.0,0.20), vec2(0.10,0.05)));
   crestD = min(crestD, sdBox(q-vec2(0.0,0.30), vec2(0.065,0.045)));
-  col = mix(col, mix(frogViolet, frogGreen, 0.3+0.4*sin(t*0.9)), smoothstep(0.03,0.0,crestD)*fill*0.8);
+  col = mix(col, mix(frogViolet, frogGreen, 0.3+0.4*sin(t*0.9)), (1.0 - smoothstep(0.0, 0.03, crestD))*fill*0.8);
   // boca psicodélica: lábios em anel com matiz cíclico + mandala interna
   // (pétalas rotativas + núcleo pulsante) — velocidade/cor seguem o som
   float my = -0.155 + 0.045*sin(q.x*4.5 + t*3.0*clamp(midD+lowD+highD*0.5,0.0,1.2));
   float mouthD = abs(q.y - my);
-  float mouthZone = step(abs(q.x),0.44) * fill * smoothstep(0.10,0.02,mouthD);
+  float mouthZone = step(abs(q.x),0.44) * fill * (1.0 - smoothstep(0.02, 0.10, mouthD));
   vec2 mq = vec2(q.x/0.40, (q.y-my)/0.075);
   float mr = length(mq); float mAng = atan(mq.y, mq.x);
-  float lips = smoothstep(0.14,0.03,abs(mr-1.0));
+  float lips = (1.0 - smoothstep(0.03, 0.14, abs(mr-1.0)));
   float spin = t*(1.6+midD*3.0) + lowD*6.2831;
   float petals = abs(sin(mAng*5.0 + spin));
-  float mandala = smoothstep(0.55,0.95,petals) * smoothstep(0.95,0.15,mr);
-  float core = smoothstep(0.30,0.0,mr) * (0.6+0.4*sin(t*3.5+spin*1.7));
+  float mandala = smoothstep(0.55,0.95,petals) * (1.0 - smoothstep(0.15, 0.95, mr));
+  float core = (1.0 - smoothstep(0.0, 0.30, mr)) * (0.6+0.4*sin(t*3.5+spin*1.7));
   vec3 mcol = 0.5 + 0.5*cos(6.2831853*(vec3(0.0,0.33,0.67) + t*0.12 + lowD*0.4 + vec3(mr*0.9)));
   col = mix(col, mcol*(1.15+highD*0.9), clamp(lips*1.3+mandala*0.85+core*0.75,0.0,1.0)*mouthZone);
   // olhos: pupila escura + brilho que acende com HI/kinect
   float eL = length(q - vec2(-0.28,0.30));
   float eR = length(q - vec2( 0.28,0.30));
-  float pup = clamp(smoothstep(0.075,0.055,eL) + smoothstep(0.075,0.055,eR), 0.0, 1.0);
+  float pup = clamp((1.0 - smoothstep(0.055, 0.075, eL)) + (1.0 - smoothstep(0.055, 0.075, eR)), 0.0, 1.0);
   col = mix(col, frogInk, pup*0.9);
-  float glint = smoothstep(0.028,0.0,length(q-vec2(-0.255,0.325)))
-              + smoothstep(0.028,0.0,length(q-vec2( 0.255,0.325)));
+  float glint = (1.0 - smoothstep(0.0, 0.028, length(q-vec2(-0.255,0.325))))
+              + (1.0 - smoothstep(0.0, 0.028, length(q-vec2( 0.255,0.325))));
   col += vec3(1.0,0.98,0.90) * glint * (0.55 + highD*1.1 + kinD*0.5 + beatD*0.35);
   // contorno ink da silhueta
   col = mix(col, frogInk, edge*0.85);
   // serpent vira fauna de fundo bem sutil (não compete com a rã)
   float srMask=smoothstep(0.04,0.14,R(u_audio_mid)+R(u_kinect_presence)*0.8);
-  float srStroke=smoothstep(0.035,0.008,serpent(q,t))*srMask*(1.0-frogOcc);
+  float srStroke=(1.0 - smoothstep(0.008, 0.035, serpent(q,t)))*srMask*(1.0-frogOcc);
   col += srStroke*andean(0.50)*0.35;
 
   float glow=0.70 + lowD*0.65 + midD*0.40 + highD*0.30 + k_energy()*0.6 + beatD*0.55 + R(u_kinect_peak)*0.35 + R(u_onset)*0.4;
@@ -1036,7 +1036,7 @@ void main(){
     float on = step(fk, 1.0 + u_detail*1.2);
     vec2 center = vec2(0.35*sin(t*(0.2+fk*0.07)+fk), 0.28*cos(t*(0.17+fk*0.05)-fk));
     float rad = 0.035 + 0.03*sin(t*0.5+fk) + R(u_audio_low)*0.05 + R(u_beat)*0.03;
-    drops += on * smoothstep(rad+0.02+beat*0.03, 0.0, abs(length(q-center) - rad));
+    drops += on * (1.0 - smoothstep(0.0, rad+0.02+beat*0.03, abs(length(q-center) - rad)));
   }
   // LOW -> COR: pigmento ganha calor/saturação com o grave.
   vec3 paperColor = vec3(0.94,0.91,0.86) * (0.92 + 0.08*paper) - fiber*0.06;
@@ -1081,17 +1081,17 @@ void main(){
   for(int i=0;i<12;i++){ float fi=float(i); wave += u_bands[i]*0.03*sin(angB*(2.0+fi*0.6) + t*(0.6+fi*0.05) + fi); }
   float bodyRadius = 0.26 + energy*0.18 + wave*R(1.0);
   float silhouette = 1.0 - smoothstep(bodyRadius*0.45, bodyRadius, rB);
-  float contour = smoothstep(0.03, 0.0, abs(rB - bodyRadius*(0.78+0.1*sin(t*1.4))));
+  float contour = (1.0 - smoothstep(0.0, 0.03, abs(rB - bodyRadius*(0.78+0.1*sin(t*1.4)))));
   float head = 1.0 - smoothstep(0.08, 0.14, length(body - vec2(0.0, 0.34 + 0.02*sin(t))));
   // grid / cells
   float gx = 3.0 + floor(u_detail*2.0); float gy = 2.0 + floor(u_detail*1.5);
   float cellX=floor(uv.x*gx); float cellY=floor(uv.y*gy);
   float cell = cellX + cellY*gx;
   float zone = zoneEnergy(cell);
-  float grid = smoothstep(0.012, 0.0, abs(fract(uv.x*gx)-0.5)-0.485) + smoothstep(0.012,0.0,abs(fract(uv.y*gy)-0.5)-0.485);
+  float grid = (1.0 - smoothstep(0.0, 0.012, abs(fract(uv.x*gx)-0.5)-0.485)) + (1.0 - smoothstep(0.0, 0.012, abs(fract(uv.y*gy)-0.5)-0.485));
   // radial scan rings
-  float rings = smoothstep(0.02, 0.0, abs(fract(rB*(4.0+energy*6.0 + u_detail*2.0) - t*0.25) - 0.5));
-  float scan = smoothstep(0.02,0.0, abs(fract((angB/6.2831853)+t*0.08)-0.5)) * 0.4;
+  float rings = (1.0 - smoothstep(0.0, 0.02, abs(fract(rB*(4.0+energy*6.0 + u_detail*2.0) - t*0.25) - 0.5)));
+  float scan = (1.0 - smoothstep(0.0, 0.02, abs(fract((angB/6.2831853)+t*0.08)-0.5))) * 0.4;
   float signal = clamp(zone*(0.2+0.8*rings) + contour*0.9 + head*0.6 + scan*R(u_audio_high), 0.0, 1.6);
   vec3 dark = vec3(0.01,0.015,0.025);
   vec3 cA = pal(u_color, vec3(0.2,0.4,0.5), vec3(0.3,0.4,0.4), vec3(1.0,1.0,1.0), vec3(0.0,0.1,0.2));
@@ -1196,7 +1196,7 @@ void main(){
   float d = length(proj - suv);
 
   float size = (0.006 + 0.020*h2) / pz;      // perto = maior
-  float disk = smoothstep(size, size*0.25, d);
+  float disk = (1.0 - smoothstep(size*0.25, size, d));
   float depthFade = clamp(1.4 - pz*0.30, 0.0, 1.0); // longe mergulha na névoa
   float nearBoost = clamp((2.6 - pz)*0.5, 0.0, 1.0);
 

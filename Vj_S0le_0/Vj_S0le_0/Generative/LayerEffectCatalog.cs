@@ -19,7 +19,7 @@ public static class LayerEffectCatalog
             "geometry" => "Geometria",
             "precolombian" => "Rã Andina",
             "particles" => "Partículas",
-            "pointcloud" => "Nuvem de pontos",
+            "pointcloud" => "Nuvem procedural",
             "rotoscope" => "Rotoscopia",
             "signals" => "Sinais",
             "feedback" => "Feedback",
@@ -34,7 +34,7 @@ public static class LayerEffectCatalog
         new("geometry", "Geometria", "Formas geométricas reativas"),
         new("precolombian", "Geometria", "Rã botânica Moche + chakana (pré-colombiano)"),
         new("particles", "Partículas", "Partículas generativas"),
-        new("pointcloud", "Partículas", "Nuvem de pontos"),
+        new("pointcloud", "Partículas", "Nuvem procedural de partículas (não é a nuvem de pontos da câmera)"),
         new("rotoscope", "Tracking", "Contornos e movimento da câmera"),
         new("signals", "Tracking", "Sinais da silhueta"),
         new("feedback", "Temporal", "Feedback disponível apenas no FX global")

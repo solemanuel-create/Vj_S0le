@@ -46,7 +46,7 @@ public partial class MainWindow
     {
         "noise" => "Ruído", "geometry" => "Geometria", "particles" => "Partículas",
         "feedback" => "Feedback", "precolombian" => "Rã Andina", "rotoscope" => "Rotoscopia",
-        "signals" => "Sinais", "acid" => "Ácido", "pointcloud" => "Nuvem de pontos", _ => mode
+        "signals" => "Sinais", "acid" => "Ácido", "pointcloud" => "Nuvem procedural", _ => mode
     };
 
     private void RefreshGenerativePanel()
