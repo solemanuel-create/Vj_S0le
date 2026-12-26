@@ -42,7 +42,7 @@ if ($trackedProjects.Count -gt 0) {
 if (-not (Test-Path (Join-Path $pubDir "shaders") -PathType Container)) {
     throw "Publish output is missing the shaders directory."
 }
-$binDir = Join-Path $root "Vj_S0le_0\bin\$Configuration\net9.0-windows10.0.22621"
+$binDir = Join-Path $root "Vj_S0le_0\bin\$Configuration\net10.0-windows10.0.22621"
 $bridgePath = Join-Path $binDir "KinectBridge.exe"
 if (Test-Path -LiteralPath $bridgePath -PathType Leaf) {
     Copy-Item -LiteralPath $bridgePath -Destination $pubDir -Force

@@ -2,6 +2,24 @@
 
 Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 
+## 2026-12-26 — Diagnóstico cirúrgico e organização do roteiro
+- [x] Auditoria do working tree e do HEAD (`fb1711a`): sem divergências e sem perda de código; point cloud estruturada presente no commit `1498374`.
+- [x] Verificação de software: `KinectBridge/build.bat` compilado, build Debug 0 avisos/0 erros, build Release + suíte **423/423**, `git diff --check` limpo. Nenhum arquivo de runtime alterado nesta sessão.
+- [x] Organização documental: seções 2026-12-25 que estavam no fim do arquivo movidas para a ordem cronológica do topo; itens concluídos com Kinect físico marcados; `CHANGELOG.md`, `AI_HANDOFF.md`, `DECISIONS.md`, `REFERENCES.md` e `KinectBridge/README.md` alinhados ao estado real.
+- [x] Preservados o projeto do artista (`Vj_S0le_0/projects/kinect-check.vjs0le.json`) e os artefatos de validação fora do repositório (`D:\Kinect\`).
+- [ ] Gates externos: FPS/latência e parallax ao vivo do point cloud 3D, legibilidade DPI/distância no monitor de palco, adapter/vendor OpenGL na GTX 1650, sinal controlado em Input 1/2 da Studio 24c e instalação limpa .NET 10.
+- Relatório: `D:\Users\sole8\Documents\Default Project\Relatorios\Diagnostico_Cirurgico_Vj_S0le_0_2026-12-26.md`.
+
+## 2026-12-25 — Point cloud 3D estruturada (commit `1498374`)
+- [x] Grade fixa 320×240 (`step=2` sobre depth 640×480) em `KinectBridge/main.cpp`: cada célula mantém seu slot de 16 B (`f32 xyz` + `u8 rgba`, `a=255` válido / `a=0` inválido), permitindo ligar vizinhos no renderer sem mudar o protocolo KFB1 dos modos 9/10/11.
+- [x] Reuso de `pointBuf` e limpeza apenas dos slots da grade (`memset` de `maxPoints*16`), sem alocação por frame quando o tamanho é estável; joints suavizados do SDK acrescentados ao fim do buffer como marcadores 3D.
+- [x] Modo `pointcloud3d` (9): cor RGB real obtida por `NuiImageGetColorPixelCoordinatesFromDepthPixelAtResolution` com sombreamento leve por profundidade; modos 10 (heat) e 11 (IR) com luminância monótona por distância.
+- [x] Renderer (`RenderModule.PointCloud.cs`): malha/wire `GL_LINES` por adjacência de linha/coluna com quebra em descontinuidade de profundidade (`PcLineDepthJumpM = 0,08 m`), sprites `GL_POINTS` desenhados por cima, auto-órbita suave (yaw/pitch) para leitura 3D por parallax, `u_sprite` e uniforms de áudio.
+- [x] Contrato (`KinectPointCloudContractTests.cs`) congela grade fixa, `DrawPointCloudWireGrid`, `GL_LINES`, `u_sprite` e layout de 16 B; bridge compilado e suíte Release 423/423.
+- [x] Validação física local com Kinect 1473 (Kinect Remold, HVCI ligado): `kinect:pointcloud3d` e `kinect:pointcloud3d-depth` emitiram dados reais (~20,6 MB e ~8,1 MB em 6 s); capturas da interface registradas em `D:\Kinect\capturas\pointcloud3d_0*.png`. Evidência estática e de stream, sem medição de FPS/parallax ao vivo.
+- [ ] Medir FPS/latência, alinhamento RGB↔depth nas bordas e estabilidade do parallax com pessoa em movimento; comparar A/B com o modo 2.5D `pointcloud-color`.
+- Pesquisa e trade-offs: `DECISIONS.md` (ADR 2026-12-25) e `REFERENCES.md` (2026-12-25).
+
 ## 2026-12-25 — Studio 24c e operação do áudio reativo
 - [x] Preferir captura estéreo em interfaces com 2+ canais; manter downmix L+R e fallback mono para capturar o canal 2 da Studio 24c.
 - [x] Unir toggle A/ON/OFF, status de driver/entrada/canais e atalho para configuração ao painel dos medidores; atualizar fontes após conectar hardware. Estado do painel sincroniza no boot e imediatamente após ações.
@@ -46,19 +64,63 @@ Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 - Fechamento no software: build Debug 0 avisos/0 erros e testes Release 417/417. Captura de tela automatizada não validou o app: a ferramenta retornou a janela do Codex no lugar da janela VJ.
 - Pesquisa e trade-off: ver `REFERENCES.md` e `DECISIONS.md`.
 
+## 2026-12-25 — Grade Layers × Colunas e transformação por layer
+
+**Estado consolidado (Fases 1 e 2 e implementação da Fase 3 concluídas no software):** os checklists anteriores foram consolidados na seção “Fases 1 e 2: transformação e resolução por layer” acima. Falta o gate visual no monitor de palco; a extração de UI depende dessa avaliação.
+
+**Fase 1 — concluída no software**
+- [x] Registrar o modelo atual: cenas guardam listas próprias de layers; a matriz sintetiza linhas por índice e colunas por cena.
+- [x] Persistir escala X/Y (0.1–4.0) e rotação (−180..180°) por layer, com defaults compatíveis (1×/0°), aplicar no desenho OpenGL da mídia.
+- [x] Expor escala por eixo e rotação no inspector da layer; guardar alterações no draft Preview/Take.
+- [x] Prévia/handles acompanham escala e rotação; drag usa transformação inversa.
+- [x] Reordenar cenas e remapear referências persistidas, sem confirmar drafts.
+- [x] Controles de reset e leitura numérica implementados.
+- Gate de software concluído; legibilidade em escala/DPI de palco permanece no gate da Fase 3.
+
+**Fase 2 — concluída no software**
+- [x] Definir enquadramento por layer e mostrar SRC/OUT/RENDER sem substituir silenciosamente o modo global legado.
+- [x] Configurar resolução dos FX por layer com fallback verificável para GPU limitada.
+- Gate de software concluído; comparação de palco segue sujeita à validação visual real.
+
+**Fase 3 — software concluído; validação de palco pendente**
+- [x] Cobrir por teste que edição de surface/máscara não altera outra surface, layer ou transform global de saída.
+- [x] Mostrar estado de mídia ausente/falha ao abrir na lista e na matriz da cena em audição. “Codec não suportado” aparece como falha ao abrir se o backend reportar erro; a mensagem específica depende do backend.
+- [ ] Validar contraste, tamanho e espaçamento a distância e com DPI de palco; depois decidir se snap/atalhos agregam valor ao fluxo observado (reset já existe na Fase 1).
+- [ ] Revisar extração de fluxos de UI depois da validação de layout.
+- Gate de software concluído: build Debug em saída separada (0 avisos/0 erros) e testes Release 417/417. Falta validação visual em monitor de palco.
+
+**Riscos transversais:** ordem das layers define composição; cenas atuais têm arrays independentes, não IDs globais de slot. Transformações novas usam defaults neutros e campos opcionais para compatibilidade JSON. Alteração de ordem exige rever drafts, índice selecionado, matriz e persistência antes de mudar o modelo.
+
+## 2026-12-25 — Fases 1 e 2: transformação e resolução por layer
+- [x] Fechar transformação de layer: escala X/Y, rotação, bloqueio de proporção e reset.
+- [x] Aplicar transform no preview, no arraste de edição e na composição de mídia, generativo e point cloud.
+- [x] Reordenar cenas pela lista e remapear referências persistidas (MIDI, cinema, scheduler, wall e crossfader), sem confirmar drafts de preview.
+- [x] Adicionar enquadramento `native` por layer, readout SRC/OUT/RENDER e escala de resolução dos FX por layer (0.25×–2×).
+- [x] Limitar os FBOs ao máximo de textura reportado pelo GL e tentar resoluções menores em falha de alocação.
+- [x] Abrir a interface em Intel UHD: controle “Escala do shader na layer” visível; app ficou estável em ~31 FPS com projeto vazio (validação de UI, sem passe shader por layer).
+- [ ] Medir o passe shader por layer em GPU integrada e dedicada; comparar custo/FPS por escala e Native/letterbox/cover. O host reportou somente Intel UHD até a configuração de GPU híbrida de 2026-12-25; ver seção "GPU híbrida e RAM".
+- Limites: escala FX governa os FBOs da cadeia de FX por layer; o FX global e a resolução final de saída mantêm seus controles próprios.
+- Pesquisa e trade-offs: ver `REFERENCES.md` e `DECISIONS.md`.
+
+## GPU híbrida e RAM — configuração por máquina (2026-12-25)
+- [x] Detectar a NVIDIA GTX 1650 do host e configurar High Performance por executável no Windows; Intel segue disponível ao compositor/saída.
+- [x] Incluir script reversível para build Release e publicação externa; sem NVIDIA, remover override e deixar Windows decidir.
+- [x] Manter RAM sem teto/reserva fixa; o runtime desktop e os controles de resolução/qualidade adaptam o trabalho ao perfil real.
+- [ ] Após reiniciar o app, registrar adapter/vendor OpenGL e FPS na GTX 1650; repetir na Intel UHD por perfil Windows Power Saving antes de comparar.
+
 ## 2026-12-22 — Reatividade em toda a biblioteca S/G
 - [x] Auditar os 13 shaders da biblioteca S e os 9 modos generativos G para sinais de Kinect, tracking e pixels ao vivo.
 - [x] Uniformizar a leitura de câmera e profundidade Kinect em todos os modos G, preservando o desenho principal e usando flags quando fontes faltam.
 - [x] Validar os nove modos G com HD User Facing e EOS Webcam Utility: ambos em 1280×720; 9/9 compilam, probes passam, pointcloud lit=2304/2304; FPS médio ~31,4 (2026-12-22).
 - [x] Compilar os 13 shaders S com HD User Facing ativa: 13/13 `compile ok`, frames da câmera disponíveis em 13/13 execuções.
-- [ ] Validar visualmente com a fonte NDI anunciada e repetir com Kinect skeleton/depth real; Raw Depth não abriu neste teste (`NuiInitialize 0x83010014`, Kinect USB indisponível/conflito no host).
+- [ ] Validar visualmente com a fonte NDI anunciada (parte NDI pendente). O Kinect skeleton/depth real foi retestado com sensor 1473 após Kinect Remold — ver seção 2026-12-25 "Point cloud 3D estruturada"; `0x83010014` era do host sem sensor enumerado.
 - [x] Corrigir descriptor NDI-FIND para ABI oficial (bool I1 + grupos + IPs) e adicionar teste de offsets/tamanho.
 - [ ] Fechar a mesma auditoria de profundidade e movimento por pixel nos 13 shaders S, incluindo `depth-fog`, `video-datamosh`, `video-pointcloud` e `layer-fx`.
 
 ## 2026-12-22 — Point cloud 3D sem resposta
 - [x] Corrigir o painel Kinect para mostrar conexão/falha/contagem de pontos, em vez de “ao vivo” antes de haver frames.
 - [x] Adicionar fonte sintética 3D explícita para validar o renderer sem Kinect (`kinect:pointcloud3d-test`); não é fallback do dispositivo.
-- [ ] Validação visual com Kinect real segue pendente até o SDK enumerar um sensor (`0x83010014` neste host).
+- [x] Sensor Kinect 1473 enumerado após Kinect Remold; validação com stream real e capturas na seção 2026-12-25 "Point cloud 3D estruturada". [ ] Medição quantitativa de FPS/latência segue pendente.
 
 ## 2026-12-22 — PointCloud inspirado no tutorial POPs
 - [x] Isolar a pessoa com player-index do esqueleto; desenhar somente a silhueta em pontos brancos, preservando XYZ do depth e modos de cor RGB/IR.
@@ -692,7 +754,7 @@ RGBD, volumetria, point clouds.
 - [x] Ponte 3D: mapeamento depth→color por frame no Kinect SDK, escrita direta dos registros e publicação atômica do snapshot.
 - [x] Gate físico de aquisição (2026-12-22): `color`, `depth`, `rawdepth`, `infrared` e PointCloud RGB/depth/IR entregaram frames. PointCloud RGB: 223 pacotes/12 s, média ~16,7 mil pontos; RGB/depth mostraram a pessoa em frente. Uma projeção offline dos XYZ reais foi conferida.
 - [x] Gate físico de silhueta sentada: skeleton retornou 143 frames rastreados/20 s; PointCloud 25 s caiu de 19.111 para 9.680 pontos conforme player-mask entrou, e a projeção XYZ do pacote final mostrou a pessoa isolada.
-- [ ] Smoke visual com a camada Kinect ativa na interface WPF; aguardar ~20 s para o tracking aquecer e registrar a saída do renderer.
+- [x] Smoke visual com a camada Kinect ativa na interface WPF e capturas da saída do renderer (seção 2026-12-25 "Point cloud 3D estruturada"; ~20 s de aquecimento para skeleton/player-index). [ ] Medição de FPS/latência e parallax ao vivo segue pendente.
 - [ ] **RGBD real**: modo `kinect:rgbd` no bridge (cor alinhada à profundidade via `NuiImageGetColorPixelCoordinatesFromDepthPixelAtResolution` — API já usada no pointcloud-color) — exige rebuild do KinectBridge + validação com sensor
 - [x] **Textura de profundidade p/ shaders**: `u_depth` recebe a grade de proximidade rawdepth e `u_depth_on` indica disponibilidade. `depth-fog.fs` demonstra o uso. Validado com Kinect físico em 2026-12-18. O shader recebeu 80×60 a partir do stream rawdepth 640×480; o tracking processou 136 frames em 15 s. O operador confirmou a validação visual de gestos e zonas.
 - [ ] Volumetria com march de raio real (raymarch com early-out) se a névoa procedural não bastar — avaliar custo na GPU alvo
@@ -881,47 +943,3 @@ Nenhuma fase pode iniciar sem aprovação do Gate da fase anterior.
 
 - [x] Adicionar busca e miniaturas de shaders globais e por tela do Wall.
 - [ ] Validar a leitura das miniaturas e o custo de abertura na máquina do show.
-
-## 2026-12-25 — Grade Layers × Colunas e transformação por layer
-
-**Estado consolidado (Fases 1 e 2 e implementação da Fase 3 concluídas no software):** os checklists anteriores foram consolidados na seção “Fases 1 e 2: transformação e resolução por layer” acima. Falta o gate visual no monitor de palco; a extração de UI depende dessa avaliação.
-
-**Fase 1 — concluída no software**
-- [x] Registrar o modelo atual: cenas guardam listas próprias de layers; a matriz sintetiza linhas por índice e colunas por cena.
-- [x] Persistir escala X/Y (0.1–4.0) e rotação (−180..180°) por layer, com defaults compatíveis (1×/0°), aplicar no desenho OpenGL da mídia.
-- [x] Expor escala por eixo e rotação no inspector da layer; guardar alterações no draft Preview/Take.
-- [x] Prévia/handles acompanham escala e rotação; drag usa transformação inversa.
-- [x] Reordenar cenas e remapear referências persistidas, sem confirmar drafts.
-- [x] Controles de reset e leitura numérica implementados.
-- Gate de software concluído; legibilidade em escala/DPI de palco permanece no gate da Fase 3.
-
-**Fase 2 — concluída no software**
-- [x] Definir enquadramento por layer e mostrar SRC/OUT/RENDER sem substituir silenciosamente o modo global legado.
-- [x] Configurar resolução dos FX por layer com fallback verificável para GPU limitada.
-- Gate de software concluído; comparação de palco segue sujeita à validação visual real.
-
-**Fase 3 — software concluído; validação de palco pendente**
-- [x] Cobrir por teste que edição de surface/máscara não altera outra surface, layer ou transform global de saída.
-- [x] Mostrar estado de mídia ausente/falha ao abrir na lista e na matriz da cena em audição. “Codec não suportado” aparece como falha ao abrir se o backend reportar erro; a mensagem específica depende do backend.
-- [ ] Validar contraste, tamanho e espaçamento a distância e com DPI de palco; depois decidir se snap/atalhos agregam valor ao fluxo observado (reset já existe na Fase 1).
-- [ ] Revisar extração de fluxos de UI depois da validação de layout.
-- Gate de software concluído: build Debug em saída separada (0 avisos/0 erros) e testes Release 417/417. Falta validação visual em monitor de palco.
-
-**Riscos transversais:** ordem das layers define composição; cenas atuais têm arrays independentes, não IDs globais de slot. Transformações novas usam defaults neutros e campos opcionais para compatibilidade JSON. Alteração de ordem exige rever drafts, índice selecionado, matriz e persistência antes de mudar o modelo.
-
-## 2026-12-25 — Fases 1 e 2: transformação e resolução por layer
-- [x] Fechar transformação de layer: escala X/Y, rotação, bloqueio de proporção e reset.
-- [x] Aplicar transform no preview, no arraste de edição e na composição de mídia, generativo e point cloud.
-- [x] Reordenar cenas pela lista e remapear referências persistidas (MIDI, cinema, scheduler, wall e crossfader), sem confirmar drafts de preview.
-- [x] Adicionar enquadramento `native` por layer, readout SRC/OUT/RENDER e escala de resolução dos FX por layer (0.25×–2×).
-- [x] Limitar os FBOs ao máximo de textura reportado pelo GL e tentar resoluções menores em falha de alocação.
-- [x] Abrir a interface em Intel UHD: controle “Escala do shader na layer” visível; app ficou estável em ~31 FPS com projeto vazio (validação de UI, sem passe shader por layer).
-- [ ] Medir o passe shader por layer em GPU integrada e dedicada; comparar custo/FPS por escala e Native/letterbox/cover. O host reportou somente Intel UHD.
-- Limites: escala FX governa os FBOs da cadeia de FX por layer; o FX global e a resolução final de saída mantêm seus controles próprios.
-- Pesquisa e trade-offs: ver `REFERENCES.md` e `DECISIONS.md`.
-
-## GPU híbrida e RAM — configuração por máquina (2026-12-25)
-- [x] Detectar a NVIDIA GTX 1650 do host e configurar High Performance por executável no Windows; Intel segue disponível ao compositor/saída.
-- [x] Incluir script reversível para build Release e publicação externa; sem NVIDIA, remover override e deixar Windows decidir.
-- [x] Manter RAM sem teto/reserva fixa; o runtime desktop e os controles de resolução/qualidade adaptam o trabalho ao perfil real.
-- [ ] Após reiniciar o app, registrar adapter/vendor OpenGL e FPS na GTX 1650; repetir na Intel UHD por perfil Windows Power Saving antes de comparar.

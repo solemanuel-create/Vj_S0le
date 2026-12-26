@@ -47,12 +47,12 @@ public class MediaPathPortabilityTests
     public void PathFromSiblingBuildBecomesPortable()
     {
         // Real case: a project saved by Debug opened from Release carried
-        // ...\bin\Debug\net9.0-...\media\scene-a.png and silently survived as
+        // ...\bin\Debug\net10.0-...\media\scene-a.png and silently survived as
         // an absolute path. It must collapse back to media/scene-a.png.
         var appRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", ".."));
         // Sibling build = a different config dir, so the path is NOT under the
         // current BaseDirectory and exercises the bin-marker branch.
-        var other = Path.Combine(appRoot, "bin", "Release", "net9.0-windows10.0.22621", "media", "scene-a.png");
+        var other = Path.Combine(appRoot, "bin", "Release", "net10.0-windows10.0.22621", "media", "scene-a.png");
 
         var portable = ProjectStore.ToPortableMediaPath(other);
 

@@ -6,7 +6,7 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 $proj = Join-Path $root "Vj_S0le_0/Vj_S0le_0/Vj_S0le_0.csproj"
 if (-not $ProjectPath) {
-  $ProjectPath = Join-Path $root "Vj_S0le_0/Vj_S0le_0/bin/$Configuration/net9.0-windows10.0.22621/projects/default.vjs0le.json"
+  $ProjectPath = Join-Path $root "Vj_S0le_0/Vj_S0le_0/bin/$Configuration/net10.0-windows10.0.22621/projects/default.vjs0le.json"
 }
 if (-not (Test-Path $ProjectPath)) { throw "Project file not found: $ProjectPath" }
 $backupDir = Join-Path (Split-Path $ProjectPath -Parent) "backups"
@@ -38,7 +38,7 @@ $psi.RedirectStandardError = $true
 $psi.UseShellExecute = $false
 $psi.CreateNoWindow = $true
 $p = [System.Diagnostics.Process]::Start($psi); $p.WaitForExit()
-$log = Get-ChildItem (Join-Path $root "Vj_S0le_0/Vj_S0le_0/bin/$Configuration/net9.0-windows10.0.22621/logs/session-*.log") | Sort-Object LastWriteTime -Desc | Select-Object -First 1
+$log = Get-ChildItem (Join-Path $root "Vj_S0le_0/Vj_S0le_0/bin/$Configuration/net10.0-windows10.0.22621/logs/session-*.log") | Sort-Object LastWriteTime -Desc | Select-Object -First 1
 $recovered = Select-String -Path $log.FullName -Pattern "Recovered project from backup|Backup recovered" -Quiet
 $valid = $false
 try { Get-Content $ProjectPath -Raw | ConvertFrom-Json | Out-Null; $valid = $true } catch {}

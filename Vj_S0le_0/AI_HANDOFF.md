@@ -27,7 +27,15 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 - **Causa exata achada (Kinect point cloud):** em `KinectBridge/main.cpp` branch `mid==9||10||11`, `packedDepth` e `colorCoordinates` eram **lidos sem nunca serem escritos** (UB por ponto — ~45k leituras/frame) e `pointSensor` era instanciado sem nunca chamar o frame mapper. Modo 11 buscava frame IR mas caía no caminho monocromático de profundidade. Confirmado por leitura do código + suspeita prévia do HANDOFF.
 - **Fix cirúrgico:** packed depth `(mm<<3)|player` + `NuiImageGetColorPixelCoordinateFrameFromDepthPixelFrameAtResolution` 1×/frame (guard 640×480); modo 11 consome luminância IR real com rampa iron-bow. Bridge `build.bat` OK, copiado p/ Debug+Release; novo contract test `Bridge_FillsPackedDepth_And_ColorCoords_Before_PointEmit`; suíte **424/424** Debug+Release.
 - **Pendente:** validação física com Kinect — `pointcloud3d` deve mostrar RGB real (antes fallback cinza) e `pointcloud3d-ir` a rampa termal.
-- **Não tocado:** WIP/docs do `[IA-codex]` não commitados (15 arquivos docs/tools/tests).
+- **WIP do `[IA-codex]` consolidado (2026-12-26, autorizado):** os 15 arquivos docs/tools/tests não commitados foram revisados e commitados por `[IA-devin]` — paths `net9`→`net10` em scripts/testes, CI com runtime 10.0.x, README raiz, ROADMAP cronológico, ADR point cloud, projeto `kinect-check` com campos schema v29. Working tree de código limpo; pendentes restantes são só gates físicos.
+
+### Consolidação do WIP `[IA-codex]` net10/docs + README/AGENTS (`[IA-devin]`, 2026-12-26)
+
+- **Pedido:** "atualizar README fazer commit e push" → "autorizo terminar tudo o de os arquivos WIP … concluir e fazer verificação visual".
+- **README:** status 423→**433** testes; 4 bullets novos em "Novidades recentes" (nuvem webcam/NDI `598fd05`+`27b9c27`, arbitragem `64c590c`, sweep smoothstep+renome `87edf29`, warn input_device `08f42d6`); Fase 18 → "Software + Kinect físico validados". AGENTS.md: contagem de testes → 433.
+- **WIP `[IA-codex]` revisado e commitado:** `DECISIONS.md` (ADR point cloud estruturada), `ROADMAP.md` (reordenação cronológica + status Fases 1–3), `KinectBridge/README.md` (**corrigida linha obsoleta**: `pointcloud3d-ir` agora usa luminância IR real desde `1819512`), `MediaPathPortabilityTests.cs` + 5 scripts `.ps1`/`.bat` com paths `net9.0`→`net10.0-windows10.0.22621`, `ci.yml` runtime `9.0.x`→`10.0.x`, README raiz reescrito, `tools/phase2-project-tests.ps1`/`smoke-phase1.ps1`, `vj-test.bat`, `kinect-check.vjs0le.json` (campos novos schema v29 salvos pelo app: `transform_scale_x/y`, `transform_rotation`, `layer_fx_resolution_scale`).
+- **Verificação:** suíte **433/433** Release já verde sobre este working tree (última execução pós-sweep); mudanças desde então só docs/teste-string. CHANGELOG com entrada de consolidação.
+- **Pendente:** verificação visual ao vivo pelo usuário (app Release em execução).
 
 ### Diagnóstico cirúrgico e organização do roteiro (2026-12-26)
 

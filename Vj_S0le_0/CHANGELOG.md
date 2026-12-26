@@ -4,6 +4,12 @@ Historico de mudancas no formato Keep a Changelog.
 
 ## [Unreleased]
 
+### 2026-12-26 — Consolidação do WIP `[IA-codex]` net10/docs (`[IA-devin]`, autorizado pelo usuário)
+- Commitados os arquivos que estavam não-commitados desde a migração .NET 10: paths `net9.0`→`net10.0-windows10.0.22621` em `tools/gate-a-latency.ps1`, `tools/package-portable.ps1`, `vj-test.bat`, `tools/smoke-phase1.ps1`, `tools/phase2-project-tests.ps1` e `MediaPathPortabilityTests.cs`; CI passa a instalar runtime **10.0.x** para executar a suíte `net10.0` (`.github/workflows/ci.yml`); README raiz reescrito (estrutura, build, gates externos); `ROADMAP.md` reorganizado em ordem cronológica com status real das Fases 1–3 e point cloud; `DECISIONS.md` ganha o ADR da point cloud estruturada.
+- `kinect-check.vjs0le.json` persistido pelo app com os campos novos do schema v29 (`transform_scale_x/y`, `transform_rotation`, `layer_fx_resolution_scale`).
+- Correção documental: `KinectBridge/README.md` dizia que `pointcloud3d-ir` descartava o frame IR — atualizado para refletir o fix `1819512` (luminância IR real + rampa iron-bow).
+- Sem mudança de runtime; suíte **433/433** já verde sobre este working tree.
+
 ### 2026-12-26 — Sweep de `smoothstep` com bordas invertidas + coerência de nomes (`[IA-devin]`)
 - **Bug sistêmico (undefined behavior GLSL):** `smoothstep(edge0, edge1, x)` com `edge0 > edge1` é indefinido pela spec — a NVIDIA tolera (retorna a rampa invertida pela mesma fórmula de clamp), mas a **Intel retornou 0 em todas as chamadas** — foi a causa raiz do point cloud invisível documentado no fragment shader. Auditoria achou **159 call sites invertidos**: o bloco "finger emitters/orbe/portal" copiado em 11 shaders `.fs` (~8 chamadas cada) + dezenas de discos/soft-edges nos modos generativos (`GenerativeModule.cs`) e shaders soltos.
 - **Fix mecânico e semanticamente idêntico:** todo `smoothstep(hi, lo, x)` virou `(1.0 - smoothstep(lo, hi, x))` — mesmo resultado nos drivers que funcionavam, definido na spec nos que quebravam. Parse balanceado de parênteses; zero mudança visual esperada na NVIDIA, correção real na Intel/ANGLE.

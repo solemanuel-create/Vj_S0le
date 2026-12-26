@@ -9,7 +9,7 @@ REM    vj-test.bat wall      -> console na tela 1 + saida tela 2
 REM    vj-test.bat smoke     -> bateria de smokes automatizados
 REM ============================================================
 setlocal
-set "EXE=%~dp0Vj_S0le_0\bin\Debug\net9.0-windows10.0.22621\Vj_S0le_0.exe"
+set "EXE=%~dp0Vj_S0le_0\bin\Debug\net10.0-windows10.0.22621\Vj_S0le_0.exe"
 if not exist "%EXE%" (
   echo ERRO: exe nao encontrado. Rode "dotnet build" antes.
   pause & exit /b 1
@@ -100,7 +100,7 @@ goto end
 echo Rodando smokes (pode levar ~1 min)...
 "%EXE%" --smoke-seconds 8 --smoke-exit --no-dialog --smoke-media --smoke-webcam --smoke-audio --smoke-generative --smoke-wall --smoke-piano
 echo.
-echo Resultado no log: %~dp0Vj_S0le_0\bin\Debug\net9.0-windows10.0.22621\logs\
+echo Resultado no log: %~dp0Vj_S0le_0\bin\Debug\net10.0-windows10.0.22621\logs\
 pause
 goto end
 

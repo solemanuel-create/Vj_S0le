@@ -2,7 +2,7 @@
   "schema_version": 29,
   "app_version": "0.25.0-floating-panels",
   "created_at": "2026-12-22T00:00:00+00:00",
-  "modified_at": "2026-12-23T14:19:30.4699957+00:00",
+  "modified_at": "2026-12-26T14:38:13.9025589+00:00",
   "name": "KINECT CHECK - skeleton seated/near-range \u002B player index",
   "settings": {
     "target_fps": 60,
@@ -36,7 +36,10 @@
           "rect_x": 0,
           "rect_y": 0,
           "rect_w": 1,
-          "rect_h": 1
+          "rect_h": 1,
+          "transform_scale_x": 1,
+          "transform_scale_y": 1,
+          "transform_rotation": 0
         }
       ]
     }
@@ -95,6 +98,7 @@
   },
   "shader": {
     "enabled": true,
+    "layer_fx_resolution_scale": 1,
     "file": "blob-field.fs",
     "alpha": 1
   },

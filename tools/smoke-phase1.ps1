@@ -41,7 +41,7 @@ for ($i = 1; $i -le $Iterations; $i++) {
   Set-Content -Path $stdout -Value $stdoutText -Encoding utf8
   if ($stderrText) { Set-Content -Path $stderr -Value $stderrText -Encoding utf8 }
   $exit = $p.ExitCode
-  $log = Get-ChildItem "Vj_S0le_0/Vj_S0le_0/bin/$Configuration/net9.0-windows10.0.22621/logs/session-*.log" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+  $log = Get-ChildItem "Vj_S0le_0/Vj_S0le_0/bin/$Configuration/net10.0-windows10.0.22621/logs/session-*.log" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
   $summary = if ($stdoutText -match "(?m)^.*\[SMOKE-SUMMARY\].*$") { $Matches[0] } elseif ($log) { Select-String -Path $log.FullName -Pattern "\[SMOKE-SUMMARY\]" | Select-Object -Last 1 | ForEach-Object { $_.Line } } else { "" }
   $clean = ($stdoutText -match "shutdown clean") -or ($log -and (Select-String -Path $log.FullName -Pattern "shutdown clean" -Quiet))
   $gl = if ($summary -match "gl=([^\r\n]+)") { $Matches[1] } else { "" }

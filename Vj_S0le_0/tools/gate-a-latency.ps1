@@ -31,7 +31,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 $repoRoot = Split-Path -Parent $PSScriptRoot
-$releaseDir = Join-Path $repoRoot "Vj_S0le_0\bin\Release\net9.0-windows10.0.22621"
+$releaseDir = Join-Path $repoRoot "Vj_S0le_0\bin\Release\net10.0-windows10.0.22621"
 
 if ([string]::IsNullOrWhiteSpace($ExePath)) {
     $ExePath = Join-Path $releaseDir "Vj_S0le_0.exe"
