@@ -94,7 +94,7 @@ Regras práticas:
   (ver `MainWindow.xaml.cs` ParseArgs para a lista completa)
 - Nunca commitar com `TEMP-DEBUG` ou flags de debug temporárias no código.
 - Testes: `dotnet test Vj_S0le_0.Tests/Vj_S0le_0.Tests.csproj -c Release`.
-  Atualmente 423 testes em `net10.0-windows` (confirmado em 2026-12-25; o número cresce a cada fatia — confirmar sempre com o comando acima);
+  Atualmente 433 testes em `net10.0-windows` (confirmado em 2026-12-26; o número cresce a cada fatia — confirmar sempre com o comando acima);
   adicionar um teste de regressão para cada bug corrigido.
 - Encoding: fontes em UTF-8 **sem BOM**; scripts `.ps1`/`.bat` com caractere
   não-ASCII precisam de BOM (o PowerShell 5.1 lê sem BOM pela codepage ANSI).
