@@ -76,6 +76,10 @@ internal sealed class KinectSensorAccess : IDisposable
     /// para o retry do KinectModule conseguir respawnar após replug.</summary>
     public bool IsStale => SecondsSinceLine > 10;
 
+    /// <summary>Processo do bridge vivo (usado pelo backoff do KinectModule:
+    /// spawn que morre em <3s sem ficar Ready = hardware ausente).</summary>
+    public bool ProcessRunning => _process is { HasExited: false };
+
     /// <summary>Starts the bridge. Returns null on success, or why it could not start.</summary>
     public string? Start()
     {
@@ -139,10 +143,20 @@ internal sealed class KinectSensorAccess : IDisposable
         // NuiSkeletonGetNextFrame holding the sensor, so the next launch cannot
         // open it. Measured: four orphans survived their parent on this host.
         // A watchdog thread is the only thing that still runs in that case.
+        // Poll instead of WaitForExit: the watchdog only matters while THIS
+        // generation is current — on respawn/Stop _process changes and the
+        // thread exits, so bridge retries cannot pile up permanent threads
+        // (measured: ~24 leaked watchdogs after a few hours of kinect:* retry).
         var watchdog = new Thread(() =>
         {
-            try { _appProcess.WaitForExit(); } catch { }
-            try { if (p is { HasExited: false }) p.Kill(entireProcessTree: true); } catch { }
+            try
+            {
+                while (!_appProcess.HasExited && ReferenceEquals(_process, p))
+                    Thread.Sleep(250);
+                if (_appProcess.HasExited && p is { HasExited: false })
+                    p.Kill(entireProcessTree: true);
+            }
+            catch { }
         })
         { IsBackground = true, Name = "KinectBridgeWatchdog" };
         watchdog.Start();

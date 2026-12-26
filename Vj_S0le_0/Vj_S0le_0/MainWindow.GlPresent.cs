@@ -1,0 +1,110 @@
+using System;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using SharpGL;
+using SharpGL.RenderContextProviders;
+using SharpGL.WPF;
+
+namespace Vj_S0le_0;
+
+/// <summary>
+/// Present próprio do preview OpenGL. O SharpGL.WPF 3.1.1 não expõe o caminho
+/// WriteableBitmap (só existe no master não publicado): todo DoRender() cai em
+/// HBitmapToBitmapSource, que faz GC.Collect() BLOCKING + DeleteObject +
+/// FormatConvertedBitmap novo + image.Source novo — ou seja, uma coleta full
+/// de GC na UI thread por frame. Em sessões longas o heap cresce e cada GC
+/// custa cada vez mais: foi a causa raiz do "app trava depois de horas"
+/// (medido: render_ms 110ms médio, dt 250ms, ~4 fps; pós-fix render_ms
+/// ~0.7ms). Aqui fazemos o equivalente barato: MakeCurrent + nosso handler +
+/// ReadPixels direto para um buffer pinado + WritePixels num WriteableBitmap
+/// persistente — zero marshaling extra, zero GC forçado. O image.Source do
+/// SharpGL fica congelado atrás do nosso overlay.
+/// </summary>
+public partial class MainWindow
+{
+    private WriteableBitmap? _glPresentBitmap;
+    private byte[]? _glPresentBuffer;
+    private GCHandle _glPresentPin;
+    private IntPtr _glPresentPtr = IntPtr.Zero;
+    private int _glPresentW;
+    private int _glPresentH;
+    // O render GL roda em todo tick (estado/uniforms/audio seguem a 60fps),
+    // mas o caminho GPU→CPU→WriteableBitmap é o item mais caro da UI thread:
+    // stack sampling mostrou TryLock/OnCommittingBatch do WPF Imaging
+    // dominando os stalls. Decimar o present para ~30fps corta esse custo
+    // pela metade sem tocar no programa de saída (que tem feed próprio).
+    private long _lastPresentMs;
+    // Env override só para A/B de diagnóstico (VJ_PRESENT_MS=1000 ≈ present off).
+    private static readonly int PresentIntervalMs =
+        int.TryParse(Environment.GetEnvironmentVariable("VJ_PRESENT_MS"), out var v) && v > 0 ? v : 33;
+    private double _glReadMsSum;
+    private long _glReadMsCount;
+    private double _glReadMsMax;
+    private double _glWriteMsSum;
+    private long _glWriteMsCount;
+    private double _glWriteMsMax;
+
+    private void EnsureGlPresentBuffer(int size)
+    {
+        if (_glPresentBuffer != null && _glPresentBuffer.Length == size) return;
+        if (_glPresentPin.IsAllocated) _glPresentPin.Free();
+        _glPresentBuffer = new byte[size];
+        // Pin uma vez: ReadPixels escreve direto na memória e WritePixels
+        // lê do mesmo endereço — nenhuma cópia managed↔unmanaged por frame.
+        _glPresentPin = GCHandle.Alloc(_glPresentBuffer, GCHandleType.Pinned);
+        _glPresentPtr = _glPresentPin.AddrOfPinnedObject();
+    }
+
+    private void RenderGlFrame()
+    {
+        var gl = GlControl.OpenGL;
+        // Mesmo lock do SharpGL.DoRender: MakeCurrent/resize também o usam.
+        lock (gl)
+        {
+            gl.MakeCurrent();
+            // Equivalente ao RaiseEvent(OpenGLDrawEvent): nosso handler não
+            // usa sender/args. Pulamos o tail do DoRender (Blit→DIB→
+            // HBitmap→GC.Collect→image.Source) e fazemos o present abaixo.
+            var frameBefore = _frameCount;
+            GlControl_OpenGLDraw(GlControl, null!);
+            // Frame pulado pelo target_fps cap: não há frame novo para
+            // apresentar — pular o readback também evita sync/stale copy.
+            if (_frameCount == frameBefore) return;
+            var nowMs = Environment.TickCount64;
+            if (nowMs - _lastPresentMs < PresentIntervalMs) return;
+            _lastPresentMs = nowMs;
+
+            var provider = gl.RenderContextProvider as FBORenderContextProvider;
+            var w = provider?.Width ?? 0;
+            var h = provider?.Height ?? 0;
+            if (w <= 0 || h <= 0 || GlPresentImage == null) return;
+
+            EnsureGlPresentBuffer(w * h * 4);
+            // ReadPixels retorna bottom-up; o ScaleY=-1 do GlPresentImage
+            // corrige a orientação sem custo de cópia (mesma compensação
+            // que o SharpGL aplicava no image interno).
+            var rpSw = System.Diagnostics.Stopwatch.StartNew();
+            gl.ReadPixels(0, 0, w, h, OpenGL.GL_BGRA, OpenGL.GL_UNSIGNED_BYTE, _glPresentPtr);
+            rpSw.Stop();
+            _glReadMsSum += rpSw.Elapsed.TotalMilliseconds;
+            _glReadMsCount++;
+            if (rpSw.Elapsed.TotalMilliseconds > _glReadMsMax) _glReadMsMax = rpSw.Elapsed.TotalMilliseconds;
+
+            if (_glPresentBitmap == null || _glPresentW != w || _glPresentH != h)
+            {
+                _glPresentBitmap = new WriteableBitmap(w, h, 96, 96, PixelFormats.Bgra32, null);
+                _glPresentW = w;
+                _glPresentH = h;
+                GlPresentImage.Source = _glPresentBitmap;
+            }
+            var wpSw = System.Diagnostics.Stopwatch.StartNew();
+            _glPresentBitmap.WritePixels(new Int32Rect(0, 0, w, h), _glPresentPtr, _glPresentBuffer!.Length, w * 4);
+            wpSw.Stop();
+            _glWriteMsSum += wpSw.Elapsed.TotalMilliseconds;
+            _glWriteMsCount++;
+            if (wpSw.Elapsed.TotalMilliseconds > _glWriteMsMax) _glWriteMsMax = wpSw.Elapsed.TotalMilliseconds;
+        }
+    }
+}

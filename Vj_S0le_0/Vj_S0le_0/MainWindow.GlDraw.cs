@@ -39,6 +39,17 @@ namespace Vj_S0le_0;
 public partial class MainWindow
 {
     private long _lastFrameTimestamp = -1;
+    private double _updateMsSum;
+    private long _updateMsCount;
+    private double _perfRenderMsSum;
+    private long _perfRenderMsCount;
+    private double _perfRenderMsMax;
+    private double _doRenderMsSum;
+    private long _doRenderMsCount;
+    private double _tickGapSum;
+    private long _tickGapCount;
+    private long _lastTickMs;
+    private DateTimeOffset _perfLogAt = DateTimeOffset.MinValue;
 
     private void GlControl_OpenGLDraw(object sender, OpenGLRoutedEventArgs args)
     {
@@ -63,7 +74,11 @@ public partial class MainWindow
         SyncKinectVisualState();
         FeedLtcDemo(dt);
         FeedLocalAudio(dt);
+        var updateSw = System.Diagnostics.Stopwatch.StartNew();
         _modules.UpdateAll(dt);
+        updateSw.Stop();
+        _updateMsSum += updateSw.Elapsed.TotalMilliseconds;
+        _updateMsCount++;
         var renderSw = System.Diagnostics.Stopwatch.StartNew();
         _modules.RenderAll();
         renderSw.Stop();
@@ -71,6 +86,9 @@ public partial class MainWindow
         _renderMsSum += renderSw.Elapsed.TotalMilliseconds;
         _renderMsCount++;
         if (renderSw.Elapsed.TotalMilliseconds > _renderMsMax) _renderMsMax = renderSw.Elapsed.TotalMilliseconds;
+        _perfRenderMsSum += renderSw.Elapsed.TotalMilliseconds;
+        _perfRenderMsCount++;
+        if (renderSw.Elapsed.TotalMilliseconds > _perfRenderMsMax) _perfRenderMsMax = renderSw.Elapsed.TotalMilliseconds;
 
         if (report)
         {

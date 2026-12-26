@@ -91,6 +91,7 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 
 - Medir FPS, latência e alinhamento RGB↔depth do point cloud 3D estruturado com Kinect 1473 físico (pessoa em movimento, ~20 s de aquecimento), comparar A/B com `pointcloud-color` (2.5D) e confirmar que a auto-órbita dá leitura de volume sem custo perceptível; só considerar VBO streaming com perfil OpenGL próprio.
 - Repetir validação visual de `kinect:pointcloud3d-test`, `kinect:pointcloud3d` e `kinect:pointcloud3d-ir` na build atual; corrigir o modo 11 para usar de fato a textura IR (hoje `getInfraredFrame` é chamado, mas a cor cai no caminho monocromático por distância).
+- **Performance residual (2026-12-26, `[IA-devin]`):** após o present próprio + program-out off-thread, o teto medido é ~20-30 ticks/s com program-out 1080p ativo e ~25-31fps sem ele — o gargalo restante é o pipeline WPF/CPU de imaging (WriteableBitmap→textura→DWM), não o GL. Próximos saltos exigem interop GPU real (DXGI share / D3DImage / segundo contexto GL com `wglShareLists`) — hoje SharpGL.WPF não expõe nada disso. Alternativas cirúrgicas pendentes: (a) capturar o buffer `composition` do `MonitorFramesReady` só quando um consumidor existir (hoje é lido por ninguém — ~metade do custo `cap-mon` é desperdiçada); (b) avaliar feed program-out a 24fps se o console ainda pesar em máquinas mais fracas; (c) `VJ_PRESENT_MS` env override já permite A/B do present do preview sem rebuild.
 
 ### 2026-12-23 (noite) — `[IA-devin]` Áudio mudo: default do Windows virou loopback virtual
 

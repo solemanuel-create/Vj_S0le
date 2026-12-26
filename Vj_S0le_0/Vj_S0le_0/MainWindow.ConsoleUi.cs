@@ -10,6 +10,7 @@ using Color = System.Windows.Media.Color;
 using FontFamily = System.Windows.Media.FontFamily;
 using Orientation = System.Windows.Controls.Orientation;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using Vj_S0le_0.Project;
 using Vj_S0le_0.Render;
 using Vj_S0le_0.Scenes;
@@ -404,9 +405,26 @@ public partial class MainWindow
         RefreshLayerOverlays();
     }
 
+    // Preview monitor: WriteableBitmap persistente. Antes cada captura
+    // (~4Hz) alocava um byte[] top-down novo + BitmapSource.Create + Freeze —
+    // ~16MB de lixo por segundo só neste painel, pressão de GC constante.
+    // O buffer do renderer é bottom-up; o ScaleY=-1 do PreviewMonitorImage
+    // corrige a orientação sem cópia de flip.
+    private WriteableBitmap? _previewMonitorBitmap;
+    private int _previewMonitorW;
+    private int _previewMonitorH;
+
     private void OnMonitorFramesReady(byte[] preview, byte[] composition, int width, int height)
     {
-        PreviewMonitorImage.Source = CreateMonitorBitmap(preview, width, height);
+        if (width <= 0 || height <= 0 || preview.Length < width * height * 4) return;
+        if (_previewMonitorBitmap == null || _previewMonitorW != width || _previewMonitorH != height)
+        {
+            _previewMonitorBitmap = new WriteableBitmap(width, height, 96, 96, PixelFormats.Bgra32, null);
+            _previewMonitorW = width;
+            _previewMonitorH = height;
+            PreviewMonitorImage.Source = _previewMonitorBitmap;
+        }
+        _previewMonitorBitmap.WritePixels(new Int32Rect(0, 0, width, height), preview, width * 4, 0);
         if (width != _monitorFrameW || height != _monitorFrameH)
         {
             _monitorFrameW = width;

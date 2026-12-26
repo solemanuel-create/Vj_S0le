@@ -585,6 +585,13 @@ void main()
     private long LastCompositionFrame { get; set; }
     private long LastPreviewMirrorFrame { get; set; }
     private readonly Stopwatch _monitorCaptureClock = new();
+    // Program-out feed: PBO copy (~8MB) + WriteableBitmap.WritePixels do
+    // ProgramOutWindow rodam na UI thread a cada frame — a 60fps isso
+    // sozinho consumia ~45ms/frame medido ([PERF] cap-prog). 30fps de feed
+    // é o ponto doce: projeto padrão de projetores e o dobro do que o
+    // pipeline WPF/CPU sustenta liso; o GL interno segue a target_fps.
+    private readonly Stopwatch _programCaptureClock = new();
+    private const int ProgramCaptureIntervalMs = 33;
     private byte[]? _monitorPreviewBuffer;
     private byte[]? _monitorCompositionBuffer;
     // Piano monitor feed texture (160x120 analysis grey -> BGRA), drawn under
@@ -1168,6 +1175,48 @@ void main()
         }
     }
 
+    // ---- Per-pass render profiler (DEBUG telemetry, ~zero cost) ----
+    // render_ms media só o total; quando o frame está lento é preciso saber
+    // QUAL passe come o tempo (content draw, mirror, program present, PBO
+    // captures, thumbnails). TimePass acumula por nome; a janela de 10s é
+    // drenada por MainWindow no log [PERF].
+    private sealed class PassStat
+    {
+        public double Sum;
+        public long Count;
+        public double Max;
+        public void Add(double ms) { Sum += ms; Count++; if (ms > Max) Max = ms; }
+    }
+
+    private readonly Dictionary<string, PassStat> _passWindow = new(StringComparer.Ordinal);
+
+    private void TimePass(string name, Action a)
+    {
+        var t0 = Stopwatch.GetTimestamp();
+        try { a(); }
+        finally
+        {
+            var ms = (Stopwatch.GetTimestamp() - t0) * 1000.0 / Stopwatch.Frequency;
+            if (!_passWindow.TryGetValue(name, out var s)) _passWindow[name] = s = new PassStat();
+            s.Add(ms);
+        }
+    }
+
+    /// <summary>Drena as médias por passe desde a última chamada (log [PERF]).</summary>
+    public string ConsumePassStatsWindow()
+    {
+        var sb = new StringBuilder();
+        foreach (var kv in _passWindow)
+        {
+            if (sb.Length > 0) sb.Append(' ');
+            sb.Append(kv.Key).Append('=')
+              .Append((kv.Value.Sum / Math.Max(1, kv.Value.Count)).ToString("F1"))
+              .Append('/').Append(kv.Value.Max.ToString("F0"));
+        }
+        _passWindow.Clear();
+        return sb.ToString();
+    }
+
     public void Render()
     {
         try
@@ -1257,40 +1306,43 @@ void main()
                 _compositionFrameActive = compBound;
             }
 
-            if (wallCells != null)
+            TimePass("content", () =>
             {
-                RenderWall(gl, wallCells);
-            }
-            else if (advancedDraw)
-            {
-                if (remapPath)
+                if (wallCells != null)
                 {
-                    DrawUvRemappedOutput(gl, _advancedOutput!, _mapping!);
-                    _compositionFrameActive = true;
-                    // Back to backbuffer space for probes/overlays.
-                    ViewportWidth = _screenW;
-                    ViewportHeight = _screenH;
-                    gl.Viewport(0, 0, _screenW, _screenH);
-                    if (_probeMappingRequested) ProbeMapping(gl);
-                    if (_probeFrameRequested) ProbeFrame(gl);
-                    if (_probeGenRequested) ProbeGenerative(gl);
+                    RenderWall(gl, wallCells);
+                }
+                else if (advancedDraw)
+                {
+                    if (remapPath)
+                    {
+                        DrawUvRemappedOutput(gl, _advancedOutput!, _mapping!);
+                        _compositionFrameActive = true;
+                        // Back to backbuffer space for probes/overlays.
+                        ViewportWidth = _screenW;
+                        ViewportHeight = _screenH;
+                        gl.Viewport(0, 0, _screenW, _screenH);
+                        if (_probeMappingRequested) ProbeMapping(gl);
+                        if (_probeFrameRequested) ProbeFrame(gl);
+                        if (_probeGenRequested) ProbeGenerative(gl);
+                    }
+                    else
+                    {
+                        DrawAdvancedOutput(gl, _advancedOutput!, _mapping!);
+                        DrawProgramEffects(gl);
+                    }
+                }
+                else if (_mapping is { HasVisibleSurfaces: true } mappingLegacy)
+                {
+                    DrawMapping(gl, mappingLegacy);
+                    DrawProgramEffects(gl);
                 }
                 else
                 {
-                    DrawAdvancedOutput(gl, _advancedOutput!, _mapping!);
+                    DrawMedia(gl);
                     DrawProgramEffects(gl);
                 }
-            }
-            else if (_mapping is { HasVisibleSurfaces: true } mappingLegacy)
-            {
-                DrawMapping(gl, mappingLegacy);
-                DrawProgramEffects(gl);
-            }
-            else
-            {
-                DrawMedia(gl);
-                DrawProgramEffects(gl);
-            }
+            });
 
             if (compBound)
             {
@@ -1300,7 +1352,7 @@ void main()
                 // preview/monitor path then publishes program-res frames).
                 // While auditioning a non-active scene this renders that
                 // scene instead of mirroring (Arena on-deck semantics).
-                MirrorOrRenderPreview(gl);
+                TimePass("mirror", () => MirrorOrRenderPreview(gl));
                 ViewportWidth = _screenW;
                 ViewportHeight = _screenH;
                 gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, previousFbo);
@@ -1309,12 +1361,11 @@ void main()
                 gl.LoadIdentity();
                 gl.MatrixMode(OpenGL.GL_MODELVIEW);
                 gl.LoadIdentity();
-                DrawCompositionPresent(gl);
-                RenderProgramPresent(gl);
+                TimePass("present", () => { DrawCompositionPresent(gl); RenderProgramPresent(gl); });
                 // Operator-only overlays: drawn after the composition is
                 // presented/mirrored so they never leak into the recorded file
                 // or the PREVIEW/COMPOSITION monitors.
-                DrawDiagnosticOverlays(gl);
+                TimePass("overlays", () => DrawDiagnosticOverlays(gl));
             }
             else if (remapPath)
             {
@@ -1334,7 +1385,7 @@ void main()
                     ViewportWidth = _programW;
                     ViewportHeight = _programH;
                 }
-                MirrorOrRenderPreview(gl);
+                TimePass("mirror", () => MirrorOrRenderPreview(gl));
                 if (programOut)
                 {
                     ViewportWidth = _screenW;
@@ -1344,8 +1395,8 @@ void main()
                 // The UV-remap path also fills _compositionFbo — the program-out
                 // feed must be fed here too, otherwise the dedicated window
                 // freezes on black whenever remap is active.
-                RenderProgramPresent(gl);
-                DrawDiagnosticOverlays(gl);
+                TimePass("present", () => RenderProgramPresent(gl));
+                TimePass("overlays", () => DrawDiagnosticOverlays(gl));
             }
 
             // Safety: never leave the logical viewport scaled for
@@ -1366,8 +1417,8 @@ void main()
             // are legitimately dark, and produced false negatives.
             if (_probeGenRequested) ProbeGenerative(gl);
             gl.Flush();
-            CaptureMonitorFrames(gl);
-            CaptureProgramFrame(gl);
+            TimePass("cap-mon", () => CaptureMonitorFrames(gl));
+            TimePass("cap-prog", () => CaptureProgramFrame(gl));
             if (MeasureLatency)
             {
                 gl.Finish();
@@ -1376,11 +1427,14 @@ void main()
             }
             // Capture happens after the latency probe on purpose: the readback
             // stall must not be counted as GPU render time.
-            if (Recorder is { IsRecording: true } recorder) CaptureForRecording(gl, recorder);
-            if (NdiSender is { Enabled: true } ndiSender) CaptureForNdi(gl, ndiSender);
-            MaybeRenderSceneThumbnail(gl);
-            MaybeRenderEffectPreview(gl);
-            MaybeRenderShaderThumbnail(gl);
+            if (Recorder is { IsRecording: true } recorder) TimePass("cap-rec", () => CaptureForRecording(gl, recorder));
+            if (NdiSender is { Enabled: true } ndiSender) TimePass("cap-ndi", () => CaptureForNdi(gl, ndiSender));
+            TimePass("thumbs", () =>
+            {
+                MaybeRenderSceneThumbnail(gl);
+                MaybeRenderEffectPreview(gl);
+                MaybeRenderShaderThumbnail(gl);
+            });
             _compositionFrameActive = false;
             if (Health == ModuleHealth.Degraded) Health = ModuleHealth.Healthy;
         }

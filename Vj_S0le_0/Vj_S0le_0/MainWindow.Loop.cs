@@ -126,26 +126,89 @@ public partial class MainWindow
         }
     }
 
+    // Timer-driven render: CompositionTarget.Rendering only fires when DWM
+    // actually composes this window — a fully occluded/minimized console (or
+    // a flaky second display) throttles it to ~4 fps and kills the program
+    // feed with it. A DispatcherTimer keeps ticking regardless, so the show
+    // output stays alive even when the operator window is hidden. The
+    // target_fps cap inside OpenGLDraw paces the real renders.
+    // Priority Render (não Normal): cada WritePixels dos presents
+    // (preview GL ~30Hz, program-out ~30Hz, monitor 4Hz) invalida bitmap e
+    // o WPF posta callbacks de render NA MESMA prioridade — com Normal o
+    // timer competia e media ~13-17 ticks/s com a UI thread "ociosa"
+    // (medido via dotnet-stack: stacks sempre em GetMessage ou no nosso
+    // próprio Render). Render é a prioridade que o WPF usa para o próprio
+    // loop de composição — o tick passa na frente dos callbacks.
+    private readonly DispatcherTimer _renderTimer = new(DispatcherPriority.Render)
+    { Interval = TimeSpan.FromMilliseconds(16) };
+
     private void StartRenderLoop()
     {
         if (_renderLoopActive) return;
-        CompositionTarget.Rendering += OnCompositionTargetRendering;
+        _renderTimer.Tick += OnRenderTimerTick;
+        _renderTimer.Start();
         _renderLoopActive = true;
-        _logger?.Info("Render loop: CompositionTarget.Rendering + OpenGLControl.DoRender (Manual)");
+        _logger?.Info("Render loop: DispatcherTimer -> RenderGlFrame (Manual, WriteableBitmap present)");
     }
 
     private void StopRenderLoop()
     {
         if (!_renderLoopActive) return;
-        CompositionTarget.Rendering -= OnCompositionTargetRendering;
+        _renderTimer.Stop();
+        _renderTimer.Tick -= OnRenderTimerTick;
         _renderLoopActive = false;
     }
 
-    private void OnCompositionTargetRendering(object? sender, EventArgs e)
+    // Interval ~= frame interval: every RenderGlFrame pays a full-frame
+    // GPU->CPU ReadPixels + WritePixels, so ticking faster than the target
+    // fps would burn bandwidth/CPU for frames the cap discards anyway.
+    // Re-read each tick so a project settings change takes effect without
+    // a restart.
+    private void OnRenderTimerTick(object? sender, EventArgs e)
     {
         if (!_initialized || _modules == null) return;
-        // Drives SharpGL manual render; this will raise OpenGLDraw.
-        GlControl.DoRender();
+        var targetFps = _project?.Current.Settings.TargetFps ?? 0;
+        var fps = targetFps > 0 ? Math.Clamp(targetFps, 30, 120) : 60;
+        var intervalMs = 1000.0 / fps;
+        if (Math.Abs(_renderTimer.Interval.TotalMilliseconds - intervalMs) > 0.5)
+            _renderTimer.Interval = TimeSpan.FromMilliseconds(intervalMs);
+        var doRenderSw = System.Diagnostics.Stopwatch.StartNew();
+        RenderGlFrame();
+        doRenderSw.Stop();
+        _doRenderMsSum += doRenderSw.Elapsed.TotalMilliseconds;
+        _doRenderMsCount++;
+        // Gap tick-a-tick: período real do dispatcher vs trabalho medido —
+        // a diferença é tempo "invisível" (callbacks WPF, GC, waits nativos).
+        var tickNow = Environment.TickCount64;
+        if (_lastTickMs != 0)
+        {
+            _tickGapSum += tickNow - _lastTickMs;
+            _tickGapCount++;
+        }
+        _lastTickMs = tickNow;
+        var now = DateTimeOffset.UtcNow;
+        if (_perfLogAt == DateTimeOffset.MinValue) _perfLogAt = now;
+        if ((now - _perfLogAt).TotalSeconds >= 10)
+        {
+            var secs = (now - _perfLogAt).TotalSeconds;
+            _logger?.Debug(
+                $"[PERF] update_ms {(_updateMsCount > 0 ? _updateMsSum / _updateMsCount : 0):F1}" +
+                $" render_ms {(_perfRenderMsCount > 0 ? _perfRenderMsSum / _perfRenderMsCount : 0):F1}/{_perfRenderMsMax:F0}" +
+                $" doderender_ms {(_doRenderMsCount > 0 ? _doRenderMsSum / _doRenderMsCount : 0):F1}" +
+                $" read_px {(_glReadMsCount > 0 ? _glReadMsSum / _glReadMsCount : 0):F1}/{_glReadMsMax:F0}" +
+                $" write_px {(_glWriteMsCount > 0 ? _glWriteMsSum / _glWriteMsCount : 0):F1}/{_glWriteMsMax:F0}" +
+                $" frames {_doRenderMsCount} in {secs:F0}s" +
+                $" tick_ms {(_tickGapCount > 0 ? _tickGapSum / _tickGapCount : 0):F0}" +
+                $" heap_mb {(GC.GetTotalMemory(false) / 1048576)}" +
+                $" | passes {_render?.ConsumePassStatsWindow()}");
+            _updateMsSum = 0; _updateMsCount = 0;
+            _perfRenderMsSum = 0; _perfRenderMsCount = 0; _perfRenderMsMax = 0;
+            _doRenderMsSum = 0; _doRenderMsCount = 0;
+            _glReadMsSum = 0; _glReadMsCount = 0; _glReadMsMax = 0;
+            _glWriteMsSum = 0; _glWriteMsCount = 0; _glWriteMsMax = 0;
+            _tickGapSum = 0; _tickGapCount = 0; _lastTickMs = 0;
+            _perfLogAt = now;
+        }
     }
 
     // ---- // AUDIO strip: LOW/MID/HIGH/RMS meters from AudioModule bands ----

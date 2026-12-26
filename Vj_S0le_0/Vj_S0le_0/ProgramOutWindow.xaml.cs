@@ -11,17 +11,34 @@ namespace Vj_S0le_0;
 /// borderless, topmost, fullscreen window on the chosen display that shows
 /// ONLY the final composition — no chrome, no cursor, no taskbar entry.
 /// Frames arrive as bottom-up BGRA read back from the composition FBO by
-/// <see cref="Render.RenderModule"/> and are presented through a
-/// WriteableBitmap (the WPF-side equivalent of the GL present; true GPU
-/// texture sharing across GL contexts is not available under SharpGL/WPF).
+/// <see cref="Render.RenderModule"/>. O WritePixels do WriteableBitmap 1080p
+/// custa ~15-30ms (TryLock + memcpy + re-upload da textura inteira) — na UI
+/// thread isso derrubava o frame rate para ~8fps medido ([PERF] cap-prog
+/// ~36-50ms/chamada). Por isso SetFrame só faz um Array.Copy para um slot
+/// latest-wins e sinaliza a thread apresentadora dedicada, que faz o
+/// WritePixels fora da render thread. WriteableBitmap suporta escrita
+/// cross-thread por design (é o caso de uso do TryLock interno).
 /// </summary>
 public partial class ProgramOutWindow : Window
 {
+    // Só a thread apresentadora toca nestes campos (criação marshalada para
+    // a UI thread uma vez por troca de resolução — WriteableBitmap é
+    // DispatcherObject e precisa nascer no dispatcher certo; WritePixels em
+    // si é thread-safe por design, é o uso documentado do TryLock interno).
     private WriteableBitmap? _bitmap;
     private int _bitmapW;
     private int _bitmapH;
-    private byte[] _flipBuffer = Array.Empty<byte>();
     private bool _closedByOwner;
+
+    // ---- apresentador dedicado (latest-wins + pool de buffers) ----
+    private readonly object _frameGate = new();
+    private readonly Queue<byte[]> _framePool = new();
+    private byte[]? _pendingFrame;
+    private int _pendingW;
+    private int _pendingH;
+    private readonly ManualResetEventSlim _frameReady = new(false);
+    private Thread? _presenterThread;
+    private volatile bool _presenterStop;
 
     /// <summary>Raised when the window is closed by the OS/user — the owner
     /// uses it to disable program output cleanly.</summary>
@@ -49,6 +66,12 @@ public partial class ProgramOutWindow : Window
     public ProgramOutWindow()
     {
         InitializeComponent();
+        _presenterThread = new Thread(PresenterLoop)
+        {
+            IsBackground = true,
+            Name = "ProgramOut-Presenter"
+        };
+        _presenterThread.Start();
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -113,25 +136,79 @@ public partial class ProgramOutWindow : Window
         }
     }
 
-    /// <summary>Feed one composition frame (bottom-up BGRA, reused buffer —
-    /// copied synchronously here).</summary>
+    /// <summary>Feed one composition frame (bottom-up BGRA, reused buffer).
+    /// Chamado na render thread: só copia para o slot pending (latest-wins —
+    /// frame intermediário é descartado se o apresentador estiver ocupado) e
+    /// sinaliza. O flip vertical saiu do caminho CPU: o ScaleY=-1 do
+    /// FrameImage corrige a ordem bottom-up do GL, igual ao preview GL e ao
+    /// monitor PREVIEW.</summary>
     public void SetFrame(byte[] bottomUpBgra, int width, int height)
     {
-        if (bottomUpBgra.Length < width * height * 4) return;
-        if (_bitmap == null || _bitmapW != width || _bitmapH != height)
+        var len = width * height * 4;
+        if (bottomUpBgra.Length < len) return;
+        byte[] slot;
+        lock (_frameGate)
         {
-            _bitmap = new WriteableBitmap(width, height, 96, 96, PixelFormats.Bgra32, null);
-            _bitmapW = width;
-            _bitmapH = height;
-            FrameImage.Source = _bitmap;
+            if (_pendingFrame == null || _pendingFrame.Length != len)
+            {
+                // Reusa buffer devolvido pelo apresentador; pool limitado a
+                // 3 (~24MB em 1080p) para não virar pressão de GC.
+                _pendingFrame = _framePool.Count > 0 ? _framePool.Dequeue() : new byte[len];
+                if (_pendingFrame.Length != len) _pendingFrame = new byte[len];
+            }
+            slot = _pendingFrame;
+            _pendingW = width;
+            _pendingH = height;
         }
+        Buffer.BlockCopy(bottomUpBgra, 0, slot, 0, len);
+        _frameReady.Set();
+    }
 
-        var stride = width * 4;
-        var needed = stride * height;
-        if (_flipBuffer.Length != needed) _flipBuffer = new byte[needed];
-        for (var y = 0; y < height; y++)
-            Buffer.BlockCopy(bottomUpBgra, (height - 1 - y) * stride, _flipBuffer, y * stride, stride);
-        _bitmap!.WritePixels(new Int32Rect(0, 0, width, height), _flipBuffer, stride, 0);
+    /// <summary>Loop da thread apresentadora: drena o slot pending e faz o
+    /// WritePixels fora da UI thread. Latest-wins: se vários frames chegarem
+    /// antes do WritePixels anterior terminar, só o mais novo é apresentado.</summary>
+    private void PresenterLoop()
+    {
+        while (!_presenterStop)
+        {
+            _frameReady.Wait();
+            if (_presenterStop) break;
+            byte[] frame;
+            int w, h;
+            lock (_frameGate)
+            {
+                if (_pendingFrame == null) { _frameReady.Reset(); continue; }
+                frame = _pendingFrame;
+                w = _pendingW;
+                h = _pendingH;
+                _pendingFrame = null;
+            }
+            try
+            {
+                EnsureBitmap(w, h);
+                _bitmap!.WritePixels(new Int32Rect(0, 0, w, h), frame, w * 4, 0);
+            }
+            catch { /* janela fechando/contexto GL em teardown */ }
+            lock (_frameGate)
+            {
+                if (_framePool.Count < 3) _framePool.Enqueue(frame);
+            }
+        }
+    }
+
+    private void EnsureBitmap(int w, int h)
+    {
+        if (_bitmap != null && _bitmapW == w && _bitmapH == h) return;
+        var img = FrameImage;
+        var bmp = (WriteableBitmap)img.Dispatcher.Invoke(() =>
+        {
+            var b = new WriteableBitmap(w, h, 96, 96, PixelFormats.Bgra32, null);
+            img.Source = b;
+            return b;
+        });
+        _bitmap = bmp;
+        _bitmapW = w;
+        _bitmapH = h;
     }
 
     private void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
@@ -144,6 +221,9 @@ public partial class ProgramOutWindow : Window
     public void CloseFromOwner()
     {
         _closedByOwner = true;
+        _presenterStop = true;
+        _frameReady.Set();
+        try { _presenterThread?.Join(500); } catch { }
         Close();
     }
 

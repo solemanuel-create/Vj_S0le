@@ -188,18 +188,6 @@ public partial class MainWindow
         e.Handled = true;
     }
 
-    private static BitmapSource CreateMonitorBitmap(byte[] bottomUpBgra, int width, int height)
-    {
-        var stride = width * 4;
-        var topDown = new byte[bottomUpBgra.Length];
-        for (var y = 0; y < height; y++)
-            Buffer.BlockCopy(bottomUpBgra, (height - 1 - y) * stride, topDown, y * stride, stride);
-
-        var bitmap = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgra32, null, topDown, stride);
-        bitmap.Freeze();
-        return bitmap;
-    }
-
     /// <summary>
     /// Resolume-style console screen: when wall.ConsoleScreen is set, the
     /// chrome (top bar, scene/inspector columns, strips, footer) is confined

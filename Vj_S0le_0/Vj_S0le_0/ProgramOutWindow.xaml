@@ -6,5 +6,10 @@
         ShowInTaskbar="False" ShowActivated="False" Focusable="True"
         Background="Black" Cursor="None"
         Closing="Window_Closing">
-    <Image x:Name="FrameImage" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+    <Image x:Name="FrameImage" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"
+           RenderTransformOrigin="0,0.5">
+        <Image.RenderTransform>
+            <ScaleTransform ScaleY="-1"/>
+        </Image.RenderTransform>
+    </Image>
 </Window>

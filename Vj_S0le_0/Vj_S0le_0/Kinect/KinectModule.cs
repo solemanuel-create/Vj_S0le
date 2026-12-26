@@ -24,6 +24,8 @@ public sealed class KinectModule : IModule
     private readonly ILogger _logger;
     private readonly KinectProbe _access;
     private DateTimeOffset _lastAttempt = DateTimeOffset.MinValue;
+    private double _retryDelaySec = 5;
+    private DateTimeOffset _probeDeadline = DateTimeOffset.MinValue;
     private bool _suspendedForVisual;
     private bool _suspendedForUsb;
 
@@ -56,6 +58,8 @@ public sealed class KinectModule : IModule
         {
             LastError = null;
             _lastAttempt = DateTimeOffset.MinValue;
+            _retryDelaySec = 5;
+            _probeDeadline = DateTimeOffset.MinValue;
             _logger.Info("[Kinect] module enabled — bridge start on next update");
         }
         else
@@ -120,6 +124,8 @@ public sealed class KinectModule : IModule
         _suspendedForVisual = false;
         LastError = null;
         _lastAttempt = DateTimeOffset.MinValue;
+        _retryDelaySec = 5;
+        _probeDeadline = DateTimeOffset.MinValue;
         _logger.Info("[Kinect] skeleton bridge resume requested");
     }
 
@@ -144,6 +150,8 @@ public sealed class KinectModule : IModule
         {
             _suspendedForUsb = false;
             _lastAttempt = DateTimeOffset.MinValue;
+            _retryDelaySec = 5;
+            _probeDeadline = DateTimeOffset.MinValue;
             _logger.Info("[Kinect] skeleton resume (USB livre)");
         }
         if (_suspendedForVisual) return;
@@ -157,6 +165,8 @@ public sealed class KinectModule : IModule
             // "ready" means the SDK drives the sensor, not that a body exists.
             Health = ModuleHealth.Healthy;
             LastError = _access.Error;
+            _retryDelaySec = 5;
+            _probeDeadline = DateTimeOffset.MinValue;
             return;
         }
 
@@ -169,19 +179,33 @@ public sealed class KinectModule : IModule
 
     /// <summary>
     /// Starts the bridge with a backoff so a missing Kinect costs nothing and a
-    /// replugged one comes back without restarting the app.
+    /// replugged one comes back without restarting the app. Backoff adaptativo:
+    /// spawn que morre em <3s sem ficar Ready = hardware ausente
+    /// (NuiInitialize falha rápido) — o intervalo dobra até 60s. Antes era
+    /// retry fixo de 5s: Process.Start na UI thread a cada 5s para sempre,
+    /// ~700 spawns/hora e hitch periódico perceptível nos comandos.
     /// </summary>
     private void TryStart()
     {
-        if ((DateTimeOffset.UtcNow - _lastAttempt).TotalSeconds < 5) return;
-        _lastAttempt = DateTimeOffset.UtcNow;
+        var now = DateTimeOffset.UtcNow;
+        if (_probeDeadline != DateTimeOffset.MinValue && now > _probeDeadline)
+        {
+            _probeDeadline = DateTimeOffset.MinValue;
+            if (!_access.Ready && !_access.ProcessRunning)
+                _retryDelaySec = Math.Min(_retryDelaySec * 2, 60);
+        }
+        if ((now - _lastAttempt).TotalSeconds < _retryDelaySec) return;
+        _lastAttempt = now;
 
         var error = _access.Start();
         if (error != null)
         {
+            _retryDelaySec = Math.Min(_retryDelaySec * 2, 60);
             Health = ModuleHealth.Degraded;
             LastError = error;
+            return;
         }
+        _probeDeadline = now.AddSeconds(3);
     }
 
     public void Shutdown()

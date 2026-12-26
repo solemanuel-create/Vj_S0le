@@ -614,7 +614,12 @@
                             </StackPanel>
                             <Border Grid.Row="2" Margin="0,5" Background="#331F2B38" BorderBrush="#334455" BorderThickness="1">
                                 <Grid>
-                                    <Image x:Name="PreviewMonitorImage" Stretch="UniformToFill" Opacity="0.86" IsHitTestVisible="False"/>
+                                    <Image x:Name="PreviewMonitorImage" Stretch="UniformToFill" Opacity="0.86" IsHitTestVisible="False"
+                                           RenderTransformOrigin="0,0.5">
+                                        <Image.RenderTransform>
+                                            <ScaleTransform ScaleY="-1"/>
+                                        </Image.RenderTransform>
+                                    </Image>
                                     <TextBlock Text="CENA EM AUDIÇÃO" Style="{StaticResource Mono}" FontSize="12" Foreground="{StaticResource Muted}"
                                                HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                     <Border Width="18" Height="18" HorizontalAlignment="Left" VerticalAlignment="Top" BorderBrush="{StaticResource Acc}" BorderThickness="1,0,0,1"/>
@@ -639,6 +644,19 @@
                                               RenderContextType="FBO"
                                               RenderTrigger="Manual"
                                               DrawFPS="False"/>
+                            <!-- Present próprio: substitui o tail do SharpGL
+                                 DoRender (HBitmapToBitmapSource + GC.Collect()
+                                 por frame + FormatConvertedBitmap novo). O
+                                 WriteableBitmap é reutilizado e recebe o
+                                 ReadPixels direto do FBO do provider. O flip
+                                 ScaleY=-1 compensa a ordem bottom-up do GL,
+                                 igual ao transform que o SharpGL aplicava. -->
+                            <Image x:Name="GlPresentImage" Stretch="Uniform" IsHitTestVisible="False"
+                                   RenderTransformOrigin="0,0.5">
+                                <Image.RenderTransform>
+                                    <ScaleTransform ScaleY="-1"/>
+                                </Image.RenderTransform>
+                            </Image>
                             <Grid x:Name="ChromeVf" IsHitTestVisible="False">
                                 <Border x:Name="VfTl" Width="14" Height="14" HorizontalAlignment="Left" VerticalAlignment="Top"
                                         Margin="10,8,0,0" BorderBrush="{StaticResource Acc}" BorderThickness="1,0,0,1"/>

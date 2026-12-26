@@ -318,6 +318,9 @@ public sealed partial class RenderModule
         var w = _programPresentW;
         var h = _programPresentH;
         if (w <= 0 || h <= 0) return;
+        if (_programCaptureClock.IsRunning && _programCaptureClock.ElapsedMilliseconds < ProgramCaptureIntervalMs)
+            return;
+        _programCaptureClock.Restart();
         var size = checked(w * h * 4);
         if (_programBuffer == null || _programBuffer.Length != size)
             _programBuffer = new byte[size];
