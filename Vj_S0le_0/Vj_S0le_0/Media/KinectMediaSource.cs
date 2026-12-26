@@ -21,7 +21,7 @@ namespace Vj_S0le_0.Media;
 /// microphone array as 16kHz mono PCM16 (KFB1 mode=8 packets) — feeds the
 /// audio bus via PcmReady so bands/onsets/shader uniforms react to it.
 /// </summary>
-public sealed class KinectMediaSource : IMediaSource
+public sealed class KinectMediaSource : IMediaSource, IPointCloudSource
 {
     private readonly ILogger _logger;
     private readonly object _frameGate = new();

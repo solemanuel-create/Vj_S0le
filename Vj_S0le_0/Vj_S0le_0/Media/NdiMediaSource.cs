@@ -14,7 +14,7 @@ namespace Vj_S0le_0.Media;
 /// Uri form: "ndi://&lt;source name&gt;" (the "MACHINE (SOURCE)" string the
 /// finder reports) or "ndi://auto" for the first discovered source.
 /// </summary>
-public sealed class NdiMediaSource : IMediaSource
+public sealed class NdiMediaSource : IMediaSource, IPointCloudSource
 {
     private const int SourceWaitMs = 1000;
     private const int SourceDiscoveryTimeoutMs = 15000;
@@ -39,11 +39,40 @@ public sealed class NdiMediaSource : IMediaSource
     private string? _connectedName;
     private int _unsupportedFourCC;
 
+    // :pointcloud mode — BGRA frames are also synthesized into the KFB1
+    // point-record layout (luminance-as-depth) for the GPU point renderer.
+    private readonly bool _pointCloud;
+    private byte[]? _pointVerts;
+    private int _pointCount;
+    private byte[]? _pcBuf;
+    private byte[]? _pcSpare;
+
     public NdiMediaSource(string id, string uri, ILogger logger)
     {
         Id = id;
         Uri = uri;
         _logger = logger;
+        var rest = uri.StartsWith("ndi://", StringComparison.OrdinalIgnoreCase)
+            ? uri.Substring(6)
+            : uri.StartsWith("ndi:", StringComparison.OrdinalIgnoreCase) ? uri.Substring(4) : uri;
+        _pointCloud = rest.EndsWith(":pointcloud", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>True when the URI requested the synthesized point-cloud
+    /// output (ndi://...:pointcloud).</summary>
+    public bool IsPointCloud => _pointCloud;
+
+    /// <summary>Latest synthesized point records (u32 count + 16B records),
+    /// same wire layout as the Kinect GPU point-cloud path.</summary>
+    public bool TryGetPointCloudFrame(out byte[]? buffer, out int count)
+    {
+        lock (_frameGate)
+        {
+            buffer = _pointVerts;
+            count = _pointCount;
+            return buffer != null && count > 0
+                && buffer.Length >= PointCloudSynth.HeaderSize + count * PointCloudSynth.RecordSize;
+        }
     }
 
     public string Id { get; }
@@ -75,7 +104,9 @@ public sealed class NdiMediaSource : IMediaSource
             var rest = Uri.StartsWith("ndi://", StringComparison.OrdinalIgnoreCase)
                 ? Uri.Substring(6)
                 : Uri.StartsWith("ndi:", StringComparison.OrdinalIgnoreCase) ? Uri.Substring(4) : Uri;
-            if (string.IsNullOrWhiteSpace(rest) || rest.Equals("auto", StringComparison.OrdinalIgnoreCase)) return "";
+            if (rest.Length == 0 || rest.Equals("auto", StringComparison.OrdinalIgnoreCase)) return "";
+            if (rest.EndsWith(":pointcloud", StringComparison.OrdinalIgnoreCase))
+                rest = rest.Substring(0, rest.Length - ":pointcloud".Length);
             try { return System.Uri.UnescapeDataString(rest); }
             catch { return rest; }
         }
@@ -291,6 +322,19 @@ public sealed class NdiMediaSource : IMediaSource
             _h = h;
             _newFrame = true;
             _framesReceived++;
+            if (_pointCloud)
+            {
+                if (_pcBuf == null || _pcBuf.Length < PointCloudSynth.BufferSize)
+                {
+                    _pcBuf = new byte[PointCloudSynth.BufferSize];
+                    _pcSpare = new byte[PointCloudSynth.BufferSize];
+                }
+                // _latest is the just-published frame (post-swap).
+                PointCloudSynth.Fill(_pcSpare!, _latest!, w, h);
+                (_pcBuf, _pcSpare) = (_pcSpare, _pcBuf);
+                _pointVerts = _pcBuf;
+                _pointCount = PointCloudSynth.PointCount;
+            }
         }
     }
 

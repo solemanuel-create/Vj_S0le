@@ -45,6 +45,23 @@ public partial class MainWindow
     // one click, which is also the only way to tell which camera is live.
     private bool _cameraListBusy;
 
+    // Session-level pick mode: when ON, UseCamera/UseNdiSource append the
+    // ":pointcloud" suffix so the next clicked source renders as a GPU
+    // point cloud (luminance-as-depth) instead of a video texture.
+    private bool _pointCloudPick;
+
+    private void PointCloudPick_Click(object sender, RoutedEventArgs e)
+    {
+        _pointCloudPick = !_pointCloudPick;
+        if (PointCloudPickBtn != null)
+            PointCloudPickBtn.Content = _pointCloudPick
+                ? "◆ nuvem de pontos: ON"
+                : "◆ nuvem de pontos: OFF";
+        StatusText.Text = _pointCloudPick
+            ? "Status: próxima câmera/NDI entra como NUVEM DE PONTOS"
+            : "Status: fontes entram como vídeo normal";
+    }
+
     private async void CameraRefresh_Click(object sender, RoutedEventArgs e)
     {
         await RefreshCameraListAsync();
@@ -180,7 +197,7 @@ public partial class MainWindow
             _webcamUri = "webcam:" + name;
             _scenes.EnsureScenes(1);
             var scene = _project.Current.Scenes[_scenes.ActiveSceneIndex];
-            var uri = "webcam:" + name;
+            var uri = _pointCloudPick ? "webcam:" + name + ":pointcloud" : "webcam:" + name;
             var existing = scene.Layers.FindIndex(
                 l => string.Equals(l.MediaUri, uri, StringComparison.OrdinalIgnoreCase));
             if (existing >= 0)

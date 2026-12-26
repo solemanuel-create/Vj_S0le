@@ -77,7 +77,7 @@ void main()
     float high = clamp(u_audio_high, 0.0, 1.0);
     float beat = clamp(u_beat, 0.0, 1.0);
     float level = clamp(u_level, 0.0, 1.0);
-    float centroid = clamp(u_centroid, 0.0, 1.0);
+    float cent = clamp(u_centroid, 0.0, 1.0);
     // Community pattern (uisato TD presets / Derivative tutorial): the whole
     // cloud breathes with the program level — silent = calm statue, loud =
     // agitation. Bands shape the motion, level gates its amplitude.
@@ -92,8 +92,8 @@ void main()
          * (0.002 + low * 0.010 + beat * 0.014) * chaos;
     // Bright transients (centroid high) tighten the ripple frequency —
     // guitar harmonics shimmer instead of just swelling.
-    float shimmer = sin(p.y * 60.0 - u_time * (3.0 + centroid * 4.0) + p.z * 9.0)
-                  * centroid * level * 0.006;
+    float shimmer = sin(p.y * 60.0 - u_time * (3.0 + cent * 4.0) + p.z * 9.0)
+                  * cent * level * 0.006;
     p.z += shimmer;
     // Downbeat swell: a slow breath locked to the bar phase (0 at the beat)
     // — strummed guitar patterns push the whole cloud forward/back gently.
@@ -152,12 +152,12 @@ void main()
     float t = clamp((vDepth - u_near) / max(u_far - u_near, 0.01), 0.0, 1.0);
     float fade = mix(1.0, 0.42, t);               // far points sink into haze
     float level = clamp(u_level, 0.0, 1.0);
-    float centroid = clamp(u_centroid, 0.0, 1.0);
+    float cent = clamp(u_centroid, 0.0, 1.0);
     float energy = clamp(u_audio_high * 0.18 + u_beat * 0.28 + level * 0.16, 0.0, 0.55);
     // Centroid hue drift: dark/low material stays in the captured hue,
     // bright harmonic content (guitar leads, cymbals) warms toward gold.
     vec3 warm = vec3(1.0, 0.82, 0.45);
-    vec3 col = mix(vColor.rgb, warm, centroid * level * 0.22);
+    vec3 col = mix(vColor.rgb, warm, cent * level * 0.22);
     // rgb carries per-point color (RGB mode) or mono luminance (depth/IR).
     gl_FragColor = vec4(col * (1.0 + energy), a * fade * u_alpha);
 }";
@@ -234,10 +234,12 @@ void main()
     /// <summary>Draw the latest GPU point buffer inside the layer quad.
     /// Client-side vertex/color arrays feed gl_Vertex/gl_Color directly.
     /// Also draws a lightweight wire grid over the fixed 320x240 depth grid
-    /// so the cloud reads as a 3D surface (\"linhas que unem os pontos\").</summary>
-    private void DrawKinectPointCloud(OpenGL gl, KinectMediaSource src, float alpha, LayerData? data)
+    /// so the cloud reads as a 3D surface (\"linhas que unem os pontos\").
+    /// Source-agnostic: works for the Kinect depth pipeline and for 2D
+    /// sources (webcam:/ndi://) synthesizing points via PointCloudSynth.</summary>
+    private void DrawKinectPointCloud(OpenGL gl, IMediaSource src, IPointCloudSource pcs, float alpha, LayerData? data)
     {
-        if (!src.TryGetPointCloudFrame(out var verts, out var count) || verts == null) return;
+        if (!pcs.TryGetPointCloudFrame(out var verts, out var count) || verts == null) return;
         if (!TryBuildPointCloudProgram(gl)) return;
 
         var srcW = src.Width > 0 ? src.Width : 640;

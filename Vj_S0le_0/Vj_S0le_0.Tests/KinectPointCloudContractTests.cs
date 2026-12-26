@@ -167,7 +167,7 @@ public class KinectPointCloudContractTests
         Assert.Contains("_audio.BeatPhase", cs);
         Assert.Contains("p.x += wave * grain", cs);
         Assert.Contains("KinectMediaSource.PointRecordOffset", cs);
-        Assert.Contains("src.TryGetPointCloudFrame", cs);
+        Assert.Contains("pcs.TryGetPointCloudFrame", cs);
         Assert.Contains("DrawPointCloudWireGrid", cs);
         Assert.Contains("GL_LINES", cs);
         Assert.Contains("u_sprite", cs);
@@ -182,8 +182,57 @@ public class KinectPointCloudContractTests
     public void DrawLayer_RoutesPointCloudSources()
     {
         var cs = ReadRepo(Path.Combine("Vj_S0le_0", "Render", "RenderModule.MediaDraw.cs"));
-        Assert.Contains("ksrc.IsPointCloud", cs);
-        Assert.Contains("DrawKinectPointCloud(gl, ksrc, alpha, data)", cs);
+        Assert.Contains("pcs.IsPointCloud", cs);
+        Assert.Contains("DrawKinectPointCloud(gl, src, pcs, alpha, data)", cs);
+    }
+
+    // ---------- 2D sources (webcam/NDI) synthesize point clouds ----------
+
+    [Fact]
+    public void PointCloudSynth_EmitsKfb1Layout()
+    {
+        var synth = ReadRepo(Path.Combine("Vj_S0le_0", "Media", "PointCloudSynth.cs"));
+        Assert.Contains("GridW = 320", synth);
+        Assert.Contains("GridH = 240", synth);
+        Assert.Contains("RecordSize = 16", synth);
+        Assert.Contains("HeaderSize = 4", synth);
+        // Depth-from-luma must stay inside the renderer's near/far window.
+        Assert.Contains("ZNear = 0.85f", synth);
+        Assert.Contains("ZFar = 4.40f", synth);
+        Assert.Contains("WriteF32", synth);
+    }
+
+    [Fact]
+    public void Webcam_ParsesPointcloudSuffix_AndStripsDeviceSpec()
+    {
+        var cs = ReadRepo(Path.Combine("Vj_S0le_0", "Media", "WebcamMediaSource.cs"));
+        Assert.Contains(":pointcloud", cs);
+        Assert.Contains("_deviceSpec", cs);
+        Assert.Contains("PointCloudSynth.Fill", cs);
+        Assert.Contains("IPointCloudSource", cs);
+        Assert.Contains("TryGetPointCloudFrame", cs);
+    }
+
+    [Fact]
+    public void Ndi_ParsesPointcloudSuffix_AndStripsWantedName()
+    {
+        var cs = ReadRepo(Path.Combine("Vj_S0le_0", "Media", "NdiMediaSource.cs"));
+        Assert.Contains(":pointcloud", cs);
+        Assert.Contains("PointCloudSynth.Fill", cs);
+        Assert.Contains("IPointCloudSource", cs);
+        Assert.Contains("TryGetPointCloudFrame", cs);
+    }
+
+    [Fact]
+    public void Ui_HasPointCloudPickToggle_ForWebcamAndNdi()
+    {
+        var xaml = ReadRepo(Path.Combine("Vj_S0le_0", "MainWindow.xaml"));
+        Assert.Contains("PointCloudPickBtn", xaml);
+        var cam = ReadRepo(Path.Combine("Vj_S0le_0", "MainWindow.Camera.cs"));
+        Assert.Contains("_pointCloudPick", cam);
+        Assert.Contains(":pointcloud", cam);
+        var ndi = ReadRepo(Path.Combine("Vj_S0le_0", "MainWindow.Ndi.cs"));
+        Assert.Contains(":pointcloud", ndi);
     }
 
     // ---------- UI exposes both modes ----------

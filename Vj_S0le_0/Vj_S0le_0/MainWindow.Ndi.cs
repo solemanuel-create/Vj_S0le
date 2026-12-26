@@ -104,7 +104,7 @@ public partial class MainWindow
         {
             _scenes.EnsureScenes(1);
             var scene = _project.Current.Scenes[_scenes.ActiveSceneIndex];
-            var uri = "ndi://" + Uri.EscapeDataString(name);
+            var uri = "ndi://" + Uri.EscapeDataString(name) + (_pointCloudPick ? ":pointcloud" : "");
             var existing = scene.Layers.FindIndex(
                 l => string.Equals(l.MediaUri, uri, StringComparison.OrdinalIgnoreCase));
             if (existing >= 0)

@@ -43,6 +43,18 @@ public interface IMediaSource : IDisposable
 }
 
 /// <summary>
+/// Optional path for sources that publish GPU point-cloud frames in the
+/// KFB1 16-byte record layout (u32 count + f32 xyz + u8 rgba per point).
+/// Implemented by kinect:pointcloud3d* (real depth) and by 2D sources in
+/// :pointcloud mode (webcam:/ndi:// — luminance-as-depth synthesis).
+/// </summary>
+public interface IPointCloudSource
+{
+    bool IsPointCloud { get; }
+    bool TryGetPointCloudFrame(out byte[]? buffer, out int count);
+}
+
+/// <summary>
 /// Optional path for sources that can hand out NV12 planes so the renderer
 /// can convert color on the GPU instead of the CPU.
 /// </summary>

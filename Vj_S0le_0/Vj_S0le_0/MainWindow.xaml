@@ -1227,6 +1227,9 @@
                                 </ScrollViewer>
                                 <Button x:Name="CameraRefreshBtn" Content="⟳  procurar cameras" Margin="0,6,0,0"
                                         Style="{StaticResource PanelBtn}" Padding="6,3" Click="CameraRefresh_Click" ToolTip="Re-enumera câmeras/dispositivos de vídeo disponíveis"/>
+                                <Button x:Name="PointCloudPickBtn" Content="◆ nuvem de pontos: OFF" Margin="0,4,0,0"
+                                        Style="{StaticResource PanelBtn}" Padding="6,3" Click="PointCloudPick_Click"
+                                        ToolTip="Modo nuvem de pontos para webcam/NDI: a próxima câmera ou fonte NDI clicada entra como nuvem 3D (profundidade sintética por luminância — rosto claro vem pra frente). Independente do Kinect; desligue para voltar ao vídeo normal."/>
                                 <Button x:Name="CameraOffBtn" Content="⏻  desligar câmera (OFF)" Margin="0,4,0,0"
                                         Style="{StaticResource PanelBtn}" Padding="6,3" Click="CameraOff_Click"
                                         ToolTip="Desliga o aparelho: a imagem some da cena, a câmera é liberada (luz apaga) e o resto da composição fica. Para ligar de novo, clique no nome da câmera na lista."/>

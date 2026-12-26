@@ -12,7 +12,7 @@ using Windows.Storage.Streams;
 
 namespace Vj_S0le_0.Media;
 
-public sealed class WebcamMediaSource : IMediaSource
+public sealed class WebcamMediaSource : IMediaSource, IPointCloudSource
 {
     private readonly ILogger _logger;
     private readonly object _frameGate = new();
@@ -34,13 +34,6 @@ public sealed class WebcamMediaSource : IMediaSource
     // OpenAsync that is still in flight when OFF is pressed must stand down
     // instead of finishing the boot and turning the camera back on.
     private volatile bool _stopped;
-
-    public WebcamMediaSource(string id, string uri, ILogger logger)
-    {
-        Id = id;
-        Uri = uri;
-        _logger = logger;
-    }
 
     public string Id { get; }
     public string Uri { get; }
@@ -161,9 +154,7 @@ public sealed class WebcamMediaSource : IMediaSource
         // "webcam:" / "webcam:default" -> system default camera.
         // "webcam:0", "webcam:1"      -> camera index (enumeration order).
         // "webcam:EOS"                -> first device whose name contains the text.
-        var spec = Uri.StartsWith("webcam:", StringComparison.OrdinalIgnoreCase)
-            ? Uri.Substring("webcam:".Length).Trim()
-            : string.Empty;
+        var spec = _deviceSpec;
         if (spec.Length == 0 || spec.Equals("default", StringComparison.OrdinalIgnoreCase))
             return null;
 
@@ -212,6 +203,52 @@ public sealed class WebcamMediaSource : IMediaSource
     public double DowntimeSeconds { get; private set; }
 
     private DateTimeOffset _downSince = DateTimeOffset.MinValue;
+
+    // :pointcloud mode — same BGRA frames, but the renderer reads a
+    // synthesized point list (luminance-as-depth) instead of a texture.
+    private readonly bool _pointCloud;
+    private byte[]? _pointVerts;
+    private int _pointCount;
+    private byte[]? _pcBuf;
+    private byte[]? _pcSpare;
+
+    public WebcamMediaSource(string id, string uri, ILogger logger)
+    {
+        Id = id;
+        Uri = uri;
+        _logger = logger;
+        var spec = uri.StartsWith("webcam:", StringComparison.OrdinalIgnoreCase)
+            ? uri.Substring("webcam:".Length).Trim()
+            : string.Empty;
+        if (spec.EndsWith(":pointcloud", StringComparison.OrdinalIgnoreCase))
+        {
+            _pointCloud = true;
+            _deviceSpec = spec.Substring(0, spec.Length - ":pointcloud".Length).Trim();
+        }
+        else
+        {
+            _deviceSpec = spec;
+        }
+    }
+
+    private readonly string _deviceSpec = "";
+
+    /// <summary>True when the URI requested the synthesized point-cloud
+    /// output (webcam:*:pointcloud).</summary>
+    public bool IsPointCloud => _pointCloud;
+
+    /// <summary>Latest synthesized point records (u32 count + 16B records),
+    /// same wire layout as the Kinect GPU point-cloud path.</summary>
+    public bool TryGetPointCloudFrame(out byte[]? buffer, out int count)
+    {
+        lock (_frameGate)
+        {
+            buffer = _pointVerts;
+            count = _pointCount;
+            return buffer != null && count > 0
+                && buffer.Length >= PointCloudSynth.HeaderSize + count * PointCloudSynth.RecordSize;
+        }
+    }
 
     private void MarkDown(string reason)
     {
@@ -349,6 +386,21 @@ public sealed class WebcamMediaSource : IMediaSource
             _frameCapturedAt = capturedAt;
             _lastFrameAt = capturedAt;
             _frameCount++;
+            if (_pointCloud)
+            {
+                // Synthesize on the capture thread while the BGRA snapshot
+                // is still owned here — double-buffered so the renderer
+                // never sees a half-written record list.
+                if (_pcBuf == null || _pcBuf.Length < PointCloudSynth.BufferSize)
+                {
+                    _pcBuf = new byte[PointCloudSynth.BufferSize];
+                    _pcSpare = new byte[PointCloudSynth.BufferSize];
+                }
+                PointCloudSynth.Fill(_pcSpare!, buf, w, h);
+                (_pcBuf, _pcSpare) = (_pcSpare, _pcBuf);
+                _pointVerts = _pcBuf;
+                _pointCount = PointCloudSynth.PointCount;
+            }
         }
     }
 

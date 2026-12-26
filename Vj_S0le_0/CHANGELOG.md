@@ -4,6 +4,12 @@ Historico de mudancas no formato Keep a Changelog.
 
 ## [Unreleased]
 
+### 2026-12-26 — Nuvem de pontos 3D para webcam/NDI (`[IA-devin]`)
+- **Novo caminho `*:pointcloud`**: `webcam:<device>:pointcloud` e `ndi://<fonte>:pointcloud` sintetizam pontos 3D a partir do frame BGRA — luminância Rec.601 (gamma 0,75) vira profundidade (0,85–4,40 m), então rosto/pessoa clara "vem pra frente" no enquadramento user-facing HD. Grade fixa 320×240 em `PointCloudSynth` reutiliza todo o renderer GPU existente (sprites + wire grid + reatividade de áudio).
+- **Isolamento total do Kinect**: nova interface `IPointCloudSource` (`IMediaSource.cs`); `KinectMediaSource`, `WebcamMediaSource` e `NdiMediaSource` a implementam. O renderer (`MediaDraw` → `DrawKinectPointCloud` generalizado para `IMediaSource`+`IPointCloudSource`) atende as três fontes pelo mesmo caminho. URIs distintas = layers e devices independentes; a arbitragem USB webcam↔kinect existente permanece.
+- **UI**: botão `◆ nuvem de pontos: OFF/ON` no painel CAMERA/SENSORES (aba FONTES) — quando ON, a próxima câmera ou fonte NDI clicada entra como nuvem; OFF volta ao vídeo normal. Funciona com EOS Webcam Utility (câmera como webcam) e qualquer fonte NDI.
+- Custo: síntese na thread de captura (~76800 células, double-buffer) — sem alocação por frame no renderer. 4 contract tests novos (`PointCloudSynth_EmitsKfb1Layout`, sufixos webcam/NDI, toggle UI); suíte **428/428**, build Debug/Release 0 avisos.
+
 ### 2026-12-26 — Point cloud 3D: reatividade sonora ampliada (`[IA-devin]`)
 - O renderer dedicado já recebia `u_audio_low/mid/high` + `u_beat`, mas só com bandas — adicionados `u_level` (envelope RMS), `u_centroid` (brilho espectral) e `u_beat_phase` (fase do compasso), alimentados de `AudioModule.Envelope/Centroid/BeatPhase` com `ReactivityScale`.
 - Padrão da comunidade (uisato TouchDesigner presets, tutorial Derivative de point cloud audio-reactive): nível do programa **gateia a amplitude do caos** (`chaos = 0.25 + level*0.75` — silêncio = estátua calma, som alto = agitação), `gl_PointSize` respira com o envelope, centroid alto (harmônicos de violão) adiciona **shimmer em Z** e deriva a cor dos sprites para o quente, e `beat_phase` produz swell lento por compasso quando o BPM trava.
