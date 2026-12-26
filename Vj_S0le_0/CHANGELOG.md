@@ -4,6 +4,12 @@ Historico de mudancas no formato Keep a Changelog.
 
 ## [Unreleased]
 
+### 2026-12-26 — Arbitragem única do barramento de câmera + limpeza de nuvem no Close (`[IA-devin]`)
+- **Causa raiz do "app lento/travando" com câmera+Kinect na mesma cena:** `kinect:*` e `webcam:*` dividem o orçamento USB e não podem streamar juntos. O `EvictConflictingCameraSources` existente resolvia o conflito por resolve, mas cada rebuild da cena chamava `Resolve` das duas classes — cada uma expulsava a outra e reabria o device no próximo rebuild: **ping-pong ~1 Hz medido no log** (~34% CPU ocioso, churn de devices, frames perdidos).
+- **Fix:** `SceneModule.RebuildLayers` agora declara o vencedor do barramento **uma vez por cena** via `MediaModule.SetPreferredCameraBus` (topmost layer visível de câmera decide: `kinect` ou `webcam`; NDI é rede e nunca disputa). `MediaModule.Resolve` passa a devolver um `EmptyMediaSource` (`cam-offline:`) transparente para a classe perdedora — sem abrir device, sem evict. Mudança de vencedor fecha os sources perdedores de verdade.
+- **Bug secundário:** `Close()` de `WebcamMediaSource`/`NdiMediaSource`/`KinectMediaSource` não limpava `_pointVerts`/`_pointCount` — após OFF o renderer continuaria desenhando a última nuvem (mesmo bug de frame congelado já corrigido para `_latest`). Contrato `Close_Clears_PointCloud_Buffer` congela os três.
+- Regressão: `CameraBus_Arbitration_Is_Deterministic_Per_Scene` + theory nos 3 sources; suíte **432/432**, build Debug/Release 0 avisos.
+
 ### 2026-12-26 — Nuvem de pontos 3D para webcam/NDI (`[IA-devin]`)
 - **Novo caminho `*:pointcloud`**: `webcam:<device>:pointcloud` e `ndi://<fonte>:pointcloud` sintetizam pontos 3D a partir do frame BGRA — luminância Rec.601 (gamma 0,75) vira profundidade (0,85–4,40 m), então rosto/pessoa clara "vem pra frente" no enquadramento user-facing HD. Grade fixa 320×240 em `PointCloudSynth` reutiliza todo o renderer GPU existente (sprites + wire grid + reatividade de áudio).
 - **Isolamento total do Kinect**: nova interface `IPointCloudSource` (`IMediaSource.cs`); `KinectMediaSource`, `WebcamMediaSource` e `NdiMediaSource` a implementam. O renderer (`MediaDraw` → `DrawKinectPointCloud` generalizado para `IMediaSource`+`IPointCloudSource`) atende as três fontes pelo mesmo caminho. URIs distintas = layers e devices independentes; a arbitragem USB webcam↔kinect existente permanece.

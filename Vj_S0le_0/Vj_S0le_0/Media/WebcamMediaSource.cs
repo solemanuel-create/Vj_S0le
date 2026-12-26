@@ -641,6 +641,8 @@ public sealed class WebcamMediaSource : IMediaSource, IPointCloudSource
             _newFrame = false;
             _w = 0;
             _h = 0;
+            _pointVerts = null;
+            _pointCount = 0;
         }
     }
 

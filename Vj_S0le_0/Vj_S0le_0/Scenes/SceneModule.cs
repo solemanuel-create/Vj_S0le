@@ -1493,6 +1493,25 @@ public sealed class SceneModule : IModule
         }
     }
 
+    /// <summary>
+    /// Picks the camera bus winner for a scene ONCE per rebuild: the
+    /// topmost visible camera layer decides the class (kinect vs webcam —
+    /// they share the USB budget and cannot stream together; NDI is
+    /// network and never contends). The winner is declared to MediaModule,
+    /// which gates losing-class resolves to a transparent placeholder —
+    /// no device opens, no arbitration churn.
+    /// </summary>
+    private static string? CameraBusWinner(IReadOnlyList<LayerData> layers)
+    {
+        foreach (var layer in layers)
+        {
+            if (!layer.Visible) continue;
+            var cls = MediaModule.CameraBusClass(layer.MediaUri);
+            if (cls != null) return cls;
+        }
+        return null;
+    }
+
     private void RebuildLayers(int index)
     {
         _layers.Clear();
@@ -1500,6 +1519,8 @@ public sealed class SceneModule : IModule
         var scenes = _project.Current.Scenes;
         if (index < 0 || index >= scenes.Count) return;
 
+        // The committed (visible) scene owns the USB camera budget.
+        _media.SetPreferredCameraBus(CameraBusWinner(scenes[index].Layers));
         foreach (var layer in scenes[index].Layers)
         {
             if (!layer.Visible) continue;

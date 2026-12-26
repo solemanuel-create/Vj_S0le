@@ -63,4 +63,36 @@ public class MediaSourceCloseContractTests
         Assert.Contains("_w = 0", closeBody);
         Assert.Contains("_h = 0", closeBody);
     }
+
+    [Theory]
+    [InlineData("WebcamMediaSource.cs")]
+    [InlineData("NdiMediaSource.cs")]
+    [InlineData("KinectMediaSource.cs")]
+    public void Close_Clears_PointCloud_Buffer(string fileName)
+    {
+        // :pointcloud sources serve a second buffer (_pointVerts) — without
+        // clearing it the renderer would keep drawing the last cloud after
+        // OFF, the same frozen-frame bug this file pins for _latest.
+        var src = File.ReadAllText(RepoFile("Media", fileName));
+        var closeIdx = src.IndexOf("public void Close()", StringComparison.Ordinal);
+        Assert.True(closeIdx >= 0, $"{fileName}: Close() not found");
+        var closeBody = src.Substring(closeIdx, Math.Min(2500, src.Length - closeIdx));
+        Assert.Contains("_pointVerts = null", closeBody);
+        Assert.Contains("_pointCount = 0", closeBody);
+    }
+
+    [Fact]
+    public void CameraBus_Arbitration_Is_Deterministic_Per_Scene()
+    {
+        // kinect:* e webcam:* dividem o mesmo barramento USB — sem uma
+        // decisão única por rebuild, cada Resolve expulsava a outra classe
+        // e a cena reabria câmeras em loop (~1 Hz, ~34% CPU ocioso).
+        var media = File.ReadAllText(RepoFile("Media", "MediaModule.cs"));
+        Assert.Contains("SetPreferredCameraBus", media);
+        Assert.Contains("CameraBusClass", media);
+        Assert.Contains("cam-offline:", media);
+        var scenes = File.ReadAllText(RepoFile("Scenes", "SceneModule.cs"));
+        Assert.Contains("SetPreferredCameraBus", scenes);
+        Assert.Contains("CameraBusWinner", scenes);
+    }
 }

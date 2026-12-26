@@ -410,6 +410,8 @@ public sealed class NdiMediaSource : IMediaSource, IPointCloudSource
             _latest = null;
             _spare = null;
             _newFrame = false;
+            _pointVerts = null;
+            _pointCount = 0;
         }
         if (State != MediaSourceState.Faulted && State != MediaSourceState.Missing)
             State = MediaSourceState.Unloaded;

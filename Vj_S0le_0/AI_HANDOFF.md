@@ -6,6 +6,13 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 
 ## Sessao Atual
 
+### Performance: ping-pong de câmeras + nuvem no Close (`[IA-devin]`, 2026-12-26)
+
+- **Pedido:** app lento/travando com `kinect:pointcloud*` + `webcam:*:pointcloud` na mesma cena — diagnóstico e correção de conflitos com prioridade máxima.
+- **Causa exata:** kinect e webcam dividem USB; `EvictConflictingCameraSources` resolvia por resolve, mas cada `RebuildLayers` chamava `Resolve` das duas classes e cada uma expulsava a outra → reabertura ~1 Hz (~34% CPU ocioso no log). Fix: `MediaModule.SetPreferredCameraBus` (vencedor = topmost layer visível de câmera, NDI isento) chamado uma vez por `RebuildLayers`; resolves da classe perdedora retornam `EmptyMediaSource cam-offline:` sem abrir device. `Close()` dos 3 sources agora limpa `_pointVerts`/`_pointCount` (nuvem fantasma pós-OFF).
+- **Verificação:** suíte **432/432** Release (+4 contract tests), Debug 0/0. Commits: feature `:pointcloud` em `598fd05`; este fix de arbitragem no commit seguinte.
+- **Pendente:** validar ao vivo que uma cena mista kinect+webcam agora mantém só a classe vencedora estável (sem churn no log `[Media]`).
+
 ### Auditoria paralela + fix point cloud IR/colorCoords (`[IA-devin]`, 2026-12-26)
 
 - **Pedido:** verificar auditorias paralelas em render/OpenGL, áudio/Kinect/UI; localizar causas exatas antes de mudar; otimizações cirúrgicas.

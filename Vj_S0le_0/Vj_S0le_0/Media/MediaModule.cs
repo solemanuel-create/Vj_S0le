@@ -88,6 +88,58 @@ public sealed class MediaModule : IModule
         _logger.Info("[Media] Shutdown");
     }
 
+    /// <summary>
+    /// Camera bus classes sharing the USB budget: kinect:* and webcam:*
+    /// cannot stream simultaneously. NDI is network and never contends.
+    /// </summary>
+    public static string? CameraBusClass(string? mediaUri)
+    {
+        if (string.IsNullOrWhiteSpace(mediaUri)) return null;
+        if (mediaUri.StartsWith("kinect:", StringComparison.OrdinalIgnoreCase)) return "kinect";
+        if (mediaUri.StartsWith("webcam:", StringComparison.OrdinalIgnoreCase)) return "webcam";
+        return null;
+    }
+
+    // Deterministic arbitration: the scene rebuild declares which camera
+    // class owns the bus (topmost visible camera layer wins). Resolves of
+    // the losing class return a transparent placeholder WITHOUT opening a
+    // device and WITHOUT evicting — this is what stops the reopen ping-pong
+    // (measured ~1 Hz flapping, ~34% CPU at idle) when a scene mixes
+    // kinect:* and webcam:* layers.
+    private string? _preferredCameraBus;
+
+    /// <summary>Declare the winning camera bus class for upcoming resolves
+    /// ("kinect"/"webcam"), or null when the scene has no camera layers.
+    /// On change, cached sources of the losing class are closed so the
+    /// device is truly released instead of streaming invisibly.</summary>
+    public void SetPreferredCameraBus(string? busClass)
+    {
+        _preferredCameraBus = busClass;
+        if (busClass == null) return;
+        var losers = new List<(string Key, IMediaSource Src)>();
+        lock (_gate)
+        {
+            foreach (var kv in _sources)
+            {
+                var cls = CameraBusClass(kv.Value.Uri);
+                if (cls != null && cls != busClass)
+                {
+                    losers.Add((kv.Key, kv.Value));
+                    _sources.Remove(kv.Key);
+                    if (ReferenceEquals(PrimarySource, kv.Value))
+                        PrimarySource = _sources.Values.FirstOrDefault();
+                }
+            }
+        }
+        foreach (var (key, src) in losers)
+        {
+            try { src.Close(); } catch (Exception ex) { _logger.Warn($"[Media] bus-release close failed: {key}: {ex.Message}"); }
+            try { src.Dispose(); } catch (Exception ex) { _logger.Warn($"[Media] bus-release dispose failed: {key}: {ex.Message}"); }
+        }
+        if (losers.Count > 0)
+            _logger.Info($"[Media] camera bus -> '{busClass}': released {losers.Count} losing source(s)");
+    }
+
     public IMediaSource Resolve(string uri)
     {
         // Projects store paths relative to the app directory so they survive a
@@ -112,6 +164,13 @@ public sealed class MediaModule : IModule
             try { blocked.Open(); } catch { }
             _logger.Info($"[Media] kinect blocked (module disabled): {uri}");
             return blocked;
+        }
+        var busCls = CameraBusClass(uri);
+        if (busCls != null && _preferredCameraBus != null && busCls != _preferredCameraBus)
+        {
+            var off = new EmptyMediaSource($"cam-offline:{key}", uri);
+            try { off.Open(); } catch { }
+            return off;
         }
         IMediaSource result;
         List<IMediaSource>? evicted = null;
