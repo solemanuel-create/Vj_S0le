@@ -12,22 +12,22 @@ Todos os comandos a partir de `Vj_S0le_0/bin/Debug/net10.0-windows10.0.22621/`
 
 ## Roteiro de fechamento 2026-12-27 (gates restantes)
 
-Harness unico: `tools/gate-live-2026-12-27.ps1` (somente leitura + execucao do exe Release; nao mexe em driver, HVCI nem projeto do artista).
+Sem harness proprio: os comandos abaixo usam diretamente o executavel Release ja compilado
+e os logs em `Vj_S0le_0/bin/Release/net10.0-windows10.0.22621/logs/`. Nao alteram driver,
+HVCI nem projeto do artista. (O script temporario `tools/gate-live-2026-12-27.ps1` foi
+removido apos falso positivo `IDP.Generic` do Avast em 27/12 — sem impacto no app.)
 
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\gate-live-2026-12-27.ps1
-```
-
-1. **Preflight (ja executado em 2026-12-27):** .NET Desktop `10.0.16` OK, OpenGL `4.6.0 NVIDIA 621.47` confirmado nos logs, Realtek(R) Audio + alto-falantes OK, HVCI `Enabled=0` (decisao do usuario: manter desligado por ora, reavaliar em janela controlada). Kinect 1473 e Studio 24c estavam `Present=False` — conectar antes dos passos 2 e 3.
+1. **Preflight (ja executado em 2026-12-27):** .NET Desktop `10.0.16` OK, OpenGL `4.6.0 NVIDIA 621.47` confirmado nos logs, Realtek(R) Audio + alto-falantes OK, HVCI `Enabled=0` (decisao do usuario: manter desligado por ora, reavaliar em janela controlada). Kinect 1473 e Studio 24c estavam `Present=False` — conectar antes dos passos 2 e 3; verificar com `Get-PnpDevice -PresentOnly | ? FriendlyName -match 'Kinect|Studio 24c'`.
 2. **Point cloud 3D com pessoa em movimento (~20 s):**
-   `... -Mode PointCloud -KinectMode pointcloud3d -Seconds 20`
+   `Vj_S0le_0.exe --kinect pointcloud3d --smoke-latency --smoke-seconds 20 --smoke-exit --no-dialog`
    Colocar pessoa a 1,5-2 m, mover braços/corpo durante a captura e conferir visualmente: mascara/silhueta, parallax/auto-orbita, cor RGB real, sem queda de FPS nem pico de latencia no `[SMOKE-SUMMARY]` / `[PERF]`.
 3. **A/B `pointcloud-color`:**
-   `... -Mode PointCloud -KinectMode pointcloud-color -Seconds 20`
+   `Vj_S0le_0.exe --kinect pointcloud-color --smoke-latency --smoke-seconds 20 --smoke-exit --no-dialog`
    Comparar com o passo 2 (reprojecao 2D vs nuvem 3D estruturada) e anotar `fps_avg`, `latency=p50/p95` e `render_ms_avg`.
 4. **Studio 24c, sinal controlado e MME/WASAPI:**
-   `... -Mode Audio -Backend MME -Seconds 20` e `... -Mode Audio -Backend WASAPI -Seconds 20`
-   Injetar sinal known em **Input 1**, depois **Input 2**, conferir `[Audio] Input open ... ch=2` (48 kHz), `rms`/bandas reagindo ao jack correto e ausencia de clipping; anotar `p50/p95` de cada backend.
+   `Vj_S0le_0.exe --audio --audio-driver mme --audio-in "Mic/Inst/Line In 1/2 (3- Studio" --smoke-latency --smoke-seconds 20 --smoke-exit --no-dialog`
+   e a mesma linha com `--audio-driver wasapi --audio-in "Mic/Inst/Line In 1/2"`.
+   Injetar sinal controlado em **Input 1**, depois **Input 2**, conferir `[Audio] Input open ... ch=2` (48 kHz), `rms`/bandas reagindo ao jack correto e ausencia de clipping; anotar `p50/p95` de cada backend.
 5. **Gates visuais/manuais (nao automatizaveis):** legibilidade DPI/distancia no monitor de palco; confirmacao auditiva dos alto-falantes Realtek; instalacao limpa do .NET 10 no computador de palco; validacao estetica do artista (densidade/tamanho do point cloud e crossfade no projetor).
 
 ---
