@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -447,16 +448,55 @@ public partial class MainWindow
     /// Pure WPF overlay — never touches GL/FBOs, so it cannot leak into
     /// program-out, recording or NDI.
     /// </summary>
+    // Assinatura do overlay: RefreshConsoleUi roda ~8x/s no _uiTimer e antes
+    // reconstruía o canvas inteiro (Clear + Border/Rectangle/TextBlock novos
+    // por layer) mesmo sem nada ter mudado — medido no dotnet-stack como
+    //DependencyObject.SetValue storm + TextBlock layout no UI thread,
+    // disputando a fila Render com o render timer. O visual do overlay só
+    // depende dos inputs abaixo; fora de mudança real o rebuild é no-op.
+    private string? _overlaySig;
+
     private void RefreshLayerOverlays()
     {
         if (_layerBoundsDragging) return; // drag em curso — o grupo se move sozinho
         if (_scenes == null)
         {
-            PreviewLayerOverlay?.Children.Clear();
+            if (PreviewLayerOverlay != null && PreviewLayerOverlay.Children.Count != 0)
+                PreviewLayerOverlay.Children.Clear();
+            _overlaySig = null;
             return;
         }
         var editLayers = _scenes.EditingLayers;
+        var sig = BuildOverlaySignature(editLayers);
+        if (sig == _overlaySig) return;
+        _overlaySig = sig;
         BuildLayerOverlay(PreviewLayerOverlay, editLayers, _selectedLayerIndex, isPreview: true, interactive: true);
+    }
+
+    private string BuildOverlaySignature(IReadOnlyList<SceneLayer> layers)
+    {
+        var canvas = PreviewLayerOverlay;
+        var inv = CultureInfo.InvariantCulture;
+        var sb = new System.Text.StringBuilder(128);
+        sb.Append(canvas?.ActualWidth ?? 0).Append('x').Append(canvas?.ActualHeight ?? 0)
+          .Append('|').Append(_monitorFrameW).Append('x').Append(_monitorFrameH)
+          .Append('|').Append(_selectedLayerIndex)
+          .Append('|').Append((int)(_render?.MediaMode ?? MediaFillMode.Fill))
+          .Append('|').Append(_workspaceMode);
+        foreach (var layer in layers)
+        {
+            var d = layer.Data;
+            if (d == null) { sb.Append("|null"); continue; }
+            sb.Append('|').Append(d.Visible ? '1' : '0')
+              .Append(d.RectX.ToString("F3", inv)).Append(d.RectY.ToString("F3", inv))
+              .Append(d.RectW.ToString("F3", inv)).Append(d.RectH.ToString("F3", inv))
+              .Append(d.FitMode).Append(d.GenMode).Append(d.Name)
+              .Append(d.TransformScaleX.ToString("F2", inv)).Append(d.TransformScaleY.ToString("F2", inv))
+              .Append(d.TransformRotation.ToString("F1", inv))
+              .Append('|').Append(layer.Source?.Width ?? 0).Append('x').Append(layer.Source?.Height ?? 0)
+              .Append(_scenes!.HasLayerDraft(d.Id) ? "D" : "-");
+        }
+        return sb.ToString();
     }
 
     /// <summary>Shared UniformToFill transform: normalized frame coords → control px.</summary>

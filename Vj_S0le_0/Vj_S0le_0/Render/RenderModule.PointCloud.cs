@@ -321,11 +321,17 @@ void main()
     {
         var gridCount = PcGridW * PcGridH;
         if (totalCount < gridCount) return;
-        // Stride 2 => ~half density lines; good perf/visual tradeoff.
-        const int s = 2;
+        // Stride 3 => ~1/3 das células do stride 2: a malha continua lendo
+        // como superfície 3D mas corta ~55% do custo CPU (varredura +
+        // índice) e dos segmentos GL_LINES por frame — medido pc-layer
+        // ~9-11ms com sprites+wire juntos.
+        const int s = 3;
         // Worst case: two neighbors per visited cell, 2 indices per segment.
         var maxPairs = ((PcGridH / s) * (PcGridW / s) * 4);
-        var indices = ArrayPool<ushort>.Shared.Rent(maxPairs);
+        // uint, não ushort: o índice do grid chega a 76799 (>65535) — com
+        // ushort os pontos do terço inferior conectavam no vértice errado
+        // (linhas espúrias na base da nuvem).
+        var indices = ArrayPool<uint>.Shared.Rent(maxPairs);
         int n = 0;
         try
         {
@@ -344,8 +350,8 @@ void main()
                         int j = y * PcGridW + x2;
                         if (IsValidPcPoint(basePtr, j) && MathF.Abs(zi - ReadPcZ(basePtr, j)) <= PcLineDepthJumpM)
                         {
-                            indices[n++] = (ushort)i;
-                            indices[n++] = (ushort)j;
+                            indices[n++] = (uint)i;
+                            indices[n++] = (uint)j;
                         }
                     }
                     if (y2 < PcGridH)
@@ -353,8 +359,8 @@ void main()
                         int j = y2 * PcGridW + x;
                         if (IsValidPcPoint(basePtr, j) && MathF.Abs(zi - ReadPcZ(basePtr, j)) <= PcLineDepthJumpM)
                         {
-                            indices[n++] = (ushort)i;
-                            indices[n++] = (ushort)j;
+                            indices[n++] = (uint)i;
+                            indices[n++] = (uint)j;
                         }
                     }
                 }
@@ -365,15 +371,15 @@ void main()
                 // Slightly dimmer/thinner look than points: we reuse same shader/alpha
                 // but drawing lines gives the \"mesh\" feel requested.
                 gl.LineWidth(1.0f);
-                fixed (ushort* ip = indices)
+                fixed (uint* ip = indices)
                 {
-                    gl.DrawElements(OpenGL.GL_LINES, n, OpenGL.GL_UNSIGNED_SHORT, (IntPtr)(void*)ip);
+                    gl.DrawElements(OpenGL.GL_LINES, n, OpenGL.GL_UNSIGNED_INT, (IntPtr)(void*)ip);
                 }
             }
         }
         finally
         {
-            ArrayPool<ushort>.Shared.Return(indices);
+            ArrayPool<uint>.Shared.Return(indices);
         }
     }
 

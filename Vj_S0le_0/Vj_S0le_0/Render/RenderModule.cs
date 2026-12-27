@@ -912,6 +912,7 @@ void main()
     private const int ThumbW = 160;
     private const int ThumbH = 90;
     private int _thumbCursor;
+    private int _thumbIntervalMs = 120;
     private long _thumbNextMs;
     private bool _thumbFailed;
     public bool DeckThumbnails { get; set; } = true;
@@ -989,7 +990,7 @@ void main()
         if (!DeckThumbnails || scenes == null || Blackout) return;
         var now = Environment.TickCount64;
         if (now < _thumbNextMs) return;
-        _thumbNextMs = now + 120;
+        _thumbNextMs = now + _thumbIntervalMs;
         var count = scenes.SceneCount;
         if (count <= 0) return;
         var index = _thumbCursor++ % count;
@@ -1000,6 +1001,7 @@ void main()
         var saveW = ViewportWidth;
         var saveH = ViewportHeight;
         var pixels = new byte[ThumbW * ThumbH * 4];
+        var thumbSw = System.Diagnostics.Stopwatch.StartNew();
         try
         {
             ViewportWidth = ThumbW;
@@ -1027,6 +1029,15 @@ void main()
             gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, (uint)previous[0]);
             gl.Viewport(0, 0, saveW, saveH);
         }
+        // Backoff adaptativo: a 160x90 o custo é dominado pelos passes de
+        // layer (point cloud processa os 77k vértices mesmo em miniatura).
+        // Em cena pesada o thumb custava ~5-10ms e rodava quase todo tick
+        // (~8fps => período ≈ intervalo de 120ms). Se o render estoura
+        // ~6ms, espaça até 600ms; se fica barato, volta a 120ms.
+        thumbSw.Stop();
+        var ms = thumbSw.Elapsed.TotalMilliseconds;
+        if (ms > 6.0) _thumbIntervalMs = (int)Math.Min(_thumbIntervalMs * 1.6, 600);
+        else if (ms < 3.0) _thumbIntervalMs = (int)Math.Max(_thumbIntervalMs * 0.8, 120);
     }
 
     private static void FlipRowsBgra(byte[] px, int w, int h)

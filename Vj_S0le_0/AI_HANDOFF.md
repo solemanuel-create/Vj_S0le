@@ -6,6 +6,16 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 
 ## Sessao Atual
 
+### Diagnostico por passe + overlay WPF gated + upload BGRA (`[IA-devin]`, 2026-12-27)
+
+- **Instrumentacao:** `TimePass` cobre `pc-layer`, `gen-*`, `shader-*` — `[PERF]` atribui `content` por subsistema. Cena pesada medida: `pc-layer ~9-11ms`, `gen-fx ~9-14ms`, `tick ~110-130ms`.
+- **Maior achado — upload de textura:** `UploadBgra` usava `internalformat=GL_RGBA` com dados BGRA → swizzle de ~4MB/frame no driver (**`up_ms 35-63ms`** em webcam 720p). Trocado p/ `GL_BGRA` interno + `IntPtr` pinado → **`up_ms ~2.8ms`**. É a correcao de maior impacto da sessao.
+- **UI thread:** `BuildLayerOverlay` reconstruía o canvas ~8x/s sem mudanca (stack: `DependencyObject.SetValue` storm + TextBlock layout). Gate por `BuildOverlaySignature` — rebuild só quando inputs visuais mudam.
+- **Shaders/point cloud:** `gfbm(gfbm)`→`gfbm3`+warp 1-oct (névoa do modo `pointcloud`, ~60% do custo dela); wire stride 2→3; **bug:** índices `ushort` estouravam em 76799 (>65535) → `uint`/`GL_UNSIGNED_INT`; thumbs de cena com backoff adaptativo 120→600ms.
+- **`ProgramOutWindow`:** WIP do `[IA-codex]` consolidado — `WritePixels` cross-thread mantido (thread-safe por design, validado em stacks) + fixes dele preservados (copia no lock, sem Join).
+- **Teto residual honesto:** ~15-20fps cena pesada / ~15-17fps cena leve — gap ~40ms/tick e' escalacao do dispatcher WPF (renders de UI na mesma prioridade Render). 1080p60 real = decisao de arquitetura GPU (ROADMAP).
+- Verificacao: Release 0/0, suite **433/433**. Referencias novas em `REFERENCES.md` (overdraw TD, WriteableBitmap thread-safety).
+
 ### Pacing do render loop + reducao de alocacoes por frame (`[IA-devin]`, 2026-12-27)
 
 - **Causa do teto ~24fps (apos `6400339`):** `DispatcherTimer` pedido a 16,67ms (`target_fps=60`) disparava em rajadas; ~40% dos ticks chegavam <16,67ms do ultimo desenho e eram descartados pelo cap de `target_fps` em `GlControl_OpenGLDraw`. `[PERF]` mostrava 400 ticks/10s mas so ~240 frames desenhados/s.

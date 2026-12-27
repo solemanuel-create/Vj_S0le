@@ -17,18 +17,13 @@ e os logs em `Vj_S0le_0/bin/Release/net10.0-windows10.0.22621/logs/`. Nao altera
 HVCI nem projeto do artista. (O script temporario `tools/gate-live-2026-12-27.ps1` foi
 removido apos falso positivo `IDP.Generic` do Avast em 27/12 — sem impacto no app.)
 
-1. **Preflight (ja executado em 2026-12-27):** .NET Desktop `10.0.16` OK, OpenGL `4.6.0 NVIDIA 621.47` confirmado nos logs, Realtek(R) Audio + alto-falantes OK, HVCI `Enabled=0` (decisao do usuario: manter desligado por ora, reavaliar em janela controlada). Kinect 1473 e Studio 24c estavam `Present=False` — conectar antes dos passos 2 e 3; verificar com `Get-PnpDevice -PresentOnly | ? FriendlyName -match 'Kinect|Studio 24c'`.
-2. **Point cloud 3D com pessoa em movimento (~20 s):**
-   `Vj_S0le_0.exe --kinect pointcloud3d --smoke-latency --smoke-seconds 20 --smoke-exit --no-dialog`
-   Colocar pessoa a 1,5-2 m, mover braços/corpo durante a captura e conferir visualmente: mascara/silhueta, parallax/auto-orbita, cor RGB real, sem queda de FPS nem pico de latencia no `[SMOKE-SUMMARY]` / `[PERF]`.
-3. **A/B `pointcloud-color`:**
-   `Vj_S0le_0.exe --kinect pointcloud-color --smoke-latency --smoke-seconds 20 --smoke-exit --no-dialog`
-   Comparar com o passo 2 (reprojecao 2D vs nuvem 3D estruturada) e anotar `fps_avg`, `latency=p50/p95` e `render_ms_avg`.
-4. **Studio 24c, sinal controlado e MME/WASAPI:**
-   `Vj_S0le_0.exe --audio --audio-driver mme --audio-in "Mic/Inst/Line In 1/2 (3- Studio" --smoke-latency --smoke-seconds 20 --smoke-exit --no-dialog`
-   e a mesma linha com `--audio-driver wasapi --audio-in "Mic/Inst/Line In 1/2"`.
-   Injetar sinal controlado em **Input 1**, depois **Input 2**, conferir `[Audio] Input open ... ch=2` (48 kHz), `rms`/bandas reagindo ao jack correto e ausencia de clipping; anotar `p50/p95` de cada backend.
-5. **Gates visuais/manuais (nao automatizaveis):** legibilidade DPI/distancia no monitor de palco; confirmacao auditiva dos alto-falantes Realtek; instalacao limpa do .NET 10 no computador de palco; validacao estetica do artista (densidade/tamanho do point cloud e crossfade no projetor).
+1. **Preflight (2026-12-27, fechado):** .NET Desktop `10.0.16` OK, OpenGL `4.6.0 NVIDIA 621.47` confirmado nos logs, Realtek(R) Audio + alto-falantes OK, HVCI `Enabled=0` (decisao do usuario: manter desligado por ora, reavaliar em janela controlada). Kinect 1473 e Studio 24c conectados e presentes (PnP `OK`).
+2. **Point cloud 3D com pessoa em movimento (~20 s, 2026-12-27, medido):** `--kinect pointcloud3d --smoke-latency --smoke-seconds 20 --smoke-exit --no-dialog` (`session-20261227-065831.log`): `fps_avg=31,10 fps_min=19,89 fps_max=32,20 render_ms_avg=1,67 latency=p50_ms=0,92:p95_ms=5,15 samples=615 render_health=Healthy`. Kinect skeleton suspenso para claim USB e modo `pointcloud3d` adicionado com sucesso. **Pendente confirmacao visual humana:** silhueta/mascara, parallax/auto-orbita e cor RGB real com pessoa em movimento.
+3. **A/B `pointcloud-color` (~20 s, 2026-12-27, medido):** `--kinect pointcloud-color ...` (`session-20261227-065906.log`): `fps_avg=31,45 fps_min=22,62 fps_max=32,25 render_ms_avg=1,56 latency=p50_ms=0,93:p95_ms=4,60 samples=623 render_health=Healthy`. Performance equivalente ao 3D neste host. **Pendente comparacao visual humana** (reprojecao 2D vs nuvem 3D estruturada).
+4. **Studio 24c MME/WASAPI (2026-12-27, abertura/medicao):**
+   - MME (`session-20261227-065943.log`): `[Audio] Input open 'Mic/Inst/Line In 1/2 (3- Studio' rate=48000 ch=2 buffers=4x256 device_rates=48k/44.1k` + `First capture buffer received`; `fps_avg=31,29 latency=p50_ms=0,91:p95_ms=5,52 samples=618`; nivel observado `rms~0,14-0,19 onsets/bpm ativos` (sinal presente na janela).
+   - WASAPI (`session-20261227-070019.log`): `[Audio] Input open (wasapi) 'Mic/Inst/Line In 1/2 (3- Studio 24c)' rate=48000 ch=2 fmt=Extensible/32bit buffers=native` OK, mas `rms=0,000 onsets=0` na janela inteira ? **sem sinal roteado/injetado no momento do teste**. **Pendente:** repetir com sinal controlado em **Input 1** e depois **Input 2**, confirmar `rms`/bandas reagindo ao jack correto e ausencia de clipping; anotar p50/p95 por backend.
+5. **Gates visuais/manuais (ainda pendentes):** legibilidade DPI/distancia no monitor de palco; confirmacao auditiva dos alto-falantes Realtek; instalacao limpa do .NET 10 no computador de palco; validacao estetica do artista (densidade/tamanho do point cloud e crossfade no projetor).
 
 ---
 

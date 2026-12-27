@@ -127,11 +127,11 @@ public sealed partial class RenderModule
             {
                 var seedOffset = genCell.RequiresFeedback ? 0 : cellIndex * 37 + 11;
                 var genMode = _scenes?.GenModeForScene(sceneIndex);
-                DrawGenerative(gl, genCell, seedOffset, genMode);
+                TimePass("gen-wall", () => DrawGenerative(gl, genCell, seedOffset, genMode));
             }
             if (string.IsNullOrEmpty(cell.ShaderFile))
             {
-                if (_shader is { Enabled: true } shaderCell) DrawShader(gl, shaderCell);
+                if (_shader is { Enabled: true } shaderCell) TimePass("shader-wall", () => DrawShader(gl, shaderCell));
             }
             if (localTarget != null)
             {

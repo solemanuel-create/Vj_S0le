@@ -170,6 +170,10 @@ public class KinectPointCloudContractTests
         Assert.Contains("pcs.TryGetPointCloudFrame", cs);
         Assert.Contains("DrawPointCloudWireGrid", cs);
         Assert.Contains("GL_LINES", cs);
+        // Índices do grid chegam a 76799 — ushort estourava e ligava os
+        // pontos do terço inferior da nuvem no vértice errado.
+        Assert.Contains("GL_UNSIGNED_INT", cs);
+        Assert.DoesNotContain("GL_UNSIGNED_SHORT", cs);
         Assert.Contains("u_sprite", cs);
 
         var ui = ReadRepo(Path.Combine("Vj_S0le_0", "MainWindow.Kinect.cs"));

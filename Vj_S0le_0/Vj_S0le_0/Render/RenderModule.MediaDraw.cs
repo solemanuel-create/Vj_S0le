@@ -51,7 +51,7 @@ public sealed partial class RenderModule
         // same layer quad/fit rules.
         if (src is IPointCloudSource pcs && pcs.IsPointCloud)
         {
-            DrawKinectPointCloud(gl, src, pcs, alpha, data);
+            TimePass("pc-layer", () => DrawKinectPointCloud(gl, src, pcs, alpha, data));
             return;
         }
         var tex = GetOrCreateTexture(src);
@@ -158,9 +158,22 @@ public sealed partial class RenderModule
         if (pixels.Length < expected) { gl.BindTexture(OpenGL.GL_TEXTURE_2D, 0); return; }
 
         // SharpGL 3.1.1 TexSubImage2D(byte[]) overload is not available; TexImage2D(byte[]) is.
+        // Internalformat BGRA (não RGBA): o frame já chega BGRA — pedir RGBA
+        // forçava o driver a swizzlear ~4MB por frame (medido up_ms 35-63ms
+        // em webcam 720p). BGRA interno zera a conversão; a amostragem
+        // continua devolvendo (r,g,b,a) correto. Pino via GCHandle em vez do
+        // overload byte[] para eliminar qualquer marshal escondido.
         _uploadWatch.Restart();
-        gl.TexImage2D(OpenGL.GL_TEXTURE_2D, 0, OpenGL.GL_RGBA, src.Width, src.Height, 0,
-            OpenGL.GL_BGRA, OpenGL.GL_UNSIGNED_BYTE, pixels);
+        var pin = System.Runtime.InteropServices.GCHandle.Alloc(pixels, System.Runtime.InteropServices.GCHandleType.Pinned);
+        try
+        {
+            gl.TexImage2D(OpenGL.GL_TEXTURE_2D, 0, OpenGL.GL_BGRA, src.Width, src.Height, 0,
+                OpenGL.GL_BGRA, OpenGL.GL_UNSIGNED_BYTE, pin.AddrOfPinnedObject());
+        }
+        finally
+        {
+            pin.Free();
+        }
         _uploadWatch.Stop();
         LastUploadMs = _uploadWatch.Elapsed.TotalMilliseconds;
         if (tex.W != src.Width || tex.H != src.Height)

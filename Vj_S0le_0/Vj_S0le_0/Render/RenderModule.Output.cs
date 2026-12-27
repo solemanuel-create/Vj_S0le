@@ -37,11 +37,11 @@ public sealed partial class RenderModule
         if (_shader is { Enabled: true })
         {
             _genLastTime = -1f;
-            DrawShader(gl, _shader);
+            TimePass("shader-fx", () => DrawShader(gl, _shader));
             return;
         }
         if (_generative is { Enabled: true } generative)
-            DrawGenerative(gl, generative);
+            TimePass("gen-fx", () => DrawGenerative(gl, generative));
     }
 
     /// <summary>
@@ -416,9 +416,9 @@ public sealed partial class RenderModule
             if (_generative is { Enabled: true } genAudition)
             {
                 var seedOffset = genAudition.RequiresFeedback ? 0 : 97;
-                DrawGenerative(gl, genAudition, seedOffset, scenes.GenModeForScene(editIndex));
+                TimePass("gen-aud", () => DrawGenerative(gl, genAudition, seedOffset, scenes.GenModeForScene(editIndex)));
             }
-            if (_shader is { Enabled: true } shaderAudition) DrawShader(gl, shaderAudition);
+            if (_shader is { Enabled: true } shaderAudition) TimePass("shader-aud", () => DrawShader(gl, shaderAudition));
             LastPreviewMirrorFrame = LastCompositionFrame;
         }
         finally
@@ -563,8 +563,8 @@ public sealed partial class RenderModule
                 }
                 if (!drewFeed) DrawMediaFor(gl, null, false);
             }
-            if (_generative is { Enabled: true } genMaster) DrawGenerative(gl, genMaster);
-            if (_shader is { Enabled: true } shaderMaster) DrawShader(gl, shaderMaster);
+            if (_generative is { Enabled: true } genMaster) TimePass("gen-master", () => DrawGenerative(gl, genMaster));
+            if (_shader is { Enabled: true } shaderMaster) TimePass("shader-master", () => DrawShader(gl, shaderMaster));
             return true;
         }
         finally

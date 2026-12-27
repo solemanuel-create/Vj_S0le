@@ -282,6 +282,9 @@ float gnoise(vec2 p){
   return mix(mix(ghash(i),ghash(i+vec2(1,0)),u.x), mix(ghash(i+vec2(0,1)),ghash(i+vec2(1,1)),u.x), u.y);
 }
 float gfbm(vec2 p){ float v=0.0,a=0.5; for(int i=0;i<5;i++){ v+=a*gnoise(p); p=p*2.03+vec2(17.3,9.1); a*=0.55; } return v; }
+// Variante 3 octavas: ~40% mais barata que gfbm — usada onde o detalhe
+// fino não aparece (névoa de fundo do modo pointcloud, medida ~11ms/pass).
+float gfbm3(vec2 p){ float v=0.0,a=0.5; for(int i=0;i<3;i++){ v+=a*gnoise(p); p=p*2.03+vec2(17.3,9.1); a*=0.55; } return v; }
 // Acabamento compartilhado: pixels vivos modulam cor/contraste, corpo e
 // movimento geram uma aura localizada, e o depth colore a silhueta Kinect.
 // Flags uniformes evitam os fetches quando as fontes não estão disponíveis.
@@ -1207,8 +1210,11 @@ void main(){
 
   // névoa volumétrica de fundo (domain-warped fbm — barato, vende a
   // sensação de meio-volume entre as camadas de pontos)
+  // Warp de 1 octava + fbm3: a névoa de fundo é difusa (alpha <= ~0.2) —
+  // o gfbm(gfbm) aninhado custava ~40 hashes/pixel e dominava o passe
+  // (~11ms medidos); 16 hashes mantêm o mesmo caráter visual.
   vec2 np = uv*3.0 + vec2(t*0.02, -t*0.015) + drive*0.15;
-  float neb = gfbm(np + 0.6*gfbm(np*1.7 - t*0.03));
+  float neb = gfbm3(np + 0.6*gnoise(np*1.7 - t*0.03));
   vec3 nebCol = pal(u_color+0.5, vec3(0.5), vec3(0.5), vec3(0.4,0.6,1.0), vec3(0.1,0.0,0.3));
   vec3 col = nebCol * neb * (0.05 + 0.10*t_presence() + 0.05*drive);
 

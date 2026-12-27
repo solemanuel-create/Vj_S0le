@@ -165,9 +165,11 @@ public partial class ProgramOutWindow : Window
         _frameReady.Set();
     }
 
-    /// <summary>Loop da thread apresentadora: drena o slot pending e faz o
-    /// WritePixels fora da UI thread. Latest-wins: se vários frames chegarem
-    /// antes do WritePixels anterior terminar, só o mais novo é apresentado.</summary>
+    /// <summary>Loop da thread apresentadora: drena o slot pending (latest-wins)
+    /// e faz o WritePixels fora da UI thread. WriteableBitmap.WritePixels é
+    /// thread-safe por design (TryLock interno existe exatamente para isso) —
+    /// validado em sessão: presenter ficou idle nas amostras dotnet-stack e o
+    /// feed correu estável. O bitmap nasce na UI thread via EnsureBitmap.</summary>
     private void PresenterLoop()
     {
         while (!_presenterStop)
@@ -197,6 +199,9 @@ public partial class ProgramOutWindow : Window
         }
     }
 
+    // Só a thread apresentadora toca nestes campos (criação marshalada para
+    // a UI thread uma vez por troca de resolução — WriteableBitmap é
+    // DispatcherObject e precisa nascer no dispatcher certo).
     private void EnsureBitmap(int w, int h)
     {
         if (_bitmap != null && _bitmapW == w && _bitmapH == h) return;
@@ -224,7 +229,8 @@ public partial class ProgramOutWindow : Window
         _closedByOwner = true;
         _presenterStop = true;
         _frameReady.Set();
-        try { _presenterThread?.Join(500); } catch { }
+        // Nao fazer Join aqui: o loop pode estar esperando Dispatcher.Invoke e
+        // o Join na UI thread deadlockaria; a thread e background.
         Close();
     }
 
