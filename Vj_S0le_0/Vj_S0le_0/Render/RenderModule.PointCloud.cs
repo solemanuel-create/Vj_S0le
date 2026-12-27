@@ -23,6 +23,7 @@ public sealed partial class RenderModule
     private int _pcURect, _pcUAlpha, _pcUSizeNear, _pcUSizeFar, _pcUNear, _pcUFar;
     private int _pcUTime, _pcULow, _pcUMid, _pcUHigh, _pcUBeat, _pcUSprite;
     private int _pcULevel, _pcUCentroid, _pcUBeatPhase;
+    private int _pcUSmoke, _pcUSmokeOnset;
     private int _pcUScale, _pcURotation, _pcUAspect;
     private bool _pcProgramFailed;
 
@@ -45,6 +46,7 @@ public sealed partial class RenderModule
     private const string PointCloudVertexShader = @"#version 120
 varying vec4 vColor;
 varying float vDepth;
+varying float vSmoke;
 uniform vec4 u_rect;      // layer quad in NDC: x0,y0,x1,y1
 uniform vec2 u_scale;
 uniform float u_rotation;
@@ -61,6 +63,8 @@ uniform float u_beat;
 uniform float u_level;      // envelope RMS 0..1 (gate do caos global)
 uniform float u_centroid;  // brilho espectral 0..1 (agudos=1)
 uniform float u_beat_phase; // fase do compasso 0..1 quando o BPM trava
+uniform float u_smoke;       // envelope do mic Kinect (ou fallback do programa) 0..1
+uniform float u_smoke_onset; // pulso de onset do mic 0..1 — acelera/esquenta a fumaça
 void main()
 {
     vec3 p = gl_Vertex.xyz;              // camera space: x right, y up, z fwd (m)
@@ -70,6 +74,7 @@ void main()
         gl_PointSize = 0.0;
         vColor = vec4(0.0);
         vDepth = 99.0;
+        vSmoke = 0.0;
         return;
     }
     float low = clamp(u_audio_low, 0.0, 1.0);
@@ -112,6 +117,34 @@ void main()
     q = vec3(q.x, q.y * cp - q.z * sp, q.y * sp + q.z * cp);
     p = q + pivot;
 
+    // ---- Fumaça sincronizada com o microfone do Kinect ----
+    // Seed estável por ponto (posição): uma fração dos pontos do corpo se
+    // desprende e sobe em loop (life 0->1 = vida da partícula). u_smoke
+    // controla quantos pontos viram fumaça (o corpo se desfaz com o som);
+    // u_smoke_onset acelera a subida e esquenta a cor no fragment.
+    // Referência: uisato TD v2 — disintegration of the body into ash como
+    // comportamento audio-reativo; aqui a fonte é o array do Kinect
+    // (voz/ambiente), não o programa musical.
+    float smokeSel = step(
+        fract(sin(dot(p.xz, vec2(12.9898, 78.233)) + p.y * 3.71) * 43758.5453),
+        clamp(u_smoke * 0.42, 0.0, 0.72));
+    float smokeGrow = 0.0;
+    float smokeAlpha = 1.0;
+    if (smokeSel > 0.5)
+    {
+        float seed = fract(sin(dot(p.xz, vec2(39.346, 11.135)) + p.y * 5.33) * 24634.6345);
+        float speed = 0.20 + seed * 0.30 + u_smoke_onset * 0.9;
+        float life = fract(u_time * speed + seed * 9.7);
+        // Redemoinho lateral que abre com a altura — lê como coluna de fumaça.
+        p.x += sin(life * 6.2831853 + seed * 43.0) * (0.03 + life * 0.11);
+        p.z += cos(life * 5.1 + seed * 31.0) * (0.03 + life * 0.09);
+        p.y += life * (0.45 + seed * 0.80) * (1.0 + u_smoke_onset * 0.7);
+        vSmoke = 1.0 - smoothstep(0.60, 1.0, life);
+        smokeAlpha = smoothstep(0.0, 0.10, life) * (1.0 - smoothstep(0.72, 1.0, life));
+        smokeGrow = life;
+    }
+    else vSmoke = 0.0;
+
     float z = max(p.z, 0.05);
     // Pinhole: angular coords -> scene NDC -> remap into the layer rect.
     vec2 ang = vec2(p.x, p.y) / z;
@@ -125,14 +158,16 @@ void main()
     gl_Position = vec4(rect, 0.0, 1.0);
     float t = clamp((z - u_near) / max(u_far - u_near, 0.01), 0.0, 1.0);
     gl_PointSize = mix(u_sizeNear, u_sizeFar, t)
-                 * (1.0 + beat * 0.35 + high * 0.12 + level * 0.18);
-    vColor = gl_Color;
+                 * (1.0 + beat * 0.35 + high * 0.12 + level * 0.18)
+                 * (1.0 + smokeGrow * 1.4);
+    vColor = vec4(gl_Color.rgb, gl_Color.a * smokeAlpha);
     vDepth = z;
 }";
 
     private const string PointCloudFragmentShader = @"#version 120
 varying vec4 vColor;
 varying float vDepth;
+varying float vSmoke;
 uniform float u_alpha;
 uniform float u_near;
 uniform float u_far;
@@ -140,6 +175,7 @@ uniform float u_audio_high;
 uniform float u_beat;
 uniform float u_level;
 uniform float u_centroid;
+uniform float u_smoke_onset;
 void main()
 {
     if (vColor.a < 0.01) discard; // invalid grid slot
@@ -158,6 +194,11 @@ void main()
     // bright harmonic content (guitar leads, cymbals) warms toward gold.
     vec3 warm = vec3(1.0, 0.82, 0.45);
     vec3 col = mix(vColor.rgb, warm, cent * level * 0.22);
+    // Fumaça: dessatura para cinza-frio; onset do mic esquenta para brasa —
+    // puffs visuais nos transientes de voz/batida próximas ao array.
+    vec3 smokeCol = mix(vec3(0.60, 0.65, 0.75), vec3(1.0, 0.52, 0.22),
+                        clamp(u_smoke_onset, 0.0, 1.0));
+    col = mix(col, smokeCol, vSmoke * 0.9);
     // rgb carries per-point color (RGB mode) or mono luminance (depth/IR).
     gl_FragColor = vec4(col * (1.0 + energy), a * fade * u_alpha);
 }";
@@ -214,6 +255,8 @@ void main()
             _pcULevel = gl.GetUniformLocation(program, "u_level");
             _pcUCentroid = gl.GetUniformLocation(program, "u_centroid");
             _pcUBeatPhase = gl.GetUniformLocation(program, "u_beat_phase");
+            _pcUSmoke = gl.GetUniformLocation(program, "u_smoke");
+            _pcUSmokeOnset = gl.GetUniformLocation(program, "u_smoke_onset");
             _pcUSprite = gl.GetUniformLocation(program, "u_sprite");
             _logger.Info("[Render] PointCloud program ready (GL_POINTS sprites + wire grid)");
             return true;
@@ -265,6 +308,22 @@ void main()
         gl.Uniform1(_pcULevel, _audio == null ? 0f : Math.Clamp(_audio.Envelope * react, 0f, 1f));
         gl.Uniform1(_pcUCentroid, _audio == null ? 0f : Math.Clamp(_audio.Centroid, 0f, 1f));
         gl.Uniform1(_pcUBeatPhase, _audio == null ? 0f : Math.Clamp(_audio.BeatPhase * react, 0f, 1f));
+        // Fumaça: canal dedicado do microfone do Kinect quando presente
+        // (:mic na URI); sem ele, o envelope do programa vira o driver —
+        // fontes 2D (webcam/NDI/test) também ganham fumaça reativa ao som.
+        float smokeLvl, smokeOnset;
+        if (src is KinectMediaSource kmic && kmic.HasMic)
+        {
+            smokeLvl = Math.Clamp(kmic.MicLevel * 1.15f, 0f, 1f);
+            smokeOnset = Math.Clamp(kmic.MicOnset, 0f, 1f);
+        }
+        else
+        {
+            smokeLvl = Math.Clamp((_audio?.Envelope ?? 0f) * 0.9f, 0f, 1f);
+            smokeOnset = Math.Clamp(_audio?.OnsetPulse ?? 0f, 0f, 1f);
+        }
+        gl.Uniform1(_pcUSmoke, smokeLvl);
+        gl.Uniform1(_pcUSmokeOnset, smokeOnset);
 
         // 16B records: f32 x,y,z @0 + u8 r,g,b,a @12. The buffer starts
         // with a u32 count - skip PointRecordOffset bytes.

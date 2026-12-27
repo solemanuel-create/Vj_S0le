@@ -4,6 +4,12 @@ Historico de mudancas no formato Keep a Changelog.
 
 ## [Unreleased]
 
+### 2026-12-27 — Fumaça do point cloud dirigida pelo microfone do Kinect (`[IA-devin]`)
+- **Efeito:** fração estável de pontos do corpo se desprende e sobe em loop (vida `fract(time*speed+seed)` + redemoinho lateral + sprite cresce), com `vSmoke` variando p/ o fragment — dessatura p/ cinza-frio, `u_smoke_onset` esquenta p/ brasa nos transientes. Referência: uisato TD v2 (disintegration into ash) + Derivative gpuParticles.
+- **Canal dedicado:** `KinectMediaSource.MicLevel`/`MicOnset`/`HasMic` + `UpdateMicStats` — RMS×7, onset por salto vs. média móvel; análise separada do envelope do programa (não polui `u_audio_*`). Fallback: sem `:mic`, fumaça segue o envelope/onset do programa (webcam/NDI/test inclusos).
+- **GLSL 120:** sem estado por partícula — loop determinístico por seed reproduz trajetória idêntica por frame (equivalente ao `life` do gpuParticles).
+- **Contrato:** `KinectPointCloudContractTests` estendido (`u_smoke`, `u_smoke_onset`, `vSmoke`, `kmic.MicLevel`/`MicOnset`/`HasMic`). Release 0/0, suite **433/433** (1 flaky OSC isolado, não relacionado).
+
 ### 2026-12-27 — Performance: diagnóstico por passe + overlay WPF gated + upload BGRA nativo (`[IA-devin]`)
 - **Instrumentação por passe:** `TimePass` agora cobre `pc-layer` (nuvem de pontos), `gen-fx/gen-master/gen-aud/gen-wall` e `shader-*` — o `[PERF]` de 10s atribui o custo de `content` sem adivinhação. Medido na cena pesada (kinect pointcloud + generative pointcloud + webcam): `pc-layer ~9-11ms`, `gen-fx ~9-14ms`, `content ~20-24ms`, `tick ~110-130ms`.
 - **UI thread — overlay de layers gated por assinatura:** `RefreshConsoleUi` (~8Hz via `_uiTimer`) chamava `BuildLayerOverlay` que fazia `Children.Clear()` + reconstruía Borders/Rectangles/TextBlocks por layer **mesmo sem mudança** — stack `dotnet-stack` flagrou `DependencyObject.SetValue` storm + `TextBlock` layout disputando a fila Render com o render timer. Agora `BuildOverlaySignature` cobre todos os inputs visuais (rect/fit/gen/transforms/nome/draft/source dims/seleção/canvas/frame/MediaMode) e o rebuild é no-op fora de mudança real.

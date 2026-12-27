@@ -116,6 +116,23 @@ public sealed class KinectMediaSource : IMediaSource, IPointCloudSource
     /// <summary>True when the bridge was launched with --mic (mic suffix on URI).</summary>
     public bool WantsMic => _mic;
 
+    // ---- Canal dedicado do microfone (fumaça do point cloud) ----
+    // O PCM do mic TAMBÉM entra no barramento principal via PcmSink (buses
+    // de generativo/shader seguem reagindo), mas a análise aqui é separada:
+    // RMS com envelope + pulso de onset, atualizado por pacote na reader
+    // thread — O(n), sem alocação. Lido na render thread para os uniforms
+    // u_smoke/u_smoke_onset; float tearing é benigno (1 frame estranho).
+    private float _micLevel;
+    private float _micOnset;
+    private float _micPrev;
+
+    /// <summary>Envelope do microfone 0..1 (attack instantâneo, release ~300ms).</summary>
+    public float MicLevel => _micLevel;
+    /// <summary>Pulso de onset do microfone 0..1 (decai ~90%/pacote).</summary>
+    public float MicOnset => _micOnset;
+    /// <summary>True quando o microfone está pedido na URI (:mic).</summary>
+    public bool HasMic => _mic;
+
     public KinectMediaSource(string id, string uri, ILogger logger)
     {
         Id = id;
@@ -370,8 +387,27 @@ public sealed class KinectMediaSource : IMediaSource, IPointCloudSource
             }
             samples[i] = acc / channels;
         }
+        UpdateMicStats(samples);
         try { PcmReady?.Invoke(samples, sampleRate); }
         catch { /* subscriber errors must not kill the stream */ }
+    }
+
+    /// <summary>Análise leve do mic para o canal de fumaça: RMS instantâneo
+    /// com boost (o array do Kinect é silencioso perto), envelope com ataque
+    /// imediato e release exponencial, e onset quando o nível salta vs. a
+    /// média recente — fala/batidas próximas viram "puffs" de fumaça.</summary>
+    private void UpdateMicStats(ReadOnlySpan<float> samples)
+    {
+        double sum = 0;
+        for (int i = 0; i < samples.Length; i++) sum += samples[i] * samples[i];
+        var rms = (float)Math.Sqrt(sum / Math.Max(1, samples.Length));
+        var lvl = Math.Min(1f, rms * 7f); // mic ambiente é quieto: ganho fixo
+        if (lvl > _micPrev * 1.9f && lvl > 0.035f)
+            _micOnset = Math.Min(1f, _micOnset + lvl * 2.2f);
+        _micOnset *= 0.90f;
+        _micPrev = _micPrev * 0.65f + lvl * 0.35f;
+        if (lvl > _micLevel) _micLevel = lvl;          // attack imediato
+        else _micLevel += (lvl - _micLevel) * 0.10f;   // release ~suave
     }
 
     /// <summary>Point-list packet (u32 count + N×16B verts) -> latest GPU
@@ -686,6 +722,9 @@ public sealed class KinectMediaSource : IMediaSource, IPointCloudSource
                 double ph = t * 2 * Math.PI * 220 / 16000.0;
                 for (int i = 0; i < pcm.Length; i++)
                     pcm[i] = (float)(0.2 * Math.Sin(ph + i * 2 * Math.PI * 220 / 16000.0));
+                // Mesmo funil do mic real: alimenta o canal de fumaça para
+                // o modo teste exercitar u_smoke sem hardware.
+                UpdateMicStats(pcm);
                 try { PcmReady?.Invoke(pcm, 16000); } catch { }
                 Thread.Sleep(33);
             }

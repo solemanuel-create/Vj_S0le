@@ -6,6 +6,16 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 
 ## Sessao Atual
 
+### Fumaça do point cloud dirigida pelo microfone do Kinect (`[IA-devin]`, 2026-12-27)
+
+- **Pedido:** point cloud 3D com sensação de fumaça desprendendo do corpo, sincronizada com o microfone do Kinect — aprimorar/otimizar o Kinect para efeitos reativos.
+- **Referência (regra de ouro):** uisato TD v2 — *disintegration of the body into ash* + Derivative gpuParticles (vida por partícula via `fract(time*speed+seed)` — equivalente exato no pipeline client-arrays sem estado persistente). Registrado em `REFERENCES.md`.
+- **Canal de áudio dedicado:** `KinectMediaSource` ganhou `MicLevel`/`MicOnset`/`HasMic` + `UpdateMicStats` (RMS×7, ataque imediato/release ~300ms, onset por salto vs média móvel 65/35) — análise separada do envelope do programa para não poluir `u_audio_*`. PCM continua entrando no barramento principal via `PcmSink` (sem canal paralelo).
+- **Shader (GLSL 120, client arrays):** vertex seleciona fração estável de pontos por hash de posição (`smokeSel` até ~42% com `u_smoke` cheio), loop de vida `life=fract(u_time*speed+seed)` → subida em Y + redemoinho lateral crescente + `gl_PointSize` cresce; `vSmoke` varia para o fragment que dessatura p/ cinza-frio e `u_smoke_onset` esquenta p/ brasa. **Fallback:** fontes sem `:mic` (webcam/NDI/test) usam envelope/onset do programa — fumaça reativa ao som em qualquer point cloud.
+- **Armadilha resolvida:** aspas literais dentro de strings verbatim `@"..."` do shader GLSL quebraram o build (CS1002 em cascata) — comentários GLSL não podem conter `"`.
+- **Verificação:** Release 0/0, suite **433/433** (1 flaky `OscModuleTests.Rx` passou isolado — timing, não relacionado), contract test estendido com asserts `u_smoke`/`vSmoke`/`kmic.MicLevel`/`HasMic`.
+- **Pendente:** validação visual ao vivo — ligar `kinect:*:mic` e falar/cantar perto do array; ajustar `0.42` (fração máx), `0.20+seed*0.30` (velocidade base) e `rms*7` (ganho do mic ambiente) se a fumaça ficar fraca/forte.
+
 ### Diagnostico por passe + overlay WPF gated + upload BGRA (`[IA-devin]`, 2026-12-27)
 
 - **Instrumentacao:** `TimePass` cobre `pc-layer`, `gen-*`, `shader-*` — `[PERF]` atribui `content` por subsistema. Cena pesada medida: `pc-layer ~9-11ms`, `gen-fx ~9-14ms`, `tick ~110-130ms`.

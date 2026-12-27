@@ -174,6 +174,14 @@ public class KinectPointCloudContractTests
         // pontos do terço inferior da nuvem no vértice errado.
         Assert.Contains("GL_UNSIGNED_INT", cs);
         Assert.DoesNotContain("GL_UNSIGNED_SHORT", cs);
+        // Fumaça do microfone: uniforms u_smoke/u_smoke_onset no shader e
+        // canal dedicado MicLevel/MicOnset no source (não mistura no bus).
+        Assert.Contains("u_smoke", cs);
+        Assert.Contains("u_smoke_onset", cs);
+        Assert.Contains("vSmoke", cs);
+        Assert.Contains("kmic.MicLevel", cs);
+        Assert.Contains("kmic.MicOnset", cs);
+        Assert.Contains("kmic.HasMic", cs);
         Assert.Contains("u_sprite", cs);
 
         var ui = ReadRepo(Path.Combine("Vj_S0le_0", "MainWindow.Kinect.cs"));
