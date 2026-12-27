@@ -42,6 +42,13 @@ public sealed class AudioModule : IModule
     private readonly object _sync = new();
     private readonly float[] _pending = new float[MaxPending];
     private int _pendingCount;
+    // Blocos reutilizados no caminho quente de Update (UI thread): evita
+    // alocar ~2-4 KB por bloco de captura/analise a 20-40 Hz durante shows.
+    private float[] _block = Array.Empty<float>();
+    private float[] _ltcBlock = Array.Empty<float>();
+
+    private static float[] EnsureBlockCapacity(float[] block, int needed)
+        => block.Length >= needed ? block : new float[Math.Max(needed, Math.Max(256, block.Length * 2))];
     // Scratch de 16 bits: mono usa 1 amostra/quadro, stereo usa 2 (L,R).
     private readonly short[] _scratch = new short[BufferSamples * 2];
 
@@ -268,8 +275,9 @@ public sealed class AudioModule : IModule
             if (_pendingCount > 0)
             {
                 count = _pendingCount;
-                block = new float[count];
-                Array.Copy(_pending, block, count);
+                _block = EnsureBlockCapacity(_block, count);
+                Array.Copy(_pending, _block, count);
+                block = _block;
                 _pendingCount = 0;
             }
         }
@@ -313,9 +321,10 @@ public sealed class AudioModule : IModule
             var ltcBlock = block;
             if (Math.Abs(applyGain - 1f) > 1e-4f)
             {
-                ltcBlock = new float[count];
-                Array.Copy(block, ltcBlock, count);
+                _ltcBlock = EnsureBlockCapacity(_ltcBlock, count);
+                Array.Copy(block, _ltcBlock, count);
                 for (var i = 0; i < count; i++) block[i] *= applyGain;
+                ltcBlock = _ltcBlock;
             }
 
             AppendAnalysis(block, count);

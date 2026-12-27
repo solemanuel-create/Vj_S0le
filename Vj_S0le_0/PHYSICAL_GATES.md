@@ -10,6 +10,28 @@ Todos os comandos a partir de `Vj_S0le_0/bin/Debug/net10.0-windows10.0.22621/`
 
 ---
 
+## Roteiro de fechamento 2026-12-27 (gates restantes)
+
+Harness unico: `tools/gate-live-2026-12-27.ps1` (somente leitura + execucao do exe Release; nao mexe em driver, HVCI nem projeto do artista).
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools\gate-live-2026-12-27.ps1
+```
+
+1. **Preflight (ja executado em 2026-12-27):** .NET Desktop `10.0.16` OK, OpenGL `4.6.0 NVIDIA 621.47` confirmado nos logs, Realtek(R) Audio + alto-falantes OK, HVCI `Enabled=0` (decisao do usuario: manter desligado por ora, reavaliar em janela controlada). Kinect 1473 e Studio 24c estavam `Present=False` — conectar antes dos passos 2 e 3.
+2. **Point cloud 3D com pessoa em movimento (~20 s):**
+   `... -Mode PointCloud -KinectMode pointcloud3d -Seconds 20`
+   Colocar pessoa a 1,5-2 m, mover braços/corpo durante a captura e conferir visualmente: mascara/silhueta, parallax/auto-orbita, cor RGB real, sem queda de FPS nem pico de latencia no `[SMOKE-SUMMARY]` / `[PERF]`.
+3. **A/B `pointcloud-color`:**
+   `... -Mode PointCloud -KinectMode pointcloud-color -Seconds 20`
+   Comparar com o passo 2 (reprojecao 2D vs nuvem 3D estruturada) e anotar `fps_avg`, `latency=p50/p95` e `render_ms_avg`.
+4. **Studio 24c, sinal controlado e MME/WASAPI:**
+   `... -Mode Audio -Backend MME -Seconds 20` e `... -Mode Audio -Backend WASAPI -Seconds 20`
+   Injetar sinal known em **Input 1**, depois **Input 2**, conferir `[Audio] Input open ... ch=2` (48 kHz), `rms`/bandas reagindo ao jack correto e ausencia de clipping; anotar `p50/p95` de cada backend.
+5. **Gates visuais/manuais (nao automatizaveis):** legibilidade DPI/distancia no monitor de palco; confirmacao auditiva dos alto-falantes Realtek; instalacao limpa do .NET 10 no computador de palco; validacao estetica do artista (densidade/tamanho do point cloud e crossfade no projetor).
+
+---
+
 ## Gate A — Projetor 1920x1080@60Hz + Video Mapping
 
 **Software pronto (2026-12-10, revalidado):** `--smoke-latency --smoke-seconds 8 --smoke-exit --no-dialog` => `latency=p50_ms=7,51:p95_ms=13,73:samples=232` (submit->glFinish, exclui present/scanout) e `--smoke-output` cobre fallback de tela indisponivel. **Harness pronto (2026-12-10):** `tools\gate-a-latency.ps1` roda o app com `--program-out --out-screen N` + `--smoke-latency` e extrai SMOKE-SUMMARY do log; `-PresentMon` tenta captura ETW (`MsBetweenPresents`/`InputToPhotonLatency`) se `presentmon` estiver no PATH; `-FullscreenPrimary` alterna para fullscreen na tela principal. **Validado na TV (DISPLAY5, 2026-12-10, 10s):** program-out 1920x1080, `p50_ms=7,21:p95_ms=18,50:samples=289`, fps_avg=29,7, shutdown limpo. **Pendente fisico (opcional, nao bloqueia saida):** mapping de quads sobre superficie real + medicao objetiva PresentMon (`MsBetweenPresents`/InputToPhotonLatency) ou fotodiodo no projetor.

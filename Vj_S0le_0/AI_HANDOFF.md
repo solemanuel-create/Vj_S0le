@@ -6,6 +6,14 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 
 ## Sessao Atual
 
+### Pacing do render loop + reducao de alocacoes por frame (`[IA-devin]`, 2026-12-27)
+
+- **Causa do teto ~24fps (apos `6400339`):** `DispatcherTimer` pedido a 16,67ms (`target_fps=60`) disparava em rajadas; ~40% dos ticks chegavam <16,67ms do ultimo desenho e eram descartados pelo cap de `target_fps` em `GlControl_OpenGLDraw`. `[PERF]` mostrava 400 ticks/10s mas so ~240 frames desenhados/s.
+- **Fix:** piso de `25ms` no intervalo do `_renderTimer` (`Math.Max(1000.0 / fps, 25.0)` em `MainWindow.Loop.cs`), preservando `target_fps` menores (30 → 33,3ms) e sem tocar em drivers/ASIO/DMX/shaders. Elimina rajadas e descartes: **23,8 → ~31,5 fps** medido em 25s/60s, CPU ~0,26–0,38 nucleos, WS ~250MB, latencia `p50=1,01ms / p95=4,64ms` (com `--smoke-latency`), 0 handle leak em 2 ciclos `smoke-phase1`.
+- **Alocacoes removidas do caminho quente:** `Concat`/LINQ por frame em `FeedVideoAudio` (`AddVideoAudioLayers`), `new float[need]` em `FeedLtcDemo` (buffer + `AsSpan`), `new float[count]` em `AudioModule.Update` (`_block`/`_ltcBlock`), `VisualTreeHelper.GetDpi` por frame em `RenderModule.Render` (cache revalidado em resize ou 1s), LINQ/string key por celula em `RenderModule.Wall`.
+- **Corrida de frame rasgado:** `ProgramOutWindow.SetFrame` agora faz `Buffer.BlockCopy` **dentro** de `_frameGate` antes de sinalizar o apresentador (antes o slot podia ser retirado durante a copia).
+- **Verificacao:** build Release 0/0, Debug 0/0, suite **433/433**, `git diff --check` limpo. Mudancas deixadas no working tree (sem commit/push, conforme regra).
+
 ### Sweep smoothstep invertido + nomes de shaders (`[IA-devin]`, 2026-12-26)
 
 - **Pedido:** cada shader com identidade coerente ao título, otimizar, a travamentos/conflitos.

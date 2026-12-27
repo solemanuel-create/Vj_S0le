@@ -146,7 +146,6 @@ public partial class ProgramOutWindow : Window
     {
         var len = width * height * 4;
         if (bottomUpBgra.Length < len) return;
-        byte[] slot;
         lock (_frameGate)
         {
             if (_pendingFrame == null || _pendingFrame.Length != len)
@@ -156,11 +155,13 @@ public partial class ProgramOutWindow : Window
                 _pendingFrame = _framePool.Count > 0 ? _framePool.Dequeue() : new byte[len];
                 if (_pendingFrame.Length != len) _pendingFrame = new byte[len];
             }
-            slot = _pendingFrame;
+            // Copia DENTRO do lock: se o apresentador retirar o slot antes do
+            // BlockCopy terminar, o WritePixels leria um frame parcialmente
+            // sobrescrito (frame rasgado no programa ao vivo).
+            Buffer.BlockCopy(bottomUpBgra, 0, _pendingFrame, 0, len);
             _pendingW = width;
             _pendingH = height;
         }
-        Buffer.BlockCopy(bottomUpBgra, 0, slot, 0, len);
         _frameReady.Set();
     }
 

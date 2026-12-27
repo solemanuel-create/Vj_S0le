@@ -31,6 +31,28 @@ public sealed partial class RenderModule
     /// </summary>
     public bool WallMirror { get; set; }
 
+    // Chaves estaveis por celula: evita concatenar "__wall_shader_" + idx
+    // (e o LINQ FirstOrDefault) a cada celula em cada frame do video wall.
+    private readonly List<string> _wallShaderKeys = new();
+
+    private string WallShaderKey(int cellIndex)
+    {
+        while (_wallShaderKeys.Count <= cellIndex)
+            _wallShaderKeys.Add("__wall_shader_" + _wallShaderKeys.Count);
+        return _wallShaderKeys[cellIndex];
+    }
+
+    private ShaderModule.ShaderEntry? FindWallShaderEntry(string? fileName)
+    {
+        if (fileName == null) return null;
+        var entries = _shader?.Entries;
+        if (entries == null) return null;
+        for (var i = 0; i < entries.Count; i++)
+            if (string.Equals(entries[i].FileName, fileName, StringComparison.OrdinalIgnoreCase))
+                return entries[i];
+        return null;
+    }
+
     private void RenderWall(OpenGL gl, WallCell[] cells)
     {
         var cellIndex = 0;
@@ -55,7 +77,7 @@ public sealed partial class RenderModule
             _genVideoSrc = null;
             var explicitShader = !string.IsNullOrEmpty(cell.ShaderFile);
             var entry = explicitShader && cell.ShaderFile != WallSettings.NoShader
-                ? _shader?.Entries.FirstOrDefault(e => string.Equals(e.FileName, cell.ShaderFile, StringComparison.OrdinalIgnoreCase)) : null;
+                ? FindWallShaderEntry(cell.ShaderFile) : null;
             LayerGenTarget? localTarget = null;
             var previousFbo = new int[1];
             var savedW = ViewportWidth;
@@ -64,7 +86,7 @@ public sealed partial class RenderModule
             var calibrated = calibration != null && !calibration.IsIdentity;
             if (entry != null || (!explicitShader && _shader is { Enabled: true }) || calibrated)
             {
-                var key = "__wall_shader_" + cellIndex;
+                var key = WallShaderKey(cellIndex);
                 if (!_layerGenTargets.TryGetValue(key, out localTarget) || localTarget.W != cell.Width || localTarget.H != cell.Height)
                 {
                     if (localTarget != null) DeleteLayerGenTarget(gl, localTarget);

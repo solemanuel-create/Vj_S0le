@@ -4,6 +4,13 @@ Historico de mudancas no formato Keep a Changelog.
 
 ## [Unreleased]
 
+### 2026-12-27 - Performance: pacing do render loop + menos alocacoes por frame (`[IA-devin]`)
+- **Causa do teto ~24fps apos o present proprio:** `_renderTimer` a 16,67ms (`target_fps=60`) disparava em rajadas e ~40% dos ticks eram descartados pelo cap de `target_fps` antes de desenhar (400 ticks/10s, ~240 frames/s desenhados). Piso de **25ms** no intervalo (`Math.Max(1000.0 / fps, 25.0)`), mantendo `target_fps` menores e todos os contratos de driver/GL/UI: **23,8 -> ~31,5 fps** medido em 25s e 60s, CPU 0,26-0,38 nucleos, WS ~250MB, latencia `p50 1,01ms / p95 4,64ms`.
+- **Hot paths sem alocacao:** `FeedVideoAudio` sem `LINQ Concat` (`AddVideoAudioLayers`), `FeedLtcDemo` com buffer reutilizavel + `AsSpan`, `AudioModule.Update` com `_block`/`_ltcBlock`, `RenderModule.Render` com DPI cacheado (resize ou 1s), `RenderModule.Wall` sem LINQ/string key por celula.
+- **Correcao de corrida:** `ProgramOutWindow.SetFrame` copia o frame dentro de `_frameGate`, impedindo que o apresentador leia um slot parcialmente sobrescrito (frame rasgado no programa ao vivo).
+- Verificado: build Release/Debug 0 avisos/0 erros, suite **433/433**, `smoke-phase1` 2/2 com 0 handle delta, `git diff --check` limpo. Sem commit/push.
+
+
 ### 2026-12-26 — Performance: present próprio + program-out off-thread + backoff Kinect (`[IA-devin]`)
 - **Causa raiz do "app a ~4-5fps / frames de ~250ms":** `SharpGL.WPF 3.1.1` não expõe o caminho WriteableBitmap (só existe no master não publicado) — todo `DoRender()` caía em `HBitmapToBitmapSource`, que faz **`GC.Collect()` BLOCKING + DeleteObject + FormatConvertedBitmap novo + image.Source novo por frame** na UI thread. Medido via instrumentação `[PERF]`: render_ms ~110ms médio, dt ~250ms.
 - **Present próprio (`MainWindow.GlPresent.cs` + `GlPresentImage`):** `RenderGlFrame()` faz `MakeCurrent` + handler + `ReadPixels` direto para buffer **pinado** + `WritePixels` num WriteableBitmap persistente — zero GC forçado, zero marshaling extra. O tail do SharpGL (Blit→DIB→HBitmap→GC) é pulado; `ScaleY=-1` compensa o bottom-up do GL. Loop trocado de `CompositionTarget.Rendering` para `DispatcherTimer` em **`DispatcherPriority.Render`** (o WPF posta callbacks de render na mesma faixa — com Normal o timer media ~13-17 ticks/s com a UI "ociosa"; medido via `dotnet-stack`).

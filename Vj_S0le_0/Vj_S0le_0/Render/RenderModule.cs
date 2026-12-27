@@ -869,6 +869,11 @@ void main()
     /// 1.5 on a 4K screen at 150% scaling. Wall cells arrive in DIPs and are
     /// converted with this before hitting the GL viewport.</summary>
     public double DipToPixelScale { get; private set; } = 1.0;
+    // VisualTreeHelper.GetDpi per frame percorre a arvore visual; cacheado e
+    // revalidado em mudanca de tamanho ou no maximo 1x/s (troca de monitor/DPI).
+    private double _dpiScaleX = 1.0, _dpiScaleY = 1.0;
+    private double _lastDpiControlW = -1, _lastDpiControlH = -1;
+    private long _lastDpiCheckMs;
     public int ViewportHeight { get; private set; }
     public string GlVersion { get; private set; } = "unknown";
     public string GlRenderer { get; private set; } = "unknown";
@@ -1226,10 +1231,22 @@ void main()
             if (MeasureLatency) _latencyWatch.Restart();
             // GL works in physical pixels; WPF lays out in DIPs. Multiply by
             // the monitor DPI scale so UHD/4K outputs stay pixel-perfect.
-            var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(_control);
-            DipToPixelScale = dpi.DpiScaleX > 0 ? dpi.DpiScaleX : 1.0;
-            ViewportWidth = Math.Max(0, (int)Math.Round(_control.ActualWidth * dpi.DpiScaleX));
-            ViewportHeight = Math.Max(0, (int)Math.Round(_control.ActualHeight * dpi.DpiScaleY));
+            var controlW = _control.ActualWidth;
+            var controlH = _control.ActualHeight;
+            var dpiNowMs = Environment.TickCount64;
+            if (_lastDpiControlW != controlW || _lastDpiControlH != controlH
+                || dpiNowMs - _lastDpiCheckMs >= 1000)
+            {
+                var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(_control);
+                _dpiScaleX = dpi.DpiScaleX > 0 ? dpi.DpiScaleX : 1.0;
+                _dpiScaleY = dpi.DpiScaleY > 0 ? dpi.DpiScaleY : 1.0;
+                _lastDpiControlW = controlW;
+                _lastDpiControlH = controlH;
+                _lastDpiCheckMs = dpiNowMs;
+            }
+            DipToPixelScale = _dpiScaleX;
+            ViewportWidth = Math.Max(0, (int)Math.Round(controlW * _dpiScaleX));
+            ViewportHeight = Math.Max(0, (int)Math.Round(controlH * _dpiScaleY));
             if (ViewportWidth > 0 && ViewportHeight > 0)
                 gl.Viewport(0, 0, ViewportWidth, ViewportHeight);
             gl.Clear(OpenGL.GL_COLOR_BUFFER_BIT | OpenGL.GL_DEPTH_BUFFER_BIT | OpenGL.GL_STENCIL_BUFFER_BIT);

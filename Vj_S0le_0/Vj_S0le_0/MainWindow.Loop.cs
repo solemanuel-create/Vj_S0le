@@ -162,14 +162,18 @@ public partial class MainWindow
     // Interval ~= frame interval: every RenderGlFrame pays a full-frame
     // GPU->CPU ReadPixels + WritePixels, so ticking faster than the target
     // fps would burn bandwidth/CPU for frames the cap discards anyway.
-    // Re-read each tick so a project settings change takes effect without
-    // a restart.
+    // Piso de 25ms (~40Hz): com 16.67ms o DispatcherTimer dispara em rajadas
+    // que batem no cap de target_fps e descartam ~40% dos ticks, limitando o
+    // desenho a ~24fps. Espacar em >=25ms elimina os descartes e mediu
+    // ~31,5fps no mesmo host, com menos acordacoes do timer. Respeita
+    // target_fps menores (ex.: 30 -> 33.3ms). Re-read cada tick para refletir
+    // mudancas de projeto sem reiniciar.
     private void OnRenderTimerTick(object? sender, EventArgs e)
     {
         if (!_initialized || _modules == null) return;
         var targetFps = _project?.Current.Settings.TargetFps ?? 0;
         var fps = targetFps > 0 ? Math.Clamp(targetFps, 30, 120) : 60;
-        var intervalMs = 1000.0 / fps;
+        var intervalMs = Math.Max(1000.0 / fps, 25.0);
         if (Math.Abs(_renderTimer.Interval.TotalMilliseconds - intervalMs) > 0.5)
             _renderTimer.Interval = TimeSpan.FromMilliseconds(intervalMs);
         var doRenderSw = System.Diagnostics.Stopwatch.StartNew();
@@ -258,6 +262,7 @@ public partial class MainWindow
     // --ltc-demo: injecta LTC sintetico (LtcEncoder) no funil de PCM do
     // AudioModule — valida decoder+cinema sem hardware de timecode.
     private float[]? _ltcDemoPcm;
+    private float[]? _ltcDemoChunk;
     private int _ltcDemoPos;
 
     private void FeedLtcDemo(double dt)
@@ -274,10 +279,11 @@ public partial class MainWindow
         }
         var need = Math.Max(64, (int)(_audio.SampleRate * dt) + 32);
         if (_ltcDemoPos + need > _ltcDemoPcm.Length) _ltcDemoPos = 0;
-        var chunk = new float[need];
-        Array.Copy(_ltcDemoPcm, _ltcDemoPos, chunk, 0, need);
+        if (_ltcDemoChunk == null || _ltcDemoChunk.Length < need)
+            _ltcDemoChunk = new float[Math.Max(need, _ltcDemoChunk?.Length ?? 0)];
+        Array.Copy(_ltcDemoPcm, _ltcDemoPos, _ltcDemoChunk, 0, need);
         _ltcDemoPos += need;
-        _audio.InjectExternalPcm(chunk, _audio.SampleRate);
+        _audio.InjectExternalPcm(_ltcDemoChunk.AsSpan(0, need), _audio.SampleRate);
     }
 
     // Player local (mp3/wav): decode completo via AudioFileDecoder e feed
@@ -295,8 +301,20 @@ public partial class MainWindow
     {
         if (_audio == null || _scenes == null) return;
         List<Media.VideoAudioBus.FeedItem>? items = null;
-        foreach (var sl in _scenes.Layers.Concat(_scenes.OutgoingLayers))
+        // Sem LINQ Concat: evita iterador + enumeradores alocados a cada frame
+        // mesmo quando nenhuma camada tem audio de video ativo.
+        AddVideoAudioLayers(_scenes.Layers, ref items);
+        AddVideoAudioLayers(_scenes.OutgoingLayers, ref items);
+        if (items == null) return;
+        VideoAudioBus.Feed(dt, _audio, _audioOut, items);
+    }
+
+    private void AddVideoAudioLayers(IReadOnlyList<Scenes.SceneLayer> layers,
+        ref List<Media.VideoAudioBus.FeedItem>? items)
+    {
+        for (var i = 0; i < layers.Count; i++)
         {
+            var sl = layers[i];
             if (sl.Data?.AudioEnabled != true || sl.Data.MediaUri.Length == 0) continue;
             if (sl.Source is not Media.IVideoTransport tv) continue;
             var uri = sl.Data.MediaUri;
@@ -309,8 +327,6 @@ public partial class MainWindow
                 SyncOffsetSec = sl.Data.SyncOffset
             });
         }
-        if (items == null) return;
-        VideoAudioBus.Feed(dt, _audio, _audioOut, items);
     }
 
     private void FeedLocalAudio(double dt)
@@ -329,7 +345,7 @@ public partial class MainWindow
             ApplyAudioOutputSettings();
         _player.Feed(dt, _audio);
         FeedVideoAudio(dt);
-        if (AudioTrackText != null)
+        if (AudioTrackText != null && AudioTrackText.Text != _player.StatusText)
             AudioTrackText.Text = _player.StatusText;
     }
 
