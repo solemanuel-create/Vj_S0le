@@ -6,6 +6,15 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 
 ## Sessao Atual
 
+### Fix: Tela cheia/program-out preto — WritePixels cross-thread (`[IA-devin]`, 2026-12-28)
+
+- **Sintoma:** "Tela cheia não aparece imagem" — janela program-out abria no DISPLAY5 preta.
+- **Causa raiz (sonda, não chute):** `ProgramOutWindow` chamava `WriteableBitmap.WritePixels` na thread "ProgramOut-Presenter" (introduzida em `6400339`). WritePixels faz `VerifyAccess` → `InvalidOperationException` TODO frame; `catch{}` engolia. Frames GL fluíam normal (`cap-prog ~1ms`) — falha era só no present WPF. A nota anterior "WritePixels é thread-safe por design" estava **errada** para .NET 10.
+- **Fix:** `ProgramOut-Presenter` removida; `_uiPump` (DispatcherTimer ~33ms na UI thread) drena o slot pending latest-wins e faz WritePixels — única thread autorizada. SetFrame/render thread inalterado (só BlockCopy p/ pending). Diagnostics `[ProgramOut]` loga first SetFrame/first frame presented/WritePixels failed.
+- **Verificado com sonda real:** `--program-out --out-screen=1 --smoke-latency --smoke-seconds=25` → `first frame presented 1920x1080`, 0 falhas, `fps_avg=29,9` (custo ~2-3fps, não ~8fps do flip antigo). Contract tests `ProgramOutWindowContractTests` (3).
+- **Pendente:** confirmação visual do usuário na TV/DISPLAY5; se o custo de UI incomodar em cena pesada, opções: reduzir `ProgramCaptureIntervalMs` ou o caminho GPU definitivo (ROADMAP).
+- **Kinect:** `E_NUI_NOTPOWERED` pós-reboot resolveu com replug; `pointcloud3d-ir:mic` persistido e fluindo (mic 16kHz + 76.800 pontos).
+
 ### Fumaça do point cloud dirigida pelo microfone do Kinect (`[IA-devin]`, 2026-12-27)
 
 - **Pedido:** point cloud 3D com sensação de fumaça desprendendo do corpo, sincronizada com o microfone do Kinect — aprimorar/otimizar o Kinect para efeitos reativos.

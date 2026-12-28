@@ -4,6 +4,12 @@ Historico de mudancas no formato Keep a Changelog.
 
 ## [Unreleased]
 
+### 2026-12-28 — Fix: Tela cheia/program-out preto (WritePixels cross-thread) (`[IA-devin]`)
+- **Causa raiz (sonda):** `ProgramOutWindow` escrevia o `WriteableBitmap` na thread "ProgramOut-Presenter" — `WritePixels` faz `VerifyAccess` e lançava `InvalidOperationException` em todo frame; o `catch{}` escondia → janela preta eterna com frames fluindo (`cap-prog ~1ms`). A suposição "TryLock = thread-safe" estava errada no .NET 10.
+- **Fix:** dreno do slot pending (latest-wins + pool) movido para `DispatcherTimer` na UI thread (~30fps); `SetFrame` na render thread continua só copiando. Diagnóstico `[ProgramOut]` (first SetFrame / first frame presented / WritePixels failed) não é mais silencioso.
+- **Medido:** `first frame presented 1920x1080`, zero falhas, `fps_avg=29,9` com program-out ativo (vs ~32 sem) — ~2-3fps de custo, não os ~8fps do caminho antigo com flip CPU.
+- **Contrato:** `ProgramOutWindowContractTests` (3) — proíbe `new Thread`/WritePixels fora da UI, SetFrame leve, falha não-silenciosa.
+
 ### 2026-12-27 — Fumaça do point cloud dirigida pelo microfone do Kinect (`[IA-devin]`)
 - **Efeito:** fração estável de pontos do corpo se desprende e sobe em loop (vida `fract(time*speed+seed)` + redemoinho lateral + sprite cresce), com `vSmoke` variando p/ o fragment — dessatura p/ cinza-frio, `u_smoke_onset` esquenta p/ brasa nos transientes. Referência: uisato TD v2 (disintegration into ash) + Derivative gpuParticles.
 - **Canal dedicado:** `KinectMediaSource.MicLevel`/`MicOnset`/`HasMic` + `UpdateMicStats` — RMS×7, onset por salto vs. média móvel; análise separada do envelope do programa (não polui `u_audio_*`). Fallback: sem `:mic`, fumaça segue o envelope/onset do programa (webcam/NDI/test inclusos).

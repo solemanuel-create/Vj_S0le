@@ -21,29 +21,35 @@ namespace Vj_S0le_0;
 /// </summary>
 public partial class ProgramOutWindow : Window
 {
-    // Só a thread apresentadora toca nestes campos (criação marshalada para
-    // a UI thread uma vez por troca de resolução — WriteableBitmap é
-    // DispatcherObject e precisa nascer no dispatcher certo; WritePixels em
-    // si é thread-safe por design, é o uso documentado do TryLock interno).
-    private WriteableBitmap? _bitmap;
-    private int _bitmapW;
-    private int _bitmapH;
-    private bool _closedByOwner;
-
-    // ---- apresentador dedicado (latest-wins + pool de buffers) ----
+    // ---- drenagem na UI thread (latest-wins + pool de buffers) ----
+    // WriteableBitmap.WritePixels faz VerifyAccess: NAO e' thread-safe —
+    // lanca InvalidOperationException fora da thread dona (medido em
+    // 2026-12-28: tela preta com "thread de chamada nao pode acessar").
+    // Por isso o WritePixels roda num DispatcherTimer da propria UI thread;
+    // SetFrame (render thread) so' copia para o slot pending e a UI drena
+    // o frame mais recente — latest-wins em vez de fila.
     private readonly object _frameGate = new();
     private readonly Queue<byte[]> _framePool = new();
     private byte[]? _pendingFrame;
     private int _pendingW;
     private int _pendingH;
-    private readonly ManualResetEventSlim _frameReady = new(false);
-    private Thread? _presenterThread;
-    private volatile bool _presenterStop;
+    private readonly System.Windows.Threading.DispatcherTimer _uiPump;
+    private WriteableBitmap? _bitmap;
+    private int _bitmapW;
+    private int _bitmapH;
+    private bool _closedByOwner;
+    private int _framesWritten;
+    private int _writeFailCount;
+    private int _framesSeen;
 
     /// <summary>Raised when the window is closed by the OS/user — the owner
     /// uses it to disable program output cleanly.</summary>
     public event Action? ClosedExternally;
     public event Action? WallToggleRequested;
+
+    /// <summary>Opcional: sink de diagnóstico (SetFrame/presenter) — o owner
+    /// liga no ILogger para que falhas de present não sejam silenciosas.</summary>
+    public Action<string>? Diagnostics;
 
     protected override void OnPreviewKeyDown(System.Windows.Input.KeyEventArgs e)
     {
@@ -66,12 +72,12 @@ public partial class ProgramOutWindow : Window
     public ProgramOutWindow()
     {
         InitializeComponent();
-        _presenterThread = new Thread(PresenterLoop)
+        _uiPump = new System.Windows.Threading.DispatcherTimer
         {
-            IsBackground = true,
-            Name = "ProgramOut-Presenter"
+            Interval = TimeSpan.FromMilliseconds(33) // ~30fps de feed
         };
-        _presenterThread.Start();
+        _uiPump.Tick += (_, _) => DrainPendingFrame();
+        _uiPump.Start();
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -138,81 +144,78 @@ public partial class ProgramOutWindow : Window
 
     /// <summary>Feed one composition frame (bottom-up BGRA, reused buffer).
     /// Chamado na render thread: só copia para o slot pending (latest-wins —
-    /// frame intermediário é descartado se o apresentador estiver ocupado) e
-    /// sinaliza. O flip vertical saiu do caminho CPU: o ScaleY=-1 do
-    /// FrameImage corrige a ordem bottom-up do GL, igual ao preview GL e ao
-    /// monitor PREVIEW.</summary>
+    /// frame intermediário é descartado se a UI estiver ocupada). O flip
+    /// vertical saiu do caminho CPU: o ScaleY=-1 do FrameImage corrige a
+    /// ordem bottom-up do GL, igual ao preview GL e ao monitor PREVIEW.</summary>
     public void SetFrame(byte[] bottomUpBgra, int width, int height)
     {
         var len = width * height * 4;
         if (bottomUpBgra.Length < len) return;
+        if (Interlocked.Exchange(ref _framesSeen, _framesSeen + 1) == 0)
+            Diagnostics?.Invoke($"[ProgramOut] first SetFrame {width}x{height}");
         lock (_frameGate)
         {
             if (_pendingFrame == null || _pendingFrame.Length != len)
             {
-                // Reusa buffer devolvido pelo apresentador; pool limitado a
+                // Reusa buffer devolvido pelo dreno; pool limitado a
                 // 3 (~24MB em 1080p) para não virar pressão de GC.
                 _pendingFrame = _framePool.Count > 0 ? _framePool.Dequeue() : new byte[len];
                 if (_pendingFrame.Length != len) _pendingFrame = new byte[len];
             }
-            // Copia DENTRO do lock: se o apresentador retirar o slot antes do
+            // Copia DENTRO do lock: se o dreno retirar o slot antes do
             // BlockCopy terminar, o WritePixels leria um frame parcialmente
             // sobrescrito (frame rasgado no programa ao vivo).
             Buffer.BlockCopy(bottomUpBgra, 0, _pendingFrame, 0, len);
             _pendingW = width;
             _pendingH = height;
         }
-        _frameReady.Set();
+        // Sem evento: o _uiPump drena no proprio ritmo (~30fps, latest-wins).
     }
 
-    /// <summary>Loop da thread apresentadora: drena o slot pending (latest-wins)
-    /// e faz o WritePixels fora da UI thread. WriteableBitmap.WritePixels é
-    /// thread-safe por design (TryLock interno existe exatamente para isso) —
-    /// validado em sessão: presenter ficou idle nas amostras dotnet-stack e o
-    /// feed correu estável. O bitmap nasce na UI thread via EnsureBitmap.</summary>
-    private void PresenterLoop()
+    /// <summary>Dreno na UI thread: pega o slot pending mais recente
+    /// (latest-wins — frames intermediários são descartados se a UI estiver
+    /// ocupada) e faz o WritePixels aqui, única thread autorizada pelo
+    /// VerifyAccess do WriteableBitmap. O flip vertical saiu do caminho CPU:
+    /// o ScaleY=-1 do FrameImage corrige a ordem bottom-up do GL.</summary>
+    private void DrainPendingFrame()
     {
-        while (!_presenterStop)
+        byte[] frame;
+        int w, h;
+        lock (_frameGate)
         {
-            _frameReady.Wait();
-            if (_presenterStop) break;
-            byte[] frame;
-            int w, h;
-            lock (_frameGate)
-            {
-                if (_pendingFrame == null) { _frameReady.Reset(); continue; }
-                frame = _pendingFrame;
-                w = _pendingW;
-                h = _pendingH;
-                _pendingFrame = null;
-            }
-            try
-            {
-                EnsureBitmap(w, h);
-                _bitmap!.WritePixels(new Int32Rect(0, 0, w, h), frame, w * 4, 0);
-            }
-            catch { /* janela fechando/contexto GL em teardown */ }
-            lock (_frameGate)
-            {
-                if (_framePool.Count < 3) _framePool.Enqueue(frame);
-            }
+            if (_pendingFrame == null) return;
+            frame = _pendingFrame;
+            w = _pendingW;
+            h = _pendingH;
+            _pendingFrame = null;
+        }
+        try
+        {
+            EnsureBitmap(w, h);
+            _bitmap!.WritePixels(new Int32Rect(0, 0, w, h), frame, w * 4, 0);
+            _framesWritten++;
+            if (_framesWritten == 1)
+                Diagnostics?.Invoke($"[ProgramOut] first frame presented {w}x{h}");
+        }
+        catch (Exception ex)
+        {
+            // Falha aqui = tela preta: loga a primeira e a cada 300 falhas.
+            _writeFailCount++;
+            if (_writeFailCount == 1 || _writeFailCount % 300 == 0)
+                Diagnostics?.Invoke($"[ProgramOut] WritePixels failed x{_writeFailCount}: {ex.GetType().Name}: {ex.Message}");
+        }
+        lock (_frameGate)
+        {
+            if (_framePool.Count < 3) _framePool.Enqueue(frame);
         }
     }
 
-    // Só a thread apresentadora toca nestes campos (criação marshalada para
-    // a UI thread uma vez por troca de resolução — WriteableBitmap é
-    // DispatcherObject e precisa nascer no dispatcher certo).
     private void EnsureBitmap(int w, int h)
     {
         if (_bitmap != null && _bitmapW == w && _bitmapH == h) return;
-        var img = FrameImage;
-        var bmp = (WriteableBitmap)img.Dispatcher.Invoke(() =>
-        {
-            var b = new WriteableBitmap(w, h, 96, 96, PixelFormats.Bgra32, null);
-            img.Source = b;
-            return b;
-        });
-        _bitmap = bmp;
+        var b = new WriteableBitmap(w, h, 96, 96, PixelFormats.Bgra32, null);
+        FrameImage.Source = b;
+        _bitmap = b;
         _bitmapW = w;
         _bitmapH = h;
     }
@@ -227,10 +230,7 @@ public partial class ProgramOutWindow : Window
     public void CloseFromOwner()
     {
         _closedByOwner = true;
-        _presenterStop = true;
-        _frameReady.Set();
-        // Nao fazer Join aqui: o loop pode estar esperando Dispatcher.Invoke e
-        // o Join na UI thread deadlockaria; a thread e background.
+        _uiPump.Stop();
         Close();
     }
 

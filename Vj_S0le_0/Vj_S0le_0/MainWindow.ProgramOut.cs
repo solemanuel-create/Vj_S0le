@@ -106,6 +106,7 @@ public partial class MainWindow
             _programOutWindow = new ProgramOutWindow();
             _programOutWindow.ClosedExternally += OnProgramOutClosedExternally;
             _programOutWindow.WallToggleRequested += ToggleWallQuick;
+            _programOutWindow.Diagnostics = m => _logger?.Info(m);
         }
         _programOutWindow.ShowFullscreenOn(screen);
 
