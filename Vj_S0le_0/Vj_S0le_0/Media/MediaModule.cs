@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Vj_S0le_0.Core;
 using Vj_S0le_0.Project;
 
@@ -56,18 +57,29 @@ public sealed class MediaModule : IModule
     public void Update(double deltaTime)
     {
         if (Health == ModuleHealth.Faulted) return;
-        lock (_gate)
+        // Snapshot fora do trabalho: s.Update() pode bloquear (webcam faz
+        // StopAsync().Wait(2000) no compact) e _gate e' tomado por Resolve/
+        // SetPreferredCameraBus em outras threads — segurar o lock durante
+        // o update inteiro media Monitor.Enter_Slowpath no render thread
+        // (stack 2026-12-28: UI thread travada dentro de MediaModule.Update).
+        IMediaSource[] snapshot;
+        lock (_gate) snapshot = _sources.Values.ToArray();
+        var degraded = false;
+        string? degradedErr = null;
+        foreach (var s in snapshot)
         {
-            foreach (var s in _sources.Values)
+            try { s.Update(deltaTime); }
+            catch (Exception ex)
             {
-                try { s.Update(deltaTime); }
-                catch (Exception ex)
-                {
-                    Health = ModuleHealth.Degraded;
-                    LastError = ex.Message;
-                    _logger.Error($"[Media] Update failed: {s.Uri}", ex);
-                }
+                degraded = true;
+                degradedErr = ex.Message;
+                _logger.Error($"[Media] Update failed: {s.Uri}", ex);
             }
+        }
+        if (degraded)
+        {
+            Health = ModuleHealth.Degraded;
+            LastError = degradedErr;
         }
     }
 

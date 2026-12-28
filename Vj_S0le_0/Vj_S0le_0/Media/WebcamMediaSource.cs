@@ -296,9 +296,32 @@ public sealed class WebcamMediaSource : IMediaSource, IPointCloudSource
         _compactPending = true;
     }
 
-    /// <summary>Capture that raised Failed, disposed on the next Update, outside the callback.</summary>
+    /// <summary>Capture that raised Failed — o teardown (StopAsync/Dispose)
+    /// roda em background via CompactFailedCapture, nunca na render thread.</summary>
     private MediaCapture? _failedCapture;
     private volatile bool _compactPending;
+    private int _compactBusy;
+
+    private void CompactFailedCapture()
+    {
+        try
+        {
+            var dead = _failedCapture;
+            _failedCapture = null;
+            if (dead != null)
+            {
+                // Outside the Failed callback, so CsWinRT's event bookkeeping is
+                // not mutating while it is dispatching to us.
+                try { dead.Failed -= Capture_Failed; } catch { }
+                try { dead.Dispose(); } catch { }
+            }
+            if (_capture == null)
+            {
+                lock (_frameGate) { _newFrame = false; }
+            }
+        }
+        finally { Interlocked.Exchange(ref _compactBusy, 0); }
+    }
 
     private void Reader_FrameArrived(MediaFrameReader sender, MediaFrameArrivedEventArgs args)
     {
@@ -589,22 +612,14 @@ public sealed class WebcamMediaSource : IMediaSource, IPointCloudSource
 
     public void Update(double deltaTime)
     {
-        if (_compactPending)
+        // O compact (StopAsync().Wait(2000) + dispose) NAO pode rodar na
+        // render thread — UpdateAll chama isto dentro do frame GL e 2s de
+        // espera = tela congelada. Dispara uma vez em background; o
+        // _stopped/reader guards tornam Close() concorrente seguro.
+        if (_compactPending && Interlocked.Exchange(ref _compactBusy, 1) == 0)
         {
             _compactPending = false;
-            var dead = _failedCapture;
-            _failedCapture = null;
-            if (dead != null)
-            {
-                // Outside the Failed callback, so CsWinRT's event bookkeeping is
-                // not mutating while it is dispatching to us.
-                try { dead.Failed -= Capture_Failed; } catch { }
-                try { dead.Dispose(); } catch { }
-            }
-            if (_capture == null)
-            {
-                lock (_frameGate) { _newFrame = false; }
-            }
+            _ = Task.Run(CompactFailedCapture);
         }
 
         if (_stopped) return;
