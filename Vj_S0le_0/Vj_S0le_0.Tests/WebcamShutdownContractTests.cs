@@ -75,4 +75,30 @@ public class WebcamShutdownContractTests
         Assert.DoesNotContain("bufferFrame.Buffer.ToArray()", source);
         Assert.Contains("using Windows.Storage.Streams;", source);
     }
+
+    /// <summary>Regressão 2026-12-28: cada frame alocava new byte[w*h*4]
+    /// (~110-250MB/s a 30fps) -> GC gen2 constante -> dt_ms 100-230ms.
+    /// O caminho quente deve usar o pool RentBgra; alocação por frame
+    /// só é tolerada no buffer cru YUV de tamanho estável.</summary>
+    [Fact]
+    public void FrameBuffersComeFromPoolNotPerFrameAlloc()
+    {
+        var source = Source();
+        var callback = SliceFrom(source, "private void Reader_FrameArrived");
+        var publish = SliceFrom(source, "private void PublishFrame");
+
+        Assert.Contains("RentBgra(w, h)", callback);
+        Assert.DoesNotContain("new byte[w * h * 4]", callback);
+        // Os conversores YUV escrevem no slot alugado, não alocam saída.
+        foreach (var conv in new[] { "TryUyvyToBgra", "TryI420ToBgra", "TryNv12ToBgra", "TryYuy2ToBgra" })
+        {
+            var i = source.IndexOf($"bool {conv}(byte[] data, int w, int h, byte[] dst)", StringComparison.Ordinal);
+            Assert.True(i >= 0, $"{conv} deve receber o dst do pool");
+        }
+        Assert.DoesNotContain("h, out byte[] bgra)", source);
+        Assert.Contains("private byte[] RentBgra", source);
+        Assert.Contains("FrameBufferCount = 4", source);
+        // O buffer cru (I420/NV12) é reaproveitado — realtime estável.
+        Assert.Contains("_rawFrameBuf", source);
+    }
 }

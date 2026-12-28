@@ -212,6 +212,17 @@ public sealed class WebcamMediaSource : IMediaSource, IPointCloudSource
     private byte[]? _pcBuf;
     private byte[]? _pcSpare;
 
+    // Frame buffer pool. Antes cada frame alocava new byte[w*h*4] (~3.7MB
+    // a 720p, ~8.3MB a 1080p) x30fps = ~110-250MB/s de lixo -> GC gen2
+    // constante -> os dt_ms 100-230ms do [PERF]. Com 4 slots o buffer
+    // publicado só volta a ser preenchido depois de ~4 publishes (~130ms
+    // a 30fps) — margem de ~40x sobre o upload GL (~3ms), então o renderer
+    // nunca lê um frame rasgado na pratica.
+    private const int FrameBufferCount = 4;
+    private byte[][]? _framePool;
+    private int _frameFillIdx = -1;
+    private byte[]? _rawFrameBuf; // pooled packed-YUV bytes (tamanho exato do formato)
+
     public WebcamMediaSource(string id, string uri, ILogger logger)
     {
         Id = id;
@@ -356,7 +367,7 @@ public sealed class WebcamMediaSource : IMediaSource, IPointCloudSource
             {
                 var w = converted.PixelWidth;
                 var h = converted.PixelHeight;
-                var buf = new byte[w * h * 4];
+                var buf = RentBgra(w, h);
                 converted.CopyToBuffer(buf.AsBuffer());
                 PublishFrame(buf, w, h);
             }
@@ -372,6 +383,23 @@ public sealed class WebcamMediaSource : IMediaSource, IPointCloudSource
             if (_frameErrors <= 3)
                 _logger.Warn($"[Media] Webcam frame error #{_frameErrors}: {ex.GetType().Name}: {ex.Message}");
         }
+    }
+
+    /// <summary>Reservou o proximo slot BGRA do pool (roda no callback do
+    /// reader, serializado pelo WinRT). O slot so volta a ser entregue
+    /// depois de FrameBufferCount publishes — o frame publicado em
+    /// _latest nunca e reescrito enquanto o renderer ainda pode le-lo.</summary>
+    private byte[] RentBgra(int w, int h)
+    {
+        var need = w * h * 4;
+        if (_framePool == null || _framePool[0].Length != need)
+        {
+            _framePool = new byte[FrameBufferCount][];
+            for (var i = 0; i < FrameBufferCount; i++) _framePool[i] = new byte[need];
+            _frameFillIdx = -1;
+        }
+        _frameFillIdx = (_frameFillIdx + 1) % FrameBufferCount;
+        return _framePool[_frameFillIdx];
     }
 
     private void PublishFrame(byte[] buf, int w, int h)
@@ -404,7 +432,7 @@ public sealed class WebcamMediaSource : IMediaSource, IPointCloudSource
         }
     }
 
-    private static bool TryConvertBufferToBgra(MediaFrameReference frame, out byte[] bgra, out int w, out int h)
+    private bool TryConvertBufferToBgra(MediaFrameReference frame, out byte[] bgra, out int w, out int h)
     {
         bgra = Array.Empty<byte>();
         w = 0;
@@ -415,6 +443,10 @@ public sealed class WebcamMediaSource : IMediaSource, IPointCloudSource
         w = (int)(vf?.Width ?? 0);
         h = (int)(vf?.Height ?? 0);
         if (w <= 0 || h <= 0) return false;
+        // bgra = slot do pool (sem alloc por frame); data = buffer cru
+        // reaproveitado — o tamanho e' estavel por formato/resolucao,
+        // entao so realoca quando muda.
+        bgra = RentBgra(w, h);
         byte[] data;
         try
         {
@@ -424,37 +456,39 @@ public sealed class WebcamMediaSource : IMediaSource, IPointCloudSource
             using var bufferReader = DataReader.FromBuffer(bufferFrame.Buffer);
             var length = bufferReader.UnconsumedBufferLength;
             if (length == 0 || length > int.MaxValue) return false;
-            data = new byte[(int)length];
+            if (_rawFrameBuf == null || _rawFrameBuf.Length != (int)length)
+                _rawFrameBuf = new byte[(int)length];
+            data = _rawFrameBuf;
             bufferReader.ReadBytes(data);
         }
         catch { return false; }
         var subtype = frame.Format?.Subtype ?? string.Empty;
-        if (string.Equals(subtype, "I420", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(subtype, "IYUV", StringComparison.OrdinalIgnoreCase)
-            || subtype.Contains("30323449", StringComparison.OrdinalIgnoreCase))
-            return TryI420ToBgra(data, w, h, out bgra);
-        if (string.Equals(subtype, "NV12", StringComparison.OrdinalIgnoreCase)
-            || subtype.Contains("3231564E", StringComparison.OrdinalIgnoreCase))
-            return TryNv12ToBgra(data, w, h, out bgra);
-        if (string.Equals(subtype, "YUY2", StringComparison.OrdinalIgnoreCase)
-            || subtype.Contains("32595559", StringComparison.OrdinalIgnoreCase))
-            return TryYuy2ToBgra(data, w, h, out bgra);
-        // NDI virtual cameras (NDI Webcam Video 1-4) deliver packed 4:2:2 as
-        // UYVY — {59565955-...} is its Media Foundation subtype GUID.
-        if (string.Equals(subtype, "UYVY", StringComparison.OrdinalIgnoreCase)
-            || subtype.Contains("59565955", StringComparison.OrdinalIgnoreCase))
-            return TryUyvyToBgra(data, w, h, out bgra);
-        return false;
+        var ok =
+            (string.Equals(subtype, "I420", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(subtype, "IYUV", StringComparison.OrdinalIgnoreCase)
+                || subtype.Contains("30323449", StringComparison.OrdinalIgnoreCase))
+                && TryI420ToBgra(data, w, h, bgra)
+            || (string.Equals(subtype, "NV12", StringComparison.OrdinalIgnoreCase)
+                || subtype.Contains("3231564E", StringComparison.OrdinalIgnoreCase))
+                && TryNv12ToBgra(data, w, h, bgra)
+            || (string.Equals(subtype, "YUY2", StringComparison.OrdinalIgnoreCase)
+                || subtype.Contains("32595559", StringComparison.OrdinalIgnoreCase))
+                && TryYuy2ToBgra(data, w, h, bgra)
+            // NDI virtual cameras (NDI Webcam Video 1-4) deliver packed 4:2:2 as
+            // UYVY — {59565955-...} is its Media Foundation subtype GUID.
+            || (string.Equals(subtype, "UYVY", StringComparison.OrdinalIgnoreCase)
+                || subtype.Contains("59565955", StringComparison.OrdinalIgnoreCase))
+                && TryUyvyToBgra(data, w, h, bgra);
+        if (!ok) bgra = Array.Empty<byte>();
+        return ok;
     }
 
     // UYVY: per 4-byte pair the order is U,Y0,V,Y1 (chroma shared by both
     // pixels) — the inverse siting of YUY2's Y0,U,Y1,V.
-    private static bool TryUyvyToBgra(byte[] data, int w, int h, out byte[] bgra)
+    private static bool TryUyvyToBgra(byte[] data, int w, int h, byte[] dst)
     {
-        bgra = Array.Empty<byte>();
         var frameSize = w * h * 2;
-        if (data.Length < frameSize) return false;
-        bgra = new byte[w * h * 4];
+        if (data.Length < frameSize || dst.Length < w * h * 4) return false;
         for (var y = 0; y < h; y++)
         {
             var srcRow = y * w * 2;
@@ -466,21 +500,19 @@ public sealed class WebcamMediaSource : IMediaSource, IPointCloudSource
                 var y0 = data[s + 1];
                 var v = data[s + 2];
                 var y1 = data[s + 3];
-                YuvToBgra(y0, u, v, bgra, dstRow + x * 4);
+                YuvToBgra(y0, u, v, dst, dstRow + x * 4);
                 if (x + 1 < w)
-                    YuvToBgra(y1, u, v, bgra, dstRow + (x + 1) * 4);
+                    YuvToBgra(y1, u, v, dst, dstRow + (x + 1) * 4);
             }
         }
         return true;
     }
 
-    private static bool TryI420ToBgra(byte[] data, int w, int h, out byte[] bgra)
+    private static bool TryI420ToBgra(byte[] data, int w, int h, byte[] dst)
     {
-        bgra = Array.Empty<byte>();
         var ySize = w * h;
         var uvSize = (w / 2) * (h / 2);
-        if (data.Length < ySize + uvSize * 2) return false;
-        bgra = new byte[ySize * 4];
+        if (data.Length < ySize + uvSize * 2 || dst.Length < ySize * 4) return false;
         var uOff = ySize;
         var vOff = ySize + uvSize;
         var halfW = w / 2;
@@ -492,18 +524,16 @@ public sealed class WebcamMediaSource : IMediaSource, IPointCloudSource
             for (var x = 0; x < w; x++)
             {
                 var uv = uvRow + (x / 2);
-                YuvToBgra(data[yRow + x], data[uOff + uv], data[vOff + uv], bgra, dstRow + x * 4);
+                YuvToBgra(data[yRow + x], data[uOff + uv], data[vOff + uv], dst, dstRow + x * 4);
             }
         }
         return true;
     }
 
-    private static bool TryNv12ToBgra(byte[] data, int w, int h, out byte[] bgra)
+    private static bool TryNv12ToBgra(byte[] data, int w, int h, byte[] dst)
     {
-        bgra = Array.Empty<byte>();
         var ySize = w * h;
-        if (data.Length < ySize + (w * h / 2)) return false;
-        bgra = new byte[ySize * 4];
+        if (data.Length < ySize + (w * h / 2) || dst.Length < ySize * 4) return false;
         var uvOff = ySize;
         for (var y = 0; y < h; y++)
         {
@@ -513,18 +543,16 @@ public sealed class WebcamMediaSource : IMediaSource, IPointCloudSource
             for (var x = 0; x < w; x++)
             {
                 var uv = uvRow + (x & ~1);
-                YuvToBgra(data[yRow + x], data[uv], data[uv + 1], bgra, dstRow + x * 4);
+                YuvToBgra(data[yRow + x], data[uv], data[uv + 1], dst, dstRow + x * 4);
             }
         }
         return true;
     }
 
-    private static bool TryYuy2ToBgra(byte[] data, int w, int h, out byte[] bgra)
+    private static bool TryYuy2ToBgra(byte[] data, int w, int h, byte[] dst)
     {
-        bgra = Array.Empty<byte>();
         var frameSize = w * h * 2;
-        if (data.Length < frameSize) return false;
-        bgra = new byte[w * h * 4];
+        if (data.Length < frameSize || dst.Length < w * h * 4) return false;
         for (var y = 0; y < h; y++)
         {
             var srcRow = y * w * 2;
@@ -536,9 +564,9 @@ public sealed class WebcamMediaSource : IMediaSource, IPointCloudSource
                 var u = data[s + 1];
                 var y1 = data[s + 2];
                 var v = data[s + 3];
-                YuvToBgra(y0, u, v, bgra, dstRow + x * 4);
+                YuvToBgra(y0, u, v, dst, dstRow + x * 4);
                 if (x + 1 < w)
-                    YuvToBgra(y1, u, v, bgra, dstRow + (x + 1) * 4);
+                    YuvToBgra(y1, u, v, dst, dstRow + (x + 1) * 4);
             }
         }
         return true;
