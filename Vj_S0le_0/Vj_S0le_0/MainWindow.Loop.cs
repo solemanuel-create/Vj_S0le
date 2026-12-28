@@ -245,6 +245,9 @@ public partial class MainWindow
 
     private void UpdateAudioMeters()
     {
+        // Em show os meters do console nao sao o output — pular o update
+        // evita ~5 invalidacoes de layout WPF por segundo na UI thread.
+        if (_render?.ProgramOutEnabled == true) return;
         if ((_meterTick++ & 3) != 0) return; // ~15-20 Hz is plenty for meters
         var a = _audio;
         if (MeterLowFill == null) return;

@@ -37,7 +37,12 @@ public sealed partial class RenderModule
         // pass), refuse to publish a stale frame instead of showing the
         // operator something that is not current.
         if (LastPreviewMirrorFrame != LastCompositionFrame) return;
-        if (_monitorCaptureClock.IsRunning && _monitorCaptureClock.ElapsedMilliseconds < 250)
+        // Em show (program-out ativo) o monitor PREVIEW do console e'
+        // secundario: cada captura gera WritePixels na UI thread + render
+        // pass WPF — 4Hz x ~10ms era fatia visivel do tick. 1Hz mantem o
+        // painel "vivo" sem pagar o custo durante o espetaculo.
+        var monitorInterval = ProgramOutEnabled ? 1000 : 250;
+        if (_monitorCaptureClock.IsRunning && _monitorCaptureClock.ElapsedMilliseconds < monitorInterval)
             return;
 
         _monitorCaptureClock.Restart();
