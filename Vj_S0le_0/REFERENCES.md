@@ -2,6 +2,13 @@
 
 Referências de comunidades, software, workflows e recursos para VJ, videoarte, videodança, performance e cinema ao vivo.
 
+### Program-out via GDI BitBlt — decisão de present (2026-12-28)
+
+- Prática clássica VJ (Resolume/MadMapper/VMix): a saída de programa é um HWND dedicado apresentando via BitBlt/DirectComposition — nunca por imaging gerenciado WPF. `SetDIBitsToDevice`/`BitBlt` de um memory DC com DIB bottom-up é o caminho CPU padrão para buffers bottom-up vindos de GL readback.
+- [Microsoft Learn — CreateDIBSection](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-createdibsection): DIB 32bpp BI_RGB ignora o byte alfa — casa com BGRA do readback GL sem swizzle; `biHeight` positivo = bottom-up = mesma orientação do `glReadPixels`, eliminando o flip que o WriteableBitmap exigia via `ScaleTransform`.
+- [Microsoft Learn — WriteableBitmap.VerifyAccess](https://learn.microsoft.com/en-us/dotnet/api/system.windows.media.imaging.writeablebitmap): herda `DispatcherObject` — `WritePixels` fora da thread dona lança `InvalidOperationException` (confirmado por sonda); o TryLock interno não muda o VerifyAccess. Sondagem própria (2026-12-28) mediu ~10-15ms/chamada 1080p na UI thread — custo que derrubava o tick em cena pesada.
+- [Win32 airspace](https://devblogs.microsoft.com/oldnewthing/20100817-00/?p=12613): HWND filho cobre o client area do Window e desenha por cima da composição DComp do WPF — é o mecanismo padrão para conteúdo não-WPF (vídeo, GL, GDI) dentro de uma janela WPF.
+
 ### Point cloud Kinect — otimização do stream (2026-12-22)
 
 - [Microsoft Kinect SDK v1.8 — INuiSensor](https://learn.microsoft.com/en-us/previous-versions/windows/kinect/dn772147(v=ieb.10)): a interface oferece `NuiImageGetColorPixelCoordinateFrameFromDepthPixelFrameAtResolution`, que calcula coordenadas de cor para um frame de profundidade em uma chamada; adequado ao modo 3D colorido, com fallback por pixel se a chamada falhar.

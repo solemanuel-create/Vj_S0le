@@ -6,10 +6,7 @@
         ShowInTaskbar="False" ShowActivated="False" Focusable="True"
         Background="Black" Cursor="None"
         Closing="Window_Closing">
-    <Image x:Name="FrameImage" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"
-           RenderTransformOrigin="0,0.5">
-        <Image.RenderTransform>
-            <ScaleTransform ScaleY="-1"/>
-        </Image.RenderTransform>
-    </Image>
+    <!-- Present via GDI BitBlt num HWND filho (ProgramOut-Gdi thread):
+         WriteableBitmap.WritePixels e' VerifyAccess-bound a UI thread e
+         custava ~10-15ms/frame 1080p — derrubava o app em cena pesada. -->
 </Window>

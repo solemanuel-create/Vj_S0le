@@ -10,13 +10,13 @@ namespace Vj_S0le_0.Tests;
 /// "tela cheia" abria a janela dedicada mas ficava PRETA — frames chegavam
 /// (cap-prog ~1ms) e mesmo assim nada aparecia. Causa raiz medida com
 /// sonda: WriteableBitmap.WritePixels faz VerifyAccess e lança
-/// InvalidOperationException fora da thread dona — a thread
-/// "ProgramOut-Presenter" falhava em TODO frame e o catch{} engolia o
-/// erro. A correção drena o slot pending num DispatcherTimer da UI
-/// thread (latest-wins), que é a única autorizada a escrever o bitmap.
-/// Este teste congela: nenhum new Thread no arquivo, WritePixels dentro
-/// de DrainPendingFrame (UI), e o diagnóstico de falha não pode voltar
-/// a ser silencioso.
+/// InvalidOperationException fora da thread dona — primeiro na thread
+/// "ProgramOut-Presenter" (tela preta), depois corrigido para a UI thread
+/// mas a custo de ~10-15ms/frame 1080p que derrubava o app em cena
+/// pesada. Solução final: present via GDI (DIB bottom-up + BitBlt) numa
+/// thread dedicada "ProgramOut-Gdi" — zero custo WPF imaging, zero flip.
+/// Este teste congela: nada de WriteableBitmap/WritePixels no arquivo,
+/// SetFrame leve na render thread, e diagnóstico de falha não-silencioso.
 /// </summary>
 public class ProgramOutWindowContractTests
 {
@@ -37,15 +37,18 @@ public class ProgramOutWindowContractTests
         => File.ReadAllText(RepoFile("ProgramOutWindow.xaml.cs"));
 
     [Fact]
-    public void WritePixels_Runs_On_Ui_Thread_Not_Background_Thread()
+    public void Present_Uses_Gdi_Not_Wpf_Imaging()
     {
         var src = Src();
-        // Nenhuma thread de background pode escrever o WriteableBitmap:
-        // WritePixels faz VerifyAccess e explode cross-thread.
-        Assert.DoesNotContain("new Thread(", src);
-        Assert.DoesNotContain("PresenterLoop", src);
-        Assert.Contains("DispatcherTimer", src);
-        Assert.Contains("DrainPendingFrame", src);
+        // WPF imaging está banido do present: WriteableBitmap é
+        // VerifyAccess-bound e WritePixels na UI thread custava o show.
+        Assert.DoesNotContain("WriteableBitmap(", src);
+        Assert.DoesNotContain("WritePixels(", src);
+        Assert.DoesNotContain("DispatcherTimer", src);
+        // O caminho GDI dedicado é o contrato.
+        Assert.Contains("BitBlt", src);
+        Assert.Contains("CreateDIBSection", src);
+        Assert.Contains("ProgramOut-Gdi", src);
     }
 
     [Fact]
@@ -53,22 +56,23 @@ public class ProgramOutWindowContractTests
     {
         var src = Src();
         // SetFrame (render thread) só pode copiar para o slot pending:
-        // WritePixels/WriteableBitmap dentro dele voltaria a pagar o custo
-        // na render thread ou falhar por VerifyAccess.
+        // GDI/DIB/BitBlt dentro dele voltaria a pagar o custo na render
+        // thread ou falhar por thread-affinity do HWND.
         var setFrame = src.Substring(src.IndexOf("public void SetFrame"),
-            src.IndexOf("private void DrainPendingFrame") - src.IndexOf("public void SetFrame"));
-        Assert.DoesNotContain("WritePixels(", setFrame);
-        Assert.DoesNotContain(".WritePixels", setFrame);
-        Assert.DoesNotContain("Dispatcher", setFrame);
+            src.IndexOf("private void PresenterLoop") - src.IndexOf("public void SetFrame"));
+        Assert.DoesNotContain("BitBlt(", setFrame);
+        Assert.DoesNotContain("GetDC(", setFrame);
+        Assert.DoesNotContain("Marshal.Copy(", setFrame);
     }
 
     [Fact]
-    public void WritePixels_Failure_Is_Not_Silent()
+    public void Present_Failure_Is_Not_Silent()
     {
         var src = Src();
-        // O catch do dreno precisa reportar via Diagnostics — catch vazio
-        // foi o que escondeu a tela preta por uma sessão inteira.
-        Assert.Contains("Diagnostics?.Invoke($\"[ProgramOut] WritePixels failed", src);
+        // O catch do apresentador precisa reportar via Diagnostics —
+        // catch vazio foi o que escondeu a tela preta por uma sessão.
+        Assert.Contains("Diagnostics?.Invoke($\"[ProgramOut] GDI present failed", src);
         Assert.Contains("first frame presented", src);
+        Assert.Contains("first SetFrame", src);
     }
 }

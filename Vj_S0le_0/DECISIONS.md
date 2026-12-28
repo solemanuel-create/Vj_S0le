@@ -2,6 +2,16 @@
 
 Architecture Decision Records (ADRs) — Decisões técnicas que bloqueiam ou direcionam a arquitetura.
 
+### Program-out: present via GDI BitBlt em thread dedicada, não WriteableBitmap (2026-12-28)
+
+**Contexto:** o ADR de 2026-12-27 moveu o `WritePixels` para a UI thread assumindo custo "~2-3fps". Com HD UserFacing + Kinect + Tela cheia ativos o usuário reportou travamento severo; `[PERF]` mostrou `tick_ms 68-141` em cena pesada. `WriteableBitmap.WritePixels` 1080p custa ~10-15ms por chamada ×~30fps — ~450ms/s de UI thread, competindo com o timer de render na mesma prioridade. Além disso o próprio ADR anterior estava errado ao afirmar "WritePixels cross-thread thread-safe por design": `VerifyAccess` o torna exclusivo da thread dona (bug da tela preta de 2026-12-28).
+
+**Decisão:** `ProgramOutWindow` cobre a janela com HWND filho "STATIC" (airspace Win32 sobre o client area) e uma thread `ProgramOut-Gdi` apresenta via `memcpy→CreateDIBSection bottom-up→BitBlt`. O DIB com `biHeight` positivo casa exatamente com o readback GL bottom-up — zero flip CPU, zero `ScaleTransform`, zero WPF imaging. `SetFrame` (render thread) segue só copiando para o slot pending latest-wins; pool de 3 buffers limita memória. Diagnóstico `[ProgramOut]` preservado (`first SetFrame`/`first frame presented`/`GDI present failed`).
+
+**Trade-offs:** BitBlt GDI é cópia CPU (~8MB/frame) — mais barata que WritePixels WPF (que internamente faz TryLock + dirty-region + composição), mas ainda não é zero-copy; o teto 1080p60 real continua exigindo interop GPU (D3DImage/wglShareLists) — ROADMAP. HWND filho "STATIC" não processa WM_PAINT: se algo apagar a área (ex.: mudança de display), o próximo frame repinta — aceitável para feed de show. Cross-thread `GetDC`/`ReleaseDC` no HWND filho é o padrão documentado para desenho direto; `DestroyWindow` acontece na UI thread no `OnClosed`.
+
+**Supersede:** a parte (3) do ADR "Present próprio do preview e program-out" de 2026-12-27 — WritePixels WPF saiu do program-out; o preview GL (`MainWindow.GlPresent.cs`) mantém WriteableBitmap pois é 1 bitmap pequeno e já decimado a ~30fps.
+
 ### Point cloud Kinect — mapeamento em lote e publicação atômica (2026-12-22)
 
 **Contexto:** o modo colorido fazia uma chamada SDK por amostra válida (até dezenas de milhares/frame); o bridge também montava cada registro com dois `vector::insert`. No leitor, cada pacote exato era copiado uma segunda vez, e o renderer consultava buffer e contagem sob locks separados, podendo combinar gerações diferentes.

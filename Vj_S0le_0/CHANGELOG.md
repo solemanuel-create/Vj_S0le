@@ -4,6 +4,13 @@ Historico de mudancas no formato Keep a Changelog.
 
 ## [Unreleased]
 
+### 2026-12-28 — Perf: program-out via GDI BitBlt (fim do WritePixels na UI thread) (`[IA-devin]`)
+- **Motivação:** com HD UserFacing + Kinect + Tela cheia ativos o app travava — `WriteableBitmap.WritePixels` 1080p custava ~10-15ms×~30fps NA UI thread (corrigido ontem só o crash de thread-safety, o custo permaneceu). Em cena pesada isso somava ao dispatcher e derrubava o tick.
+- **Fix:** `ProgramOutWindow` agora cobre a janela com um HWND filho "STATIC" e uma thread dedicada `ProgramOut-Gdi` faz `memcpy→DIB bottom-up→BitBlt` — DIB positivo casa com o readback GL bottom-up (zero flip CPU, zero transform), latest-wins preservado, pool de 3 buffers. Zero custo WPF imaging; a UI thread não participa mais do present.
+- **Supersede** o ADR de 2026-12-27 que assumia WritePixels cross-thread "thread-safe por design" — medido: VerifyAccess-bound e caro; ver novo ADR em DECISIONS.md.
+- **Contrato:** `ProgramOutWindowContractTests` reescrito — proíbe `WriteableBitmap(`/`WritePixels(`/`DispatcherTimer` no arquivo, exige `BitBlt`/`CreateDIBSection`/`ProgramOut-Gdi`, SetFrame leve na render thread, falha de GDI não-silenciosa via `Diagnostics`.
+- Build Release 0/0, suíte **436/436**.
+
 ### 2026-12-28 — Fix: Tela cheia/program-out preto (WritePixels cross-thread) (`[IA-devin]`)
 - **Causa raiz (sonda):** `ProgramOutWindow` escrevia o `WriteableBitmap` na thread "ProgramOut-Presenter" — `WritePixels` faz `VerifyAccess` e lançava `InvalidOperationException` em todo frame; o `catch{}` escondia → janela preta eterna com frames fluindo (`cap-prog ~1ms`). A suposição "TryLock = thread-safe" estava errada no .NET 10.
 - **Fix:** dreno do slot pending (latest-wins + pool) movido para `DispatcherTimer` na UI thread (~30fps); `SetFrame` na render thread continua só copiando. Diagnóstico `[ProgramOut]` (first SetFrame / first frame presented / WritePixels failed) não é mais silencioso.

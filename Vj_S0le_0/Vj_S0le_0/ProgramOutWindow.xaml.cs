@@ -1,8 +1,8 @@
+using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
 
 namespace Vj_S0le_0;
 
@@ -10,37 +10,40 @@ namespace Vj_S0le_0;
 /// Dedicated program-out window (Resolume/MadMapper-style clean feed): a
 /// borderless, topmost, fullscreen window on the chosen display that shows
 /// ONLY the final composition — no chrome, no cursor, no taskbar entry.
-/// Frames arrive as bottom-up BGRA read back from the composition FBO by
-/// <see cref="Render.RenderModule"/>. O WritePixels do WriteableBitmap 1080p
-/// custa ~15-30ms (TryLock + memcpy + re-upload da textura inteira) — na UI
-/// thread isso derrubava o frame rate para ~8fps medido ([PERF] cap-prog
-/// ~36-50ms/chamada). Por isso SetFrame só faz um Array.Copy para um slot
-/// latest-wins e sinaliza a thread apresentadora dedicada, que faz o
-/// WritePixels fora da render thread. WriteableBitmap suporta escrita
-/// cross-thread por design (é o caso de uso do TryLock interno).
+///
+/// Present path (2026-12-28): frames arrive as bottom-up BGRA read back
+/// from the composition FBO by <see cref="Render.RenderModule"/>. O present
+/// NÃO usa WPF imaging: WriteableBitmap.WritePixels faz VerifyAccess e
+/// custa ~10-15ms por frame 1080p NA UI THREAD — em cena pesada isso
+/// derrubava o app inteiro (medido: tick_ms 68-141, ~15fps). Aqui um HWND
+/// filho "STATIC" cobre a janela e uma thread dedicada faz
+/// memcpy→DIB→BitBlt via GDI — zero custo na UI thread, zero flip (DIB
+/// bottom-up casa com o readback GL), latest-wins igual ao slot pending.
 /// </summary>
 public partial class ProgramOutWindow : Window
 {
-    // ---- drenagem na UI thread (latest-wins + pool de buffers) ----
-    // WriteableBitmap.WritePixels faz VerifyAccess: NAO e' thread-safe —
-    // lanca InvalidOperationException fora da thread dona (medido em
-    // 2026-12-28: tela preta com "thread de chamada nao pode acessar").
-    // Por isso o WritePixels roda num DispatcherTimer da propria UI thread;
-    // SetFrame (render thread) so' copia para o slot pending e a UI drena
-    // o frame mais recente — latest-wins em vez de fila.
+    // ---- slot pending (render thread → apresentador GDI, latest-wins) ----
     private readonly object _frameGate = new();
     private readonly Queue<byte[]> _framePool = new();
     private byte[]? _pendingFrame;
     private int _pendingW;
     private int _pendingH;
-    private readonly System.Windows.Threading.DispatcherTimer _uiPump;
-    private WriteableBitmap? _bitmap;
-    private int _bitmapW;
-    private int _bitmapH;
-    private bool _closedByOwner;
+    private readonly ManualResetEventSlim _frameReady = new(false);
+    private Thread? _presenterThread;
+    private volatile bool _presenterStop;
+    private int _framesSeen;
     private int _framesWritten;
     private int _writeFailCount;
-    private int _framesSeen;
+    private bool _closedByOwner;
+
+    // ---- HWND filho + GDI (só a thread apresentadora toca) ----
+    private IntPtr _childHwnd;
+    private IntPtr _hdcScreen = IntPtr.Zero;
+    private IntPtr _hdcMem = IntPtr.Zero;
+    private IntPtr _hbmDib = IntPtr.Zero;
+    private IntPtr _dibBits = IntPtr.Zero;
+    private int _dibW;
+    private int _dibH;
 
     /// <summary>Raised when the window is closed by the OS/user — the owner
     /// uses it to disable program output cleanly.</summary>
@@ -72,12 +75,12 @@ public partial class ProgramOutWindow : Window
     public ProgramOutWindow()
     {
         InitializeComponent();
-        _uiPump = new System.Windows.Threading.DispatcherTimer
+        _presenterThread = new Thread(PresenterLoop)
         {
-            Interval = TimeSpan.FromMilliseconds(33) // ~30fps de feed
+            IsBackground = true,
+            Name = "ProgramOut-Gdi"
         };
-        _uiPump.Tick += (_, _) => DrainPendingFrame();
-        _uiPump.Start();
+        _presenterThread.Start();
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -139,14 +142,29 @@ public partial class ProgramOutWindow : Window
         {
             var ex = GetWindowLong(hwnd, GWL_EXSTYLE);
             SetWindowLong(hwnd, GWL_EXSTYLE, ex | WS_EX_TOOLWINDOW);
+            EnsureChildHwnd(hwnd);
         }
+    }
+
+    /// <summary>Filho "STATIC" cobrindo todo o client area: o GDI desenha
+    /// nele via BitBlt sem brigar com a composição DComp do WPF (airspace).
+    /// Criado na UI thread; desenhado pela thread apresentadora via
+    /// GetDC/ReleaseDC (legal cross-thread — GetDC trava a janela).</summary>
+    private void EnsureChildHwnd(IntPtr parentHwnd)
+    {
+        if (_childHwnd != IntPtr.Zero) return;
+        var rc = new RECT();
+        GetClientRect(parentHwnd, ref rc);
+        _childHwnd = CreateWindowEx(0, "STATIC", "",
+            WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | WS_CLIPCHILDREN,
+            0, 0, rc.Right - rc.Left, rc.Bottom - rc.Top,
+            parentHwnd, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+        Diagnostics?.Invoke($"[ProgramOut] child hwnd=0x{_childHwnd.ToInt64():X} {rc.Right}x{rc.Bottom}");
     }
 
     /// <summary>Feed one composition frame (bottom-up BGRA, reused buffer).
     /// Chamado na render thread: só copia para o slot pending (latest-wins —
-    /// frame intermediário é descartado se a UI estiver ocupada). O flip
-    /// vertical saiu do caminho CPU: o ScaleY=-1 do FrameImage corrige a
-    /// ordem bottom-up do GL, igual ao preview GL e ao monitor PREVIEW.</summary>
+    /// frame intermediário é descartado se o apresentador estiver ocupado).</summary>
     public void SetFrame(byte[] bottomUpBgra, int width, int height)
     {
         var len = width * height * 4;
@@ -157,67 +175,110 @@ public partial class ProgramOutWindow : Window
         {
             if (_pendingFrame == null || _pendingFrame.Length != len)
             {
-                // Reusa buffer devolvido pelo dreno; pool limitado a
+                // Reusa buffer devolvido pelo apresentador; pool limitado a
                 // 3 (~24MB em 1080p) para não virar pressão de GC.
                 _pendingFrame = _framePool.Count > 0 ? _framePool.Dequeue() : new byte[len];
                 if (_pendingFrame.Length != len) _pendingFrame = new byte[len];
             }
-            // Copia DENTRO do lock: se o dreno retirar o slot antes do
-            // BlockCopy terminar, o WritePixels leria um frame parcialmente
+            // Copia DENTRO do lock: se o apresentador retirar o slot antes do
+            // BlockCopy terminar, o BitBlt leria um frame parcialmente
             // sobrescrito (frame rasgado no programa ao vivo).
             Buffer.BlockCopy(bottomUpBgra, 0, _pendingFrame, 0, len);
             _pendingW = width;
             _pendingH = height;
         }
-        // Sem evento: o _uiPump drena no proprio ritmo (~30fps, latest-wins).
+        _frameReady.Set();
     }
 
-    /// <summary>Dreno na UI thread: pega o slot pending mais recente
-    /// (latest-wins — frames intermediários são descartados se a UI estiver
-    /// ocupada) e faz o WritePixels aqui, única thread autorizada pelo
-    /// VerifyAccess do WriteableBitmap. O flip vertical saiu do caminho CPU:
-    /// o ScaleY=-1 do FrameImage corrige a ordem bottom-up do GL.</summary>
-    private void DrainPendingFrame()
+    /// <summary>Loop do apresentador GDI: drena o slot pending (latest-wins)
+    /// e faz memcpy→DIB→BitBlt numa thread dedicada — fora da UI thread,
+    /// sem WriteableBitmap (VerifyAccess) e sem custo WPF imaging.</summary>
+    private void PresenterLoop()
     {
-        byte[] frame;
-        int w, h;
-        lock (_frameGate)
+        while (!_presenterStop)
         {
-            if (_pendingFrame == null) return;
-            frame = _pendingFrame;
-            w = _pendingW;
-            h = _pendingH;
-            _pendingFrame = null;
+            _frameReady.Wait();
+            if (_presenterStop) break;
+            byte[] frame;
+            int w, h;
+            lock (_frameGate)
+            {
+                if (_pendingFrame == null) { _frameReady.Reset(); continue; }
+                frame = _pendingFrame;
+                w = _pendingW;
+                h = _pendingH;
+                _pendingFrame = null;
+            }
+            try
+            {
+                PresentGdi(frame, w, h);
+                _framesWritten++;
+                if (_framesWritten == 1)
+                    Diagnostics?.Invoke($"[ProgramOut] first frame presented {w}x{h}");
+            }
+            catch (Exception ex)
+            {
+                // Falha aqui = tela preta: loga a primeira e a cada 300.
+                _writeFailCount++;
+                if (_writeFailCount == 1 || _writeFailCount % 300 == 0)
+                    Diagnostics?.Invoke($"[ProgramOut] GDI present failed x{_writeFailCount}: {ex.GetType().Name}: {ex.Message}");
+            }
+            lock (_frameGate)
+            {
+                if (_framePool.Count < 3) _framePool.Enqueue(frame);
+            }
         }
+    }
+
+    /// <summary>Copiadas para o DIB e BitBlt no HWND filho. O DIB é
+    /// bottom-up (biHeight positivo) — casa com o readback GL bottom-up,
+    /// sem flip CPU nem transform. BI_RGB 32bpp ignora o byte alfa (X).</summary>
+    private void PresentGdi(byte[] frame, int w, int h)
+    {
+        if (_childHwnd == IntPtr.Zero) return;
+        EnsureDib(w, h);
+        var len = w * h * 4;
+        Marshal.Copy(frame, 0, _dibBits, len);
+        var hdcWin = GetDC(_childHwnd);
+        if (hdcWin == IntPtr.Zero) return;
         try
         {
-            EnsureBitmap(w, h);
-            _bitmap!.WritePixels(new Int32Rect(0, 0, w, h), frame, w * 4, 0);
-            _framesWritten++;
-            if (_framesWritten == 1)
-                Diagnostics?.Invoke($"[ProgramOut] first frame presented {w}x{h}");
+            BitBlt(hdcWin, 0, 0, w, h, _hdcMem, 0, 0, SRCCOPY);
         }
-        catch (Exception ex)
-        {
-            // Falha aqui = tela preta: loga a primeira e a cada 300 falhas.
-            _writeFailCount++;
-            if (_writeFailCount == 1 || _writeFailCount % 300 == 0)
-                Diagnostics?.Invoke($"[ProgramOut] WritePixels failed x{_writeFailCount}: {ex.GetType().Name}: {ex.Message}");
-        }
-        lock (_frameGate)
-        {
-            if (_framePool.Count < 3) _framePool.Enqueue(frame);
-        }
+        finally { ReleaseDC(_childHwnd, hdcWin); }
     }
 
-    private void EnsureBitmap(int w, int h)
+    private void EnsureDib(int w, int h)
     {
-        if (_bitmap != null && _bitmapW == w && _bitmapH == h) return;
-        var b = new WriteableBitmap(w, h, 96, 96, PixelFormats.Bgra32, null);
-        FrameImage.Source = b;
-        _bitmap = b;
-        _bitmapW = w;
-        _bitmapH = h;
+        if (_dibW == w && _dibH == h && _hbmDib != IntPtr.Zero) return;
+        DeleteDib();
+        _hdcScreen = GetDC(IntPtr.Zero);
+        _hdcMem = CreateCompatibleDC(_hdcScreen);
+        var bmi = new BITMAPINFO
+        {
+            bmiHeader = new BITMAPINFOHEADER
+            {
+                biSize = (uint)Marshal.SizeOf<BITMAPINFOHEADER>(),
+                biWidth = w,
+                biHeight = h,          // positivo = bottom-up (igual GL)
+                biPlanes = 1,
+                biBitCount = 32,
+                biCompression = 0      // BI_RGB
+            }
+        };
+        _hbmDib = CreateDIBSection(_hdcMem, ref bmi, 0, out _dibBits, IntPtr.Zero, 0);
+        SelectObject(_hdcMem, _hbmDib);
+        _dibW = w;
+        _dibH = h;
+    }
+
+    private void DeleteDib()
+    {
+        if (_hbmDib != IntPtr.Zero) { DeleteObject(_hbmDib); _hbmDib = IntPtr.Zero; }
+        if (_hdcMem != IntPtr.Zero) { DeleteDC(_hdcMem); _hdcMem = IntPtr.Zero; }
+        if (_hdcScreen != IntPtr.Zero) { ReleaseDC(IntPtr.Zero, _hdcScreen); _hdcScreen = IntPtr.Zero; }
+        _dibBits = IntPtr.Zero;
+        _dibW = _dibH = 0;
     }
 
     private void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
@@ -230,16 +291,67 @@ public partial class ProgramOutWindow : Window
     public void CloseFromOwner()
     {
         _closedByOwner = true;
-        _uiPump.Stop();
+        _presenterStop = true;
+        _frameReady.Set();
+        // Sem Join: o loop pode estar em GetDC/BitBlt e o Close na UI
+        // thread não pode esperar — a thread é background e morre junto.
         Close();
     }
 
+    protected override void OnClosed(EventArgs e)
+    {
+        base.OnClosed(e);
+        if (_childHwnd != IntPtr.Zero) { DestroyWindow(_childHwnd); _childHwnd = IntPtr.Zero; }
+    }
+
+    // ---------- Win32 ----------
     private const int GWL_EXSTYLE = -20;
     private const int WS_EX_TOOLWINDOW = 0x00000080;
+    private const uint WS_CHILD = 0x40000000;
+    private const uint WS_VISIBLE = 0x10000000;
+    private const uint WS_CLIPSIBLINGS = 0x04000000;
+    private const uint WS_CLIPCHILDREN = 0x02000000;
+    private const int SRCCOPY = 0x00CC0020;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct RECT { public int Left, Top, Right, Bottom; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct BITMAPINFOHEADER
+    {
+        public uint biSize; public int biWidth, biHeight;
+        public ushort biPlanes, biBitCount;
+        public uint biCompression, biSizeImage;
+        public int biXPelsPerMeter, biYPelsPerMeter;
+        public uint biClrUsed, biClrImportant;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct BITMAPINFO
+    {
+        public BITMAPINFOHEADER bmiHeader;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 256)]
+        public uint[] bmiColors;
+    }
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern int GetWindowLong(IntPtr hWnd, int nIndex);
-
     [DllImport("user32.dll", SetLastError = true)]
     private static extern int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern IntPtr CreateWindowEx(uint dwExStyle, string lpClassName,
+        string lpWindowName, uint dwStyle, int x, int y, int w, int h,
+        IntPtr hWndParent, IntPtr hMenu, IntPtr hInstance, IntPtr lpParam);
+    [DllImport("user32.dll")] private static extern bool DestroyWindow(IntPtr hWnd);
+    [DllImport("user32.dll")] private static extern bool GetClientRect(IntPtr hWnd, ref RECT lpRect);
+    [DllImport("user32.dll")] private static extern IntPtr GetDC(IntPtr hWnd);
+    [DllImport("user32.dll")] private static extern int ReleaseDC(IntPtr hWnd, IntPtr hDC);
+    [DllImport("gdi32.dll")] private static extern bool BitBlt(IntPtr hdc, int x, int y, int w, int h,
+        IntPtr hdcSrc, int x1, int y1, int rop);
+    [DllImport("gdi32.dll")] private static extern IntPtr CreateCompatibleDC(IntPtr hdc);
+    [DllImport("gdi32.dll")] private static extern bool DeleteDC(IntPtr hdc);
+    [DllImport("gdi32.dll")] private static extern IntPtr SelectObject(IntPtr hdc, IntPtr hgdiobj);
+    [DllImport("gdi32.dll")] private static extern bool DeleteObject(IntPtr hObject);
+    [DllImport("gdi32.dll")] private static extern IntPtr CreateDIBSection(IntPtr hdc, ref BITMAPINFO pbmi,
+        uint usage, out IntPtr ppvBits, IntPtr hSection, uint offset);
 }
