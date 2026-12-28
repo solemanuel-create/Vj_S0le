@@ -669,6 +669,7 @@ public sealed partial class RenderModule
             DeleteMonitorPbos(gl);
             DeleteProgramPbos(gl);
             DeleteProgramPresent(gl);
+            DeleteProgramCap(gl);
             DeleteGenerativeFbos(gl);
             DeleteUvLookupMap(gl);
             DeleteMasterComposition(gl);

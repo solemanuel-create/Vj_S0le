@@ -23,8 +23,10 @@ namespace Vj_S0le_0;
 public partial class ProgramOutWindow : Window
 {
     // ---- slot pending (render thread → apresentador GDI, latest-wins) ----
+    // O buffer vem do pool rotativo do RenderModule (3 slots): guardamos a
+    // REFERENCIA sem copiar — o slot so e reescrito apos ~3 capturas, muito
+    // alem do consumo do presenter. Elimina um BlockCopy de 8MB por frame.
     private readonly object _frameGate = new();
-    private readonly Queue<byte[]> _framePool = new();
     private byte[]? _pendingFrame;
     private int _pendingW;
     private int _pendingH;
@@ -173,17 +175,10 @@ public partial class ProgramOutWindow : Window
             Diagnostics?.Invoke($"[ProgramOut] first SetFrame {width}x{height}");
         lock (_frameGate)
         {
-            if (_pendingFrame == null || _pendingFrame.Length != len)
-            {
-                // Reusa buffer devolvido pelo apresentador; pool limitado a
-                // 3 (~24MB em 1080p) para não virar pressão de GC.
-                _pendingFrame = _framePool.Count > 0 ? _framePool.Dequeue() : new byte[len];
-                if (_pendingFrame.Length != len) _pendingFrame = new byte[len];
-            }
-            // Copia DENTRO do lock: se o apresentador retirar o slot antes do
-            // BlockCopy terminar, o BitBlt leria um frame parcialmente
-            // sobrescrito (frame rasgado no programa ao vivo).
-            Buffer.BlockCopy(bottomUpBgra, 0, _pendingFrame, 0, len);
+            // Sem copia: o caller (RenderModule) garante o buffer imutavel
+            // ate o proximo ciclo do pool (~3 capturas). Latest-wins:
+            // sobrescrever _pendingFrame descarta o frame anterior.
+            _pendingFrame = bottomUpBgra;
             _pendingW = width;
             _pendingH = height;
         }
@@ -223,10 +218,7 @@ public partial class ProgramOutWindow : Window
                 if (_writeFailCount == 1 || _writeFailCount % 300 == 0)
                     Diagnostics?.Invoke($"[ProgramOut] GDI present failed x{_writeFailCount}: {ex.GetType().Name}: {ex.Message}");
             }
-            lock (_frameGate)
-            {
-                if (_framePool.Count < 3) _framePool.Enqueue(frame);
-            }
+            // Sem pool local: o buffer pertence ao RenderModule (rotativo).
         }
     }
 
@@ -243,7 +235,14 @@ public partial class ProgramOutWindow : Window
         if (hdcWin == IntPtr.Zero) return;
         try
         {
-            BitBlt(hdcWin, 0, 0, w, h, _hdcMem, 0, 0, SRCCOPY);
+            // O frame de captura chega downscale (max dim 1280 — ver
+            // ProgramCaptureMaxDim no RenderModule): StretchBlt HALFTONE
+            // preenche o client 1080p. Custo desprezivel na GDI thread.
+            var rc = new RECT();
+            GetClientRect(_childHwnd, ref rc);
+            SetStretchBltMode(hdcWin, HALFTONE);
+            StretchBlt(hdcWin, 0, 0, rc.Right - rc.Left, rc.Bottom - rc.Top,
+                _hdcMem, 0, 0, w, h, SRCCOPY);
         }
         finally { ReleaseDC(_childHwnd, hdcWin); }
     }
@@ -348,6 +347,10 @@ public partial class ProgramOutWindow : Window
     [DllImport("user32.dll")] private static extern int ReleaseDC(IntPtr hWnd, IntPtr hDC);
     [DllImport("gdi32.dll")] private static extern bool BitBlt(IntPtr hdc, int x, int y, int w, int h,
         IntPtr hdcSrc, int x1, int y1, int rop);
+    [DllImport("gdi32.dll")] private static extern bool StretchBlt(IntPtr hdc, int x, int y, int w, int h,
+        IntPtr hdcSrc, int x1, int y1, int w1, int h1, int rop);
+    [DllImport("gdi32.dll")] private static extern int SetStretchBltMode(IntPtr hdc, int mode);
+    private const int HALFTONE = 4;
     [DllImport("gdi32.dll")] private static extern IntPtr CreateCompatibleDC(IntPtr hdc);
     [DllImport("gdi32.dll")] private static extern bool DeleteDC(IntPtr hdc);
     [DllImport("gdi32.dll")] private static extern IntPtr SelectObject(IntPtr hdc, IntPtr hgdiobj);

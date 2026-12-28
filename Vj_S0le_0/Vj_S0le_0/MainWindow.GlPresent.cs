@@ -38,7 +38,9 @@ public partial class MainWindow
     private long _lastPresentMs;
     // Env override só para A/B de diagnóstico (VJ_PRESENT_MS=1000 ≈ present off).
     private static readonly int PresentIntervalMs =
-        int.TryParse(Environment.GetEnvironmentVariable("VJ_PRESENT_MS"), out var v) && v > 0 ? v : 33;
+        int.TryParse(Environment.GetEnvironmentVariable("VJ_PRESENT_MS"), out var v) && v > 0 ? v : 0;
+    // EWMA do período real do tick — alimenta o present adaptativo.
+    private double _tickEwmaMs;
     private double _glReadMsSum;
     private long _glReadMsCount;
     private double _glReadMsMax;
@@ -73,7 +75,16 @@ public partial class MainWindow
             // apresentar — pular o readback também evita sync/stale copy.
             if (_frameCount == frameBefore) return;
             var nowMs = Environment.TickCount64;
-            if (nowMs - _lastPresentMs < PresentIntervalMs) return;
+            // Present adaptativo (medido 2026-12-28): com present fixo a 33ms
+            // o tick dobrava (~95ms vs ~48ms com present off) — cada
+            // WritePixels+dirty WPF custa um render pass inteiro da janela.
+            // Regra: intervalo = 1.5x o período do tick (piso 33ms, teto
+            // 200ms) — preview ~7-20fps, nunca adiciona custo além do que o
+            // loop já paga. VJ_PRESENT_MS força um valor fixo (diagnóstico).
+            var interval = PresentIntervalMs > 0
+                ? PresentIntervalMs
+                : Math.Clamp((int)(_tickEwmaMs * 1.5), 33, 200);
+            if (nowMs - _lastPresentMs < interval) return;
             _lastPresentMs = nowMs;
 
             var provider = gl.RenderContextProvider as FBORenderContextProvider;

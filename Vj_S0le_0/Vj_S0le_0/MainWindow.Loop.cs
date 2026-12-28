@@ -186,8 +186,10 @@ public partial class MainWindow
         var tickNow = Environment.TickCount64;
         if (_lastTickMs != 0)
         {
-            _tickGapSum += tickNow - _lastTickMs;
+            var gap = tickNow - _lastTickMs;
+            _tickGapSum += gap;
             _tickGapCount++;
+            _tickEwmaMs = _tickEwmaMs <= 0 ? gap : _tickEwmaMs * 0.9 + gap * 0.1;
         }
         _lastTickMs = tickNow;
         var now = DateTimeOffset.UtcNow;

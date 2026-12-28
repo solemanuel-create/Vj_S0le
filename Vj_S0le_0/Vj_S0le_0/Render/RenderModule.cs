@@ -630,7 +630,13 @@ void main()
     private readonly uint[] _programPresentTex = new uint[1];
     private int _programPresentW;
     private int _programPresentH;
-    private byte[]? _programBuffer;
+    // Pool rotativo de 3 buffers de captura: ProgramFramesReady passa a
+    // referencia diretamente ao ProgramOutWindow (sem BlockCopy de 8MB por
+    // frame — medido ~21ms de cap-prog). Um slot so volta a ser escrito
+    // depois de 3 capturas (~250ms a 12fps), muito alem do consumo do
+    // apresentador GDI (~ms) — frame rasgado so se o presenter travar >250ms.
+    private byte[][]? _programBuffers;
+    private int _programBufIdx = -1;
     private readonly uint[] _programPbos = new uint[2];
     private int _programPboWrite;
     private bool _programPboPending;

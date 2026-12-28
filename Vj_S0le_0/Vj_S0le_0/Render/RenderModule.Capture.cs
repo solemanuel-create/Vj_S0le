@@ -312,6 +312,18 @@ public sealed partial class RenderModule
     /// window. Uses the same PBO ping-pong as the monitor capture so the GPU
     /// readback never stalls the render thread; publishes the PREVIOUS frame
     /// (one frame of latency, invisible at show rates).</summary>
+    /// <summary>Downscale GPU-side do program-present para o FBO de captura:
+    /// ler 1920x1080 custa ~8MB de GPU→CPU + 3 memcpys (~21ms medidos em
+    /// cap-prog); capturar a 1280x720 (44% dos pixels) corta isso ~55% e o
+    /// ProgramOutWindow estica via StretchBlt — custo de CPU desprezível,
+    /// suavidade imperceptível em projeção. O fator e' fixo (max dim 1280)
+    /// para qualquer resolucao de programa.</summary>
+    private const int ProgramCaptureMaxDim = 1280;
+    private readonly uint[] _programCapFbo = new uint[1];
+    private readonly uint[] _programCapTex = new uint[1];
+    private int _programCapW;
+    private int _programCapH;
+
     private void CaptureProgramFrame(OpenGL gl)
     {
         if (!ProgramOutEnabled) return;
@@ -321,24 +333,40 @@ public sealed partial class RenderModule
         if (_programCaptureClock.IsRunning && _programCaptureClock.ElapsedMilliseconds < ProgramCaptureIntervalMs)
             return;
         _programCaptureClock.Restart();
-        var size = checked(w * h * 4);
-        if (_programBuffer == null || _programBuffer.Length != size)
-            _programBuffer = new byte[size];
+
+        // Dimensoes de captura (downscale uniforme, sempre par).
+        var scale = Math.Min(1.0, ProgramCaptureMaxDim / (double)Math.Max(w, h));
+        var cw = Math.Max(2, (int)(w * scale) & ~1);
+        var ch = Math.Max(2, (int)(h * scale) & ~1);
+        var size = checked(cw * ch * 4);
+        if (_programBuffers == null || _programBuffers[0].Length != size)
+        {
+            _programBuffers = new byte[3][];
+            for (var i = 0; i < 3; i++) _programBuffers[i] = new byte[size];
+            _programBufIdx = -1;
+        }
+        _programBufIdx = (_programBufIdx + 1) % 3;
+        var frameBuf = _programBuffers[_programBufIdx];
 
         // Panic blackout must reach the program-out window too — publish a
         // black frame instead of freezing on the last composition image.
         if (Blackout || !_compositionFrameActive || _programPresentFbo[0] == 0)
         {
-            Array.Clear(_programBuffer, 0, size);
-            ProgramFramesReady?.Invoke(_programBuffer, w, h);
+            Array.Clear(frameBuf, 0, size);
+            ProgramFramesReady?.Invoke(frameBuf, cw, ch);
             return;
         }
+
+        // Downscale GPU-side: renderiza o program-present (ja' transformado)
+        // no FBO de captura — custo de fill desprezivel na GTX1650.
+        if (!EnsureProgramCap(gl, cw, ch)) return;
+        RenderProgramCap(gl, cw, ch);
 
         if (!_programPboFailed)
         {
             try
             {
-                CaptureProgramFramePbo(gl, w, h, size);
+                CaptureProgramFramePbo(gl, cw, ch, size, frameBuf);
                 return;
             }
             catch (Exception ex)
@@ -353,8 +381,8 @@ public sealed partial class RenderModule
         gl.GetInteger(OpenGL.GL_FRAMEBUFFER_BINDING_EXT, previous);
         try
         {
-            gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, _programPresentFbo[0]);
-            gl.ReadPixels(0, 0, w, h, OpenGL.GL_BGRA, OpenGL.GL_UNSIGNED_BYTE, _programBuffer);
+            gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, _programCapFbo[0]);
+            gl.ReadPixels(0, 0, cw, ch, OpenGL.GL_BGRA, OpenGL.GL_UNSIGNED_BYTE, frameBuf);
         }
         catch (Exception ex)
         {
@@ -365,22 +393,99 @@ public sealed partial class RenderModule
         {
             gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, (uint)previous[0]);
         }
-        ProgramFramesReady?.Invoke(_programBuffer!, w, h);
+        ProgramFramesReady?.Invoke(frameBuf, cw, ch);
     }
 
-    private void CaptureProgramFramePbo(OpenGL gl, int w, int h, int size)
+    /// <summary>Renderiza _programPresentTex no FBO de captura cw×ch —
+    /// o downscale e' GPU-side ( DrawFullscreenTexture ja' e' NDC quad ),
+    /// entao o ReadPixels/PBO abaixo carrega ~44% dos bytes de antes.</summary>
+    private void RenderProgramCap(OpenGL gl, int w, int h)
+    {
+        var previous = new int[1];
+        var prevVp = new int[4];
+        gl.GetInteger(OpenGL.GL_FRAMEBUFFER_BINDING_EXT, previous);
+        gl.GetInteger(OpenGL.GL_VIEWPORT, prevVp);
+        try
+        {
+            gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, _programCapFbo[0]);
+            gl.Viewport(0, 0, w, h);
+            gl.Disable(OpenGL.GL_SCISSOR_TEST);
+            gl.ClearColor(0f, 0f, 0f, 1f);
+            gl.Clear(OpenGL.GL_COLOR_BUFFER_BIT);
+            DrawFullscreenTexture(gl, _programPresentTex[0], 1f);
+        }
+        finally
+        {
+            gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, (uint)previous[0]);
+            gl.Viewport(prevVp[0], prevVp[1], prevVp[2], prevVp[3]);
+        }
+    }
+
+    private bool EnsureProgramCap(OpenGL gl, int w, int h)
+    {
+        if (_programCapFbo[0] != 0 && _programCapW == w && _programCapH == h)
+            return true;
+        var restore = new int[1];
+        gl.GetInteger(OpenGL.GL_FRAMEBUFFER_BINDING_EXT, restore);
+        try
+        {
+            if (_programCapFbo[0] != 0) { gl.DeleteFramebuffersEXT(1, _programCapFbo); _programCapFbo[0] = 0; }
+            if (_programCapTex[0] != 0) { gl.DeleteTextures(1, _programCapTex); _programCapTex[0] = 0; }
+            gl.GenTextures(1, _programCapTex);
+            gl.GenFramebuffersEXT(1, _programCapFbo);
+            gl.BindTexture(OpenGL.GL_TEXTURE_2D, _programCapTex[0]);
+            gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_MIN_FILTER, OpenGL.GL_LINEAR);
+            gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_MAG_FILTER, OpenGL.GL_LINEAR);
+            gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_WRAP_S, OpenGL.GL_CLAMP_TO_EDGE);
+            gl.TexParameter(OpenGL.GL_TEXTURE_2D, OpenGL.GL_TEXTURE_WRAP_T, OpenGL.GL_CLAMP_TO_EDGE);
+            gl.TexImage2D(OpenGL.GL_TEXTURE_2D, 0, OpenGL.GL_RGBA, w, h, 0,
+                OpenGL.GL_RGBA, OpenGL.GL_UNSIGNED_BYTE, IntPtr.Zero);
+            gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, _programCapFbo[0]);
+            gl.FramebufferTexture2DEXT(OpenGL.GL_FRAMEBUFFER_EXT, OpenGL.GL_COLOR_ATTACHMENT0_EXT,
+                OpenGL.GL_TEXTURE_2D, _programCapTex[0], 0);
+            if (gl.CheckFramebufferStatusEXT(OpenGL.GL_FRAMEBUFFER_EXT) != OpenGL.GL_FRAMEBUFFER_COMPLETE_EXT)
+            {
+                _logger.Warn("[Render] program-cap FBO incomplete");
+                if (_programCapFbo[0] != 0) { gl.DeleteFramebuffersEXT(1, _programCapFbo); _programCapFbo[0] = 0; }
+                if (_programCapTex[0] != 0) { gl.DeleteTextures(1, _programCapTex); _programCapTex[0] = 0; }
+                return false;
+            }
+            _programCapW = w;
+            _programCapH = h;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _logger.Warn($"[Render] program-cap FBO setup failed: {ex.Message}");
+            return false;
+        }
+        finally
+        {
+            gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, (uint)restore[0]);
+            gl.BindTexture(OpenGL.GL_TEXTURE_2D, 0);
+        }
+    }
+
+    private void DeleteProgramCap(OpenGL gl)
+    {
+        if (_programCapFbo[0] != 0) { gl.DeleteFramebuffersEXT(1, _programCapFbo); _programCapFbo[0] = 0; }
+        if (_programCapTex[0] != 0) { gl.DeleteTextures(1, _programCapTex); _programCapTex[0] = 0; }
+        _programCapW = _programCapH = 0;
+    }
+
+    private void CaptureProgramFramePbo(OpenGL gl, int w, int h, int size, byte[] frameBuf)
     {
         EnsureProgramPbos(gl, size);
         var previousPack = new int[1];
         gl.GetInteger(OpenGL.GL_PIXEL_PACK_BUFFER_BINDING, previousPack);
         try
         {
-            if (_programPboPending && _programBuffer != null)
+            if (_programPboPending)
             {
                 var read = _programPboWrite ^ 1;
-                CopyMonitorPbo(gl, _programPbos[read], _programBuffer, size);
+                CopyMonitorPbo(gl, _programPbos[read], frameBuf, size);
                 _programPboPending = false;
-                ProgramFramesReady?.Invoke(_programBuffer, w, h);
+                ProgramFramesReady?.Invoke(frameBuf, w, h);
             }
 
             var write = _programPboWrite;
@@ -388,7 +493,7 @@ public sealed partial class RenderModule
             gl.GetInteger(OpenGL.GL_FRAMEBUFFER_BINDING_EXT, previous);
             try
             {
-                gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, _programPresentFbo[0]);
+                gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, _programCapFbo[0]);
                 gl.BindBuffer(OpenGL.GL_PIXEL_PACK_BUFFER, _programPbos[write]);
                 gl.ReadPixels(0, 0, w, h, OpenGL.GL_BGRA, OpenGL.GL_UNSIGNED_BYTE, IntPtr.Zero);
             }
