@@ -2,6 +2,39 @@
 
 Architecture Decision Records (ADRs) — Decisões técnicas que bloqueiam ou direcionam a arquitetura.
 
+### Render loop: RenderPacer (waitable timer de alta resolução) no lugar do DispatcherTimer; 60fps; tela cheia e program-out 1:1 (2026-12-28)
+
+**Contexto (medido):** com o loop em `DispatcherTimer` a 33,3ms, o `[PERF]` mostrava `tick_ms 46-48` e ~21fps mesmo com `render_ms ~2ms`. Causa raiz: o `DispatcherTimer` do WPF usa `SetTimer`/`WM_TIMER`, que neste Windows só entrega em múltiplos do tick de 15,625ms (33,3ms → 46,875ms); `timeBeginPeriod(1)` não muda isso. Além disso o cap de `target_fps` usava `Environment.TickCount64`, também quantizado a ~15,6ms, e descartava metade dos frames a 60fps (36fps com dt 33ms). Na tela cheia da janela principal (`--fullscreen`/Shift+F11) o present do preview era decimado em 1,5× o tick (~15fps exibidos), e no program-out o presenter GDI gastava ~17ms/frame (StretchBlt HALFTONE 1280×720→1920×1080 ~25ms por benchmark) contra orçamento de 16,7ms.
+
+**Decisão:**
+1. `Core/RenderPacer`: thread dedicada (AboveNormal) espera em `CreateWaitableTimerExW(CREATE_WAITABLE_TIMER_HIGH_RESOLUTION)` (fallback `CreateWaitableTimerW` + `TimerResolution.Begin/End` com `timeBeginPeriod(1)`) e posta o tick via `Dispatcher.InvokeAsync(..., DispatcherPriority.Render)`, esperando a conclusão do tick. O próximo `due` é relativo ao início do tick (`due += interval; if (due <= now) due = now`): nunca enfileira, trabalho maior que o intervalo vira back-to-back natural sem rajada de recuperação. `IntervalMs` lido a cada batida.
+2. Intervalo do loop segue o `target_fps` do projeto com teto de 60fps: `Math.Max(1000.0 / clamp(targetFps,30,120), 1000.0/60)`.
+3. Cap de `target_fps` em `GlControl_OpenGLDraw` e timestamps do present usam `Stopwatch.GetTimestamp()` (QPC) com 0,5ms de tolerância para absorver jitter do pacer.
+4. Tela cheia na janela principal (`OutputModule.IsFullscreen`): `interval = 0` — o preview GL É a saída, todo frame renderizado é apresentado.
+5. Program-out: captura do FBO no tamanho-pixel da área cliente da janela (teto 1920 no maior lado, escala GPU `GL_LINEAR`), `ProgramCaptureIntervalMs` 33→12ms (acompanha o tick de 16,7ms); o presenter GDI faz `BitBlt` 1:1 (~2ms) e só usa `StretchBlt` COLORONCOLOR quando a captura foi limitada (saída 4K). HALFTONE removido.
+
+**Trade-offs:** +1 thread background (Render-Pacer) e um round-trip dispatcher→pacer por tick (espera da conclusão); CPU/GPU sobem com 60fps reais (mais renders/present por segundo — ~58fps médio medido em cena leve) e cenas pesadas se auto-regulam em back-to-back, sem tentar "recuperar" frames; a qualidade do upscale em saídas >1080p cai para nearest-neighbor no GDI (GPU faz o downscale/upscale qualificado até o teto de captura 1920). `DispatcherTimer` continua válido para UI (`_uiTimer`), não para o render loop.
+
+**Resultado (smokes Release, 20-25s):** console ~57-58fps (`tick_ms 17`, `render_ms ~2ms`, `latency p50 0,99ms`); tela cheia principal 57,0fps (`pres 575/590`, `latency p50 0,79ms / p95 4,36ms`); program-out 58,2fps (`gdi_present avg 2,0ms max 4-7ms`, 589-599 apresentados vs 596-599 renderizados/10s, `latency p50 2,0ms / p95 5,33ms`). Antes: 20,6-21,4fps em todos. Suíte Release 444/444, Debug 0/0. Contract tests em `Vj_S0le_0.Tests/RenderPacingContractTests.cs`.
+
+### Full-Screen Exclusive: usar ProgramOut dedicado, não migration DirectX imediata (2026-12-28)
+
+**Contexto:** Smoke `--smoke-latency` mostrou FPS médio ~17fps com tick_ms ~46ms. O gargalo é o dispatcher WPF competindo com o render timer na mesma prioridade, não o render em si (render_ms_avg ~11ms). Pesquisa em TouchDesigner e Resolume mostra que Full-Screen Exclusive Mode elimina o Desktop Compositor e pode melhorar performance. No contexto OpenGL/WPF via SharpGL, implementar isso requer migration para DirectX (D3DImage/wglShareLists) — mudança arquitetural maior.
+
+**Decisão:** Para shows reais, usar **ProgramOut** (janela dedicada borderless já implementada, similar ao Perform Mode do TouchDesigner). O console fica em janela normal; a saída não é afetada pelo dispatcher do console. Isso segue o padrão da indústria (Resolume: console na tela principal, output dedicado em outra). Migration DirectX para Full-Screen Exclusive real fica para o ROADMAP (decisão futura).
+
+**Trade-offs:** ProgramOut já isola a saída do dispatcher do console, mas o próprio render ainda sofre com o dispatcher WPF. Full-Screen Exclusive via DXGI seria ideal mas requer arquitetura DirectX completa (custo alto). A solução atual é adequada para shows com a GTX 1650.
+
+### Autosave off-thread para evitar bloqueio de render (2026-12-28)
+
+**Contexto:** Smoke `--smoke-latency` mostrou FPS médio 20,28fps com dt_ms de 250ms durante autosave. O autosave rodava síncrono no `ProjectModule.Update` (chamado na render thread via `ModuleManager.Update`). O I/O de arquivo (~8MB de JSON) bloqueava a render thread por ~250ms, derrubando o FPS para ~4-6fps durante o save.
+
+**Decisão:** Mover autosave para thread dedicada `Project-Autosave` (background). `Update` só copia a referência do documento atual para um slot pending (latest-wins, dentro de lock) e sinaliza a thread via `ManualResetEventSlim`. A thread drena o slot e escreve em disco via `ProjectStore.Save`. `Shutdown` espera até 1s pela thread terminar e depois faz um save síncrono final.
+
+**Trade-offs:** Latest-wins: se mudanças rápidas ocorrerem, saves intermediários podem ser descartados — aceitável para autosave (save manual `SaveNow` permanece síncrono). Thread background adiciona +1 thread ao processo (já temos threads: render, lighting-sender, program-out-presenter, webcam reader, NDI sender, NDI receiver).
+
+**Resultado:** Smoke `--smoke-autosave` passou com `autosave=ok`. tick_ms pós-autosave: 193ms → 52ms. FPS médio ainda ~17fps devido a outros fatores (gap inicial do boot).
+
 ### Program-out: present via GDI BitBlt em thread dedicada, não WriteableBitmap (2026-12-28)
 
 **Contexto:** o ADR de 2026-12-27 moveu o `WritePixels` para a UI thread assumindo custo "~2-3fps". Com HD UserFacing + Kinect + Tela cheia ativos o usuário reportou travamento severo; `[PERF]` mostrou `tick_ms 68-141` em cena pesada. `WriteableBitmap.WritePixels` 1080p custa ~10-15ms por chamada ×~30fps — ~450ms/s de UI thread, competindo com o timer de render na mesma prioridade. Além disso o próprio ADR anterior estava errado ao afirmar "WritePixels cross-thread thread-safe por design": `VerifyAccess` o torna exclusivo da thread dona (bug da tela preta de 2026-12-28).

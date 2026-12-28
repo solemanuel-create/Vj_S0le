@@ -148,20 +148,40 @@ public partial class ProgramOutWindow : Window
         }
     }
 
+    /// <summary>Pixel size of the child client area (what the DIB/BitBlt
+    /// covers); 0x0 until the child HWND exists.</summary>
+    public (int W, int H) ClientPixelSize
+    {
+        get
+        {
+            if (_childHwnd == IntPtr.Zero) return (0, 0);
+            var rc = new RECT();
+            GetClientRect(_childHwnd, ref rc);
+            return (rc.Right - rc.Left, rc.Bottom - rc.Top);
+        }
+    }
+
     /// <summary>Filho "STATIC" cobrindo todo o client area: o GDI desenha
     /// nele via BitBlt sem brigar com a composição DComp do WPF (airspace).
     /// Criado na UI thread; desenhado pela thread apresentadora via
     /// GetDC/ReleaseDC (legal cross-thread — GetDC trava a janela).</summary>
     private void EnsureChildHwnd(IntPtr parentHwnd)
     {
-        if (_childHwnd != IntPtr.Zero) return;
         var rc = new RECT();
         GetClientRect(parentHwnd, ref rc);
+        var cw = Math.Max(1, rc.Right - rc.Left);
+        var ch = Math.Max(1, rc.Bottom - rc.Top);
+        if (_childHwnd != IntPtr.Zero)
+        {
+            // Retarget/resolucao mudou: acompanha o novo client area.
+            SetWindowPos(_childHwnd, IntPtr.Zero, 0, 0, cw, ch, SWP_NOZORDER | SWP_NOACTIVATE);
+            return;
+        }
         _childHwnd = CreateWindowEx(0, "STATIC", "",
             WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | WS_CLIPCHILDREN,
-            0, 0, rc.Right - rc.Left, rc.Bottom - rc.Top,
+            0, 0, cw, ch,
             parentHwnd, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
-        Diagnostics?.Invoke($"[ProgramOut] child hwnd=0x{_childHwnd.ToInt64():X} {rc.Right}x{rc.Bottom}");
+        Diagnostics?.Invoke($"[ProgramOut] child hwnd=0x{_childHwnd.ToInt64():X} {cw}x{ch}");
     }
 
     /// <summary>Feed one composition frame (bottom-up BGRA, reused buffer).
@@ -190,6 +210,9 @@ public partial class ProgramOutWindow : Window
     /// sem WriteableBitmap (VerifyAccess) e sem custo WPF imaging.</summary>
     private void PresenterLoop()
     {
+        var statsClock = System.Diagnostics.Stopwatch.StartNew();
+        double msSum = 0, msMax = 0;
+        int winFrames = 0;
         while (!_presenterStop)
         {
             _frameReady.Wait();
@@ -206,7 +229,12 @@ public partial class ProgramOutWindow : Window
             }
             try
             {
+                var sw = System.Diagnostics.Stopwatch.StartNew();
                 PresentGdi(frame, w, h);
+                sw.Stop();
+                msSum += sw.Elapsed.TotalMilliseconds;
+                if (sw.Elapsed.TotalMilliseconds > msMax) msMax = sw.Elapsed.TotalMilliseconds;
+                winFrames++;
                 _framesWritten++;
                 if (_framesWritten == 1)
                     Diagnostics?.Invoke($"[ProgramOut] first frame presented {w}x{h}");
@@ -218,13 +246,27 @@ public partial class ProgramOutWindow : Window
                 if (_writeFailCount == 1 || _writeFailCount % 300 == 0)
                     Diagnostics?.Invoke($"[ProgramOut] GDI present failed x{_writeFailCount}: {ex.GetType().Name}: {ex.Message}");
             }
+            if (statsClock.ElapsedMilliseconds >= 10000)
+            {
+                var secs = statsClock.Elapsed.TotalSeconds;
+                if (winFrames > 0)
+                    Diagnostics?.Invoke($"[ProgramOut] gdi_present avg={msSum / winFrames:F1}ms max={msMax:F0}ms frames={winFrames} in {secs:F1}s");
+                msSum = 0; msMax = 0; winFrames = 0;
+                statsClock.Restart();
+            }
             // Sem pool local: o buffer pertence ao RenderModule (rotativo).
         }
     }
 
     /// <summary>Copiadas para o DIB e BitBlt no HWND filho. O DIB é
     /// bottom-up (biHeight positivo) — casa com o readback GL bottom-up,
-    /// sem flip CPU nem transform. BI_RGB 32bpp ignora o byte alfa (X).</summary>
+    /// sem flip CPU nem transform. BI_RGB 32bpp ignora o byte alfa (X).
+    /// Com a captura no tamanho do cliente (RenderModule.SetProgramCaptureTarget)
+    /// o caminho e' BitBlt 1:1 (~1-2ms); StretchBlt so quando a captura foi
+    /// limitada (ex.: saida 4K). COLORONCOLOR (~1ms) e' usado no lugar de
+    /// HALFTONE (~25ms medido a 720p->1080p — filtro por software que nao
+    /// cabe em 16,7ms): o redimensionamento qualificado ja' acontece na GPU
+    /// ao desenhar o FBO de captura.</summary>
     private void PresentGdi(byte[] frame, int w, int h)
     {
         if (_childHwnd == IntPtr.Zero) return;
@@ -235,14 +277,19 @@ public partial class ProgramOutWindow : Window
         if (hdcWin == IntPtr.Zero) return;
         try
         {
-            // O frame de captura chega downscale (max dim 1280 — ver
-            // ProgramCaptureMaxDim no RenderModule): StretchBlt HALFTONE
-            // preenche o client 1080p. Custo desprezivel na GDI thread.
             var rc = new RECT();
             GetClientRect(_childHwnd, ref rc);
-            SetStretchBltMode(hdcWin, HALFTONE);
-            StretchBlt(hdcWin, 0, 0, rc.Right - rc.Left, rc.Bottom - rc.Top,
-                _hdcMem, 0, 0, w, h, SRCCOPY);
+            var cw = rc.Right - rc.Left;
+            var ch = rc.Bottom - rc.Top;
+            if (w == cw && h == ch)
+            {
+                BitBlt(hdcWin, 0, 0, cw, ch, _hdcMem, 0, 0, SRCCOPY);
+            }
+            else
+            {
+                SetStretchBltMode(hdcWin, COLORONCOLOR);
+                StretchBlt(hdcWin, 0, 0, cw, ch, _hdcMem, 0, 0, w, h, SRCCOPY);
+            }
         }
         finally { ReleaseDC(_childHwnd, hdcWin); }
     }
@@ -350,7 +397,7 @@ public partial class ProgramOutWindow : Window
     [DllImport("gdi32.dll")] private static extern bool StretchBlt(IntPtr hdc, int x, int y, int w, int h,
         IntPtr hdcSrc, int x1, int y1, int w1, int h1, int rop);
     [DllImport("gdi32.dll")] private static extern int SetStretchBltMode(IntPtr hdc, int mode);
-    private const int HALFTONE = 4;
+    private const int COLORONCOLOR = 3;
     [DllImport("gdi32.dll")] private static extern IntPtr CreateCompatibleDC(IntPtr hdc);
     [DllImport("gdi32.dll")] private static extern bool DeleteDC(IntPtr hdc);
     [DllImport("gdi32.dll")] private static extern IntPtr SelectObject(IntPtr hdc, IntPtr hgdiobj);

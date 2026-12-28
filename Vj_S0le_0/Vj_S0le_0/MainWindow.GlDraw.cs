@@ -60,9 +60,13 @@ public partial class MainWindow
         var targetFps = _project?.Current.Settings.TargetFps ?? 0;
         if (targetFps > 0)
         {
-            var now = Environment.TickCount64;
+            var now = System.Diagnostics.Stopwatch.GetTimestamp();
             var minInterval = 1000.0 / targetFps;
-            if (_lastFrameTimestamp >= 0 && now - _lastFrameTimestamp < minInterval) return;
+            // Timestamp de alta resolucao (QPC): TickCount64 e' quantizado
+            // no tick do sistema (~15,6ms aqui) e descartava metade dos
+            // frames a 60fps. 0,5ms de tolerancia absorve o jitter do pacer.
+            if (_lastFrameTimestamp >= 0
+                && (now - _lastFrameTimestamp) * 1000.0 / System.Diagnostics.Stopwatch.Frequency < minInterval - 0.5) return;
             _lastFrameTimestamp = now;
         }
 

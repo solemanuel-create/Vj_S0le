@@ -35,7 +35,7 @@ public partial class MainWindow
     // stack sampling mostrou TryLock/OnCommittingBatch do WPF Imaging
     // dominando os stalls. Decimar o present para ~30fps corta esse custo
     // pela metade sem tocar no programa de saída (que tem feed próprio).
-    private long _lastPresentMs;
+    private double _lastPresentMs;
     // Env override só para A/B de diagnóstico (VJ_PRESENT_MS=1000 ≈ present off).
     private static readonly int PresentIntervalMs =
         int.TryParse(Environment.GetEnvironmentVariable("VJ_PRESENT_MS"), out var v) && v > 0 ? v : 0;
@@ -47,6 +47,7 @@ public partial class MainWindow
     private double _glWriteMsSum;
     private long _glWriteMsCount;
     private double _glWriteMsMax;
+    private int _glPresentCount;
 
     private void EnsureGlPresentBuffer(int size)
     {
@@ -74,7 +75,7 @@ public partial class MainWindow
             // Frame pulado pelo target_fps cap: não há frame novo para
             // apresentar — pular o readback também evita sync/stale copy.
             if (_frameCount == frameBefore) return;
-            var nowMs = Environment.TickCount64;
+            var nowMs = System.Diagnostics.Stopwatch.GetTimestamp() * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
             // Present adaptativo (medido 2026-12-28): com present fixo a 33ms
             // o tick dobrava (~95ms vs ~48ms com present off) — cada
             // WritePixels+dirty WPF custa um render pass inteiro da janela.
@@ -91,6 +92,11 @@ public partial class MainWindow
             // para ~2fps so para o operador ver que esta vivo.
             if (_render?.ProgramOutEnabled == true)
                 interval = Math.Max(interval, 500);
+            // Tela cheia na janela principal (--fullscreen / Shift+F11): o
+            // preview GL E' a saida — sem decimar, senao a tela mostra
+            // ~2/3 dos frames (decimar 1,5x o tick = ~15fps com tick 33).
+            else if (_output?.IsFullscreen == true)
+                interval = 0;
             if (nowMs - _lastPresentMs < interval) return;
             _lastPresentMs = nowMs;
 
@@ -122,6 +128,7 @@ public partial class MainWindow
             wpSw.Stop();
             _glWriteMsSum += wpSw.Elapsed.TotalMilliseconds;
             _glWriteMsCount++;
+            _glPresentCount++;
             if (wpSw.Elapsed.TotalMilliseconds > _glWriteMsMax) _glWriteMsMax = wpSw.Elapsed.TotalMilliseconds;
         }
     }

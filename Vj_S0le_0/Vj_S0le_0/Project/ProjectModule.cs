@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Threading;
 using Vj_S0le_0.Core;
 
 namespace Vj_S0le_0.Project;
@@ -14,6 +15,15 @@ public sealed class ProjectModule : IModule
     private DateTimeOffset _lastAutosave = DateTimeOffset.MinValue;
     private DateTimeOffset _lastChange = DateTimeOffset.MinValue;
     private volatile bool _dirty;
+
+    // ---- Autosave thread (avoid blocking render/UI thread on I/O) ----
+    private readonly object _autosaveGate = new();
+    private ProjectDocument? _pendingDocument;
+    private string? _pendingPath;
+    private Thread? _autosaveThread;
+    private volatile bool _autosaveStop;
+    private readonly ManualResetEventSlim _autosaveWake = new(false);
+    private int _autosaveCount;
 
     public string Name => "Project";
     public ModuleHealth Health { get; private set; } = ModuleHealth.Healthy;
@@ -57,6 +67,14 @@ public sealed class ProjectModule : IModule
             _lastAutosave = DateTimeOffset.UtcNow;
             Health = ModuleHealth.Healthy;
             _logger.Info($"[Project] Ready: {_projectPath} fingerprint={Current.Fingerprint()}");
+
+            // Start autosave thread (background, non-blocking)
+            _autosaveThread = new Thread(AutosaveLoop)
+            {
+                IsBackground = true,
+                Name = "Project-Autosave"
+            };
+            _autosaveThread.Start();
         }
         catch (Exception ex)
         {
@@ -94,22 +112,57 @@ public sealed class ProjectModule : IModule
         if (now - _lastAutosave < _autosaveInterval) return;
         if (now - _lastChange < TimeSpan.FromSeconds(1)) return; // debounce writes
 
-        try
+        // Queue autosave to background thread (latest-wins)
+        lock (_autosaveGate)
         {
-            _store.Save(Current, _projectPath);
-            _dirty = false;
-            LastSavedAt = now;
-            LastAutosaveAt = now;
-            _lastAutosave = now;
-            Health = ModuleHealth.Healthy;
-            LastError = null;
-            _logger.Info("[Project] Autosave complete");
+            _pendingDocument = Current;
+            _pendingPath = _projectPath;
         }
-        catch (Exception ex)
+        _autosaveWake.Set();
+        _lastAutosave = now;
+    }
+
+    /// <summary>Background thread: drains pending autosave requests and writes to disk.</summary>
+    private void AutosaveLoop()
+    {
+        while (!_autosaveStop)
         {
-            Health = ModuleHealth.Degraded;
-            LastError = ex.Message;
-            _logger.Error("[Project] Autosave failed", ex);
+            _autosaveWake.Wait();
+            if (_autosaveStop) break;
+
+            ProjectDocument? doc;
+            string? path;
+            lock (_autosaveGate)
+            {
+                if (_pendingDocument == null)
+                {
+                    _autosaveWake.Reset();
+                    continue;
+                }
+                doc = _pendingDocument;
+                path = _pendingPath;
+                _pendingDocument = null;
+                _pendingPath = null;
+            }
+
+            try
+            {
+                if (path != null)
+                    _store.Save(doc, path);
+                var now = DateTimeOffset.UtcNow;
+                LastSavedAt = now;
+                LastAutosaveAt = now;
+                Health = ModuleHealth.Healthy;
+                LastError = null;
+                _autosaveCount++;
+                _logger.Info($"[Project] Autosave complete (count={_autosaveCount})");
+            }
+            catch (Exception ex)
+            {
+                Health = ModuleHealth.Degraded;
+                LastError = ex.Message;
+                _logger.Error("[Project] Autosave failed", ex);
+            }
         }
     }
 
@@ -119,6 +172,12 @@ public sealed class ProjectModule : IModule
     {
         try
         {
+            // Stop autosave thread
+            _autosaveStop = true;
+            _autosaveWake.Set();
+            _autosaveThread?.Join(1000); // Wait up to 1s for pending save
+
+            // Final save on shutdown (synchronous)
             if (_dirty)
             {
                 _store.Save(Current, _projectPath);

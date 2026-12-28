@@ -6,6 +6,15 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 
 ## Sessao Atual
 
+### Perf: render loop 60fps — RenderPacer, tela cheia fluida, program-out BitBlt 1:1 (`[IA-devin]`, 2026-12-28)
+
+- **Pedido:** otimizar desempenho/fluidez do projeto inteiro sem estragar nada; tela cheia com ótimo desempenho e coerente com o projeto.
+- **Causa raiz (~21fps em todos os modos):** `DispatcherTimer` do WPF = `SetTimer`/`WM_TIMER`, que neste Windows só entrega em múltiplos de 15,625ms (pedido 33,3ms → 46,875ms reais). `timeBeginPeriod(1)` não resolve. `TickCount64` também é quantizado (~15,6ms) e o cap de `target_fps` descartava metade dos frames a 60fps.
+- **Fix:** `Core/RenderPacer.cs` (waitable timer `CREATE_WAITABLE_TIMER_HIGH_RESOLUTION` → `Dispatcher.InvokeAsync` prioridade Render, próxima batida relativa ao início do tick, sem fila/rajada) + `Core/TimerResolution.cs` (fallback pareado). Loop honra `target_fps` com teto 60 (`max(1000/fps, 1000/60)`). Cap de frame e present em `Stopwatch.GetTimestamp()` (QPC). Tela cheia principal: `IsFullscreen` → `interval = 0` (todo frame apresentado). Program-out: captura no tamanho do cliente da janela (teto 1920, GPU escala; `SetProgramCaptureTarget`/`ClientPixelSize`), `ProgramCaptureIntervalMs 12`, presenter com `BitBlt` 1:1 (HALFTONE banido; COLORONCOLOR só como fallback), filho "STATIC" redimensiona em retarget.
+- **Medido (Release):** console 58fps (`tick 17ms`, p50 0,99ms); tela cheia 57,0fps (`pres 575/590`, p50 0,79/p95 4,36ms); program-out 58,2fps (`gdi_present avg 2,0ms`, 589-599 frames/10s, p50 2,0/p95 5,33ms). Antes: 20,6-21,4fps. Debug 0/0, Release 0/0, suíte **444/444** (`RenderPacingContractTests`).
+- **Pendente:** teto real 60fps sem readback GPU→CPU = interop GPU (D3DImage/wglShareLists/DirectComposition, ROADMAP); validar visualmente tela cheia/TV e cena pesada (vídeo+shader) a 60fps; saída 4K usa upscale COLORONCOLOR (validar se houver display 4K).
+- **WIP preservado:** autosave off-thread (`Project-Autosave`), `_uiTimer` 500ms e docs anteriores desta sessão seguem no mesmo conjunto de mudanças.
+
 ### Fix: Tela cheia/program-out preto — WritePixels cross-thread (`[IA-devin]`, 2026-12-28)
 
 - **Sintoma:** "Tela cheia não aparece imagem" — janela program-out abria no DISPLAY5 preta.
@@ -1067,6 +1076,8 @@ Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
 - **UI — rodada deck/floats FECHADA (2026-12-15, `[IA-devin]`):** // CLIPS · DECK (deck primario, drag&drop, thumbnails de imagem, cores por botao direito, Shift+drag resize), MEDIA BANK, paineis flutuantes persistidos (schema v25 + clamp ao desktop virtual). Backlog restante de UI: thumbnails de VIDEO por layer (exige decoder — custo/beneficio ruim hoje), subdivisao semantica do nucleo ~2.9k linhas do MainWindow.xaml.cs (opcional, risco medio), I4 LightingConfigWindow aguardando commit do WIP alheio.
 
 ## 💡 Sugestões
+
+- **Performance 2026-12-28 — próximos ganhos:** (1) saída 60fps+ sem readback GPU→CPU: interop `D3DImage`/`wglShareLists` ou DirectComposition com swapchain própria (ROADMAP; eliminaria `ReadPixels`/`BitBlt` do program-out e do preview); (2) medir cena pesada (vídeo 1080p + shader + Kinect) a 60fps para calibrar o `ProgramCaptureTargetMaxDim` (hoje 1920; 4K cai em upscale COLORONCOLOR); (3) `_uiTimer` a 500ms foi mantido do WIP — se a UI parecer lenta no operador, criar refresh dirigido a evento para os painéis em vez de baixar o timer; (4) o loop `OnRenderTimerTick` ainda mede `tick_ms` com `Environment.TickCount64` (quantizado — só diagnóstico), migrar para QPC se for usado em decisões.
 
 - **Distribuição (2026-12-22):** validar o ZIP self-contained em laptop Windows limpo; depois avaliar assinatura Authenticode, verificação SHA-256 e publicação CI. ARM64 só deve ser anunciado após build e teste nativos. O instalador atual é por utilizador e não requer admin.
 

@@ -585,13 +585,13 @@ void main()
     private long LastCompositionFrame { get; set; }
     private long LastPreviewMirrorFrame { get; set; }
     private readonly Stopwatch _monitorCaptureClock = new();
-    // Program-out feed: PBO copy (~8MB) + WriteableBitmap.WritePixels do
-    // ProgramOutWindow rodam na UI thread a cada frame — a 60fps isso
-    // sozinho consumia ~45ms/frame medido ([PERF] cap-prog). 30fps de feed
-    // é o ponto doce: projeto padrão de projetores e o dobro do que o
-    // pipeline WPF/CPU sustenta liso; o GL interno segue a target_fps.
+    // Program-out feed: from 2026-12-28 the present runs on a dedicated GDI
+    // thread (ProgramOutWindow), so the cap here only evita capturar mais de
+    // uma vez por frame renderizado — o render loop ja' e' paced pelo
+    // target_fps (default 60). 12ms deixa capturar todo tick (>=16,7ms a
+    // 60fps) sem capturas redundantes no mesmo frame.
     private readonly Stopwatch _programCaptureClock = new();
-    private const int ProgramCaptureIntervalMs = 33;
+    private const int ProgramCaptureIntervalMs = 12;
     private byte[]? _monitorPreviewBuffer;
     private byte[]? _monitorCompositionBuffer;
     // Piano monitor feed texture (160x120 analysis grey -> BGRA), drawn under
@@ -663,6 +663,23 @@ void main()
         _programW = Math.Clamp(width, 0, 8192);
         _programH = Math.Clamp(height, 0, 8192);
         if (_programW == 0 || _programH == 0) { _programW = _programH = 0; }
+    }
+
+    // Alvo da captura = area cliente (pixels fisicos) da janela de saida:
+    // o FBO de captura e' desenhado nesse tamanho (escala GPU/GL_LINEAR) e o
+    // apresentador GDI faz BitBlt 1:1 (~2ms). Sem alvo, cai no teto
+    // historico de 1280 + StretchBlt no presenter.
+    private int _programCaptureTargetW;
+    private int _programCaptureTargetH;
+
+    /// <summary>Pixel size of the program-out client area; 0x0 = no target
+    /// (capture uses the 1280 max-dim fallback).</summary>
+    public void SetProgramCaptureTarget(int width, int height)
+    {
+        _programCaptureTargetW = Math.Clamp(width, 0, 8192);
+        _programCaptureTargetH = Math.Clamp(height, 0, 8192);
+        if (_programCaptureTargetW == 0 || _programCaptureTargetH == 0)
+            _programCaptureTargetW = _programCaptureTargetH = 0;
     }
 
     /// <summary>Center-pixel sample taken while surfaces are mapped, for smoke evidence.</summary>

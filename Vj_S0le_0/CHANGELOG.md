@@ -4,6 +4,22 @@ Historico de mudancas no formato Keep a Changelog.
 
 ## [Unreleased]
 
+### 2026-12-28 — Perf: render loop 60fps (RenderPacer), tela cheia fluida, program-out BitBlt 1:1 (`[IA-devin]`)
+- **Causa raiz (~21fps em tudo):** `DispatcherTimer` do WPF é `SetTimer`/`WM_TIMER`, que neste Windows só entrega em múltiplos de 15,625ms — pedido 33,3ms → 46,9ms reais; `timeBeginPeriod(1)` não altera. E `Environment.TickCount64` (quantizado a 15,6ms) no cap de `target_fps` descartava metade dos frames a 60fps.
+- **Fix (1) — `Core/RenderPacer.cs`:** thread dedicada espera em waitable timer de alta resolução (`CreateWaitableTimerExW(CREATE_WAITABLE_TIMER_HIGH_RESOLUTION)`, fallback clássico) e posta o tick em `Dispatcher.InvokeAsync(..., DispatcherPriority.Render)`; `due` relativo ao início do tick (sem fila/rajada). `Core/TimerResolution.cs` pareia `timeBeginPeriod(1)`/`timeEndPeriod(1)` em volta do loop.
+- **Fix (2) — target_fps 60:** intervalo do loop = `max(1000/clamp(targetFps,30,120), 1000/60)`; cap de frame e timestamps do present (`MainWindow.GlDraw.cs`, `MainWindow.GlPresent.cs`) em `Stopwatch.GetTimestamp()` (QPC) com 0,5ms de tolerância.
+- **Fix (3) — tela cheia principal:** com `OutputModule.IsFullscreen` o present do preview não é mais decimado (`interval = 0`): o preview GL é a saída e apresenta todo frame renderizado (antes ~15fps exibidos com tick 33ms).
+- **Fix (4) — program-out 60fps:** captura do FBO no tamanho-pixel da área cliente da janela (teto 1920 no maior lado, escala GPU; `RenderModule.SetProgramCaptureTarget`, `ProgramOutWindow.ClientPixelSize`), `ProgramCaptureIntervalMs` 33→12ms (segue o tick de 16,7ms). Presenter GDI: `BitBlt` 1:1 quando a captura casa com o cliente; `StretchBlt` COLORONCOLOR como fallback; **HALFTONE removido** (benchmark: 25,2ms vs 0,97ms a 720p→1080p; BitBlt 1:1 1080p 1,78ms). Filho "STATIC" agora acompanha o client area em retarget/resolução. Diagnóstico `[ProgramOut] gdi_present avg/max/frames` a cada 10s.
+- **Resultado (smokes Release):** console 30→~58fps (`tick_ms 46-48 → 17`, `latency p50 0,99ms`); tela cheia 20,9→57,0fps (`pres 575/590`, `latency p50 0,79ms / p95 4,36ms`); program-out 20,6→58,2fps (`gdi_present avg 2,0ms max 4-7ms`, 589-599 apresentados vs 596-599 renderizados/10s, `latency p50 2,0ms / p95 5,33ms`). Build Debug 0/0, Release 0/0, suíte **444/444** (+7 contract tests em `RenderPacingContractTests.cs`).
+- **Trade-offs:** +1 thread (`Render-Pacer`); 60fps reais aumentam CPU/GPU; saída >1080p usa upscale COLORONCOLOR. ADR e referências em `DECISIONS.md`/`REFERENCES.md`.
+
+### 2026-12-28 — Perf: autosave off-thread (fim do bloqueio de 250ms na render thread) (`[IA-devin]`)
+- **Causa raiz (smoke --smoke-latency):** FPS médio 20,28fps com dt_ms de 250ms durante autosave. O autosave rodava síncrono no `ProjectModule.Update` (chamado na render thread). O I/O de arquivo (~8MB de JSON) bloqueava a render thread por ~250ms, derrubando o FPS para ~4-6fps durante o save.
+- **Fix:** Mover autosave para thread dedicada `Project-Autosave` (background). `Update` só copia a referência do documento atual para um slot pending (latest-wins, dentro de lock) e sinaliza a thread via `ManualResetEventSlim`. A thread drena o slot e escreve em disco via `ProjectStore.Save`. `Shutdown` espera até 1s pela thread terminar e depois faz um save síncrono final.
+- **Resultado:** Smoke `--smoke-autosave` passou com `autosave=ok`. tick_ms pós-autosave: 193ms → 52ms. Suíte Release 437/437.
+- **Trade-offs:** Latest-wins em autosave (aceitável); save manual `SaveNow` permanece síncrono. +1 thread ao processo.
+- ADR registrado em `DECISIONS.md`. Referências de threading (OBS, TouchDesigner) em `REFERENCES.md`.
+
 ### 2026-12-28 — Perf: show-mode — preview do console cedido à saída dedicada (`[IA-devin]`)
 - **Diagnóstico:** com program-out ativo o tick media ~86-95ms; present-off media ~48ms — o WritePixels+dirty do preview GL forçava um render pass WPF inteiro da janela por frame. Em show, o preview é secundário (a saída tem feed GDI próprio).
 - **Fix (1):** `RenderGlFrame` — com `ProgramOutEnabled`, intervalo de present do preview sobe para ≥500ms (~2fps, só para o operador ver que está vivo).

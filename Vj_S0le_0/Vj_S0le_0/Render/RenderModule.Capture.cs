@@ -324,6 +324,10 @@ public sealed partial class RenderModule
     /// suavidade imperceptível em projeção. O fator e' fixo (max dim 1280)
     /// para qualquer resolucao de programa.</summary>
     private const int ProgramCaptureMaxDim = 1280;
+    // Teto do maior lado quando ha' alvo (cliente da janela de saida): 1080p
+    // e' capturado 1:1 (BitBlt puro no presenter); 4K sai 1920x1080 do FBO e
+    // o upscale 2x fica no StretchBlt COLORONCOLOR (~1ms).
+    private const int ProgramCaptureTargetMaxDim = 1920;
     private readonly uint[] _programCapFbo = new uint[1];
     private readonly uint[] _programCapTex = new uint[1];
     private int _programCapW;
@@ -339,10 +343,16 @@ public sealed partial class RenderModule
             return;
         _programCaptureClock.Restart();
 
-        // Dimensoes de captura (downscale uniforme, sempre par).
-        var scale = Math.Min(1.0, ProgramCaptureMaxDim / (double)Math.Max(w, h));
-        var cw = Math.Max(2, (int)(w * scale) & ~1);
-        var ch = Math.Max(2, (int)(h * scale) & ~1);
+        // Dimensoes de captura (downscale uniforme, sempre par). Com alvo
+        // (cliente da janela de saida), captura preenchendo o cliente para o
+        // presenter fazer BitBlt 1:1; sem alvo, mantem o teto de 1280.
+        var hasTarget = _programCaptureTargetW > 0 && _programCaptureTargetH > 0;
+        var maxDim = hasTarget ? ProgramCaptureTargetMaxDim : ProgramCaptureMaxDim;
+        var dstW = hasTarget ? _programCaptureTargetW : w;
+        var dstH = hasTarget ? _programCaptureTargetH : h;
+        var scale = Math.Min(1.0, maxDim / (double)Math.Max(dstW, dstH));
+        var cw = Math.Max(2, (int)(dstW * scale) & ~1);
+        var ch = Math.Max(2, (int)(dstH * scale) & ~1);
         var size = checked(cw * ch * 4);
         if (_programBuffers == null || _programBuffers[0].Length != size)
         {

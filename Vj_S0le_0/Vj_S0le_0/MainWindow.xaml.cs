@@ -160,12 +160,12 @@ public partial class MainWindow : System.Windows.Window
     private double _mappingClipX, _mappingClipY, _advancedClipX, _advancedClipY;
     private readonly FrameTimer _timer = new(1.0);
     private readonly DispatcherTimer _smokeTimer = new(DispatcherPriority.Normal) { Interval = TimeSpan.FromSeconds(1) };
-    // 120ms -> 300ms: RefreshConsoleUi dispara ~20 refreshers (listas,
+    // 120ms -> 300ms -> 500ms: RefreshConsoleUi dispara ~20 refreshers (listas,
     // status, faders) que invalidam a arvore WPF inteira — medido como a
     // maior fatia do "tempo invisivel" entre ticks (~40ms/tick de gap).
-    // 3.3Hz continua responsivo para status; partes quentes (meters,
+    // 2Hz continua responsivo para status; partes quentes (meters,
     // preview, overlays) tem caminho proprio por frame.
-    private readonly DispatcherTimer _uiTimer = new(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(300) };
+    private readonly DispatcherTimer _uiTimer = new(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(500) };
     private bool _genModesBuilt;
     private readonly List<Button> _genModeButtons = new();
     private string _sceneSig = "";

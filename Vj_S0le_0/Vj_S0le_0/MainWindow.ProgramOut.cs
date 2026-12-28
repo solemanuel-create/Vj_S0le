@@ -31,6 +31,15 @@ public partial class MainWindow
     private void OnProgramFramesReady(byte[] bgra, int w, int h)
         => _programOutWindow?.SetFrame(bgra, w, h);
 
+    /// <summary>Captura do program-out no tamanho pixel da area cliente da
+    /// janela de saida: o presenter GDI faz BitBlt 1:1 em vez de StretchBlt.</summary>
+    private void PushProgramCaptureTarget()
+    {
+        if (_render == null) return;
+        var (cw, ch) = _programOutWindow?.ClientPixelSize ?? (0, 0);
+        _render.SetProgramCaptureTarget(cw, ch);
+    }
+
     private static (int W, int H) ResolveProgramRes(string? resArg)
         => resArg switch
         {
@@ -109,6 +118,7 @@ public partial class MainWindow
             _programOutWindow.Diagnostics = m => _logger?.Info(m);
         }
         _programOutWindow.ShowFullscreenOn(screen);
+        PushProgramCaptureTarget();
 
         var po = _project?.Current.ProgramOut;
         if (po != null)
@@ -156,6 +166,7 @@ public partial class MainWindow
                     if (_programOutWindow != null)
                     {
                         _logger?.Warn($"[Output] program-out target {dev} disconnected; feed suspended");
+                        _render.SetProgramCaptureTarget(0, 0);
                         _programOutWindow.CloseFromOwner();
                         _programOutWindow = null;
                         StatusText.Text = "Status: PROGRAM OUT suspenso (display removido)";
@@ -188,6 +199,7 @@ public partial class MainWindow
             if (!needMove && !changed) return;
 
             _programOutWindow.ShowFullscreenOn(target);
+            PushProgramCaptureTarget();
             po.Screen = targetIdx;
             po.ScreenDevice = target.DeviceName;
             ApplyProgramOutRenderSize(); // native res (0x0) may follow the new display
@@ -210,6 +222,7 @@ public partial class MainWindow
 
     private void CloseProgramOut()
     {
+        _render?.SetProgramCaptureTarget(0, 0);
         _render?.SetProgramOutput(0, 0);
         if (_programOutWindow != null)
         {
@@ -256,6 +269,7 @@ public partial class MainWindow
                 // Alvo salvo não está conectado (ex.: projetor desligado). Não abrir
                 // no console primário: suspende e reabre sozinho quando o display voltar.
                 // (não desativa no projeto: mantém a intenção e reconecta no hot-plug.)
+                _render.SetProgramCaptureTarget(0, 0);
                 _render.SetProgramOutput(0, 0);
                 if (_programOutWindow != null)
                 {

@@ -129,53 +129,54 @@ public partial class MainWindow
     // Timer-driven render: CompositionTarget.Rendering only fires when DWM
     // actually composes this window — a fully occluded/minimized console (or
     // a flaky second display) throttles it to ~4 fps and kills the program
-    // feed with it. A DispatcherTimer keeps ticking regardless, so the show
-    // output stays alive even when the operator window is hidden. The
-    // target_fps cap inside OpenGLDraw paces the real renders.
-    // Priority Render (não Normal): cada WritePixels dos presents
-    // (preview GL ~30Hz, program-out ~30Hz, monitor 4Hz) invalida bitmap e
-    // o WPF posta callbacks de render NA MESMA prioridade — com Normal o
-    // timer competia e media ~13-17 ticks/s com a UI thread "ociosa"
-    // (medido via dotnet-stack: stacks sempre em GetMessage ou no nosso
-    // próprio Render). Render é a prioridade que o WPF usa para o próprio
-    // loop de composição — o tick passa na frente dos callbacks.
-    private readonly DispatcherTimer _renderTimer = new(DispatcherPriority.Render)
-    { Interval = TimeSpan.FromMilliseconds(16) };
+    // feed with it. Um pacer proprio (waitable timer de alta resolucao,
+    // Core/RenderPacer) posta o tick no Dispatcher em prioridade Render
+    // independente de DWM/visibilidade — e fora da quantizacao de 15,625ms
+    // do WM_TIMER que prendia o loop em ~47ms/tick. O target_fps cap dentro
+    // do OpenGLDraw continua limitando os renders reais.
+    // Prioridade Render (não Normal): cada WritePixels dos presents invalida
+    // bitmap e o WPF posta callbacks de render NA MESMA prioridade — o tick
+    // precisa passar na frente dos callbacks.
+    private RenderPacer? _renderPacer;
 
     private void StartRenderLoop()
     {
         if (_renderLoopActive) return;
-        _renderTimer.Tick += OnRenderTimerTick;
-        _renderTimer.Start();
+        _renderPacer = new RenderPacer(Dispatcher, OnRenderTimerTick);
+        TimerResolution.Begin();
         _renderLoopActive = true;
-        _logger?.Info("Render loop: DispatcherTimer -> RenderGlFrame (Manual, WriteableBitmap present)");
+        _logger?.Info("Render loop: RenderPacer (waitable timer alta resolucao) -> RenderGlFrame (Manual, WriteableBitmap present)");
     }
 
     private void StopRenderLoop()
     {
         if (!_renderLoopActive) return;
-        _renderTimer.Stop();
-        _renderTimer.Tick -= OnRenderTimerTick;
+        _renderPacer?.Dispose();
+        _renderPacer = null;
+        TimerResolution.End();
         _renderLoopActive = false;
     }
 
     // Interval ~= frame interval: every RenderGlFrame pays a full-frame
     // GPU->CPU ReadPixels + WritePixels, so ticking faster than the target
     // fps would burn bandwidth/CPU for frames the cap discards anyway.
-    // Piso de 25ms (~40Hz): com 16.67ms o DispatcherTimer dispara em rajadas
-    // que batem no cap de target_fps e descartam ~40% dos ticks, limitando o
-    // desenho a ~24fps. Espacar em >=25ms elimina os descartes e mediu
-    // ~31,5fps no mesmo host, com menos acordacoes do timer. Respeita
-    // target_fps menores (ex.: 30 -> 33.3ms). Re-read cada tick para refletir
-    // mudancas de projeto sem reiniciar.
-    private void OnRenderTimerTick(object? sender, EventArgs e)
+    // Piso de 33ms (~30Hz): aumentado de 25ms para reduzir contencao do
+    // dispatcher WPF — tick_ms estava em ~138ms. Com dispatcher Background
+    // a 500ms, espacar mais o render reduz disputa. Re-read cada tick para
+    // refletir mudancas de projeto sem reiniciar.
+    private void OnRenderTimerTick()
     {
-        if (!_initialized || _modules == null) return;
+        if (!_renderLoopActive || !_initialized || _modules == null) return;
         var targetFps = _project?.Current.Settings.TargetFps ?? 0;
         var fps = targetFps > 0 ? Math.Clamp(targetFps, 30, 120) : 60;
-        var intervalMs = Math.Max(1000.0 / fps, 25.0);
-        if (Math.Abs(_renderTimer.Interval.TotalMilliseconds - intervalMs) > 0.5)
-            _renderTimer.Interval = TimeSpan.FromMilliseconds(intervalMs);
+        // Intervalo segue o target_fps do projeto (default 60), com teto de
+        // 60fps (render acima do refresh tipico de saida nao agrega). O pacer
+        // de alta resolucao cumpre o intervalo; se o trabalho passar dele o
+        // loop vira back-to-back sozinho (sem rajada), entao cenas pesadas
+        // continuam se auto-regulando.
+        var intervalMs = Math.Max(1000.0 / fps, 1000.0 / 60.0);
+        if (_renderPacer != null && Math.Abs(_renderPacer.IntervalMs - intervalMs) > 0.5)
+            _renderPacer.IntervalMs = intervalMs;
         var doRenderSw = System.Diagnostics.Stopwatch.StartNew();
         RenderGlFrame();
         doRenderSw.Stop();
@@ -203,6 +204,7 @@ public partial class MainWindow
                 $" doderender_ms {(_doRenderMsCount > 0 ? _doRenderMsSum / _doRenderMsCount : 0):F1}" +
                 $" read_px {(_glReadMsCount > 0 ? _glReadMsSum / _glReadMsCount : 0):F1}/{_glReadMsMax:F0}" +
                 $" write_px {(_glWriteMsCount > 0 ? _glWriteMsSum / _glWriteMsCount : 0):F1}/{_glWriteMsMax:F0}" +
+                $" pres {_glPresentCount}" +
                 $" frames {_doRenderMsCount} in {secs:F0}s" +
                 $" tick_ms {(_tickGapCount > 0 ? _tickGapSum / _tickGapCount : 0):F0}" +
                 $" heap_mb {(GC.GetTotalMemory(false) / 1048576)}" +
@@ -211,7 +213,7 @@ public partial class MainWindow
             _perfRenderMsSum = 0; _perfRenderMsCount = 0; _perfRenderMsMax = 0;
             _doRenderMsSum = 0; _doRenderMsCount = 0;
             _glReadMsSum = 0; _glReadMsCount = 0; _glReadMsMax = 0;
-            _glWriteMsSum = 0; _glWriteMsCount = 0; _glWriteMsMax = 0;
+            _glWriteMsSum = 0; _glWriteMsCount = 0; _glWriteMsMax = 0; _glPresentCount = 0;
             _tickGapSum = 0; _tickGapCount = 0; _lastTickMs = 0;
             _perfLogAt = now;
         }

@@ -2,6 +2,23 @@
 
 Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 
+## 2026-12-28 — Performance: render loop 60fps (RenderPacer), tela cheia fluida e program-out BitBlt 1:1
+
+- [x] **Causa raiz do teto ~21fps:** `DispatcherTimer` = `SetTimer`/`WM_TIMER`, preso a múltiplos de 15,625ms (33,3ms → 46,9ms reais). Substituído por `Core/RenderPacer` (waitable timer de alta resolução → `Dispatcher.InvokeAsync` prioridade Render, sem catch-up). `TimerResolution` (timeBeginPeriod pareado) como fallback.
+- [x] **target_fps 60 real:** intervalo do loop = `max(1000/targetFps, 1000/60)`; cap de frame e timestamps do present em `Stopwatch.GetTimestamp()` (QPC) — `TickCount64` quantizado descartava metade dos frames a 60fps.
+- [x] **Tela cheia da janela principal:** `IsFullscreen` → present todo frame renderizado (antes decimado 1,5× = ~15fps). Medido: 57,0fps, `latency p50 0,79ms / p95 4,36ms`.
+- [x] **Program-out 60fps:** captura no tamanho-pixel do cliente (teto 1920, escala GPU) + `ProgramCaptureIntervalMs 12` + `BitBlt` 1:1 no presenter (2,0ms; antes 17,5ms com StretchBlt HALFTONE ~25ms). Saída 4K cai em `StretchBlt` COLORONCOLOR. Medido: 58,2fps, `latency p50 2,0ms / p95 5,33ms`.
+- [x] **Verificação:** smokes Release console / `--fullscreen` / `--program-out --out-screen 1`; Debug 0/0; Release 0/0; suíte **444/444** (`RenderPacingContractTests` +7). ADR e referências em `DECISIONS.md`/`REFERENCES.md`.
+- [ ] **Pendente / próximo teto:** apresentar a saída sem readback GPU→CPU (D3DImage/wglShareLists ou DirectComposition — ver ADR "Full-Screen Exclusive"); validar visualmente a saída 4K (upscale COLORONCOLOR) se houver display 4K; medir cena pesada (vídeo+shader+Kinect) a 60fps.
+
+## 2026-12-28 — Performance: autosave off-thread + diagnóstico de fullscreen (work in progress)
+
+- **Autosave off-thread:** Mover autosave para thread dedicada `Project-Autosave` eliminou o bloqueio de 250ms na render thread. Smoke `--smoke-autosave` passou; tick_ms pós-autosave: 193ms → 52ms. Suíte Release 437/437. ADR em `DECISIONS.md`.
+- **Diagnóstico de performance (smoke --smoke-latency):** FPS médio ~17fps (antes 20,28fps). tick_ms ~46ms — gap do dispatcher WPF entre renders, não render em si (render_ms_avg ~11ms). O gargalo é arquitetural do WPF: Dispatcher compete com render timer na mesma prioridade.
+- **Full-Screen Exclusive Mode:** Pesquisa em TouchDesigner/Resolume mostra que modo exclusivo elimina Desktop Compositor e pode melhorar performance. No contexto OpenGL/WPF, implementar isso requer migration para DirectX (D3DImage/wglShareLists) — mudança arquitetural maior (ROADMAP).
+- **Recomendação imediata:** Para shows reais, usar **ProgramOut** (janela dedicada borderless já implementada, similar ao Perform Mode do TouchDesigner). O console fica em janela normal; a saída não é afetada pelo dispatcher do console. Isso segue o padrão da indústria (Resolume: console na tela principal, output dedicado em outra).
+- **Pendentes:** Validar performance em show real com ProgramOut; considerar migration DirectX para Full-Screen Exclusive real.
+
 ## 2026-12-26 — Diagnóstico cirúrgico e organização do roteiro
 - [x] Auditoria do working tree e do HEAD (`fb1711a`): sem divergências e sem perda de código; point cloud estruturada presente no commit `1498374`.
 - [x] Verificação de software: `KinectBridge/build.bat` compilado, build Debug 0 avisos/0 erros, build Release + suíte **423/423**, `git diff --check` limpo. Nenhum arquivo de runtime alterado nesta sessão.
