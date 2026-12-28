@@ -84,6 +84,13 @@ public partial class MainWindow
             var interval = PresentIntervalMs > 0
                 ? PresentIntervalMs
                 : Math.Clamp((int)(_tickEwmaMs * 1.5), 33, 200);
+            // Em show (program-out ativo) o preview do console e' secundario:
+            // a saida dedicada tem feed GDI proprio. WritePixels+dirty WPF a
+            // cada frame custava um render pass inteiro da janela — medido:
+            // present off -> tick 48ms vs on -> 95ms. Aqui o preview cai
+            // para ~2fps so para o operador ver que esta vivo.
+            if (_render?.ProgramOutEnabled == true)
+                interval = Math.Max(interval, 500);
             if (nowMs - _lastPresentMs < interval) return;
             _lastPresentMs = nowMs;
 

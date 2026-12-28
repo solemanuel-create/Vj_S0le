@@ -4,6 +4,12 @@ Historico de mudancas no formato Keep a Changelog.
 
 ## [Unreleased]
 
+### 2026-12-28 — Perf: show-mode — preview do console cedido à saída dedicada (`[IA-devin]`)
+- **Diagnóstico:** com program-out ativo o tick media ~86-95ms; present-off media ~48ms — o WritePixels+dirty do preview GL forçava um render pass WPF inteiro da janela por frame. Em show, o preview é secundário (a saída tem feed GDI próprio).
+- **Fix (1):** `RenderGlFrame` — com `ProgramOutEnabled`, intervalo de present do preview sobe para ≥500ms (~2fps, só para o operador ver que está vivo).
+- **Fix (2):** `_uiTimer` 120→300ms — `RefreshConsoleUi` dispara ~20 refreshers que invalidam a árvore WPF ~8×/s; era a maior fatia do "tempo invisível" entre ticks. Partes quentes (meters, preview, overlays) têm caminho próprio por frame.
+- Build Release 0/0, suíte **437/437**.
+
 ### 2026-12-28 — Perf: lock do MediaModule fora do update + compact da webcam em background (`[IA-devin]`)
 - **Causa raiz (dotnet-stack na sessão real):** a render thread aparecia em `Monitor.Enter_Slowpath` dentro de `MediaModule.Update` — `Update` segurava `_gate` enquanto chamava `s.Update()` de todas as fontes, e `WebcamMediaSource.Update` podia bloquear até 2s em `StopAsync().AsTask().Wait(2000)` (compact pós-falha) **dentro** desse lock. Qualquer Resolve/SetPreferredCameraBus em outra thread enchia a fila → frame GL congelado.
 - **Fix (1):** `MediaModule.Update` agora tira snapshot `_sources.Values.ToArray()` sob o lock e roda os updates fora — `_gate` volta a ser seção crítica de microssegundos.
