@@ -2,6 +2,10 @@
 
 Referências de comunidades, software, workflows e recursos para VJ, videoarte, videodança, performance e cinema ao vivo.
 
+### Remoção do painel `// TRACKING` da interface — 2026-12-28
+
+- **Nenhuma nova referência externa se aplica.** A remoção do painel `// TRACKING` da UI foi uma decisão de escopo/UX do usuário ("quero remover também esse painel // TRACKING inteiro da interface"), não uma escolha técnica que dependa de prática de comunidade/GitHub; o tracking genérico da Fase 14 permanece intacto no runtime. As referências da Fase 14 abaixo neste documento continuam válidas como histórico do runtime preservado. Decisão e trade-offs em `DECISIONS.md` (ADR "Remoção do painel `// TRACKING` da interface", 2026-12-28).
+
 ### Remoção do Hand Tracking (Fase 24) — 2026-12-28
 
 - **Nenhuma nova referência externa se aplica.** A remoção foi uma decisão de escopo do usuário ("quero tirar o efeito de Handtrck do projeto" → opção "Remover Hand Tracking inteiro"), não uma escolha técnica que dependa de prática de comunidade/GitHub. As fontes consultadas na Fase 24 (MediaPipe Hands, `mediapipe-touchdesigner`, `handtracked-vfx`, One Euro Filter, etc.) permanecem neste documento apenas como registro histórico abaixo e não sustentam mais nenhum código do app. Decisão e trade-offs em `DECISIONS.md` (ADR "Remoção do Hand Tracking (Fase 24)", 2026-12-28).

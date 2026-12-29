@@ -184,7 +184,6 @@ public partial class MainWindow
         _generative?.SetEnabled(_project.Current.Generative.Enabled, markDirty: false);
         SyncOutputTransformUi();
         SyncAudioUi();
-        SyncTrackingUi();
         SyncSchedulerUi();
         SyncLightingUi();
         RefreshKinectPanel();

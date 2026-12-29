@@ -1179,7 +1179,7 @@
                     </Grid.RowDefinitions>
 
                     <!-- Abas contextuais do inspector (I1): visibilidade, sem mover x:Name.
-                         FONTES=camera/NDI/video/kinect/tracking · CAMADAS=layers/matrix/mapping/FX ·
+                         FONTES=camera/NDI/video/kinect · CAMADAS=layers/matrix/mapping/FX ·
                          LUZ=// LIGHT · SISTEMA=schedule+OSC (automação/protocolos) ·
                          SAÍDA=áudio reativo/monitor/transform + WALL + PROGRAM OUT (tudo de saída) -->
                     <Border Grid.Row="0" Padding="10,4" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1">
@@ -1187,7 +1187,7 @@
                             <TextBlock Text="Painel de controles" Style="{StaticResource Lbl}" Margin="0,0,0,4"/>
                             <StackPanel Orientation="Horizontal">
                             <Button x:Name="TabFontesBtn" Style="{StaticResource SegBtn}" Padding="6,1" Margin="0,0,3,0"
-                                    Click="InspectorTab_Click" Tag="fontes" ToolTip="Fontes: câmera, NDI, vídeo local, Kinect e tracking">
+                                    Click="InspectorTab_Click" Tag="fontes" ToolTip="Fontes: câmera, NDI, vídeo local e Kinect">
                                 <TextBlock Text="FONTES" FontSize="12" FontWeight="Bold"/>
                             </Button>
                             <Button x:Name="TabMapaBtn" Style="{StaticResource SegBtnOn}" Padding="6,1" Margin="0,0,3,0"
@@ -1332,61 +1332,6 @@
                                     </StackPanel>
                                 </Expander>
                             </StackPanel>
-                            <Border Padding="12,8" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1">
-                                <StackPanel>
-                                    <DockPanel>
-                                        <TextBlock Text="// TRACKING" Style="{StaticResource Lbl}"/>
-                                        <TextBlock x:Name="TrackingInfoText" Text="off" Style="{StaticResource Mono}" FontSize="12"
-                                                   Foreground="{StaticResource Faint}" HorizontalAlignment="Right"/>
-                                    </DockPanel>
-                                    <StackPanel Orientation="Horizontal" Margin="0,5,0,0">
-                                        <Button x:Name="TrackingBtn" Style="{StaticResource SegBtn}" Padding="8,2" Margin="0,0,6,0"
-                                                Click="TrackingBtn_Click"
-                                                ToolTip="Tracking corporal opcional (Fase 14): sinais alimentam uniforms u_tracking_* nos shaders/generativos e, se configurado, CCs MIDI">
-                                            <TextBlock x:Name="TrackingBtnText" Text="OFF" FontSize="12" FontWeight="Bold"/>
-                                        </Button>
-                                        <ComboBox x:Name="TrackingSourceCombo" Width="112" FontSize="12" Margin="0,0,6,0"
-                                                  VerticalAlignment="Center" SelectionChanged="TrackingSource_SelectionChanged"
-                                                  ToolTip="Fonte dos sinais: kinect: body (corpo via Kinect v1), webcam: motion (diferença de frames) ou kinect: depth (profundidade do stream kinect:* em cena)">
-                                            <ComboBoxItem Content="kinect: body" Tag="kinect_skeleton"/>
-                                            <ComboBoxItem Content="webcam: motion" Tag="webcam_motion"/>
-                                            <ComboBoxItem Content="kinect: depth" Tag="kinect_depth"/>
-                                        </ComboBox>
-                                        <ComboBox x:Name="TrackingMidiCombo" Width="86" FontSize="12"
-                                                  VerticalAlignment="Center" SelectionChanged="TrackingMidi_SelectionChanged"
-                                                  ToolTip="Saída MIDI dos sinais (se houver device out): CC20=presença CC21=movimento CC22=mãoE CC23=mãoD">
-                                            <ComboBoxItem Content="midi: off" Tag="-1" IsSelected="True"/>
-                                            <ComboBoxItem Content="midi ch 1" Tag="0"/>
-                                            <ComboBoxItem Content="midi ch 2" Tag="1"/>
-                                            <ComboBoxItem Content="midi ch 3" Tag="2"/>
-                                            <ComboBoxItem Content="midi ch 4" Tag="3"/>
-                                            <ComboBoxItem Content="midi ch 5" Tag="4"/>
-                                            <ComboBoxItem Content="midi ch 6" Tag="5"/>
-                                            <ComboBoxItem Content="midi ch 7" Tag="6"/>
-                                            <ComboBoxItem Content="midi ch 8" Tag="7"/>
-                                            <ComboBoxItem Content="midi ch 9" Tag="8"/>
-                                            <ComboBoxItem Content="midi ch 10" Tag="9"/>
-                                            <ComboBoxItem Content="midi ch 11" Tag="10"/>
-                                            <ComboBoxItem Content="midi ch 12" Tag="11"/>
-                                            <ComboBoxItem Content="midi ch 13" Tag="12"/>
-                                            <ComboBoxItem Content="midi ch 14" Tag="13"/>
-                                            <ComboBoxItem Content="midi ch 15" Tag="14"/>
-                                            <ComboBoxItem Content="midi ch 16" Tag="15"/>
-                                        </ComboBox>
-                                    </StackPanel>
-                                    <DockPanel Margin="0,5,0,0">
-                                        <TextBlock Text="SMOOTH" Style="{StaticResource Mono}" FontSize="12"
-                                                   Foreground="{StaticResource Faint}"/>
-                                        <TextBlock x:Name="TrackingSmoothText" Text="0.35" Style="{StaticResource Mono}" FontSize="12"
-                                                   HorizontalAlignment="Right"/>
-                                    </DockPanel>
-                                    <Slider x:Name="TrackingSmoothSlider" Style="{StaticResource ThinSlider}" Minimum="0" Maximum="0.95"
-                                            ValueChanged="TrackingSmooth_ValueChanged"
-                                            ToolTip="Suavização dos sinais de tracking (0 = cru, 0.95 = muito lento)"/>
-                                    <TextBlock x:Name="TrackingStatusText" Text="" Style="{StaticResource Mono}" FontSize="12"
-                                               Foreground="{StaticResource Muted}" Margin="0,4,0,0" TextWrapping="Wrap"/>
-                                </StackPanel>
-                            </Border>
                             </StackPanel>
                             <StackPanel x:Name="TabPanelSchedule" Visibility="Collapsed">
                             <Expander x:Name="ScheduleSectionExp" ToolTip="Agendador de cenas: dispara trocas automáticas por horário" IsExpanded="False" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1" Padding="0">
@@ -2551,7 +2496,7 @@
                         <TextBlock FontFamily="Consolas" FontSize="12" Foreground="{StaticResource Muted}" TextWrapping="Wrap">
                             1-9 cenas | Espaco play/pause | C cinema | N proxima cena | ,/. velocidade | F11 tela cheia da saída | Shift+F11 tela cheia da interface | Ctrl+R gravar | G generativo | S shader | P piano | A audio | L learn | Ctrl+M mapa MIDI | ; clock MIDI | Tab paineis | Esc fecha | T test card | W liga/desliga Wall 2×2 | O mapeamento
                         </TextBlock>
-                        <TextBlock Text="Nota: modulos opcionais (shader/generativo/piano/tracking/Kinect) desligados ficam neutros e nao quebram a mixagem." 
+                        <TextBlock Text="Nota: modulos opcionais (shader/generativo/piano/Kinect) desligados ficam neutros e nao quebram a mixagem."
                                    Foreground="{StaticResource Faint}" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0"/>
                     </StackPanel>
                 </ScrollViewer>

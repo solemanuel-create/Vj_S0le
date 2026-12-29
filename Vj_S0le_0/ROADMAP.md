@@ -2,6 +2,13 @@
 
 Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 
+## 2026-12-28 — Remoção do painel `// TRACKING` da interface
+
+- [x] **Escopo (pedido do usuário):** remover só a UI do painel `// TRACKING` — bloco `<Border>` do inspector em `MainWindow.xaml` (ON/OFF, fonte, MIDI, SMOOTH, status ao vivo), `MainWindow.Tracking.cs` inteiro (handlers/sync/refresh) e chamadas em `MainWindow.ConsoleUi.cs`/`MainWindow.Inspector.cs`; textos da UI que listavam tracking como painel ajustados.
+- [x] **Preservado:** runtime do tracking genérico (Fase 14) — `TrackingModule`, `TrackingSettings` no projeto/schema v29 (`enabled`, `source`, `webcam`, `midi_channel`, `smoothing`), sinais/uniformes `u_tracking_*`, OSC `/vj/tracking/*`, MIDI CC 20–34, fontes `tracking.*` da iluminação DMX, smoke `--smoke-tracking`, isolamento vídeo × iluminação/DMX e Fases 0–23. Sem mudança de schema.
+- [x] **Contrato e verificação:** `TrackingPanelRemovedContractTests` (3); Debug 0/0, Release 0/0, suíte **440/440**; smoke Release `--smoke-tracking` ok (`tracking=ok:...:webcam=ok:kinectdepth=ok`, `fps_avg=57,37`); captura visual Release sem `// TRACKING` na aba FONTES. ADR e referências em `DECISIONS.md`/`REFERENCES.md`.
+- [ ] **Pendente:** ajustar tracking em projetos novos passa a depender de JSON/API (sem UI ao vivo) — se o artista quiser controles ao vivo no futuro, reavaliar com ADR (ex.: painel dedicado/atalhos).
+
 ## 2026-12-28 — Remoção do Hand Tracking (Fase 24)
 
 - [x] **Escopo (pedido do usuário):** remover inteiro o Hand Tracking — sidecar `tools/handtrack/` (Python/MediaPipe/OpenCV/modelo), `Tracking/HandLandmarkCore.cs`, `Tracking/OneEuroFilter.cs`, fonte `hand: osc` (`hand_osc`) do painel TRACKING, handler OSC `/vj/hand/lm`, frame forwarding mmap, setting `tracking.finger_mode` (glow/orbe/portal) com o combo DEDOS e os uniforms/emissores `u_finger_*` dos 11 shaders `.fs`; `depth-fog.fs` perdeu `u_video`/`u_video_on` (só do modo portal).

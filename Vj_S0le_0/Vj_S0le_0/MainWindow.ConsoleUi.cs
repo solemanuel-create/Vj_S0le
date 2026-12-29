@@ -318,7 +318,6 @@ public partial class MainWindow
         RefreshGenerativePanel();
         RefreshCinemaPanel();
         RefreshAudioPanel();
-        RefreshTrackingPanel();
         RefreshSchedulerPanel();
         RefreshLightingPanel();
         RefreshOscPanel();
