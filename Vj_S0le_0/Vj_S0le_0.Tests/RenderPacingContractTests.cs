@@ -110,4 +110,39 @@ public class RenderPacingContractTests
         var render = Src("Render", "RenderModule.cs");
         Assert.Contains("ProgramCaptureIntervalMs = 12", render);
     }
+
+    [Fact]
+    public void ProgramOut_Present_Is_VBlank_Locked_On_Output()
+    {
+        var presenter = Src("ProgramOutWindow.xaml.cs");
+        // Regressão "tela cheia ainda traba" (2026-12-28): BitBlt livre a
+        // ~59,4/s corria contra o deadline do DWM em fase aleatória e batia
+        // de fase contra o refresh da TV 60Hz. O present agora ancora no
+        // vblank da saída física (IDXGIOutput::WaitForVBlank).
+        Assert.Contains("_vblank.Ensure(", presenter);
+        Assert.Contains("_vblank.WaitNext()", presenter);
+        Assert.Contains("OutputVBlankTarget", presenter);
+        // DwmFlush mediu pior no setup misto 144Hz+60Hz (52/s, p90 25-33ms).
+        Assert.DoesNotContain("DwmFlush", presenter);
+        var vblank = Src("Core", "DisplayVBlank.cs");
+        Assert.Contains("CreateDXGIFactory1", vblank);
+        Assert.Contains("VtblOutputWaitForVBlank = 10", vblank);
+        Assert.Contains("WaitForVBlank", vblank);
+    }
+
+    [Fact]
+    public void Render_Loop_Locksteps_To_Output_VBlank_When_ProgramOut_Is_Open()
+    {
+        var loop = Src("MainWindow.Loop.cs");
+        Assert.Contains("VBlankTarget", loop);
+        Assert.Contains("OutputVBlankTarget", loop);
+        var pacer = Src("Core", "RenderPacer.cs");
+        // Um frame por vblank (pulando vblanks se o refresh > alvo): sem
+        // batimento entre o timer livre e o refresh do painel.
+        Assert.Contains("WaitSyncedToVBlank", pacer);
+        Assert.Contains("SyncedToVBlank", pacer);
+        // O cap de target_fps não pode descartar o tick disparado pelo vblank.
+        var draw = Src("MainWindow.GlDraw.cs");
+        Assert.Contains("!(_renderPacer?.SyncedToVBlank ?? false)", draw);
+    }
 }

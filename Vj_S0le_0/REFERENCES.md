@@ -2,6 +2,24 @@
 
 Referências de comunidades, software, workflows e recursos para VJ, videoarte, videodança, performance e cinema ao vivo.
 
+### Tela cheia travando: vblank da saída (IDXGIOutput::WaitForVBlank), DWM em refresh misto e lockstep do render loop (2026-12-28)
+
+- [Microsoft Learn — IDXGIOutput::WaitForVBlank (dxgi.h)](https://learn.microsoft.com/en-us/windows/win32/api/dxgi/nf-dxgi-idxgioutput-waitforvblank): "A vertical blank occurs when the raster moves from the lower right corner to the upper left corner to begin drawing the next frame." Espera o vblank da saída física escolhida (funciona por monitor, ao contrário de um vsync global). Base do `Core/DisplayVBlank.cs` (COM via vtable, sem NuGet).
+- [Avalonia — discussion #20547 "Why Does LowLatencyDxgiSwapChain..."](https://github.com/AvaloniaUI/Avalonia/discussions/20547): "Inside DxgiConnection, frame pacing is implemented by calling either IDXGIOutput::WaitForVBlank or DwmFlush to wait for vertical sync." Referência de que é o padrão de mercado para pacing por saída.
+- [Chromium issue 40409726 — "How to dramatically improve Chrome's..."](https://issues.chromium.org/40409726): "IDXGIOutput::WaitForVBlank — Best solution regarding multiple monitor vsync..." Confirma que, em multi-monitor com refresh diferente, WaitForVBlank por saída é melhor que um vsync global.
+- [StackOverflow — "Correct way to wait for VBLANK on windows 10 in windowed mode"](https://stackoverflow.com/questions/49244480/correct-way-to-wait-for-vblank-on-windows-10-in-windowed-mode): em modo janela quem agenda o flip é o DWM; esperar o vblank certo da saída alinha a entrega ao deadline da composição daquele monitor.
+- **Refresh misto (144Hz primário + 60Hz TV, GPU híbrida) — DWM dessincroniza:**
+  - [Microsoft Q&A — "Mismatched refresh rates issue."](https://learn.microsoft.com/en-us/questions/5775476/mismatched-refresh-rates-issue): monitor de 165Hz preso a 60Hz quando o outro está em 60Hz — DWM compõe em ritmo comum.
+  - [Microsoft Q&A — "Stutter, Full-Screen, And VSYNC Issues"](https://learn.microsoft.com/en-us/answers/questions/2745181/stutter-full-screen-and-vsync-issues): discussão sobre triple buffering/DWM e stutter em fullscreen.
+  - [NVIDIA forum — "144hz + 60hz stuttering can we soon get a fix for this?"](https://www.nvidia.com/en-us/geforce/forums/game-ready-drivers/13/234596/144hz-60hz-stuttering-can-we-soon-get-a-fix-for-t/): relatos crônicos do mesmo setup.
+  - [Blur Busters — "144hz Main Monitor stutter with 60hz secondary connected"](https://forums.blurbusters.com/viewtopic.php?t=5009): stutter no primário com secundário 60Hz; soluções de contorno (DWM vsync off) causam tearing.
+  - [Reddit r/nvidia — "[Fix] Finally fixed the dual-monitor stutter bug"](https://www.reddit.com/r/nvidia/comments/1thi7ti/fix_finally_fixed_the_dualmonitor_stutter_bug/): "Windows DWM just struggles to sync mismatched refresh rates."
+  - [Linus Tech Tips — "Switch to Windows 11 - second monitor refresh problem"](https://linustechtips.com/topic/1636628-switch-to-windows-11-second-monitor-refresh-problem/): vídeo no secundário 60Hz causando stutter no primário 144Hz.
+- **Sondas locais (2026-12-28, fora do repo — `%TEMP%\vjtest`):**
+  - `cadence` (janela topmost em DISPLAY5 + STATIC + DIB): present livre 60,0/s p50 16,60ms; `DwmFlush` depois do BitBlt **52,5/s p50 19,58 p90 33,4ms**; `DwmFlush` antes **52,0/s p50 19,93 p90 34,6ms** (piora — rejeitado); `WaitForVBlank` da saída + BitBlt **60,0/s p50 16,65 p90 17,5ms, vblank-fail=0**.
+  - `flip`/`excl`/`var` (Vortice.Direct3D11 3.9): swapchain flip em janela apresenta OK (2 buffers sem cópia ~16,37ms); **fullscreen exclusivo (`SetFullscreenState(true, output)`) falhou no setup híbrido** — `0x887A0022` (DXGI_ERROR_NOT_CURRENTLY_AVAILABLE) com pump/Duplication na outra thread e `Present` `0x887A0001` (DXGI_ERROR_INVALID_CALL) mesmo single-thread; Desktop Duplication na saída bloqueia o exclusivo e trava `SetWindowPos`. Caminho exclusivo/Vortice descartado (sem dependência nova).
+  - Log do app (Release, `--program-out --out-screen=1 --smoke-seconds 30`): `vblank=on`, janela estável `frames=601 in 10,0s`, `gap_max=20ms`, `gdi_present avg=4,4ms max=10ms`, FPS 60,0, 0 falhas.
+
 ### Render loop 60fps: waitable timer de alta resolução, timestamp QPC e present GDI 1:1 (2026-12-28)
 
 - [Microsoft Learn — SetStretchBltMode](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-setstretchbltmode): "The HALFTONE mode is slower and requires more processing of the source image than the other three modes; but produces higher quality images." Confirmado por benchmark local (2026-12-28, 1280×720→1920×1080): HALFTONE 25,2ms vs COLORONCOLOR 0,97ms vs BitBlt 1:1 1080p 1,78ms + memcpy 0,39ms. Decisão: o redimensionamento qualificado vai para a GPU (FBO de captura desenhado no tamanho do cliente, GL_LINEAR) e o GDI só faz BitBlt 1:1; HALFTONE banido do caminho quente.

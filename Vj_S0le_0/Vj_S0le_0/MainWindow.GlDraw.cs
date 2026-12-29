@@ -57,8 +57,11 @@ public partial class MainWindow
 
         // FPS cap (settings.target_fps): pula frames excedentes — o timer
         // mede tempo real, entao dt/análise seguem corretos no frame que roda.
+        // Quando o pacer esta em lockstep com o vblank da saida (Tela cheia/
+        // ProgramOut), a cadencia ja e' limitada pelo refresh: o cap nao pode
+        // descartar esse tick (16,6ms real do vblank contra 16,17ms minimo).
         var targetFps = _project?.Current.Settings.TargetFps ?? 0;
-        if (targetFps > 0)
+        if (targetFps > 0 && !(_renderPacer?.SyncedToVBlank ?? false))
         {
             var now = System.Diagnostics.Stopwatch.GetTimestamp();
             var minInterval = 1000.0 / targetFps;

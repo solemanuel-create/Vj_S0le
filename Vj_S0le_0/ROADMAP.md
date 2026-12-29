@@ -2,6 +2,15 @@
 
 Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 
+## 2026-12-28 — Tela cheia fluida: vblank lockstep no ProgramOut (present + render loop)
+
+- [x] **Causa raiz do "ainda traba":** presenter GDI livre (~59,4 presents/s) fazia BitBlt em fase aleatória contra o vblank da TV 60Hz (deadline do DWM) e o render loop no timer QPC 60,000Hz podia bater de fase contra o refresh do painel (59,94/60Hz) — repetição/atraso periódico; setup híbrido 144Hz+60Hz agrava (DWM). Sondas: `DwmFlush` pior (52/s, p90 33–35ms); exclusivo via Vortice falhou (`0x887A0022`/`0x887A0001`); `IDXGIOutput::WaitForVBlank` na TV trancou em ~16,65ms.
+- [x] **`Core/DisplayVBlank.cs`:** espera o vblank da saída física que contém o retângulo (COM manual DXGI, zero NuGet), mede `IntervalMs`, retry 1s e fallback livre quando não há saída (RDP/headless); instância por thread.
+- [x] **ProgramOut:** `Ensure`+`WaitNext` antes do `BitBlt`; presenter `AboveNormal`; `OutputVBlankTarget` publicado em `ShowFullscreenOn`; log ganha `vblank=on|off` e `gap_max`; `Dispose` no `finally`.
+- [x] **Render loop em lockstep:** `RenderPacer.VBlankTarget` (ligado a `OutputVBlankTarget` quando a "Tela cheia" está aberta) → 1 tick por vblank, pulando vblanks por arredondamento ao mais próximo quando o refresh > alvo; `SyncedToVBlank` isenta o tick do cap de `target_fps` do GL; sem ProgramOut o pacer segue no timer como antes.
+- [x] **Verificação:** smoke Release `--program-out --out-screen=1 --smoke-seconds 30` → `vblank=on`, `frames=601 in 10,0s`, `gap_max=20ms`, `gdi_present avg=4,4ms max=10ms`, FPS 60,0, 0 falhas; Debug 0/0; Release 0/0; suíte **446/446** (`RenderPacingContractTests` +2). ADR e referências em `DECISIONS.md`/`REFERENCES.md`.
+- [ ] **Pendente:** validação visual do usuário na TV (`\\.\DISPLAY5`); medir cena pesada (vídeo+shader+Kinect) em lockstep (tick > 16,7ms vira repetição natural, sem rajada); se algum dia houver display 4K validar o upscale COLORONCOLOR; opção futura sem readback GPU→CPU (D3DImage/DirectComposition/wglShareLists).
+
 ## 2026-12-28 — Performance: render loop 60fps (RenderPacer), tela cheia fluida e program-out BitBlt 1:1
 
 - [x] **Causa raiz do teto ~21fps:** `DispatcherTimer` = `SetTimer`/`WM_TIMER`, preso a múltiplos de 15,625ms (33,3ms → 46,9ms reais). Substituído por `Core/RenderPacer` (waitable timer de alta resolução → `Dispatcher.InvokeAsync` prioridade Render, sem catch-up). `TimerResolution` (timeBeginPeriod pareado) como fallback.

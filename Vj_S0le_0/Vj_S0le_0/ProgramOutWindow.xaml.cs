@@ -19,6 +19,11 @@ namespace Vj_S0le_0;
 /// filho "STATIC" cobre a janela e uma thread dedicada faz
 /// memcpy→DIB→BitBlt via GDI — zero custo na UI thread, zero flip (DIB
 /// bottom-up casa com o readback GL), latest-wins igual ao slot pending.
+/// O BitBlt espera o vblank da saida fisica (Core/DisplayVBlank): o frame
+/// entra no surface logo apos o vblank e tem a janela inteira (~16,7ms)
+/// ate o proximo — sem correr contra o deadline do DWM em fase aleatoria
+/// e sem bater de fase com o refresh da TV (bug "tela cheia ainda traba",
+/// 2026-12-28).
 /// </summary>
 public partial class ProgramOutWindow : Window
 {
@@ -46,6 +51,14 @@ public partial class ProgramOutWindow : Window
     private IntPtr _dibBits = IntPtr.Zero;
     private int _dibW;
     private int _dibH;
+
+    // ---- vblank da saida fisica (cada thread dona sua instancia) ----
+    private readonly Vj_S0le_0.Core.DisplayVBlank _vblank = new();
+    // Alvo publicado pela UI thread em ShowFullscreenOn (bounds do monitor em px).
+    private volatile int _targetX;
+    private volatile int _targetY;
+    private volatile int _targetW;
+    private volatile int _targetH;
 
     /// <summary>Raised when the window is closed by the OS/user — the owner
     /// uses it to disable program output cleanly.</summary>
@@ -80,7 +93,10 @@ public partial class ProgramOutWindow : Window
         _presenterThread = new Thread(PresenterLoop)
         {
             IsBackground = true,
-            Name = "ProgramOut-Gdi"
+            Name = "ProgramOut-Gdi",
+            // Acorda logo na liberacao do WaitForVBlank/BitBlt — o orcamento
+            // e' um refresh (16,7ms) e o BitBlt ainda custa ~2ms.
+            Priority = ThreadPriority.AboveNormal
         };
         _presenterThread.Start();
     }
@@ -132,6 +148,10 @@ public partial class ProgramOutWindow : Window
     public void ShowFullscreenOn(System.Windows.Forms.Screen screen)
     {
         var b = screen.Bounds;
+        _targetX = b.Left;
+        _targetY = b.Top;
+        _targetW = b.Width;
+        _targetH = b.Height;
         var scale = Output.OutputModule.DpiScaleAt(b.Left + b.Width / 2, b.Top + b.Height / 2);
         Left = b.Left / scale;
         Top = b.Top / scale;
@@ -184,6 +204,11 @@ public partial class ProgramOutWindow : Window
         Diagnostics?.Invoke($"[ProgramOut] child hwnd=0x{_childHwnd.ToInt64():X} {cw}x{ch}");
     }
 
+    /// <summary>Bounds do monitor de saida em pixels (alvo do vblank),
+    /// usado pelo RenderPacer para o lockstep; W=0 antes de ShowFullscreenOn.</summary>
+    public (int X, int Y, int W, int H) OutputVBlankTarget
+        => (_targetX, _targetY, _targetW, _targetH);
+
     /// <summary>Feed one composition frame (bottom-up BGRA, reused buffer).
     /// Chamado na render thread: só copia para o slot pending (latest-wins —
     /// frame intermediário é descartado se o apresentador estiver ocupado).</summary>
@@ -207,54 +232,76 @@ public partial class ProgramOutWindow : Window
 
     /// <summary>Loop do apresentador GDI: drena o slot pending (latest-wins)
     /// e faz memcpy→DIB→BitBlt numa thread dedicada — fora da UI thread,
-    /// sem WriteableBitmap (VerifyAccess) e sem custo WPF imaging.</summary>
+    /// sem WriteableBitmap (VerifyAccess) e sem custo WPF imaging. O BitBlt
+    /// e' ancorado no vblank da saida fisica (DisplayVBlank): sem isso o
+    /// present livre de ~59,4/s batia de fase contra o refresh da TV 60Hz
+    /// (repeticao/atraso visivel a cada ~1-2s).</summary>
     private void PresenterLoop()
     {
         var statsClock = System.Diagnostics.Stopwatch.StartNew();
         double msSum = 0, msMax = 0;
         int winFrames = 0;
-        while (!_presenterStop)
+        long lastPresentTs = 0;
+        double gapMax = 0;
+        var vblankOk = false;
+        try
         {
-            _frameReady.Wait();
-            if (_presenterStop) break;
-            byte[] frame;
-            int w, h;
-            lock (_frameGate)
+            while (!_presenterStop)
             {
-                if (_pendingFrame == null) { _frameReady.Reset(); continue; }
-                frame = _pendingFrame;
-                w = _pendingW;
-                h = _pendingH;
-                _pendingFrame = null;
+                _frameReady.Wait();
+                if (_presenterStop) break;
+                byte[] frame;
+                int w, h;
+                lock (_frameGate)
+                {
+                    if (_pendingFrame == null) { _frameReady.Reset(); continue; }
+                    frame = _pendingFrame;
+                    w = _pendingW;
+                    h = _pendingH;
+                    _pendingFrame = null;
+                }
+                try
+                {
+                    vblankOk = _vblank.Ensure(_targetX, _targetY, _targetW, _targetH)
+                        && _vblank.WaitNext();
+                    var sw = System.Diagnostics.Stopwatch.StartNew();
+                    PresentGdi(frame, w, h);
+                    sw.Stop();
+                    var ts = System.Diagnostics.Stopwatch.GetTimestamp();
+                    if (lastPresentTs != 0)
+                    {
+                        var gap = (ts - lastPresentTs) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+                        if (gap > gapMax) gapMax = gap;
+                    }
+                    lastPresentTs = ts;
+                    msSum += sw.Elapsed.TotalMilliseconds;
+                    if (sw.Elapsed.TotalMilliseconds > msMax) msMax = sw.Elapsed.TotalMilliseconds;
+                    winFrames++;
+                    _framesWritten++;
+                    if (_framesWritten == 1)
+                        Diagnostics?.Invoke($"[ProgramOut] first frame presented {w}x{h}");
+                }
+                catch (Exception ex)
+                {
+                    // Falha aqui = tela preta: loga a primeira e a cada 300.
+                    _writeFailCount++;
+                    if (_writeFailCount == 1 || _writeFailCount % 300 == 0)
+                        Diagnostics?.Invoke($"[ProgramOut] GDI present failed x{_writeFailCount}: {ex.GetType().Name}: {ex.Message}");
+                }
+                if (statsClock.ElapsedMilliseconds >= 10000)
+                {
+                    var secs = statsClock.Elapsed.TotalSeconds;
+                    if (winFrames > 0)
+                        Diagnostics?.Invoke($"[ProgramOut] gdi_present avg={msSum / winFrames:F1}ms max={msMax:F0}ms frames={winFrames} in {secs:F1}s vblank={(vblankOk ? "on" : "off")} gap_max={gapMax:F0}ms");
+                    msSum = 0; msMax = 0; winFrames = 0; gapMax = 0; lastPresentTs = 0;
+                    statsClock.Restart();
+                }
+                // Sem pool local: o buffer pertence ao RenderModule (rotativo).
             }
-            try
-            {
-                var sw = System.Diagnostics.Stopwatch.StartNew();
-                PresentGdi(frame, w, h);
-                sw.Stop();
-                msSum += sw.Elapsed.TotalMilliseconds;
-                if (sw.Elapsed.TotalMilliseconds > msMax) msMax = sw.Elapsed.TotalMilliseconds;
-                winFrames++;
-                _framesWritten++;
-                if (_framesWritten == 1)
-                    Diagnostics?.Invoke($"[ProgramOut] first frame presented {w}x{h}");
-            }
-            catch (Exception ex)
-            {
-                // Falha aqui = tela preta: loga a primeira e a cada 300.
-                _writeFailCount++;
-                if (_writeFailCount == 1 || _writeFailCount % 300 == 0)
-                    Diagnostics?.Invoke($"[ProgramOut] GDI present failed x{_writeFailCount}: {ex.GetType().Name}: {ex.Message}");
-            }
-            if (statsClock.ElapsedMilliseconds >= 10000)
-            {
-                var secs = statsClock.Elapsed.TotalSeconds;
-                if (winFrames > 0)
-                    Diagnostics?.Invoke($"[ProgramOut] gdi_present avg={msSum / winFrames:F1}ms max={msMax:F0}ms frames={winFrames} in {secs:F1}s");
-                msSum = 0; msMax = 0; winFrames = 0;
-                statsClock.Restart();
-            }
-            // Sem pool local: o buffer pertence ao RenderModule (rotativo).
+        }
+        finally
+        {
+            _vblank.Dispose();
         }
     }
 

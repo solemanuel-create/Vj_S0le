@@ -143,9 +143,20 @@ public partial class MainWindow
     {
         if (_renderLoopActive) return;
         _renderPacer = new RenderPacer(Dispatcher, OnRenderTimerTick);
+        // Com "Tela cheia" (ProgramOut) ativa, o loop roda em lockstep com o
+        // vblank daquela saida (Core/DisplayVBlank): 1 frame por vblank, sem
+        // batimento timer 60Hz x refresh da TV. Sem saida dedicada o pacer
+        // segue no waitable timer como antes.
+        _renderPacer.VBlankTarget = () =>
+        {
+            var w = _programOutWindow;
+            if (w == null) return null;
+            var (x, y, tw, th) = w.OutputVBlankTarget;
+            return tw > 0 && th > 0 ? (x, y, tw, th) : ((int, int, int, int)?)null;
+        };
         TimerResolution.Begin();
         _renderLoopActive = true;
-        _logger?.Info("Render loop: RenderPacer (waitable timer alta resolucao) -> RenderGlFrame (Manual, WriteableBitmap present)");
+        _logger?.Info("Render loop: RenderPacer (waitable timer alta resolucao -> vblank lockstep na saida) -> RenderGlFrame (Manual, WriteableBitmap present)");
     }
 
     private void StopRenderLoop()
