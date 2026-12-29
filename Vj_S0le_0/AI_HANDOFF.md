@@ -6,6 +6,14 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 
 ## Sessao Atual
 
+### Tela cheia ainda travando com a HD User Facing — NV12 direto, vblank no fullscreen/wall e present/log sem stalls (`[IA-devin]`, 2026-12-28)
+
+- **Pedido:** "tela cheia ainda se traba com o video da HD User Facing. presiso soluçoes contundentes. a tela cheia tem que funcionar perfeitamente coerentemete com o projeto , aprimorar, otimizar, melhora desempenho da tela cheia".
+- **Causas medidas:** (1) `SoftwareBitmap.Convert` NV12→Bgra8 no callback `FrameArrived` custava 53–56ms/frame a 1280×720 (mais que um frame a 30fps), segurando a thread do reader; (2) fullscreen da janela principal (`--fullscreen`/Shift+F11) e Video Wall apresentavam com timer livre, sem lockstep de vblank; (3) `DisplayVBlank.Ensure` ficava `false` para sempre quando o retângulo mudava; (4) `_frameReady.Set()` do presenter do ProgramOut fora do lock (lost-wakeup, gap_max 33–99ms); (5) `MarkDirty` logava+AutoFlush a cada chamada (~7.800 linhas em 27s ao arrastar canto); (6) `UploadNv12` com overload `byte[]` (~2ms); (7) HD User Facing em pouca luz roda ~15,5fps por auto-exposição (64ms) — limite físico da câmera, não do pipeline.
+- **Fix:** webcam NV12 direto (`INv12Source`, `TryPublishNv12` com `LockBuffer`/`CopyToBuffer` ~3ms + pool Y/UV, BT.709 limited para HD, `TryNv12PlanesToBgra` preguiçoso para legados com croma full-range centrado em 128, fallback BGRA automático); `RenderModule.UploadNv12` pinned (`GCHandle`+`IntPtr`, ~1ms) + `Nv12FragmentShader`; `OutputModule.FullscreenVBlankTarget` → fallback no `RenderPacer.VBlankTarget` → `DisplayVBlank.WaitNext` também no fullscreen/wall, `interval=0` para `IsFullscreen||WallActive`, `DisplayVBlank.Ensure` re-resolve ao mudar retângulo; ProgramOut `Set`/`Reset` dentro de `_frameGate`; `MarkDirty` com throttle de log (motivo/500ms + suprimidos), revisão intacta.
+- **Medição (Release, smokes com `--webcam "HD User Facing"`):** `--fullscreen --smoke-seconds 22`: `nv12 bt709=True full=False`, `fps_avg=70,98 fps_min=58,56 fps_max=72,09`, `pres=720/721 in 10s`, `tick_ms=14`; `--program-out --out-screen=1 --smoke-seconds 22`: `gdi_present avg=4,5ms max=7ms frames=601 in 10,0s vblank=on gap_max=20ms` (1ª janela de 10s inclui warm-up `gap_max=100ms`); `--smoke-webcam --smoke-seconds 12`: `p50_ms=7,5 p95_ms=14,8 n=22 gate=pass`, probe `avg=254,8` idêntico ao caminho BGRA. Sondas `camprobe11/12`: Convert 53–56ms → NV12 direto ~3ms; conversor gerenciado 5,2ms vs Convert do driver (diff médio 0,31/255). Debug 0/0, Release 0/0, suíte **457/457**.
+- **Pendente:** validação visual do artista em show real; pouca luz limita a câmera a ~15,5fps — se quiser taxa maior, melhorar iluminação ou, no futuro, opção explícita de exposição/fps (sugestão abaixo); `ReadPixels`/`WritePixels` do fullscreen principal (~1,6+0,3ms a 1080p) só viram gargalo em 4K.
+
 ### Interface coerente/minimalista, refresh focado no visível e Video Wall no tema (`[IA-devin]`, 2026-12-28)
 
 - **Pedido:** "otimize, aprimore, melhore, organize de forma coerente e pratica a interface ... estetica futurista minimalista ... evitar repetir buttons ... tudo tem que funcionar com otimo desempenho ... tela cheia e 2x2 Video wall controller funcionem com otimo desempenho e performance".
@@ -168,6 +176,7 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 
 ### Sugestões
 
+- **Webcam HD em pouca luz (2026-12-28, `[IA-devin]`):** a HD User Facing em auto-exposição cai para ~15,5fps no escuro (64ms) e não expõe `ExposureControl`/`IsoSpeedControl`; forçar manual (-5) dobra o fps mas deixa a imagem quase preta (meanY 10,9). Se o artista precisar de 30fps no escuro, avaliar uma opção explícita na UI/projeto ("priorizar fps × brilho") ou iluminação melhor; além disso, logar a taxa de captura da webcam (fps de `FrameArrived`) no `--smoke-webcam` ajuda a separar limite da fonte × fluidez de apresentação.
 - Validar a Studio 24c com sinal real em Input 1 e Input 2 (ambos devem mexer RMS/LOW/MID/HIGH no modo `ch2 · mix L+R`); medir WASAPI shared e MME após troca USB/reboot. Se houver cancelamento por fase, adicionar seleção de canal L/R/mix ao projeto e à UI.
 - Para hotkeys de palco, manter foco da janela principal claro e considerar opção para configurar uma tecla alternativa ao A; não registrar hook global sem avaliar conflito com DAW/atalhos do sistema.
 

@@ -15,6 +15,9 @@ public sealed class ProjectModule : IModule
     private DateTimeOffset _lastAutosave = DateTimeOffset.MinValue;
     private DateTimeOffset _lastChange = DateTimeOffset.MinValue;
     private volatile bool _dirty;
+    private long _lastDirtyLogMs;
+    private string _lastDirtyReason = "";
+    private int _dirtyLogSuppressed;
 
     // ---- Autosave thread (avoid blocking render/UI thread on I/O) ----
     private readonly object _autosaveGate = new();
@@ -207,7 +210,21 @@ public sealed class ProjectModule : IModule
         _lastChange = DateTimeOffset.UtcNow;
         Current.ModifiedAt = _lastChange;
         BumpRevision();
-        _logger.Debug($"[Project] Dirty: {reason}");
+        // Drag de canto dispara MarkDirty a cada move: logar+AutoFlush por
+        // chamada gerava ~7.800 linhas em 27s e prendia a UI thread.
+        var now = Environment.TickCount64;
+        if (!string.Equals(reason, _lastDirtyReason, StringComparison.Ordinal) || now - _lastDirtyLogMs >= 500)
+        {
+            var extra = _dirtyLogSuppressed > 0 ? $" (+{_dirtyLogSuppressed} suprimidos)" : "";
+            _logger.Debug($"[Project] Dirty: {reason}{extra}");
+            _lastDirtyReason = reason;
+            _lastDirtyLogMs = now;
+            _dirtyLogSuppressed = 0;
+        }
+        else
+        {
+            _dirtyLogSuppressed++;
+        }
     }
 
     public void SaveNow(string reason = "manual")

@@ -226,8 +226,10 @@ public partial class ProgramOutWindow : Window
             _pendingFrame = bottomUpBgra;
             _pendingW = width;
             _pendingH = height;
+            // Set dentro do lock: evita lost-wakeup entre Wait e Reset
+            // (podia pular um vblank inteiro e somar gap de 33-99ms).
+            _frameReady.Set();
         }
-        _frameReady.Set();
     }
 
     /// <summary>Loop do apresentador GDI: drena o slot pending (latest-wins)
@@ -259,6 +261,7 @@ public partial class ProgramOutWindow : Window
                     w = _pendingW;
                     h = _pendingH;
                     _pendingFrame = null;
+                    _frameReady.Reset();
                 }
                 try
                 {

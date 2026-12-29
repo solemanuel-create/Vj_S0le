@@ -26,6 +26,16 @@ public sealed class OutputModule : IModule
     private bool _subscribed;
     private DispatcherTimer? _displaySettleTimer;
 
+    // Retangulo fisico da saida direta (fullscreen da janela principal ou
+    // primeiro monitor do wall). Referencia imutavel trocada atomicamente
+    // para o Render-Pacer ler sem lock e sem tear entre x/y/w/h.
+    private sealed class VBlankRect
+    {
+        public readonly int X, Y, W, H;
+        public VBlankRect(int x, int y, int w, int h) { X = x; Y = y; W = w; H = h; }
+    }
+    private volatile VBlankRect? _vblankRect;
+
     public OutputModule(Window window, ILogger logger, Action<bool>? setChromeVisible = null)
     {
         _window = window;
@@ -72,6 +82,18 @@ public sealed class OutputModule : IModule
     /// <summary>Cell rects in window coordinates, one per wall screen.</summary>
     public IReadOnlyList<WallCellRect> WallCells { get; private set; } = Array.Empty<WallCellRect>();
 
+    /// <summary>Bounds fisicos (px) da saida direta para o lockstep de vblank:
+    /// fullscreen da janela principal ou primeiro monitor valido do wall.
+    /// Null quando a saida nao esta em modo direto (preview).</summary>
+    public (int X, int Y, int W, int H)? FullscreenVBlankTarget
+    {
+        get
+        {
+            var r = _vblankRect;
+            return r != null ? (r.X, r.Y, r.W, r.H) : null;
+        }
+    }
+
     public void Initialize()
     {
         try
@@ -112,6 +134,7 @@ public sealed class OutputModule : IModule
         var screens = SafeScreens();
         if (screens.Length == 0)
         {
+            _vblankRect = null;
             Health = ModuleHealth.Degraded;
             LastError = "No screens reported";
             _logger.Warn("[Output] No screens reported; keeping current window placement");
@@ -157,6 +180,7 @@ public sealed class OutputModule : IModule
 
             CurrentScreen = screen.DeviceName;
             CurrentBounds = area.ToString();
+            _vblankRect = fullscreen ? new VBlankRect(area.Left, area.Top, area.Width, area.Height) : null;
             _setChromeVisible?.Invoke(!fullscreen);
             _logger.Info($"[Output] {(fullscreen ? "fullscreen" : "preview")} screen={index} device={screen.DeviceName} bounds={area}");
             Health = ModuleHealth.Healthy;
@@ -164,6 +188,7 @@ public sealed class OutputModule : IModule
         }
         catch (Exception ex)
         {
+            _vblankRect = null;
             Health = ModuleHealth.Faulted;
             LastError = ex.Message;
             _logger.Error("[Output] Apply screen failed", ex);
@@ -197,11 +222,12 @@ public sealed class OutputModule : IModule
         var union = Forms.Screen.PrimaryScreen?.Bounds ?? new System.Drawing.Rectangle(0, 0, 1920, 1080);
         var first = true;
         var missing = false;
+        System.Drawing.Rectangle? wallVBlank = null;
         foreach (var idx in wanted)
         {
             if (idx < 0 || idx >= screens.Length) { missing = true; continue; }
             var b = screens[idx].Bounds;
-            if (first) { union = b; first = false; }
+            if (first) { union = b; wallVBlank = b; first = false; }
             else union = System.Drawing.Rectangle.Union(union, b);
         }
         if (first) // no valid screen resolved
@@ -247,6 +273,9 @@ public sealed class OutputModule : IModule
             _window.Height = union.Height / wallScale;
             CurrentScreen = $"wall:{string.Join("+", wanted)}";
             CurrentBounds = union.ToString();
+            // O centro do union pode cair entre monitores; usa o retangulo
+            // do primeiro monitor valido para o vblank do wall.
+            _vblankRect = wallVBlank is { } wb ? new VBlankRect(wb.Left, wb.Top, wb.Width, wb.Height) : null;
             _setChromeVisible?.Invoke(false);
             Health = ModuleHealth.Healthy;
             LastError = null;
@@ -254,6 +283,7 @@ public sealed class OutputModule : IModule
         }
         catch (Exception ex)
         {
+            _vblankRect = null;
             Health = ModuleHealth.Faulted;
             LastError = ex.Message;
             _logger.Error("[Output] Apply wall failed", ex);

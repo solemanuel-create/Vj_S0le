@@ -12,13 +12,18 @@ using Windows.Storage.Streams;
 
 namespace Vj_S0le_0.Media;
 
-public sealed class WebcamMediaSource : IMediaSource, IPointCloudSource
+public sealed class WebcamMediaSource : IMediaSource, INv12Source, IPointCloudSource
 {
     private readonly ILogger _logger;
     private readonly object _frameGate = new();
     private MediaCapture? _capture;
     private MediaFrameReader? _reader;
     private byte[]? _latest;
+    private byte[]? _latestY;
+    private byte[]? _latestUv;
+    private volatile bool _isNv12;
+    private volatile bool _usesBt709;
+    private volatile bool _usesFullRange;
     private int _w, _h;
     private bool _newFrame;
     private bool _opening;
@@ -42,8 +47,31 @@ public sealed class WebcamMediaSource : IMediaSource, IPointCloudSource
     public string? LastError { get; private set; }
     public int Width => _w;
     public int Height => _h;
-    public byte[]? PixelsBgra { get { lock (_frameGate) return _latest; } }
+    public byte[]? PixelsBgra
+    {
+        get
+        {
+            lock (_frameGate)
+            {
+                if (_latest != null || !_isNv12 || _latestY == null || _latestUv == null) return _latest;
+                return ConvertNv12Locked();
+            }
+        }
+    }
     public bool HasNewFrame { get { lock (_frameGate) return _newFrame; } }
+    public bool HasFrame
+    {
+        get { lock (_frameGate) return _latest != null || (_isNv12 && _latestY != null); }
+    }
+
+    // INv12Source: entrega Y/UV direto para o shader NV12 do RenderModule.
+    // SoftwareBitmap.Convert para Bgra8 custava ~54ms/frame a 720p (medido
+    // com HD User Facing); copiar NV12 cru custa ~3ms e a conversao de cor
+    // vai para a GPU. PixelsBgra/ConsumeFrame seguem funcionando via
+    // conversao preguicosa em software 601/709 full/limited.
+    public bool IsNv12 => _isNv12;
+    public bool UsesBt709 => _usesBt709;
+    public bool UsesFullRange => _usesFullRange;
 
     public void Open()
     {
@@ -222,6 +250,14 @@ public sealed class WebcamMediaSource : IMediaSource, IPointCloudSource
     private byte[][]? _framePool;
     private int _frameFillIdx = -1;
     private byte[]? _rawFrameBuf; // pooled packed-YUV bytes (tamanho exato do formato)
+    // Pool dos planos NV12 (4 slots, mesma margem do pool BGRA). O scratch
+    // e' o destino unico do SoftwareBitmap.CopyToBuffer (Y+UV contiguos).
+    private byte[][]? _nvYPlanes;
+    private byte[][]? _nvUvPlanes;
+    private int _nvFillIdx = -1;
+    private byte[]? _nv12RawScratch;
+    private int _nv12Fallbacks;
+    private int _nv12DirectLogged;
 
     public WebcamMediaSource(string id, string uri, ILogger logger)
     {
@@ -380,6 +416,15 @@ public sealed class WebcamMediaSource : IMediaSource, IPointCloudSource
 
             SoftwareBitmap converted = softwareBitmap;
             var disposeConverted = false;
+            // Caminho NV12 direto (GPU YUV): evita o SoftwareBitmap.Convert
+            // para Bgra8 (~54ms a 720p medido). So' para fonte de imagem (o
+            // modo :pointcloud sintetiza a partir do BGRA).
+            if (!_pointCloud && softwareBitmap.BitmapPixelFormat == BitmapPixelFormat.Nv12
+                && TryPublishNv12(softwareBitmap))
+            {
+                if (disposeBitmap) softwareBitmap.Dispose();
+                return;
+            }
             if (softwareBitmap.BitmapPixelFormat != BitmapPixelFormat.Bgra8 || softwareBitmap.BitmapAlphaMode != BitmapAlphaMode.Premultiplied)
             {
                 converted = SoftwareBitmap.Convert(softwareBitmap, BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied);
@@ -414,6 +459,11 @@ public sealed class WebcamMediaSource : IMediaSource, IPointCloudSource
     /// _latest nunca e reescrito enquanto o renderer ainda pode le-lo.</summary>
     private byte[] RentBgra(int w, int h)
     {
+        lock (_frameGate) return RentBgraLocked(w, h);
+    }
+
+    private byte[] RentBgraLocked(int w, int h)
+    {
         var need = w * h * 4;
         if (_framePool == null || _framePool[0].Length != need)
         {
@@ -425,12 +475,145 @@ public sealed class WebcamMediaSource : IMediaSource, IPointCloudSource
         return _framePool[_frameFillIdx];
     }
 
+    private void RentNv12Planes(int w, int h, out byte[] y, out byte[] uv)
+    {
+        var yNeed = w * h;
+        var uvNeed = yNeed / 2;
+        if (_nvYPlanes == null || _nvUvPlanes == null
+            || _nvYPlanes[0].Length != yNeed || _nvUvPlanes[0].Length != uvNeed)
+        {
+            _nvYPlanes = new byte[FrameBufferCount][];
+            _nvUvPlanes = new byte[FrameBufferCount][];
+            for (var i = 0; i < FrameBufferCount; i++)
+            {
+                _nvYPlanes[i] = new byte[yNeed];
+                _nvUvPlanes[i] = new byte[uvNeed];
+            }
+            _nvFillIdx = -1;
+        }
+        _nvFillIdx = (_nvFillIdx + 1) % FrameBufferCount;
+        y = _nvYPlanes[_nvFillIdx];
+        uv = _nvUvPlanes[_nvFillIdx];
+    }
+
+    private bool TryPublishNv12(SoftwareBitmap bitmap)
+    {
+        try
+        {
+            var w = bitmap.PixelWidth;
+            var h = bitmap.PixelHeight;
+            if (w < 2 || h < 2 || (w & 1) != 0 || (h & 1) != 0) return false;
+            var ySize = w * h;
+            var uvSize = ySize / 2;
+            // Layout NV12 esperado pelo shader/UploadNv12: plano Y (w x h,
+            // stride w) seguido do plano UV intercalado (w/2 x h/2, stride w)
+            // em StartIndex == ySize. Qualquer layout diferente cai no
+            // SoftwareBitmap.Convert BGRA de compatibilidade.
+            using (var locked = bitmap.LockBuffer(BitmapBufferAccessMode.Read))
+            {
+                var planes = locked.GetPlaneCount();
+                var layoutOk = planes >= 2;
+                var yDesc = layoutOk ? locked.GetPlaneDescription(0) : default;
+                var uvDesc = layoutOk ? locked.GetPlaneDescription(1) : default;
+                if (!layoutOk
+                    || yDesc.StartIndex != 0 || yDesc.Stride != w || yDesc.Width != w || yDesc.Height != h
+                    || uvDesc.StartIndex != ySize || uvDesc.Stride != w || uvDesc.Width != w / 2 || uvDesc.Height != h / 2)
+                {
+                    if (_nv12Fallbacks++ == 0)
+                        _logger.Warn($"[Media] Webcam NV12 com layout inesperado ({w}x{h} planos={planes}); usando Convert BGRA");
+                    return false;
+                }
+            }
+            var total = ySize + uvSize;
+            if (_nv12RawScratch == null || _nv12RawScratch.Length != total)
+                _nv12RawScratch = new byte[total];
+            // CopyToBuffer copia Y+UV contiguos (~3ms a 720p) sem o Convert
+            // WinRT (~54ms). Os planos do pool sao separados em Y/UV para o
+            // UploadNv12 (GL_LUMINANCE + GL_LUMINANCE_ALPHA).
+            bitmap.CopyToBuffer(_nv12RawScratch.AsBuffer());
+            RentNv12Planes(w, h, out var y, out var uv);
+            System.Buffer.BlockCopy(_nv12RawScratch, 0, y, 0, ySize);
+            System.Buffer.BlockCopy(_nv12RawScratch, ySize, uv, 0, uvSize);
+            PublishNv12(y, uv, w, h);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            if (_nv12Fallbacks++ < 3)
+                _logger.Warn($"[Media] Webcam NV12 direto falhou, usando Convert BGRA: {ex.GetType().Name}: {ex.Message}");
+            return false;
+        }
+    }
+
+    private void PublishNv12(byte[] y, byte[] uv, int w, int h)
+    {
+        var capturedAt = DateTimeOffset.UtcNow;
+        // Camera HD (>= 720p) entrega NV12 BT.709 limited (medido: 709 bateu
+        // com o SoftwareBitmap.Convert; 601 dava erro de cor).
+        var bt709 = w >= 960 || h >= 720;
+        lock (_frameGate)
+        {
+            _latestY = y;
+            _latestUv = uv;
+            _latest = null;
+            _isNv12 = true;
+            _usesBt709 = bt709;
+            _usesFullRange = false;
+            _w = w;
+            _h = h;
+            _newFrame = true;
+            _frameCapturedAt = capturedAt;
+            _lastFrameAt = capturedAt;
+            _frameCount++;
+        }
+        if (Interlocked.Exchange(ref _nv12DirectLogged, 1) == 0)
+            _logger.Info($"[Media] Webcam NV12 direto: {w}x{h} bt709={bt709} full=False");
+    }
+
+    public bool TryConsumeNv12(out byte[] y, out byte[] uv)
+    {
+        lock (_frameGate)
+        {
+            if (!_isNv12 || !_newFrame || _latestY == null || _latestUv == null)
+            {
+                y = Array.Empty<byte>();
+                uv = Array.Empty<byte>();
+                return false;
+            }
+            _newFrame = false;
+            RecordConsumeLatency(DateTimeOffset.UtcNow - _frameCapturedAt);
+            y = _latestY;
+            uv = _latestUv;
+            return true;
+        }
+    }
+
+    private byte[]? ConvertNv12Locked()
+    {
+        var w = _w;
+        var h = _h;
+        var y = _latestY;
+        var uv = _latestUv;
+        if (w <= 0 || h <= 0 || y == null || uv == null) return null;
+        var ySize = w * h;
+        if (y.Length < ySize || uv.Length < ySize / 2) return null;
+        var bgra = RentBgraLocked(w, h);
+        TryNv12PlanesToBgra(y, uv, w, h, bgra, _usesBt709, _usesFullRange);
+        _latest = bgra;
+        return bgra;
+    }
+
     private void PublishFrame(byte[] buf, int w, int h)
     {
         var capturedAt = DateTimeOffset.UtcNow;
         lock (_frameGate)
         {
             _latest = buf;
+            _latestY = null;
+            _latestUv = null;
+            _isNv12 = false;
+            _usesBt709 = false;
+            _usesFullRange = false;
             _w = w;
             _h = h;
             _newFrame = true;
@@ -610,6 +793,50 @@ public sealed class WebcamMediaSource : IMediaSource, IPointCloudSource
         dst[i + 3] = 255;
     }
 
+    // Conversao NV12 (planos separados Y/UV intercalado, UV stride w) para
+    // BGRA usada por consumidores legados (Piano/Tracking/recording/smoke).
+    // Coeficientes Q8 equivalentes as matrizes do shader NV12 do RenderModule.
+    private static bool TryNv12PlanesToBgra(byte[] yPlane, byte[] uvPlane, int w, int h, byte[] dst,
+        bool bt709, bool fullRange)
+    {
+        var ySize = w * h;
+        if (yPlane.Length < ySize || uvPlane.Length < ySize / 2 || dst.Length < ySize * 4) return false;
+        int yScale, rV, gU, gV, bU, yOffset, uvOffset;
+        if (bt709)
+        {
+            if (fullRange) { yScale = 256; rV = 403; gU = -48; gV = -120; bU = 475; yOffset = 0; uvOffset = 128; }
+            else { yScale = 298; rV = 459; gU = -55; gV = -136; bU = 541; yOffset = 16; uvOffset = 128; }
+        }
+        else
+        {
+            if (fullRange) { yScale = 256; rV = 359; gU = -88; gV = -183; bU = 454; yOffset = 0; uvOffset = 128; }
+            else { yScale = 298; rV = 409; gU = -100; gV = -208; bU = 516; yOffset = 16; uvOffset = 128; }
+        }
+        for (var y = 0; y < h; y++)
+        {
+            var yRow = y * w;
+            var uvRow = (y >> 1) * w;
+            var dstRow = yRow * 4;
+            for (var x = 0; x < w; x++)
+            {
+                var uv = uvRow + (x & ~1);
+                var c = yPlane[yRow + x] - yOffset;
+                var d = uvPlane[uv] - uvOffset;
+                var e = uvPlane[uv + 1] - uvOffset;
+                var yy = yScale * c + 128;
+                var r = (yy + rV * e) >> 8;
+                var g = (yy + gU * d + gV * e) >> 8;
+                var b = (yy + bU * d) >> 8;
+                var i = dstRow + x * 4;
+                dst[i] = (byte)(b < 0 ? 0 : (b > 255 ? 255 : b));
+                dst[i + 1] = (byte)(g < 0 ? 0 : (g > 255 ? 255 : g));
+                dst[i + 2] = (byte)(r < 0 ? 0 : (r > 255 ? 255 : r));
+                dst[i + 3] = 255;
+            }
+        }
+        return true;
+    }
+
     public void Update(double deltaTime)
     {
         // O compact (StopAsync().Wait(2000) + dispose) NAO pode rodar na
@@ -634,6 +861,8 @@ public sealed class WebcamMediaSource : IMediaSource, IPointCloudSource
             if (!_newFrame) return null;
             _newFrame = false;
             RecordConsumeLatency(DateTimeOffset.UtcNow - _frameCapturedAt);
+            if (_latest == null && _isNv12 && _latestY != null && _latestUv != null)
+                return ConvertNv12Locked();
             return _latest;
         }
     }
@@ -681,6 +910,11 @@ public sealed class WebcamMediaSource : IMediaSource, IPointCloudSource
         lock (_frameGate)
         {
             _latest = null;
+            _latestY = null;
+            _latestUv = null;
+            _isNv12 = false;
+            _usesBt709 = false;
+            _usesFullRange = false;
             _newFrame = false;
             _w = 0;
             _h = 0;

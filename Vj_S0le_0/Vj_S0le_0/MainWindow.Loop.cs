@@ -143,16 +143,20 @@ public partial class MainWindow
     {
         if (_renderLoopActive) return;
         _renderPacer = new RenderPacer(Dispatcher, OnRenderTimerTick);
-        // Com "Tela cheia" (ProgramOut) ativa, o loop roda em lockstep com o
-        // vblank daquela saida (Core/DisplayVBlank): 1 frame por vblank, sem
-        // batimento timer 60Hz x refresh da TV. Sem saida dedicada o pacer
-        // segue no waitable timer como antes.
+        // Saida direta em lockstep com o vblank daquele monitor (Core/DisplayVBlank):
+        // 1 frame por vblank, sem batimento entre o timer 60Hz e o refresh real.
+        // Prioridade: janela ProgramOut; depois o fullscreen/wall da janela
+        // principal (OutputModule.FullscreenVBlankTarget). Sem saida direta o
+        // pacer segue no waitable timer.
         _renderPacer.VBlankTarget = () =>
         {
             var w = _programOutWindow;
-            if (w == null) return null;
-            var (x, y, tw, th) = w.OutputVBlankTarget;
-            return tw > 0 && th > 0 ? (x, y, tw, th) : ((int, int, int, int)?)null;
+            if (w != null)
+            {
+                var (x, y, tw, th) = w.OutputVBlankTarget;
+                if (tw > 0 && th > 0) return (x, y, tw, th);
+            }
+            return _output?.FullscreenVBlankTarget;
         };
         TimerResolution.Begin();
         _renderLoopActive = true;

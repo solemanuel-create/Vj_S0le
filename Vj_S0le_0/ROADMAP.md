@@ -2,6 +2,15 @@
 
 Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 
+## 2026-12-28 — Tela cheia com webcam HD User Facing: NV12 direto na GPU, vblank no fullscreen/wall e present/log sem stalls
+
+- [x] **Webcam sem Convert de 54 ms:** `WebcamMediaSource` com `INv12Source` (`TryPublishNv12` via `LockBuffer`/`CopyToBuffer` ~3ms + pool de planos Y/UV, BT.709 limited para HD), `RenderModule.UploadNv12` com `GCHandle` pinned (`TexImage2D` ~1ms) + `Nv12FragmentShader`, e `TryNv12PlanesToBgra` para consumidores legados (Piano/Tracking/smoke); fallback BGRA automático; pointcloud inalterado.
+- [x] **Fullscreen/wall em lockstep com o vblank:** `OutputModule.FullscreenVBlankTarget` (retângulo físico do fullscreen ou 1º monitor válido do wall), fallback no `RenderPacer.VBlankTarget` quando não há ProgramOut, `DisplayVBlank.Ensure` re-resolvendo quando o retângulo muda e `interval=0` (todo frame renderizado é apresentado) no fullscreen/wall.
+- [x] **ProgramOut sem lost-wakeup:** `_frameReady.Set()`/`Reset()` dentro de `_frameGate`; `gap_max` estável em 20ms (antes 33–99ms).
+- [x] **Log `MarkDirty` throttled:** `ProjectModule.MarkDirty` continua bumpando `Revision` a cada chamada, mas agrupa `Debug` por motivo/janela de 500ms (fim das ~7.800 linhas em 27s ao arrastar canto).
+- [x] **Testes e verificação:** novo `FullscreenStutterContractTests` (9) e `RenderPacingContractTests` atualizado para `IsFullscreen || WallActive` + `FullscreenVBlankTarget`; Debug 0/0, Release 0/0, suíte **457/457**; smokes Release com "HD User Facing": `--fullscreen --smoke-seconds 22` → `fps_avg=70,98 fps_min=58,56 fps_max=72,09 pres=720/721 in 10s tick_ms=14`; `--program-out --out-screen=1 --smoke-seconds 22` → `gdi_present avg=4,5ms max=7ms frames=601 in 10s vblank=on gap_max=20ms`; `--smoke-webcam --smoke-seconds 12` → `p50=7,5ms p95=14,8ms gate=pass`, probe `avg=254,8` coerente com o caminho BGRA (`nv12 bt709=True full=False`). ADR/referências em `DECISIONS.md`/`REFERENCES.md`.
+- [ ] **Pendente:** validação visual do artista em show real com a HD User Facing (fullscreen na TV 60Hz e ProgramOut no monitor); limite físico em pouca luz (~15,5 fps por auto-exposição) — decidir se vira opção explícita fps×brilho na UI (sugestão em `AI_HANDOFF.md`); `ReadPixels`/`WritePixels` do fullscreen principal seguem em CPU (~1,6ms+0,3ms a 1080p) — um caminho GL/DXGI direto só se o custo crescer em 4K.
+
 ## 2026-12-28 — Interface: coerência, estética minimalista e refresh focado no visível
 
 - [x] **Sem botões duplicados:** PANIC único no topo (`PanicBtn`; removido `DeckPanicBtn` do deck e estilos em `PanicAll`); rodapé sem os 5 botões de projeto (Novo/Abrir/Salvar/Salvar como/Reabrir), que vivem só no menu Arquivo — handlers preservados para menu/smokes; rodapé ganhou a dica `F11 tela cheia · W Wall 2×2 · Ctrl+R gravar`.

@@ -81,11 +81,16 @@ public class RenderPacingContractTests
     public void MainWindow_Fullscreen_Presents_Every_Rendered_Frame()
     {
         var present = Src("MainWindow.GlPresent.cs");
-        // Tela cheia na janela principal: o preview GL É a saída — sem decimar.
-        Assert.Contains("else if (_output?.IsFullscreen == true)", present);
-        var idx = present.IndexOf("else if (_output?.IsFullscreen == true)", StringComparison.Ordinal);
+        // Tela cheia na janela principal (--fullscreen/Shift+F11) ou Video
+        // Wall: o preview GL É a saída — sem decimar.
+        Assert.Contains("_output?.IsFullscreen == true || _output?.WallActive == true", present);
+        var idx = present.IndexOf("_output?.IsFullscreen == true || _output?.WallActive == true", StringComparison.Ordinal);
         var block = present.Substring(idx, Math.Min(160, present.Length - idx));
         Assert.Contains("interval = 0;", block);
+        // A janela principal em saida direta tambem entra no lockstep de
+        // vblank (antes so o ProgramOut entrava -> batia de fase com o painel).
+        var loop = Src("MainWindow.Loop.cs");
+        Assert.Contains("FullscreenVBlankTarget", loop);
     }
 
     [Fact]

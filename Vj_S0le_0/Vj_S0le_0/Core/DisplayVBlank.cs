@@ -44,8 +44,15 @@ internal sealed class DisplayVBlank : IDisposable
     /// mantem enquanto o retangulo nao mudar. Retorna false sem saida.</summary>
     public bool Ensure(int x, int y, int w, int h)
     {
+        if (w <= 0 || h <= 0) return false;
         if (_output != IntPtr.Zero)
-            return x == _x && y == _y && w == _w && h == _h;
+        {
+            if (x == _x && y == _y && w == _w && h == _h) return true;
+            // Retangulo mudou (troca de tela/fullscreen): solta a saida antiga
+            // para resolver a nova em vez de responder false para sempre.
+            ReleaseOutput();
+            _tried = false;
+        }
         if (_tried && x == _x && y == _y && w == _w && h == _h
             && Environment.TickCount64 < _retryAt)
             return false;

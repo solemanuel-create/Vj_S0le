@@ -92,10 +92,10 @@ public partial class MainWindow
             // para ~2fps so para o operador ver que esta vivo.
             if (_render?.ProgramOutEnabled == true)
                 interval = Math.Max(interval, 500);
-            // Tela cheia na janela principal (--fullscreen / Shift+F11): o
-            // preview GL E' a saida — sem decimar, senao a tela mostra
-            // ~2/3 dos frames (decimar 1,5x o tick = ~15fps com tick 33).
-            else if (_output?.IsFullscreen == true)
+            // Tela cheia na janela principal (--fullscreen / Shift+F11) ou wall
+            // de video: o preview GL E' a saida — sem decimar, senao a tela
+            // mostra so ~2/3 dos frames (decimar 1,5x o tick = ~15fps).
+            else if (_output?.IsFullscreen == true || _output?.WallActive == true)
                 interval = 0;
             if (nowMs - _lastPresentMs < interval) return;
             _lastPresentMs = nowMs;

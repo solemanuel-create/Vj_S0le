@@ -20,22 +20,21 @@ public sealed partial class RenderModule
 {
     private void EnsureTextureData(OpenGL gl, LayerTexture tex, IMediaSource src)
     {
-        if (_nv12Ready && src is INv12Source nv12 && nv12.IsNv12)
+        if (!src.HasNewFrame) return;
+        if (_nv12Ready && src is INv12Source nv12 && nv12.IsNv12
+            && nv12.TryConsumeNv12(out var y, out var uv))
         {
-            if (src.HasNewFrame && nv12.TryConsumeNv12(out var y, out var uv))
-            {
-                UploadNv12(gl, tex, src, y, uv, nv12.UsesBt709, nv12.UsesFullRange);
-                tex.Nv12 = true;
-            }
+            UploadNv12(gl, tex, src, y, uv, nv12.UsesBt709, nv12.UsesFullRange);
+            tex.Nv12 = true;
+            return;
         }
-        else if (src.HasNewFrame)
+        // Fallback BGRA (fonte sem NV12, shader NV12 indisponivel ou frame
+        // veio por caminho BGRA): consome o frame pendente e sobe como antes.
+        var pixels = src.ConsumeFrame();
+        if (pixels != null && src.Width > 0 && src.Height > 0)
         {
-            var pixels = src.ConsumeFrame();
-            if (pixels != null && src.Width > 0 && src.Height > 0)
-            {
-                UploadBgra(gl, tex, src, pixels);
-                tex.Nv12 = false;
-            }
+            UploadBgra(gl, tex, src, pixels);
+            tex.Nv12 = false;
         }
     }
 
@@ -205,13 +204,23 @@ public sealed partial class RenderModule
         gl.PixelStore(OpenGL.GL_UNPACK_ALIGNMENT, 1);
         gl.ActiveTexture(OpenGL.GL_TEXTURE0);
         gl.BindTexture(OpenGL.GL_TEXTURE_2D, yTex);
-        gl.TexImage2D(OpenGL.GL_TEXTURE_2D, 0, OpenGL.GL_LUMINANCE, w, h, 0,
-            OpenGL.GL_LUMINANCE, OpenGL.GL_UNSIGNED_BYTE, y);
+        var pinY = System.Runtime.InteropServices.GCHandle.Alloc(y, System.Runtime.InteropServices.GCHandleType.Pinned);
+        try
+        {
+            gl.TexImage2D(OpenGL.GL_TEXTURE_2D, 0, OpenGL.GL_LUMINANCE, w, h, 0,
+                OpenGL.GL_LUMINANCE, OpenGL.GL_UNSIGNED_BYTE, pinY.AddrOfPinnedObject());
+        }
+        finally { pinY.Free(); }
 
         gl.ActiveTexture(OpenGL.GL_TEXTURE1);
         gl.BindTexture(OpenGL.GL_TEXTURE_2D, uvTex);
-        gl.TexImage2D(OpenGL.GL_TEXTURE_2D, 0, OpenGL.GL_LUMINANCE_ALPHA, cw, ch, 0,
-            OpenGL.GL_LUMINANCE_ALPHA, OpenGL.GL_UNSIGNED_BYTE, uv);
+        var pinUv = System.Runtime.InteropServices.GCHandle.Alloc(uv, System.Runtime.InteropServices.GCHandleType.Pinned);
+        try
+        {
+            gl.TexImage2D(OpenGL.GL_TEXTURE_2D, 0, OpenGL.GL_LUMINANCE_ALPHA, cw, ch, 0,
+                OpenGL.GL_LUMINANCE_ALPHA, OpenGL.GL_UNSIGNED_BYTE, pinUv.AddrOfPinnedObject());
+        }
+        finally { pinUv.Free(); }
 
         gl.ActiveTexture(OpenGL.GL_TEXTURE0);
         gl.BindTexture(OpenGL.GL_TEXTURE_2D, 0);
