@@ -2,6 +2,14 @@
 
 Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 
+## 2026-12-29 — Tela cheia: causa raiz das travas (pool do MediaFrameReader) e presenter nativo
+
+- [x] **Causa raiz cirúrgica:** `WebcamMediaSource.Reader_FrameArrived` nunca descartava o `SoftwareBitmap` de `VideoMediaFrame` (referência forte própria; o `Dispose` do `MediaFrameReference` não libera — MS Learn). O pool de ~9 buffers do `MediaFrameReader` esgotava até o próximo GC → `FrameArrived` parava → 10-15s congelado e rajada de 9 frames. Reproduzido em `camprobe14` (9 frames por GC; `sb.Dispose()` → 30,10fps contínuos com 32MB alocados). Hipótese "airspace WPF×DWM" refutada (NOPRESENT/NOVBLANK/NOSTAGE/etc. continuavam travando; sem webcam fluía).
+- [x] **Fix:** `finally` no callback descarta `softwareBitmap` original no caminho NV12 direto e no BGRA, descarta `converted` quando há Convert e descarta `Direct3DSurface` no branch de surface.
+- [x] **Presenter/captura:** ProgramOut em janela Win32 pura (sem WPF), vblank-first → staging no DIB → BitBlt (não retém slot do pool durante o wait do vblank), ring de 4 slots, blackout descarta `_programPboPending`, log de fechamento; testes de contrato `ProgramOutNativeWindowContractTests` (5) + `Webcam_FrameArrived_Disposes_SoftwareBitmap_And_Surface`.
+- [x] **Verificação:** Debug/Release 0 avisos; suíte **463/463**; smoke Release 26s com HD User Facing na TV: `gdi_present avg=2,7-2,9ms frames=590-600 in 10,0s vblank=on gap_max=31-36ms`, `[PERF] frames 587-601/10s tick_ms 17`; sonda `gdiwatch` na TV em regime ativo: 470 mudanças/16s (29,4/s, p50 30,1ms, p90 51,7ms, máx 81,4ms, >100ms=0). ADR/referências em `DECISIONS.md`/`REFERENCES.md`.
+- [ ] **Pendente:** validação visual do artista em show real (TV 60Hz); baixa luz continua limitando a câmera a ~15,5fps (limite físico, inalterado); se o "bug na imagem" relatado tiver artefato residual além do congelamento/rajada, capturar o quadro da TV e comparar com o `frame` do presenter.
+
 ## 2026-12-28 — Tela cheia com webcam HD User Facing: NV12 direto na GPU, vblank no fullscreen/wall e present/log sem stalls
 
 - [x] **Webcam sem Convert de 54 ms:** `WebcamMediaSource` com `INv12Source` (`TryPublishNv12` via `LockBuffer`/`CopyToBuffer` ~3ms + pool de planos Y/UV, BT.709 limited para HD), `RenderModule.UploadNv12` com `GCHandle` pinned (`TexImage2D` ~1ms) + `Nv12FragmentShader`, e `TryNv12PlanesToBgra` para consumidores legados (Piano/Tracking/smoke); fallback BGRA automático; pointcloud inalterado.

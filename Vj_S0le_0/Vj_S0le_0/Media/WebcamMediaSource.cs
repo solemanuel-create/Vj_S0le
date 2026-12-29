@@ -373,7 +373,6 @@ public sealed class WebcamMediaSource : IMediaSource, INv12Source, IPointCloudSo
             using var frame = sender.TryAcquireLatestFrame();
             var vmf = frame?.VideoMediaFrame;
             SoftwareBitmap? softwareBitmap = vmf?.SoftwareBitmap;
-            var disposeBitmap = false;
             if (softwareBitmap == null)
             {
                 // Some cameras/drivers ignore Cpu memory preference and hand frames
@@ -384,13 +383,20 @@ public sealed class WebcamMediaSource : IMediaSource, INv12Source, IPointCloudSo
                     try
                     {
                         softwareBitmap = SoftwareBitmap.CreateCopyFromSurfaceAsync(surface).AsTask().GetAwaiter().GetResult();
-                        disposeBitmap = true;
                     }
                     catch (Exception ex)
                     {
                         if (_frameErrors++ <= 3)
                             _logger.Warn($"[Media] Webcam surface->bitmap failed: {ex.GetType().Name}: {ex.Message}");
                         return;
+                    }
+                    finally
+                    {
+                        // Mesma regra do SoftwareBitmap (MS Learn): o
+                        // Direct3DSurface de VideoMediaFrame tem referencia
+                        // forte propria e so' volta ao pool com Dispose
+                        // explicito.
+                        surface.Dispose();
                     }
                 }
                 else
@@ -416,23 +422,19 @@ public sealed class WebcamMediaSource : IMediaSource, INv12Source, IPointCloudSo
 
             SoftwareBitmap converted = softwareBitmap;
             var disposeConverted = false;
-            // Caminho NV12 direto (GPU YUV): evita o SoftwareBitmap.Convert
-            // para Bgra8 (~54ms a 720p medido). So' para fonte de imagem (o
-            // modo :pointcloud sintetiza a partir do BGRA).
-            if (!_pointCloud && softwareBitmap.BitmapPixelFormat == BitmapPixelFormat.Nv12
-                && TryPublishNv12(softwareBitmap))
-            {
-                if (disposeBitmap) softwareBitmap.Dispose();
-                return;
-            }
-            if (softwareBitmap.BitmapPixelFormat != BitmapPixelFormat.Bgra8 || softwareBitmap.BitmapAlphaMode != BitmapAlphaMode.Premultiplied)
-            {
-                converted = SoftwareBitmap.Convert(softwareBitmap, BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied);
-                disposeConverted = true;
-            }
-
             try
             {
+                // Caminho NV12 direto (GPU YUV): evita o SoftwareBitmap.Convert
+                // para Bgra8 (~54ms a 720p medido). So' para fonte de imagem (o
+                // modo :pointcloud sintetiza a partir do BGRA).
+                if (!_pointCloud && softwareBitmap.BitmapPixelFormat == BitmapPixelFormat.Nv12
+                    && TryPublishNv12(softwareBitmap))
+                    return;
+                if (softwareBitmap.BitmapPixelFormat != BitmapPixelFormat.Bgra8 || softwareBitmap.BitmapAlphaMode != BitmapAlphaMode.Premultiplied)
+                {
+                    converted = SoftwareBitmap.Convert(softwareBitmap, BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied);
+                    disposeConverted = true;
+                }
                 var w = converted.PixelWidth;
                 var h = converted.PixelHeight;
                 var buf = RentBgra(w, h);
@@ -441,8 +443,18 @@ public sealed class WebcamMediaSource : IMediaSource, INv12Source, IPointCloudSo
             }
             finally
             {
+                // O SoftwareBitmap de VideoMediaFrame tem referencia forte
+                // propria: o Dispose do MediaFrameReference NAO o libera. Sem
+                // Dispose explicito os buffers so voltam ao pool quando o
+                // finalizador do RCW roda num GC; com GCs raros o pool do
+                // FrameReader esgota (~9 frames) e o FrameArrived para ate' o
+                // proximo GC — medido: 9 frames por GC.Collect, tela congela
+                // 10-15s e volta em rajada. MS Learn (Process media frames
+                // with MediaFrameReader): "if the number of allocated bitmaps
+                // or surfaces exceeds the maximum amount allowed by the
+                // system, the flow of new frames will stop".
                 if (disposeConverted) converted.Dispose();
-                if (disposeBitmap) softwareBitmap.Dispose();
+                softwareBitmap.Dispose();
             }
         }
         catch (Exception ex)

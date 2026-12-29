@@ -356,17 +356,20 @@ public sealed partial class RenderModule
         var size = checked(cw * ch * 4);
         if (_programBuffers == null || _programBuffers[0].Length != size)
         {
-            _programBuffers = new byte[3][];
-            for (var i = 0; i < 3; i++) _programBuffers[i] = new byte[size];
+            _programBuffers = new byte[4][];
+            for (var i = 0; i < 4; i++) _programBuffers[i] = new byte[size];
             _programBufIdx = -1;
         }
-        _programBufIdx = (_programBufIdx + 1) % 3;
+        _programBufIdx = (_programBufIdx + 1) % 4;
         var frameBuf = _programBuffers[_programBufIdx];
 
         // Panic blackout must reach the program-out window too — publish a
         // black frame instead of freezing on the last composition image.
         if (Blackout || !_compositionFrameActive || _programPresentFbo[0] == 0)
         {
+            // Descarta o readback PBO pendente: sem isso o primeiro frame
+            // publicado depois do PANIC ainda seria a imagem antiga.
+            _programPboPending = false;
             Array.Clear(frameBuf, 0, size);
             ProgramFramesReady?.Invoke(frameBuf, cw, ch);
             return;

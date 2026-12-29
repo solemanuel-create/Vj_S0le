@@ -630,11 +630,13 @@ void main()
     private readonly uint[] _programPresentTex = new uint[1];
     private int _programPresentW;
     private int _programPresentH;
-    // Pool rotativo de 3 buffers de captura: ProgramFramesReady passa a
+    // Pool rotativo de 4 buffers de captura: ProgramFramesReady passa a
     // referencia diretamente ao ProgramOutWindow (sem BlockCopy de 8MB por
-    // frame — medido ~21ms de cap-prog). Um slot so volta a ser escrito
-    // depois de 3 capturas (~250ms a 12fps), muito alem do consumo do
-    // apresentador GDI (~ms) — frame rasgado so se o presenter travar >250ms.
+    // frame — medido ~21ms de cap-prog). A captura acompanha o tick do
+    // render (~16,7ms a 60fps), entao um slot e' reescrito em ~67ms (4
+    // capturas). O apresentador drena o slot e copia para o DIB no inicio
+    // do ciclo (~1-2ms), muito antes do reuso — frame rasgado so se o
+    // presenter travar >67ms.
     private byte[][]? _programBuffers;
     private int _programBufIdx = -1;
     private readonly uint[] _programPbos = new uint[2];

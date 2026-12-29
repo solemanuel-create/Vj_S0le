@@ -224,6 +224,7 @@ public partial class MainWindow
     {
         _render?.SetProgramCaptureTarget(0, 0);
         _render?.SetProgramOutput(0, 0);
+        var wasOpen = _programOutWindow != null;
         if (_programOutWindow != null)
         {
             _programOutWindow.CloseFromOwner();
@@ -234,6 +235,7 @@ public partial class MainWindow
             _project.Current.ProgramOut.Enabled = false;
             _project.MarkDirty("program-out");
         }
+        if (wasOpen) _logger?.Info("[Output] program-out closed");
         RefreshProgramOutPanel();
         RefreshGoLiveBtn();
     }

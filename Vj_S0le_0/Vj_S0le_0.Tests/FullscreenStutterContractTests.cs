@@ -116,6 +116,46 @@ public class FullscreenStutterContractTests
     }
 
     [Fact]
+    public void Webcam_FrameArrived_Disposes_SoftwareBitmap_And_Surface()
+    {
+        // Regressao das travas de 10-15s em rajadas na Tela Cheia (2026-12-29):
+        // o SoftwareBitmap de VideoMediaFrame tem referencia forte propria e
+        // NAO e' liberado pelo Dispose do MediaFrameReference. Sem Dispose
+        // explicito os buffers so voltam ao pool quando o finalizador do RCW
+        // roda num GC; com GCs raros o pool do MediaFrameReader esgota (~9
+        // buffers) e o FrameArrived para ate' o proximo GC (MS Learn: "if the
+        // number of allocated bitmaps or surfaces exceeds the maximum amount
+        // allowed by the system, the flow of new frames will stop").
+        var source = Src("Media", "WebcamMediaSource.cs");
+        Assert.DoesNotContain("disposeBitmap", source);
+        var cb = source.Substring(source.IndexOf("private void Reader_FrameArrived", StringComparison.Ordinal));
+        cb = cb.Substring(0, cb.IndexOf("private byte[] RentBgra(", StringComparison.Ordinal));
+        // Dispose do bitmap original no finally (cobre tambem o early-return
+        // do caminho NV12 direto).
+        var nv12 = cb.IndexOf("TryPublishNv12(softwareBitmap)", StringComparison.Ordinal);
+        var conv = cb.IndexOf("if (disposeConverted) converted.Dispose();", StringComparison.Ordinal);
+        var disp = cb.IndexOf("softwareBitmap.Dispose();", StringComparison.Ordinal);
+        Assert.True(conv > 0 && disp > conv, "softwareBitmap.Dispose() no finally, apos o converted");
+        var fin = cb.LastIndexOf("finally", conv, StringComparison.Ordinal);
+        Assert.True(fin >= 0, "finally do callback nao encontrado");
+        // O return do NV12 e' o return antecipado que o finally precisa cobrir:
+        // o try principal comeca depois do branch de Direct3DSurface.
+        var tryIdx = cb.LastIndexOf("try", nv12, StringComparison.Ordinal);
+        Assert.True(tryIdx > 0 && cb.IndexOf("CreateCopyFromSurfaceAsync", StringComparison.Ordinal) < tryIdx,
+            "NV12 direto deve estar dentro do try protegido pelo finally");
+        Assert.True(fin > nv12 && conv > fin, "finally depois do NV12 e antes do converted.Dispose");
+        var tail = cb.Substring(disp, Math.Min(120, cb.Length - disp));
+        Assert.Contains("}", tail); // fecha o finally antes do catch externo
+        Assert.Equal(1, cb.Split("softwareBitmap.Dispose();").Length - 1);
+        // Direct3DSurface tambem tem referencia forte propria (mesmo aviso).
+        var sCopy = cb.IndexOf("CreateCopyFromSurfaceAsync(surface)", StringComparison.Ordinal);
+        var sDisp = cb.IndexOf("surface.Dispose();", StringComparison.Ordinal);
+        Assert.True(sCopy >= 0 && sDisp > sCopy, "surface copiada deve ser descartada");
+        Assert.True(cb.IndexOf("finally", sCopy, StringComparison.Ordinal) is var sFin && sFin > sCopy && sFin < sDisp,
+            "surface.Dispose() no finally do branch de Direct3DSurface");
+    }
+
+    [Fact]
     public void RenderModule_EnsureTextureData_Nv12_With_Bgra_Fallback()
     {
         var draw = Src("Render", "RenderModule.MediaDraw.cs");
