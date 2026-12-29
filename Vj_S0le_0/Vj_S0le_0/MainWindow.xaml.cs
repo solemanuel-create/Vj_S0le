@@ -670,7 +670,7 @@ public partial class MainWindow : System.Windows.Window
         // so it only runs for the dedicated latency smoke.
         _render.MeasureLatency = _smokeLatency;
         if (_renderScaleArg is { } rs) _render.RenderScale = rs;
-        _output = new OutputModule(this, _logger, _ => UpdateChromeVisibility());
+        _output = new OutputModule(this, _logger, _ => OnOutputChromeChanged());
         _scenes = new SceneModule(_project, _media, _logger);
         _midi = new MidiModule(_project, _scenes, _logger, _midiInSpec, _midiOutSpec);
         _midi.MappingsChanged += OnMidiMappingsChanged;

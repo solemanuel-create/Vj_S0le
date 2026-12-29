@@ -804,14 +804,6 @@
                             <TextBlock x:Name="DeckMasterVal" Text="100%" Style="{StaticResource Mono}" FontSize="12"
                                        Foreground="{StaticResource Muted}" VerticalAlignment="Center"
                                        Margin="6,0,0,0" Width="36"/>
-                            <Button x:Name="DeckPanicBtn" Style="{StaticResource SegBtn}" Padding="10,2"
-                                    Margin="10,0,0,0" Click="PanicBtn_Click"
-                                    ToolTip="PANIC: saída preta imediata + desliga FX/piano e pausa o cinema. 2º clique: imagem volta (FX seguem off até G/S). Não apaga a iluminação — use BLACKOUT em // LIGHT.">
-                                <StackPanel Orientation="Horizontal">
-                                    <Ellipse Width="5" Height="5" Fill="{StaticResource Red}" Margin="0,0,5,0"/>
-                                    <TextBlock Text="PANIC" FontSize="12" FontWeight="Bold" Foreground="{StaticResource Red}"/>
-                                </StackPanel>
-                            </Button>
                         </StackPanel>
                         <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
                                       VerticalAlignment="Center">
@@ -1184,7 +1176,7 @@
                          SAÍDA=áudio reativo/monitor/transform + WALL + PROGRAM OUT (tudo de saída) -->
                     <Border Grid.Row="0" Padding="10,4" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1">
                         <StackPanel>
-                            <TextBlock Text="Painel de controles" Style="{StaticResource Lbl}" Margin="0,0,0,4"/>
+                            <TextBlock Text="Inspetor" Style="{StaticResource Lbl}" Margin="0,0,0,4"/>
                             <StackPanel Orientation="Horizontal">
                             <Button x:Name="TabFontesBtn" Style="{StaticResource SegBtn}" Padding="6,1" Margin="0,0,3,0"
                                     Click="InspectorTab_Click" Tag="fontes" ToolTip="Fontes: câmera, NDI, vídeo local e Kinect">
@@ -1232,7 +1224,7 @@
                             <StackPanel x:Name="TabPanelFontes">
                             <Border Padding="12,9" BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,1" Background="#121821">
                                 <DockPanel>
-                                    <TextBlock Text="CAMERA / SENSORES (fonte)" Style="{StaticResource Lbl}"/>
+                                    <TextBlock Text="// CÂMERA E SENSORES" Style="{StaticResource Lbl}"/>
                                     <Ellipse x:Name="CameraLed" Width="5" Height="5" Fill="{StaticResource Faint}"/>
                                 </DockPanel>
                             </Border>
@@ -1255,7 +1247,7 @@
                                            Foreground="{StaticResource Faint}" Margin="0,4,0,0" TextWrapping="Wrap"/>
                                 <Expander x:Name="NdiSectionExp" ToolTip="Fontes NDI recebidas pela rede — entram como layers de vídeo" IsExpanded="False" Margin="0,10,0,0" BorderBrush="{StaticResource Hairline}" BorderThickness="0" Foreground="{StaticResource Text}">
                                     <Expander.Header>
-                                        <TextBlock Text="NDI FONTES" Style="{StaticResource Lbl}"/>
+                                        <TextBlock Text="// NDI · FONTES DE REDE" Style="{StaticResource Lbl}"/>
                                     </Expander.Header>
                                     <StackPanel Margin="0,6,0,0">
                                         <Button x:Name="NdiRefreshBtn" Content="⟳  procurar fontes NDI" Margin="0,4,0,0"
@@ -1268,7 +1260,7 @@
                                                    Foreground="{StaticResource Faint}" Margin="0,4,0,0" TextWrapping="Wrap"/>
                                     </StackPanel>
                                 </Expander>
-                                <TextBlock Text="VIDEO LOCAL" Style="{StaticResource Lbl}" Margin="0,10,0,0"/>
+                                <TextBlock Text="// VÍDEO LOCAL" Style="{StaticResource Lbl}" Margin="0,10,0,0"/>
                                 <Button x:Name="VideoPickBtn" Content="＋  abrir vídeo(s) de pasta" Margin="0,4,0,0"
                                         Style="{StaticResource PanelBtn}" Padding="6,3" Click="VideoPick_Click"
                                         ToolTip="Abre arquivos de vídeo locais (mp4/mov/avi/webm/mkv...) como layers na cena ativa. O áudio da trilha entra na mix da composição e alimenta os shaders reativos — ative/desative pelo botão AUDIO do transport."/>
@@ -1285,7 +1277,7 @@
                                                Foreground="{StaticResource Faint}" VerticalAlignment="Center" Margin="6,0,0,0"/>
                                 </StackPanel>
                                 <!-- I9: media bank browser — clipes persistidos no projeto; clique envia à cena -->
-                                <TextBlock Text="MEDIA BANK" Style="{StaticResource Lbl}" Margin="0,10,0,0"/>
+                                <TextBlock Text="// BANCO DE MÍDIA" Style="{StaticResource Lbl}" Margin="0,10,0,0"/>
                                 <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
                                     <Button x:Name="MediaBankAddBtn" Content="＋  adicionar ao banco" Margin="0,0,4,0"
                                             Style="{StaticResource PanelBtn}" Padding="6,3" Click="MediaBankAddBtn_Click"
@@ -1305,7 +1297,7 @@
                                 <Expander x:Name="KinectSectionExp" ToolTip="Kinect v1 (1473): esqueleto, player e microfone — clique num modo para ativar" IsExpanded="False" Margin="0,10,0,0" BorderBrush="{StaticResource Hairline}" BorderThickness="0" Foreground="{StaticResource Text}">
                                     <Expander.Header>
                                         <StackPanel Orientation="Horizontal">
-                                            <TextBlock Text="KINECT  v1 / 1473 (SDK 1.8)" Style="{StaticResource Lbl}"/>
+                                            <TextBlock Text="// KINECT · v1 / 1473 · SDK 1.8" Style="{StaticResource Lbl}"/>
                                             <TextBlock x:Name="KinectHeaderHint" Text="  ?  clique um modo" FontSize="12" Foreground="{StaticResource Faint}" VerticalAlignment="Center"/>
                                         </StackPanel>
                                     </Expander.Header>
@@ -1337,7 +1329,7 @@
                             <Expander x:Name="ScheduleSectionExp" ToolTip="Agendador de cenas: dispara trocas automáticas por horário" IsExpanded="False" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1" Padding="0">
                                 <Expander.Header>
                                     <DockPanel Margin="12,4,12,0">
-                                        <TextBlock Text="// SCHEDULE" Style="{StaticResource Lbl}"/>
+                                        <TextBlock Text="// AGENDA" Style="{StaticResource Lbl}"/>
                                         <TextBlock x:Name="SchedulerInfoText" Text="off" Style="{StaticResource Mono}" FontSize="12"
                                                    Foreground="{StaticResource Faint}" HorizontalAlignment="Right"/>
                                     </DockPanel>
@@ -1644,7 +1636,7 @@
                                          AllowDrop="True" DragOver="PadsDragOver" Drop="PadsDrop"/>
                             <Border Padding="12,8" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1">
                                 <DockPanel>
-                                    <TextBlock Text="// LAYERS · FRENTE NO TOPO" Style="{StaticResource Lbl}" ToolTip="Cada linha é uma layer; a primeira desenha por cima das seguintes."/>
+                                    <TextBlock Text="// LAYERS · FRENTE NO TOPO" Style="{StaticResource Lbl}" ToolTip="Cada linha é uma layer; a lista mostra a camada da frente no topo (L01 é o fundo e a última desenhada fica por cima). Use ↑/↓ para mudar a ordem."/>
                                     <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
                                         <Button x:Name="LayerAddBtn" Style="{StaticResource SegBtn}" Padding="6,1" Margin="0,0,3,0"
                                                 Click="LayerAddBtn_Click" ToolTip="Adiciona uma layer vazia na cena ativa (depois atribua mídia ou shader)">
@@ -1665,7 +1657,7 @@
                             <Border Padding="12,7" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1">
                                 <StackPanel>
                                     <DockPanel>
-                                        <TextBlock Text="// GENERATIVE MODE · FX GLOBAL" Style="{StaticResource Lbl}"/>
+                                        <TextBlock Text="// GERADOR · FX GLOBAL" Style="{StaticResource Lbl}"/>
                                         <TextBlock Text="cobre o frame todo" Style="{StaticResource Mono}" FontSize="12"
                                                    Foreground="{StaticResource Faint}" HorizontalAlignment="Right"/>
                                     </DockPanel>
@@ -1712,7 +1704,7 @@
                             </Border>
                             <Border Padding="10,8" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1" Background="#121821">
                                 <StackPanel>
-                                    <TextBlock Text="// MAPPING CONTEXT" Style="{StaticResource Lbl}"/>
+                                    <TextBlock Text="// CONTEXTO DE MAPEAMENTO" Style="{StaticResource Lbl}"/>
                                     <TextBlock x:Name="MappingSelectionText" Text="Layer -- · Surface -- · Slice --"
                                                Style="{StaticResource Mono}" FontSize="12" Foreground="{StaticResource Muted}"
                                                Margin="0,4,0,5" TextWrapping="Wrap"/>
@@ -1742,7 +1734,7 @@
                             </Border>
                             <Border Padding="10,8" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1" Background="#121821">
                                 <StackPanel x:Name="MappingInspectorPanel">
-                                    <TextBlock Text="// CAMADA E MAPEAMENTO (ajustes)" Style="{StaticResource Lbl}" Foreground="{StaticResource Acc}"/>
+                                    <TextBlock Text="// CAMADA E MAPEAMENTO · AJUSTES" Style="{StaticResource Lbl}" Foreground="{StaticResource Acc}"/>
                                     <DockPanel Margin="0,5,0,2">
                                         <Rectangle Width="3" Height="9" Fill="{StaticResource Acc}" VerticalAlignment="Center" Margin="0,0,5,0"/>
                                         <TextBlock Text="LAYER OPACITY" Style="{StaticResource Mono}" FontSize="12" Foreground="{StaticResource Faint}"/>
@@ -2029,7 +2021,7 @@
                                 <Expander x:Name="AudioMonitorExp" ToolTip="Escolhe o dispositivo e o driver de saída de áudio para monitorar a mídia local" IsExpanded="False" BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,0" Margin="0,8,0,0" Padding="0">
                                     <Expander.Header>
                                         <DockPanel Margin="0,8,0,0">
-                                            <TextBlock Text="MONITOR OUT / DRIVER DE SAIDA" FontSize="12" FontWeight="SemiBold"
+                                            <TextBlock Text="// MONITOR · SAÍDA DE ÁUDIO" FontSize="12" FontWeight="SemiBold"
                                                        Foreground="{StaticResource Muted}" VerticalAlignment="Center"/>
                                             <Button x:Name="AudioOutRefreshBtn" Content="↻" Padding="4,0" FontSize="12"
                                                     Style="{StaticResource SegBtn}" DockPanel.Dock="Right"
@@ -2068,7 +2060,7 @@
                             <Expander x:Name="OutTransformExp" ToolTip="Escala, posição e corte da saída de programa no projetor" IsExpanded="False" BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,1" Padding="0">
                                 <Expander.Header>
                                     <DockPanel Margin="12,4,12,0">
-                                        <TextBlock Text="SAIDA / PROJETOR (posicao e corte)" Style="{StaticResource Lbl}"/>
+                                        <TextBlock Text="// SAÍDA · ENQUADRAMENTO (posição, escala e corte)" Style="{StaticResource Lbl}"/>
                                         <TextBlock x:Name="OutTransformHint" Text="scale/pos" Style="{StaticResource Mono}"
                                                    FontSize="12" Foreground="{StaticResource Faint}" HorizontalAlignment="Right"/>
                                     </DockPanel>
@@ -2135,7 +2127,7 @@
                             <Expander x:Name="WallSectionExp" ToolTip="Video wall: divide a saída em uma grade de telas" IsExpanded="False" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1" Padding="0">
                                 <Expander.Header>
                                     <DockPanel Margin="12,4,12,0">
-                                        <TextBlock Text="// WALL" Style="{StaticResource Lbl}"/>
+                                        <TextBlock Text="// VIDEO WALL 2×2" Style="{StaticResource Lbl}"/>
                                         <TextBlock x:Name="WallInfoText" Text="off" Style="{StaticResource Mono}" FontSize="12"
                                                    Foreground="{StaticResource Faint}" HorizontalAlignment="Right"/>
                                     </DockPanel>
@@ -2145,7 +2137,7 @@
                             <Expander x:Name="ProgramOutSectionExp" ToolTip="Saída de programa/projetor: posição, escala e corte do frame final" IsExpanded="False" BorderBrush="{StaticResource Hairline}" BorderThickness="0,0,0,1" Padding="0">
                                 <Expander.Header>
                                     <DockPanel Margin="12,4,12,0">
-                                        <TextBlock Text="// PROGRAM OUT" Style="{StaticResource Lbl}"/>
+                                        <TextBlock Text="// SAÍDA DE PROGRAMA · PROGRAM OUT" Style="{StaticResource Lbl}"/>
                                         <TextBlock x:Name="ProgramOutInfoText" Text="off" Style="{StaticResource Mono}" FontSize="12"
                                                    Foreground="{StaticResource Faint}" HorizontalAlignment="Right"/>
                                     </DockPanel>
@@ -2181,7 +2173,7 @@
                     <Border Grid.Row="2" Padding="10,2" BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,0">
                         <Expander x:Name="PianoSectionExp" ToolTip="Piano por câmera: o movimento detectado vira notas; ajuste a sensibilidade e o mapeamento" IsExpanded="False" BorderBrush="{StaticResource Hairline}" BorderThickness="1" Padding="0" Background="#0B0F14">
                             <Expander.Header>
-                                <TextBlock Text="PIANO POR CAMERA (movimento -> notas)" Style="{StaticResource Lbl}" Margin="0,4,0,0"/>
+                                <TextBlock Text="// PIANO POR CÂMERA · movimento → notas" Style="{StaticResource Lbl}" Margin="0,4,0,0"/>
                             </Expander.Header>
                             <StackPanel Margin="8,2,8,6">
                                 <TextBlock x:Name="PianoText" Text="PIANO: desligado (tecla P liga)" Style="{StaticResource Mono}" FontSize="12"
@@ -2265,20 +2257,12 @@
             <DockPanel Margin="12,0">
                 <TextBlock x:Name="FooterText" Text="Vj_S0le_0 — console" Style="{StaticResource Mono}" FontSize="12"
                            Foreground="{StaticResource Faint}" VerticalAlignment="Center"/>
+                <TextBlock Text="F11 tela cheia · W Wall 2×2 · Ctrl+R gravar" Style="{StaticResource Mono}" FontSize="12"
+                           Foreground="{StaticResource Faint}" VerticalAlignment="Center" Margin="14,0,0,0"/>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                     <TextBlock x:Name="ProjectFpText" Text="fp --" Style="{StaticResource Mono}" FontSize="12"
                                Foreground="{StaticResource Faint}" Margin="0,0,8,0" VerticalAlignment="Center"
                                ToolTip="Impressao digital do estado do projeto; igual antes e depois de Abrir = roundtrip identico"/>
-                    <Button x:Name="NewProjectBtn" Content="Novo" Style="{StaticResource PanelBtn}" Padding="6,1" FontSize="12" Margin="0,0,4,0" Click="NewProjectBtn_Click"
-                            ToolTip="Projeto novo em branco (Salvar depois pede o nome)"/>
-                    <Button x:Name="OpenProjectBtn" Content="Abrir..." Style="{StaticResource PanelBtn}" Padding="6,1" FontSize="12" Margin="0,0,4,0" Click="OpenProjectBtn_Click"
-                            ToolTip="Abrir um arquivo .vjs0le.json do disco"/>
-                    <Button x:Name="SaveProjectBtn" Content="Salvar" Style="{StaticResource PanelBtn}" Padding="6,1" FontSize="12" Margin="0,0,4,0" Click="SaveProjectBtn_Click"
-                            ToolTip="Salvar no arquivo atual (pede o nome se o projeto for novo)"/>
-                    <Button x:Name="SaveProjectAsBtn" Content="Salvar como" Style="{StaticResource PanelBtn}" Padding="6,1" FontSize="12" Margin="0,0,4,0" Click="SaveProjectAsBtn_Click"
-                            ToolTip="Salvar uma copia com outro nome/pasta"/>
-                    <Button x:Name="ReopenProjectBtn" Content="Reverter" Style="{StaticResource PanelBtn}" Padding="6,1" FontSize="12" Margin="0,0,4,0" Click="ReopenProjectBtn_Click"
-                            ToolTip="Reverter para o que esta salvo no disco (descarta alteracoes nao salvas)"/>
                     <Button x:Name="RecordBtn" Content="REC" Style="{StaticResource PanelBtn}" Padding="6,1" FontSize="12" Margin="0,0,4,0" Click="RecordBtn_Click"
                             ToolTip="Gravar a saida em MP4 H.264 (Ctrl+R)"/>
                 </StackPanel>
@@ -2405,7 +2389,7 @@
                 <ScrollViewer x:Name="HelpScroll" MaxHeight="580" VerticalScrollBarVisibility="Auto">
                     <StackPanel>
                         <DockPanel Margin="0,0,0,8">
-                            <TextBlock Text="// COMO FUNCIONA - GUIA RAPIDO" Style="{StaticResource Lbl}" Foreground="{StaticResource Acc}"/>
+                            <TextBlock Text="// COMO FUNCIONA · GUIA RÁPIDO" Style="{StaticResource Lbl}" Foreground="{StaticResource Acc}"/>
                             <Button Content="X" Style="{StaticResource PanelBtn}" HorizontalAlignment="Right"
                                     Click="HelpClose_Click" ToolTip="Fecha a ajuda"/>
                         </DockPanel>
@@ -2413,19 +2397,19 @@
                         <TextBlock x:Name="HelpSecIntro" Text="1. COMECE AQUI (fluxo do show)" Style="{StaticResource Lbl}" Margin="0,4,0,2" Foreground="{StaticResource Acc}"/>
                         <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="12" Margin="0,0,0,8">
                             <Run Text="1) Projeto: "/><Run Text="Arquivo → Novo/Abrir. Ctrl+S salva; Reverter volta ao último salvo em disco (descarta o que não salvou)."/><LineBreak/>
-                            <Run Text="2) Conteúdo: "/><Run Text="no painel direito (CÂMERA / NDI / VÍDEO / KINECT) cada fonte vira uma LAYER da cena ativa."/><LineBreak/>
-                            <Run Text="3) Compor: "/><Run Text="selecione a layer no inspector e ajuste opacidade, posição e efeitos. O PREVIEW só confirma: edite sempre a cena ativa."/><LineBreak/>
+                            <Run Text="2) Conteúdo: "/><Run Text="no inspetor (FONTES: câmera, NDI, vídeo local, banco de mídia e Kinect) cada fonte vira uma layer da cena ativa."/><LineBreak/>
+                            <Run Text="3) Compor: "/><Run Text="selecione a layer no inspetor e ajuste opacidade, posição e efeitos. A Prévia acompanha a cena em edição; use TAKE quando estiver em audição."/><LineBreak/>
                             <Run Text="4) Ver no projetor: "/><Run Text="Tela cheia abre a saída escolhida. F11 ou Esc na saída volta ao console."/><LineBreak/>
-                            <Run Text="5) Trocar o look: "/><Run Text="use o DECK (01-09) ou a MATRIX. CUT/FADE/WIPE definem a transição e o slider, a duração."/><LineBreak/>
-                            <Run Text="6) Gravar: "/><Run Text="Saída → REC (Ctrl+R) grava a COMPOSITION em MP4."/>
+                            <Run Text="5) Trocar o look: "/><Run Text="use o DECK (01-09) ou o CLIP GRID/TAKE. CUT/FADE/WIPE definem a transição e o slider, a duração."/><LineBreak/>
+                            <Run Text="6) Gravar: "/><Run Text="rodapé → REC (Ctrl+R) grava a saída em MP4."/>
                         </TextBlock>
 
                         <TextBlock x:Name="HelpSecLayout" Text="2. COMO LER A TELA" Style="{StaticResource Lbl}" Margin="0,4,0,2" Foreground="{StaticResource Acc}"/>
                         <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="12" Margin="0,0,0,8">
-                            <Run Text="Esquerda  "/><Run Text="banco de CENAS + os dois monitores. PREVIEW é a cópia no console; COMPOSITION é o resultado que sai."/><LineBreak/>
-                            <Run Text="Meio  "/><Run Text="palco OpenGL e DECK: cenas 01-09, transição (CUT/FADE/WIPE) e XFADE/PANIC."/><LineBreak/>
-                            <Run Text="Direita  "/><Run Text="inspector: LAYERS / INSPECTOR (seleção), MATRIX (linha=layer, coluna=cena), MAPPING, SCHEDULE, LUZ e saídas."/><LineBreak/>
-                            <Run Text="Barra superior  "/><Run Text="menus, workspace LIVE/MAPPING e controles de saída."/>
+                            <Run Text="Esquerda  "/><Run Text="banco de CENAS. A Prévia mostra a cena em edição; o Programa mostra a saída ao vivo."/><LineBreak/>
+                            <Run Text="Meio  "/><Run Text="palco OpenGL (PROGRAMA) e faixa de transições: CUT/FADE/WIPE, MASTER, XFADE A/B, transporte de mídia e áudio."/><LineBreak/>
+                            <Run Text="Direita  "/><Run Text="inspetor com abas: FONTES, CAMADAS, LUZ, SISTEMA e SAÍDA (áudio reativo, monitor, enquadramento, Video Wall 2×2 e Program Out)."/><LineBreak/>
+                            <Run Text="Barra superior  "/><Run Text="menus, transporte, timecode, workspace AO VIVO/MAP, Wall 2×2, Ajustes, Tela cheia e PANIC."/>
                         </TextBlock>
 
                         <TextBlock x:Name="HelpSecMenus" Text="3. MENUS (onde fica cada coisa)" Style="{StaticResource Lbl}" Margin="0,4,0,2" Foreground="{StaticResource Acc}"/>
@@ -2445,12 +2429,12 @@
                             <Run Text="Reatividade (R)  "/><Run Text="escala global da resposta ao áudio (50-200%). Presets ajustam suavização/auto-gain."/>
                         </TextBlock>
 
-                        <TextBlock x:Name="HelpSecTelas" Text="5. PREVIEW × COMPOSITION × PROJETOR" Style="{StaticResource Lbl}" Margin="0,4,0,2" Foreground="{StaticResource Acc}"/>
+                        <TextBlock x:Name="HelpSecTelas" Text="5. PRÉVIA × PROGRAMA × SAÍDA" Style="{StaticResource Lbl}" Margin="0,4,0,2" Foreground="{StaticResource Acc}"/>
                         <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="12" Margin="0,0,0,8">
-                            <Run Text="PREVIEW / CONSOLE  "/><Run Text="cópia da COMPOSITION para conferir. Não é uma cena separada: se os dois monitores divergirem, é bug."/><LineBreak/>
-                            <Run Text="Programa · saída ao vivo  "/><Run Text="layers + efeitos + mapeamento. É este frame que o projetor, a gravação e o NDI recebem."/><LineBreak/>
-                            <Run Text="Tela cheia  "/><Run Text="ou F11 alterna a saída. Wall 2×2 ou W alterna o mosaico. Ajustes escolhe a tela e os shaders."/><LineBreak/>
-                            <Run Text="Program Out  "/><Run Text="saída limpa dedicada num display (Saída → Program Out). Confira sempre no monitor COMPOSITION."/>
+                            <Run Text="Prévia · cena em edição  "/><Run Text="espelho da composição (ou da cena em audição) para conferir. Quando mostra 'Igual ao programa', está sincronizada com a saída."/><LineBreak/>
+                            <Run Text="Programa · saída ao vivo  "/><Run Text="layers + efeitos + mapeamento. É o frame que o projetor, a gravação e o NDI recebem — o selo O QUE VAI À SAÍDA fica no topo deste monitor."/><LineBreak/>
+                            <Run Text="Tela cheia  "/><Run Text="F11 alterna a saída dedicada. Wall 2×2 ou W alterna o mosaico. Ajustes abre o painel de telas e shaders do Wall."/><LineBreak/>
+                            <Run Text="Program Out  "/><Run Text="saída limpa dedicada num display (inspetor → SAÍDA → Program Out). Confira sempre no monitor Programa."/>
                         </TextBlock>
 
                         <TextBlock x:Name="HelpSecWall" Text="5A. TELA CHEIA E VIDEO WALL 2×2" Style="{StaticResource Lbl}" Margin="0,4,0,2" Foreground="{StaticResource Acc}"/>
@@ -2465,16 +2449,16 @@
                             <Run Text="Para conferir a ligação do splitter, use Identificar áreas em Ajustes. O controle do Wall não desliga fisicamente os monitores."/>
                         </TextBlock>
 
-                        <TextBlock x:Name="HelpSecDeck" Text="6. DECK, CENAS E MATRIX" Style="{StaticResource Lbl}" Margin="0,4,0,2" Foreground="{StaticResource Acc}"/>
+                        <TextBlock x:Name="HelpSecDeck" Text="6. DECK, CENAS E CLIP GRID" Style="{StaticResource Lbl}" Margin="0,4,0,2" Foreground="{StaticResource Acc}"/>
                         <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="12" Margin="0,0,0,8">
                             <Run Text="01-09  "/><Run Text="cenas (clique ou teclas 1-9). CUT/FADE/WIPE define a transição e o slider, a duração (ms)."/><LineBreak/>
-                            <Run Text="MATRIX  "/><Run Text="linha = layer (L01...), coluna = cena (01...). ● = a layer existe na cena; · = vazia. Clique no topo = TAKE (dispara a cena inteira na saída); clique na célula = audição no PREVIEW + seleciona a layer."/><LineBreak/>
-                            <Run Text="XFADE A/B  "/><Run Text="mescla duas cenas sem trocar a ativa. PANIC = preto/seguro imediato da imagem (2º clique devolve); a luz continua — use BLACKOUT em // LIGHT."/>
+                            <Run Text="CLIP GRID  "/><Run Text="linha = layer, coluna = cena; cada pad é um clipe da layer. TAKE no topo da coluna dispara a cena inteira na saída; clicar no pad seleciona/edita a layer."/><LineBreak/>
+                            <Run Text="XFADE A/B  "/><Run Text="mescla duas cenas sem trocar a ativa. PANIC (barra superior) = preto/seguro imediato da imagem (2º clique devolve); a luz continua — use BLACKOUT em // LIGHT."/>
                         </TextBlock>
 
                         <TextBlock x:Name="HelpSecLayers" Text="7. LAYERS E FONTES" Style="{StaticResource Lbl}" Margin="0,4,0,2" Foreground="{StaticResource Acc}"/>
                         <TextBlock TextWrapping="Wrap" Foreground="{StaticResource Muted}" FontSize="12" Margin="0,0,0,8">
-                            <Run Text="Ordem  "/><Run Text="L01 é o fundo; as layers seguintes são pintadas por cima (a última fica na frente). Z-order move frente/trás."/><LineBreak/>
+                            <Run Text="Ordem  "/><Run Text="a lista mostra a camada da frente no topo. L01 é o fundo; as seguintes são pintadas por cima (a última fica na frente). Use ↑/↓ para mudar a ordem."/><LineBreak/>
                             <Run Text="Escopo  "/><Run Text="opacidade de LAYER não é a mesma de CLIP: o slider da lista controla a layer inteira na cena ativa."/><LineBreak/>
                             <Run Text="Fontes  "/><Run Text="Câmera / NDI / Kinect viram layers na cena ativa (Kinect: um modo por vez, limite do SDK v1)."/><LineBreak/>
                             <Run Text="MIDI/OSC  "/><Run Text="em Dispositivos → Protocolos e controle. MIDI learn: Ctrl+M (mapa) ou L (opacidade da layer 0)."/>

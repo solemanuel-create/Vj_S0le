@@ -109,10 +109,12 @@ public partial class MainWindow
         _wallTarget = DefaultWallTarget();
         var win = new Window
         {
-            Owner = this, Title = "Video Wall · Saída e telas", Width = 720, Height = 720,
-            MinWidth = 540, MinHeight = 420, WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Background = new SolidColorBrush(Color.FromRgb(24, 29, 35)), Foreground = Brushes.White
+            Owner = this, Title = "Video Wall · Saída e telas", Width = 800, Height = 760,
+            MinWidth = 560, MinHeight = 440, WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Background = WallBrush("Bg"), Foreground = WallBrush("Text"),
+            FontFamily = FontFamily, FontSize = 13, UseLayoutRounding = true
         };
+        ApplyWallWindowTheme(win);
         _wallShaderWindow = win;
         var scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         _wallPanelRoot = new StackPanel { Margin = new Thickness(18) };
@@ -139,15 +141,59 @@ public partial class MainWindow
         catch (Exception ex) { _logger?.Warn("[Wall] Camera list: " + ex.Message); }
     }
 
-    private static TextBlock WallText(string text, double size, Brush color, bool bold = false)
-        => new() { Text = text, FontSize = size, Foreground = color, TextWrapping = TextWrapping.Wrap,
-            FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal, Margin = new Thickness(0, 0, 0, 5) };
-
-    private static Button WallAction(string text, Action action)
+    /// <summary>Janela própria não herda o dicionário da MainWindow: copia os
+    /// brushes e os templates implícitos de ComboBox para manter a mesma
+    /// linguagem visual escura/minimalista do console.</summary>
+    private void ApplyWallWindowTheme(Window win)
     {
-        var b = new Button { Content = text, FontSize = 14, Padding = new Thickness(9, 5, 9, 5), Margin = new Thickness(0, 0, 6, 5),
-            Background = new SolidColorBrush(Color.FromRgb(49, 66, 82)), Foreground = Brushes.White,
-            BorderBrush = new SolidColorBrush(Color.FromRgb(102, 137, 161)), Cursor = System.Windows.Input.Cursors.Hand };
+        foreach (var key in new[] { "Bg", "Panel", "Raised", "Hairline", "Text", "Muted", "Faint", "Acc", "AccDim", "Green", "Mag", "Red", "Amber" })
+        {
+            if (TryFindResource(key) is Brush brush) win.Resources[key] = brush;
+        }
+        foreach (var t in new[] { typeof(ComboBox), typeof(ComboBoxItem) })
+        {
+            if (TryFindResource(t) is Style style) win.Resources[t] = style;
+        }
+    }
+
+    private Brush WallBrush(string key) => TryFindResource(key) as Brush ?? Brushes.White;
+
+    private static TextBlock WallText(string text, double size, Brush color, bool bold = false, double marginBottom = 5)
+        => new() { Text = text, FontSize = size, Foreground = color, TextWrapping = TextWrapping.Wrap,
+            FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal, Margin = new Thickness(0, 0, 0, marginBottom) };
+
+    private TextBlock WallSection(string text)
+        => new() { Text = text, FontSize = 14, FontWeight = FontWeights.SemiBold, Foreground = WallBrush("Text"), Margin = new Thickness(0, 4, 0, 4) };
+
+    private TextBlock WallFieldLabel(string text)
+        => new() { Text = text, FontSize = 12, Foreground = WallBrush("Faint"), Margin = new Thickness(0, 4, 0, 2) };
+
+    private Border WallChip(string name, string value, Brush accent)
+    {
+        var sp = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
+        sp.Children.Add(new TextBlock { Text = name, FontSize = 12, Foreground = WallBrush("Faint"), VerticalAlignment = VerticalAlignment.Center });
+        sp.Children.Add(new TextBlock { Text = value, FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = accent, Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
+        return new Border
+        {
+            Background = WallBrush("Raised"), BorderBrush = WallBrush("Hairline"), BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(3), Padding = new Thickness(9, 4, 9, 4), Margin = new Thickness(0, 0, 6, 6), Child = sp
+        };
+    }
+
+    private Button WallAction(string text, Action action, bool primary = false, bool danger = false, string? toolTip = null)
+    {
+        var b = new Button
+        {
+            Content = text, Style = (Style)FindResource(primary ? "SegBtnOn" : "SegBtn"),
+            FontSize = 13, Padding = new Thickness(10, 5, 10, 5), Margin = new Thickness(0, 0, 6, 6),
+            MinHeight = 30, Cursor = System.Windows.Input.Cursors.Hand, ToolTip = toolTip
+        };
+        if (danger)
+        {
+            b.Background = (Brush)FindResource("Raised");
+            b.Foreground = (Brush)FindResource("Red");
+            b.BorderBrush = (Brush)FindResource("Red");
+        }
         b.Click += (_, _) => action(); return b;
     }
 
@@ -155,20 +201,35 @@ public partial class MainWindow
     {
         if (_project == null) return;
         var wall = _project.Current.Wall;
+        var ready = WallBrush("Green");
+        var warn = WallBrush("Amber");
+        var err = WallBrush("Red");
+        var faint = WallBrush("Faint");
         foreach (var (i, label) in _wallSourceLabels)
         {
             var uri = i < wall.Sources.Count ? wall.Sources[i] : "";
-            label.Text = string.IsNullOrEmpty(uri) ? "Cena ativa do projeto"
-                : uri == WallSettings.EmptySource ? "Sem mídia"
-                : !wall.IsCellVisible(i) ? "Área desligada"
-                : _wallSources.TryGetValue(uri, out var lease) ? lease.Source.State switch
+            string text;
+            Brush color;
+            if (string.IsNullOrEmpty(uri))
+            { text = "Cena ativa do projeto"; color = faint; }
+            else if (uri == WallSettings.EmptySource)
+            { text = "Sem mídia"; color = faint; }
+            else if (!wall.IsCellVisible(i))
+            { text = "Área desligada"; color = faint; }
+            else if (_wallSources.TryGetValue(uri, out var lease))
+            {
+                switch (lease.Source.State)
                 {
-                    MediaSourceState.Ready => "Fonte pronta",
-                    MediaSourceState.Loading => "Abrindo fonte…",
-                    MediaSourceState.Faulted => "Falha na fonte · " + lease.Source.LastError,
-                    MediaSourceState.Missing => "Fonte indisponível",
-                    _ => "Fonte parada"
-                } : "Fonte aguardando ativação";
+                    case MediaSourceState.Ready: text = "Fonte pronta"; color = ready; break;
+                    case MediaSourceState.Loading: text = "Abrindo fonte…"; color = warn; break;
+                    case MediaSourceState.Faulted: text = "Falha na fonte · " + lease.Source.LastError; color = err; break;
+                    case MediaSourceState.Missing: text = "Fonte indisponível"; color = err; break;
+                    default: text = "Fonte parada"; color = warn; break;
+                }
+            }
+            else { text = "Fonte aguardando ativação"; color = warn; }
+            if (label.Text != text) label.Text = text;
+            if (!ReferenceEquals(label.Foreground, color)) label.Foreground = color;
         }
     }
 
@@ -178,12 +239,28 @@ public partial class MainWindow
         var root = _wallPanelRoot; root.Children.Clear(); _wallSourceLabels.Clear();
         var wall = _project.Current.Wall;
         var mosaic = wall.Enabled && wall.Quadrants;
-        root.Children.Add(WallText("Video Wall", 24, Brushes.White, true));
-        root.Children.Add(WallText("Escolha a saída do Windows e depois o conteúdo de cada área do splitter.", 14, Brushes.LightGray));
-        root.Children.Add(WallText($"Mosaico 2×2  ·  {(mosaic ? "ATIVO" : "DESLIGADO")}     |     Saída externa  ·  {(_programOutWindow != null ? "LIGADA" : "DESLIGADA")}", 14, Brushes.Gold, true));
-        root.Children.Add(WallText("Saída física do Windows", 15, Brushes.White, true));
+        var external = _programOutWindow != null;
+        var acc = WallBrush("Acc");
+        var text = WallBrush("Text");
+        var muted = WallBrush("Muted");
+        var faint = WallBrush("Faint");
+        var hairline = WallBrush("Hairline");
+        var raised = WallBrush("Raised");
+        var green = WallBrush("Green");
+
+        root.Children.Add(new TextBlock { Text = "// VIDEO WALL 2×2", FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = acc, Margin = new Thickness(0, 0, 0, 2) });
+        root.Children.Add(new TextBlock { Text = "Video Wall", FontSize = 24, FontWeight = FontWeights.SemiBold, Foreground = text, Margin = new Thickness(0, 0, 0, 2) });
+        root.Children.Add(WallText("Escolha a saída do Windows e depois o conteúdo de cada área do splitter.", 13, muted));
+
+        var chips = new WrapPanel { Margin = new Thickness(0, 6, 0, 4) };
+        chips.Children.Add(WallChip("Mosaico 2×2", mosaic ? "ATIVO" : "DESLIGADO", mosaic ? green : faint));
+        chips.Children.Add(WallChip("Saída externa", external ? "LIGADA" : "DESLIGADA", external ? green : faint));
+        root.Children.Add(chips);
+        root.Children.Add(new Border { Height = 1, Background = hairline, Margin = new Thickness(0, 8, 0, 12) });
+
+        root.Children.Add(WallSection("Saída física do Windows"));
         var screens = System.Windows.Forms.Screen.AllScreens;
-        var target = new ComboBox { FontSize = 14, MinHeight = 30, Foreground = Brushes.Black, Background = Brushes.White, Margin = new Thickness(0, 0, 0, 8) };
+        var target = new ComboBox { FontSize = 13, MinHeight = 32, Margin = new Thickness(0, 0, 0, 4), MaxDropDownHeight = 220 };
         target.Items.Add("Sem saída externa · somente prévia");
         for (var i = 0; i < screens.Length; i++)
             target.Items.Add($"{screens[i].DeviceName} · {screens[i].Bounds.Width}×{screens[i].Bounds.Height}{(screens[i].Primary ? " · principal" : "")}");
@@ -202,25 +279,28 @@ public partial class MainWindow
                 ApplyWallPresentation(mosaic, _wallTarget >= 0, _wallTarget);
         };
         root.Children.Add(target);
-        root.Children.Add(WallText("Escolher outra tela enquanto a saída está ligada move a saída para ela.", 12, Brushes.LightGray));
-        var actions = new WrapPanel { Margin = new Thickness(0, 4, 0, 5) };
+        root.Children.Add(WallText("Escolher outra tela enquanto a saída está ligada move a saída para ela.", 12, faint));
+
+        var actions = new WrapPanel { Margin = new Thickness(0, 8, 0, 4) };
         root.Children.Add(actions);
-        actions.Children.Add(WallAction(mosaic ? "Desativar 2×2" : "Ativar 2×2", () => ApplyWallPresentation(!mosaic, mosaic ? _programOutWindow != null : _wallTarget >= 0, _wallTarget)));
+        actions.Children.Add(WallAction(mosaic ? "Desativar 2×2" : "Ativar 2×2", () => ApplyWallPresentation(!mosaic, mosaic ? external : _wallTarget >= 0, _wallTarget), primary: !mosaic));
         actions.Children.Add(WallAction("Saída única", () => ApplyWallPresentation(false, _wallTarget >= 0, _wallTarget)));
-        actions.Children.Add(WallAction("Desligar saída externa", () => ApplyWallPresentation(mosaic, false, _wallTarget)));
+        actions.Children.Add(WallAction("Desligar saída externa", () => ApplyWallPresentation(mosaic, false, _wallTarget), danger: external));
         if (mosaic)
             actions.Children.Add(WallAction(_wallIdentify ? "Parar identificação" : "Identificar áreas", () =>
             {
                 _wallIdentify = !_wallIdentify;
                 if (_render != null) _render.WallIdentify = _wallIdentify;
                 RefreshUnifiedWallPanel();
-            }));
+            }, primary: _wallIdentify));
         if (mosaic && wall.SoloCell >= 0)
-            actions.Children.Add(WallAction("Sair do solo", () => { wall.SoloCell = -1; _project.MarkDirty("wall-solo"); RefreshUnifiedWallPanel(); }));
-        root.Children.Add(WallText("No splitter, use Identificar áreas para descobrir a posição de cada tela. Desmarcar uma área a deixa preta. Solo mostra somente aquela área.", 13, Brushes.LightGray));
+            actions.Children.Add(WallAction("Sair do solo", () => { wall.SoloCell = -1; _project.MarkDirty("wall-solo"); RefreshUnifiedWallPanel(); }, danger: true));
+        root.Children.Add(WallText("No splitter, use Identificar áreas para descobrir a posição de cada tela. Desligar uma área a deixa preta. Solo mostra somente aquela área.", 12, faint));
         if (!mosaic)
         {
-            root.Children.Add(WallText("Saída única envia a composição inteira à tela escolhida. Ative 2×2 para editar as quatro áreas.", 14, Brushes.White));
+            var callout = new Border { Background = raised, BorderBrush = hairline, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), Padding = new Thickness(12, 10, 12, 10), Margin = new Thickness(0, 10, 0, 0) };
+            callout.Child = WallText("Saída única envia a composição inteira à tela escolhida. Ative 2×2 para editar as quatro áreas.", 13, text, false, 0);
+            root.Children.Add(callout);
             return;
         }
         wall.Shaders ??= new(); wall.Sources ??= new(); wall.CellEnabled ??= new();
@@ -228,29 +308,42 @@ public partial class MainWindow
         while (wall.Sources.Count < 4) wall.Sources.Add("");
         while (wall.CellEnabled.Count < 4) wall.CellEnabled.Add(true);
         var positions = new[] { "Superior esquerda", "Superior direita", "Inferior esquerda", "Inferior direita" };
-        var grid = new Grid();
+        var grid = new Grid { Margin = new Thickness(0, 8, 0, 0) };
         grid.ColumnDefinitions.Add(new ColumnDefinition()); grid.ColumnDefinitions.Add(new ColumnDefinition());
         grid.RowDefinitions.Add(new RowDefinition()); grid.RowDefinitions.Add(new RowDefinition());
         root.Children.Add(grid);
         for (var i = 0; i < 4; i++)
         {
             var index = i;
-            var card = new Border { Background = new SolidColorBrush(Color.FromRgb(38, 45, 53)), CornerRadius = new CornerRadius(6), Padding = new Thickness(10), Margin = new Thickness(0, 0, 7, 7) };
+            var card = new Border { Background = raised, BorderBrush = hairline, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), Padding = new Thickness(12), Margin = new Thickness(0, 0, 8, 8) };
             Grid.SetColumn(card, i % 2); Grid.SetRow(card, i / 2); grid.Children.Add(card);
             var stack = new StackPanel(); card.Child = stack;
-            stack.Children.Add(WallText($"Tela {i + 1} · {positions[i]}", 15, Brushes.Gold, true));
-            var toggles = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
+
+            var head = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
+            var title = new TextBlock { Text = $"TELA {i + 1}", FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = acc, VerticalAlignment = VerticalAlignment.Center };
+            DockPanel.SetDock(title, Dock.Left);
+            head.Children.Add(title);
+            head.Children.Add(new TextBlock { Text = positions[i], FontSize = 12, Foreground = muted, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
+            stack.Children.Add(head);
+
+            var toggles = new WrapPanel { Margin = new Thickness(0, 0, 0, 4) };
             stack.Children.Add(toggles);
-            var enabled = new System.Windows.Controls.CheckBox { Content = "Ligada", IsChecked = wall.CellEnabled[i], Foreground = Brushes.White, FontSize = 14, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 5) };
-            enabled.Click += (_, _) => { wall.CellEnabled[index] = enabled.IsChecked == true; _project.MarkDirty("wall-cell-enabled"); RefreshUnifiedWallPanel(); };
-            toggles.Children.Add(enabled);
-            toggles.Children.Add(WallAction(wall.SoloCell == i ? "Sair do solo" : "Solo", () =>
+            var cellOn = wall.CellEnabled[i];
+            toggles.Children.Add(WallAction(cellOn ? "Ligada" : "Desligada", () =>
+            {
+                wall.CellEnabled[index] = !cellOn;
+                _project.MarkDirty("wall-cell-enabled");
+                RefreshUnifiedWallPanel();
+            }, primary: cellOn, toolTip: "Liga ou desliga esta área do mosaico"));
+            var soloOn = wall.SoloCell == i;
+            toggles.Children.Add(WallAction(soloOn ? "Sair do solo" : "Solo", () =>
             {
                 wall.SoloCell = wall.SoloCell == index ? -1 : index;
                 if (wall.SoloCell >= 0) wall.CellEnabled[index] = true;
                 _project.MarkDirty("wall-solo"); RefreshUnifiedWallPanel();
-            }));
-            stack.Children.Add(WallText("Fonte de vídeo", 13, Brushes.LightGray));
+            }, primary: soloOn, toolTip: "Mostra somente esta área na saída"));
+
+            stack.Children.Add(WallFieldLabel("Fonte de vídeo"));
             var sources = new List<(string Uri, string Label)> { ("", "Cena do projeto"), (WallSettings.EmptySource, "Sem mídia · só shader") };
             foreach (var camera in _wallCameras)
             {
@@ -260,7 +353,7 @@ public partial class MainWindow
             var source = wall.Sources[i] ?? "";
             if (!sources.Any(s => string.Equals(s.Uri, source, StringComparison.OrdinalIgnoreCase)))
                 sources.Add((source, source.StartsWith("webcam:", StringComparison.OrdinalIgnoreCase) ? "Câmera · " + source[7..] : System.IO.Path.GetFileName(source)));
-            var sc = new ComboBox { FontSize = 13, MinHeight = 28, Foreground = Brushes.Black, Background = Brushes.White, Margin = new Thickness(0, 0, 0, 5) };
+            var sc = new ComboBox { FontSize = 13, MinHeight = 30, Margin = new Thickness(0, 0, 0, 3), MaxDropDownHeight = 220 };
             foreach (var item in sources) sc.Items.Add(item.Label);
             sc.SelectedIndex = sources.FindIndex(s => string.Equals(s.Uri, source, StringComparison.OrdinalIgnoreCase));
             sc.SelectionChanged += (_, _) =>
@@ -271,20 +364,20 @@ public partial class MainWindow
                 _project.MarkDirty("wall-source"); RefreshUnifiedWallPanel();
             };
             stack.Children.Add(sc);
-            var status = WallText("", 12, Brushes.LightGray);
+            var status = new TextBlock { Text = "", FontSize = 12, Foreground = faint, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6) };
             _wallSourceLabels[index] = status; stack.Children.Add(status);
             stack.Children.Add(WallAction("Escolher vídeo ou imagem…", () =>
             {
                 var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "Vídeo e imagem|*.mp4;*.mov;*.mkv;*.avi;*.webm;*.wmv;*.m4v;*.png;*.jpg;*.jpeg;*.bmp|Todos os arquivos|*.*" };
                 if (dialog.ShowDialog(_wallShaderWindow) != true) return;
                 wall.Sources[index] = ProjectStore.ToPortableMediaPath(dialog.FileName); _project.MarkDirty("wall-source"); RefreshUnifiedWallPanel();
-            }));
-            stack.Children.Add(WallText("Shader", 13, Brushes.LightGray));
+            }, toolTip: "Seleciona um arquivo de vídeo ou imagem para esta área"));
+            stack.Children.Add(WallFieldLabel("Shader"));
             var shaders = new List<(string File, string Label)> { ("", "Herdar shader global"), (WallSettings.NoShader, "Sem shader") };
             if (_shader != null) shaders.AddRange(_shader.Entries.Select(e => (e.FileName, e.FileName)));
             var shader = wall.Shaders[i] ?? "";
             if (!shaders.Any(s => string.Equals(s.File, shader, StringComparison.OrdinalIgnoreCase))) shaders.Add((shader, "Ausente · " + shader));
-            var sh = new ComboBox { FontSize = 13, MinHeight = 28, Foreground = Brushes.Black, Background = Brushes.White };
+            var sh = new ComboBox { FontSize = 13, MinHeight = 30, Margin = new Thickness(0, 0, 0, 3), MaxDropDownHeight = 220 };
             foreach (var item in shaders) sh.Items.Add(item.Label);
             sh.SelectedIndex = shaders.FindIndex(s => string.Equals(s.File, shader, StringComparison.OrdinalIgnoreCase));
             sh.SelectionChanged += (_, _) =>
@@ -298,10 +391,10 @@ public partial class MainWindow
                 {
                     var selectedIndex = shaders.FindIndex(s => string.Equals(s.File, file, StringComparison.OrdinalIgnoreCase));
                     if (selectedIndex >= 0) sh.SelectedIndex = selectedIndex;
-                })));
+                }), toolTip: "Abre a biblioteca visual de shaders"));
             stack.Children.Add(WallCalibrationEditor(wall, index));
         }
         UpdateWallSourceLabels();
-        root.Children.Add(WallText("Para ver a câmera HD sem cobertura, escolha Sem shader. Shaders que usam vídeo podem combinar a câmera com o efeito. Câmera e Kinect podem disputar o mesmo USB.", 12, Brushes.LightGray));
+        root.Children.Add(WallText("Para ver a câmera HD sem cobertura, escolha Sem shader. Shaders que usam vídeo podem combinar a câmera com o efeito. Câmera e Kinect podem disputar o mesmo USB.", 12, faint));
     }
 }

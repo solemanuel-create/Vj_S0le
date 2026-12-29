@@ -470,7 +470,6 @@ public partial class MainWindow
             _panicActive = false;
             if (_render != null) _render.Blackout = false;
             PanicBtn.Background = (Brush)FindResource("Panel");
-            if (DeckPanicBtn != null) DeckPanicBtn.Style = (Style)FindResource("SegBtn");
             StatusText.Text = "Status: PANIC reconhecido — saída de volta (FX seguem desligados; G/S religam)";
             return;
         }
@@ -488,7 +487,6 @@ public partial class MainWindow
         if (AdvancedOutputOverlay.Visibility == Visibility.Visible) CloseAdvancedOutputOverlay();
         _panicActive = true;
         PanicBtn.Background = (Brush)FindResource("Red");
-        if (DeckPanicBtn != null) DeckPanicBtn.Style = (Style)FindResource("SegBtnOn");
         _project?.MarkDirty("panic");
         StatusText.Text = "Status: PANIC — saída preta + FX desligados (clique de novo: imagem volta, FX seguem off)";
         _logger?.Warn("[PANIC] blackout on, shader/generative/piano off, cinema paused, test card cleared, editors closed");

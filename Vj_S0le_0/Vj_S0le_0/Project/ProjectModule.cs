@@ -35,6 +35,12 @@ public sealed class ProjectModule : IModule
     public DateTimeOffset? LastAutosaveAt { get; private set; }
     public bool IsDirty => _dirty;
 
+    // Monotonic mutation counter: lets the UI cache the SHA-256 fingerprint
+    // (full JSON serialize + hash) instead of recomputing it every tick.
+    private long _revision;
+    public long Revision => Interlocked.Read(ref _revision);
+    private void BumpRevision() => Interlocked.Increment(ref _revision);
+
     public ProjectModule(
         ILogger logger,
         string? projectPath = null,
@@ -61,6 +67,7 @@ public sealed class ProjectModule : IModule
             if (!string.IsNullOrWhiteSpace(dir)) Directory.CreateDirectory(dir);
 
             Current = _store.LoadOrCreate(startPath, CreateDefault);
+            BumpRevision();
             _projectPath = startPath;
             _dirty = false;
             LastSavedAt = DateTimeOffset.UtcNow;
@@ -199,6 +206,7 @@ public sealed class ProjectModule : IModule
         _dirty = true;
         _lastChange = DateTimeOffset.UtcNow;
         Current.ModifiedAt = _lastChange;
+        BumpRevision();
         _logger.Debug($"[Project] Dirty: {reason}");
     }
 
@@ -228,6 +236,7 @@ public sealed class ProjectModule : IModule
     public void OpenFrom(string path)
     {
         Current = _store.Load(path);
+        BumpRevision();
         _projectPath = path;
         _dirty = false;
         LastSavedAt = DateTimeOffset.UtcNow;
@@ -242,6 +251,7 @@ public sealed class ProjectModule : IModule
     public void NewProject(string reason = "new")
     {
         Current = CreateDefault();
+        BumpRevision();
         _dirty = true;
         _lastChange = DateTimeOffset.UtcNow;
         LastSavedAt = null;
@@ -272,6 +282,7 @@ public sealed class ProjectModule : IModule
     public void Replace(ProjectDocument doc, string reason = "replace")
     {
         Current = doc;
+        BumpRevision();
         _lastChange = DateTimeOffset.UtcNow;
         _dirty = true;
         _logger.Info($"[Project] Replace: {reason} fingerprint={Current.Fingerprint()}");
@@ -280,6 +291,7 @@ public sealed class ProjectModule : IModule
     public void Reload()
     {
         Current = _store.Load(_projectPath);
+        BumpRevision();
         _dirty = false;
         LastSavedAt = DateTimeOffset.UtcNow;
         _logger.Info($"[Project] Reloaded from disk fingerprint={Current.Fingerprint()}");

@@ -12,8 +12,12 @@ public partial class MainWindow
 {
     private Expander WallCalibrationEditor(WallSettings wall, int index)
     {
-        var editor = new Expander { Header = "Calibrar projeção", Foreground = Brushes.White,
-            Margin = new Thickness(0, 8, 0, 0) };
+        var editor = new Expander
+        {
+            Header = "Calibrar projeção", Foreground = WallBrush("Text"),
+            BorderBrush = WallBrush("Hairline"), BorderThickness = new Thickness(0, 1, 0, 0),
+            Background = Brushes.Transparent, Padding = new Thickness(0, 6, 0, 0), Margin = new Thickness(0, 10, 0, 0)
+        };
         void Save(WallCalibration value)
         {
             wall.Calibrations ??= new();
@@ -25,15 +29,20 @@ public partial class MainWindow
         {
             var state = wall.Calibrations != null && index < wall.Calibrations.Count
                 ? wall.Calibrations[index]?.Normalize() ?? new WallCalibration() : new WallCalibration();
-            var panel = new StackPanel();
+            var panel = new StackPanel { Margin = new Thickness(0, 4, 0, 0) };
             editor.Content = panel;
-            panel.Children.Add(WallText("Ajuste os cantos e a suavização das bordas desta área.", 12, Brushes.LightGray));
+            panel.Children.Add(WallText("Ajuste os cantos e a suavização das bordas desta área.", 12, WallBrush("Faint")));
             var syncing = false;
             void SliderRow(string label, double min, double max, double value,
                 Func<double, WallCalibration> change, Func<WallCalibration, double> read)
             {
-                var title = WallText($"{label} · {value:P0}", 12, Brushes.White);
-                var slider = new Slider { Minimum = min, Maximum = max, Value = value, TickFrequency = .01 };
+                var title = WallText($"{label} · {value:P0}", 12, WallBrush("Muted"), false, 2);
+                var slider = new Slider
+                {
+                    Style = (Style)FindResource("ThinSlider"),
+                    Minimum = min, Maximum = max, Value = value, TickFrequency = .01,
+                    Margin = new Thickness(0, 0, 0, 6)
+                };
                 panel.Children.Add(title); panel.Children.Add(slider);
                 slider.ValueChanged += (_, _) =>
                 {
@@ -69,7 +78,7 @@ public partial class MainWindow
                 SliderRow(edges[n] + " · transição", 0, .45, Fade(state, n),
                     v => state.WithFade(n, v), c => Fade(c, n));
             }
-            panel.Children.Add(WallText("Recorte da imagem · ajuste para alinhar áreas sobrepostas.", 12, Brushes.LightGray));
+            panel.Children.Add(WallText("Recorte da imagem · ajuste para alinhar áreas sobrepostas.", 12, WallBrush("Faint")));
             static double Crop(WallCalibration c, int n) => n switch
                 { 0 => c.CropLeft, 1 => c.CropRight, 2 => c.CropTop, _ => c.CropBottom };
             for (var i = 0; i < 4; i++)
@@ -78,7 +87,7 @@ public partial class MainWindow
                 SliderRow(edges[n] + " · recorte", 0, .45, Crop(state, n),
                     v => state.WithCrop(n, v), c => Crop(c, n));
             }
-            var reset = WallAction("Restaurar calibração", () => { Save(new()); Build(); });
+            var reset = WallAction("Restaurar calibração", () => { Save(new()); Build(); }, toolTip: "Volta cantos, bordas e recortes desta área ao padrão");
             panel.Children.Add(reset);
         }
         editor.Expanded += (_, _) => { if (editor.Content == null) Build(); };

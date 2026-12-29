@@ -115,7 +115,7 @@ public partial class MainWindow
             RefreshAudioPanel();
             TryLoadDefaultMedia();
             StartRenderLoop();
-            _uiTimer.Tick += (_, _) => RefreshConsoleUi();
+            _uiTimer.Tick += (_, _) => OnUiTimerTick();
             _uiTimer.Start();
             UpdateRecordUi();
         }

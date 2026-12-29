@@ -184,9 +184,7 @@ public partial class MainWindow
             if (CinemaSpeedText != null) CinemaSpeedText.Text = $"{(c.Settings.Speed <= 0 ? 1.0 : c.Settings.Speed):0.##}x";
             _uiSync = false;
         }
-        var playing = c.Playing;
-        CinemaPlayGlyph.Text = playing ? "❚❚" : "▶";
-        CinemaPlayBtn.ToolTip = playing ? "Pause [C]" : "Play [C]";
+        RefreshCinemaGlyph();
         var on = (Style)FindResource("SegBtnOn");
         var off = (Style)FindResource("SegBtn");
         CueActSceneBtn.Style = _cueAction == "scene.switch" ? on : off;
@@ -194,6 +192,17 @@ public partial class MainWindow
         CueActGenBtn.Style = _cueAction == "generative.mode" ? on : off;
         SyncSelectedCueEditor();
         RefreshCinemaTimeline();
+    }
+
+    /// <summary>Top-bar play/pause state — updated even when the timeline
+    /// pane is hidden (the timer skips the heavy timeline refresh then).</summary>
+    private void RefreshCinemaGlyph()
+    {
+        var c = _cinema;
+        if (c == null || CinemaPlayGlyph == null || CinemaPlayBtn == null) return;
+        var playing = c.Playing;
+        CinemaPlayGlyph.Text = playing ? "❚❚" : "▶";
+        CinemaPlayBtn.ToolTip = playing ? "Pause [C]" : "Play [C]";
     }
 
     private void SyncSelectedCueEditor()

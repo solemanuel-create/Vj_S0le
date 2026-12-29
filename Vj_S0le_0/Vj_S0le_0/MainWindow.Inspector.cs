@@ -34,6 +34,7 @@ public partial class MainWindow
 
     private void ShowInspectorTab(string tab)
     {
+        var changed = !string.Equals(_activeInspectorTab, tab, StringComparison.Ordinal);
         _activeInspectorTab = tab;
         var visible = new Dictionary<string, bool>
         {
@@ -77,6 +78,11 @@ public partial class MainWindow
             _inspectorTabMapping = tab;
         else
             _inspectorTabLive = tab;
+
+        // O timer só atualiza a aba visível (e nada em tela cheia); ao abrir
+        // uma aba diferente sincronizamos na hora — sem esperar o próximo tick.
+        if (changed && !_refreshingConsoleUi)
+            RefreshConsoleUi();
     }
 
     /// <summary>Troca LIVE/MAP: o inspector volta para a aba usada naquele
@@ -194,17 +200,40 @@ public partial class MainWindow
         UpdateProjectFingerprint();
     }
 
+    // Fingerprint cache: Fingerprint() serializa o documento inteiro em JSON +
+    // SHA-256. Recalcular a cada tick de 500 ms era puro desperdício de CPU na
+    // thread de UI; o hash só muda quando o ProjectModule registra mutação.
+    private ProjectDocument? _fpDoc;
+    private long _fpRevision = -1;
+    private bool _fpDirty;
+    private string _fpHash = "--";
+
     /// <summary>Footer chip: fingerprint (12 hex) + "*" while there are unsaved changes.</summary>
     private void UpdateProjectFingerprint()
     {
         if (ProjectFpText == null) return;
-        if (_project?.Current == null)
+        var doc = _project?.Current;
+        if (doc == null)
         {
+            _fpDoc = null;
+            _fpRevision = -1;
             ProjectFpText.Text = "fp --";
             return;
         }
-        ProjectFpText.Text = $"fp {_project.Current.Fingerprint()}{(_project.IsDirty ? "*" : "")}";
-        ProjectFpText.ToolTip = _project.IsDirty
+        var rev = _project!.Revision;
+        var dirty = _project.IsDirty;
+        var refreshHash = !ReferenceEquals(doc, _fpDoc) || rev != _fpRevision;
+        var refreshChip = refreshHash || dirty != _fpDirty;
+        if (refreshHash)
+        {
+            _fpDoc = doc;
+            _fpRevision = rev;
+            _fpHash = doc.Fingerprint();
+        }
+        _fpDirty = dirty;
+        if (!refreshChip) return;
+        ProjectFpText.Text = $"fp {_fpHash}{(dirty ? "*" : "")}";
+        ProjectFpText.ToolTip = dirty
             ? "Estado atual (nao salvo). O * some depois de Salvar."
             : "Impressao digital do estado salvo. Igual antes e depois de Abrir = roundtrip identico.";
     }

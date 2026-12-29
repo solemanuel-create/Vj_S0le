@@ -205,8 +205,10 @@ public partial class MainWindow
                 _wallPanelSig = "";
             };
             group.Children.Add(combo);
-            var preview = new System.Windows.Controls.Button { Content = "Miniaturas…", FontSize = 13,
-                Padding = new Thickness(7, 4, 7, 4), Margin = new Thickness(0, 4, 0, 0) };
+            var preview = new System.Windows.Controls.Button { Content = "Miniaturas…",
+                Style = (Style)FindResource("SegBtn"), FontSize = 12,
+                Padding = new Thickness(8, 3, 8, 3), Margin = new Thickness(0, 4, 0, 0),
+                HorizontalAlignment = System.Windows.HorizontalAlignment.Left };
             preview.Click += (_, _) => OpenShaderBrowser($"Tela {index + 1}",
                 choices[combo.SelectedIndex >= 0 ? combo.SelectedIndex : 0].File, file =>
                 {
@@ -298,34 +300,82 @@ public partial class MainWindow
         return _output?.WallCells?.Count ?? 0;
     }
 
-    private void RefreshConsoleUi()
-    {
-        RefreshKinectSourceStatus();
-        UpdateChromeVisibility();
-        RefreshWorkspaceMode();
-        if (_project?.Current != null)
-            ProjectNameText.Text = _project.Current.Name;
+    private bool _refreshingConsoleUi;
 
-        UpdateProjectFingerprint();
-        UpdateRecordUi();
-        RefreshSceneList();
-        RefreshLayers();
-        RefreshLayerMatrix();
-        RefreshMappingContext();
-        RefreshWallPanel();
-        RefreshProgramOutPanel();
-        RefreshTransport();
-        RefreshGenerativePanel();
-        RefreshCinemaPanel();
-        RefreshAudioPanel();
-        RefreshSchedulerPanel();
-        RefreshLightingPanel();
-        RefreshOscPanel();
-        RefreshTopReadouts();
-        RefreshDualMonitors();
-        SyncChromeBounds();
-        SyncOutputTransformUi();
-        RefreshGoLiveBtn();
+    /// <summary>Callback do OutputModule quando o modo tela cheia muda.
+    /// Em tela cheia o chrome some e o timer para de re-renderizar painéis;
+    /// ao voltar, sincroniza a UI na hora (sem flicker de 500 ms defasado).</summary>
+    private void OnOutputChromeChanged()
+    {
+        UpdateChromeVisibility();
+        if (_initialized && _output?.IsFullscreen != true)
+        {
+            _wallPanelSig = "";
+            _programOutScreenSig = "";
+            RefreshConsoleUi();
+        }
+    }
+
+    /// <summary>Timer de 500 ms: em tela cheia do console (chrome oculto) não
+    /// há painel na tela — pular o refresh libera a thread de UI para o
+    /// render/present da saída. Ao sair, OnOutputChromeChanged() sincroniza.</summary>
+    private void OnUiTimerTick()
+    {
+        if (_output?.IsFullscreen == true) return;
+        RefreshConsoleUi(timerTick: true);
+    }
+
+    private void RefreshConsoleUi(bool timerTick = false)
+    {
+        if (_refreshingConsoleUi) return;
+        _refreshingConsoleUi = true;
+        try
+        {
+            // No tick periódico só atualiza o que está visível: aba ativa do
+            // inspetor e o pane do strip inferior (Efeitos ou Linha do tempo).
+            // Chamadas explícitas (troca de aba, projeto, handlers) passam
+            // timerTick=false e atualizam tudo — inclusive auto-expand.
+            var tab = _activeInspectorTab;
+            var effectsVisible = GlobalEffectsPane?.Visibility != Visibility.Collapsed;
+            var timelineVisible = TimelinePane?.Visibility != Visibility.Collapsed;
+
+            if (!timerTick || tab == "fontes") RefreshKinectSourceStatus();
+            UpdateChromeVisibility();
+            RefreshWorkspaceMode();
+            if (_project?.Current != null)
+                ProjectNameText.Text = _project.Current.Name;
+
+            UpdateProjectFingerprint();
+            UpdateRecordUi();
+            RefreshSceneList();
+            RefreshLayers();
+            if (!timerTick || tab == "mapa")
+            {
+                RefreshLayerMatrix();
+                RefreshMappingContext();
+            }
+            if (!timerTick || tab == "saida")
+            {
+                RefreshWallPanel();
+                RefreshProgramOutPanel();
+                SyncOutputTransformUi();
+            }
+            RefreshTransport();
+            if (!timerTick || effectsVisible) RefreshGenerativePanel();
+            if (!timerTick || timelineVisible) RefreshCinemaPanel();
+            else RefreshCinemaGlyph();
+            RefreshAudioPanel();
+            if (!timerTick || tab == "sistema")
+            {
+                RefreshSchedulerPanel();
+                RefreshOscPanel();
+            }
+            if (!timerTick || tab == "luz") RefreshLightingPanel();
+            RefreshTopReadouts();
+            SyncChromeBounds();
+            RefreshGoLiveBtn();
+        }
+        finally { _refreshingConsoleUi = false; }
     }
 
 

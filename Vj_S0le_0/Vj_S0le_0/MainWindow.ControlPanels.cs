@@ -11,5 +11,8 @@ public partial class MainWindow
         TimelinePane.Visibility = timeline ? Visibility.Visible : Visibility.Collapsed;
         EffectsControlsTab.Style = (Style)FindResource(timeline ? "SegBtn" : "SegBtnOn");
         TimelineControlsTab.Style = (Style)FindResource(timeline ? "SegBtnOn" : "SegBtn");
+        // O timer só repinta o pane visível; ao alternar, sincroniza na hora.
+        if (timeline) RefreshCinemaPanel();
+        else RefreshGenerativePanel();
     }
 }

@@ -67,6 +67,8 @@ public partial class MainWindow
         RefreshConsoleUi();
     }
 
+    private string _mappingContextSig = "";
+
     private void RefreshMappingContext()
     {
         if (_project == null || _scenes == null) return;
@@ -75,6 +77,7 @@ public partial class MainWindow
         var scene = sceneIndex >= 0 && sceneIndex < scenes.Count ? scenes[sceneIndex] : null;
         if (scene == null)
         {
+            _mappingContextSig = "";
             MappingSelectionText.Text = "Layer -- · Surface -- · Slice --";
             SurfaceSelectionPanel.Children.Clear();
             ScreenSelectionPanel.Children.Clear();
@@ -93,7 +96,34 @@ public partial class MainWindow
         var resolvedLayers = _scenes.EditingLayers;
         if (resolvedLayers.Count == 0) _selectedLayerIndex = 0;
         else _selectedLayerIndex = Math.Clamp(_selectedLayerIndex, 0, resolvedLayers.Count - 1);
-        RestorePersistedMappingRoute(resolvedLayers.ElementAtOrDefault(_selectedLayerIndex)?.Data);
+        var selectedLayer = resolvedLayers.ElementAtOrDefault(_selectedLayerIndex);
+        RestorePersistedMappingRoute(selectedLayer?.Data);
+
+        var layerName = selectedLayer?.Data?.Name ?? "--";
+        var surfaceName = _mapping?.Surfaces.ElementAtOrDefault(_mapping.SelectedIndex)?.Name ?? "--";
+        var sliceName = _advancedOutput?.SelectedSlice?.Name ?? "--";
+        var noSurfaces = _mapping == null || _mapping.Surfaces.Count == 0;
+        // Os três seletores (buttons) só mudam com a lista/seleção — o timer
+        // chamava Clear()+new Button() a cada 500 ms sem necessidade. O
+        // resto (texto/rota/inspector) segue sempre sincronizado.
+        var ao = _advancedOutput;
+        var surfaceSig = _mapping == null
+            ? "-"
+            : string.Join(",", _mapping.Surfaces.Select(s => s.Id + ":" + s.Name)) + "#" + _mapping.SelectedIndex;
+        var screenSig = ao == null
+            ? "-"
+            : string.Join(",", ao.Settings.Screens.Select(s => s.Name + ":" + s.Width + "x" + s.Height + ":" + s.Slices.Count)) + "#" + ao.SelectedScreenIndex;
+        var sliceSig = ao?.SelectedScreen?.Slices == null
+            ? "-"
+            : string.Join(",", ao.SelectedScreen.Slices.Select(s => s.Id + ":" + s.Name)) + "#" + ao.SelectedSliceIndex;
+        var sig = $"{sceneIndex}|{_selectedLayerIndex}|{selectedLayer?.Data?.Id}|{layerName}|{surfaceName}|{sliceName}|{noSurfaces}|{surfaceSig}|{screenSig}|{sliceSig}";
+        if (sig == _mappingContextSig)
+        {
+            RefreshMappingRoute();
+            RefreshMappingInspector();
+            return;
+        }
+        _mappingContextSig = sig;
 
         SurfaceSelectionPanel.Children.Clear();
         if (_mapping != null && _mapping.Surfaces.Count > 0)
@@ -191,13 +221,6 @@ public partial class MainWindow
             });
         }
 
-        var editLayers = _scenes?.EditingLayers;
-        var layerName = editLayers is { Count: > 0 }
-            ? (editLayers[_selectedLayerIndex].Data?.Name ?? "--")
-            : "--";
-        var surfaceName = _mapping?.Surfaces.ElementAtOrDefault(_mapping.SelectedIndex)?.Name ?? "--";
-        var sliceName = _advancedOutput?.SelectedSlice?.Name ?? "--";
-        var noSurfaces = _mapping == null || _mapping.Surfaces.Count == 0;
         MappingSelectionText.Text = $"L{_selectedLayerIndex + 1:D2} {layerName} · {surfaceName} · {sliceName}" +
             (noSurfaces ? "  ·  sem surfaces — M para mapear" : "");
         RefreshMappingRoute();
