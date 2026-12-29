@@ -2,6 +2,16 @@
 
 Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 
+## 2026-12-29 — Modo "G" `precolombian`: Poporo Quimbaya psicodélico fractal
+
+- [x] **Herói SDF do poporo Quimbaya (O00015, Museo del Oro):** base vazada, cabaça, gargalo, lábio, coroa de 4 esferas + nub, smooth-min (`smink`), ouro polido por difusa/especular do gradiente numérico; base vazada vira filigrana de anéis.
+- [x] **Fractalização psicodélica em 3 camadas:** KIFS 2D de 3 dobras → veios de filigrana; zoom Droste (até 5 níveis, só contorno/estela, ângulo áureo + `u_seed`); mandala de fundo por `kaleido(p, u_symmetry)` + anéis de poporos-eco em órbita (2º anel com `u_symmetry >= 1.5`).
+- [x] **Todos os parâmetros e sinais:** `u_detail/u_color/u_react/u_symmetry/u_scale/u_speed/u_seed/u_trail/u_alpha`; LOW/MID/HIGH + `_n`, `u_bands[12]` (12 nervuras = equalizador no corpo), `u_beat`/`u_beat_phase` (sweep vertical), `u_onset`, `u_bpm`, `u_pitch_hz`/`u_pitch_conf`, `u_audio_centroid`, `u_audio_level/rms/peak`; Kinect (presença move o centro do Droste, motion no warp, peak no glow), tracking (`u_tracking_*`), sinais (`u_sig_*`, `u_sig_zone[6]` = 6 faixas do corpo).
+- [x] **Vídeo como "alma da cabaça":** `u_cam_on && u_video_on` injeta o frame vivo (HD User Facing/EOS/NDI/Kinect) dentro do preenchimento; `u_depth_on` via `applyInputReactivity` (contrato preservado).
+- [x] **Nomes/aliases:** catálogo "Poporo Quimbaya" / descrição; `PlaybackPanels` "Poporo Quimbaya"; aliases antigos continuam válidos; modo/chave `precolombian` preservados.
+- [x] **Testes e verificação:** novo `PoporoGenerativeTests` (28); suíte **506/506**, Debug/Release 0/0; `--smoke-generative` `compile ok mode=precolombian` (probe `avg=23,0:nonblack=17%:lit=384/2304`; `fail` geral só pelo `pointcloud` sem câmera, pré-existente); Release `--program-out --out-screen=1` 55 s: `gap_max=40–46 ms`, `frames 457–462/10s`, `gen-fx=1,0–1,1 ms`; baseline sem generativo mesma janela: `fps_avg 14,99` vs `15,05` (teto ~15 fps do ambiente, não do poporo).
+- [ ] **Pendente:** validação visual do artista na TV; sonda física `gdiwatch`/`dupprobe`; primeiro compile a frio ~3,1–5,9 s (a quente ~96 ms) — hitch único ao selecionar o modo; investigar à parte o teto de ~15 fps dos passes comuns neste ambiente.
+
 ## 2026-12-29 — `depth-fog.fs` → `audio-spectrum.fs`: analisador de espectro RTA de 32 bandas
 
 - [x] **Arquivo renomeado com alias de migração:** `depth-fog.fs` → `audio-spectrum.fs`; `ShaderModule.ResolveFileName`/`FindByFile` (CLI, wall, layer FX) e `ProjectStore.MigrateShaderFileAliases` (`shader.file`, `wall.shaders`, layer effects de cenas no load).

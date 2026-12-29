@@ -45,7 +45,7 @@ public partial class MainWindow
     private static string EffectDisplayName(string mode) => mode switch
     {
         "noise" => "Ruído", "geometry" => "Geometria", "particles" => "Partículas",
-        "feedback" => "Feedback", "precolombian" => "Rã Andina", "rotoscope" => "Rotoscopia",
+        "feedback" => "Feedback", "precolombian" => "Poporo Quimbaya", "rotoscope" => "Rotoscopia",
         "signals" => "Sinais", "acid" => "Ácido", "pointcloud" => "Nuvem procedural", _ => mode
     };
 

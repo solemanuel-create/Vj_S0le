@@ -747,191 +747,308 @@ void main(){
   gl_FragColor.rgb = applyInputReactivity(gl_FragColor.rgb, gl_FragCoord.xy / u_resolution);
 }";
 
-    // RÃ PRÉ-COLUMBIANA (2026-12-23, [IA-devin]) — hero = sapo botânico
-    // Moche (550-800 d.C.): olhos esbugalados, boca larga estriada, pintas,
-    // coxa dobrada com bandas e crista dorsal em degraus andinos. A cruz
-    // CHAKANA fica ATRÁS da silhueta e se dissolve nela por erosão fbm +
-    // oclusão — equilíbrio/elegância em vez de sobreposição. Paleta slip
-    // enriquecida (creme/terracota/ocre/turquesa + jade). Reatividade:
-    // respiração no corpo (MID+beat+kinect), olhos no HI, bandas da boca
-    // no LOW, dissolução da chakana segue LOW+movimento.
-    // Referências: British Museum Am1920,0212.3 (botanical frog), Met 316720,
-    // McClelland "The Moche Botanical Frog" (AI 10:30-42).
+    // POPORO QUIMBAYA (2026-12-29, [IA-devin]) — hero = poporo da cultura
+    // Quimbaya (Cauca Medio, 200 a.C.-1000 d.C.): peca O00015 do Museo del
+    // Oro (tumbaga, cera perdida com nucleo, 777,7 g, 23,5 cm de altura),
+    // primeira peca adquirida pelo museu (1939). Silhueta modelada a partir
+    // da foto oficial da peca: base cilindrica em filigrana vazada (aneis/
+    // espirais), barriga globular da cabaca (Cucurbita lagenaria), tranca
+    // no ombro, pescoco longo e esguio, labio alargado, coroa com quatro
+    // esferas (duas frontais + duas superiores) e botao central.
+    // TECNICA: SDF 2D em smin (iq) -> normal 2D para ouro polido (difusa +
+    // especular); domain warping (iq) no contorno; filigrana fractal da
+    // superficie por KIFS fold (abs + rot + escala); zoom Droste (poporo
+    // dentro do poporo) em contornos por nivel; ecos orbitando o hero em
+    // anel (kaleido + espelho em x); mandala de aneis/raios no fundo.
+    // PSICODELICO: paleta cos (pal) em volta do ouro, iridescencia nas 4
+    // esferas, cor deslocada por u_color/LOW/pitch/centroide.
+    // Reatividade — contrato do projeto (LOW=cor/fundacao, MID=movimento,
+    // HI=brilho/detalhe) + beat/onset + Kinect + tracking + sinais:
+    //   LOW: warp, cor, mandala, aura; MID: tempo (velocidade), rotacao do
+    //   KIFS, zoom/helice do Droste, spin dos ecos, tranca ondula; HI:
+    //   veias, brilho do contorno/aro, iridescencia das esferas, halo dos
+    //   ecos; beat: respiracao/pulso do hero + varredura vertical com a
+    //   fase do compasso (u_beat_phase) + glow; onset: pulso da varredura;
+    //   u_bands[12]: 12 faixas de equalizador ao longo do vaso; u_sig_zone[6]:
+    //   6 zonas verticais coloridas; u_sig_*: mandala/nevoa/velocidade dos
+    //   ecos; Kinect/tracking: centro do corpo desloca o foco do Droste,
+    //   maos/energia aceleram respiracao e brilho; u_trail: peso dos ecos e
+    //   linhas; u_pitch_hz/conf + u_audio_centroid: warp/cor; u_bpm: ritmo
+    //   da mandala/spin; u_seed/u_scale/u_symmetry/u_speed/u_detail/
+    //   u_color/u_react/u_alpha: todos ativos.
+    // VIDEO: a camera ao vivo (u_video/u_cam_on) e' a "alma da cabaca" —
+    // mistura dentro da silhueta (fill), mais forte com HI; profundidade
+    // Kinect (u_depth/u_depth_on) e aura corporal entram em
+    // applyInputReactivity no fim (contrato de todos os modos G).
+    // Referencias: enciclopedia.banrepcultural.org/Poporo_Quimbaya;
+    // es.wikipedia.org/wiki/Poporo_quimbaya; iquilezles.org/articles/warp/;
+    // iquilezles.org/articles/distfunctions/; thebookofshaders.com/13/.
     private const string PrecolombianSource = @"#version 120
 " + CommonUniforms + @"
-float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
-float noise(vec2 p){ vec2 i=floor(p); vec2 f=fract(p); vec2 u=f*f*(3.0-2.0*f);
-  return mix(mix(hash(i),hash(i+vec2(1,0)),u.x), mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),u.x), u.y); }
-float fbm(vec2 p){ float v=0.0; float a=0.5; for(int i=0;i<5;i++){ v+=a*noise(p); p=p*2.03+vec2(17.3,9.1); a*=0.55; } return v; }
-float sdBox(vec2 p, vec2 b){ vec2 d=abs(p)-b; return length(max(d,0.0))+min(max(d.x,d.y),0.0); }
-float sdEllipse(vec2 p, vec2 r){ vec2 k=p/r; return (length(k)-1.0)*min(r.x,r.y); }
-float smin(float a, float b, float k){ float h=clamp(0.5+0.5*(b-a)/k,0.0,1.0); return mix(b,a,h)-k*h*(1.0-h); }
-vec3 andean(float i){
-  vec3 ink=vec3(0.045,0.038,0.030); vec3 cream=vec3(0.93,0.86,0.66); vec3 terra=vec3(0.58,0.20,0.08);
-  vec3 red=vec3(0.46,0.08,0.05); vec3 ochre=vec3(0.82,0.56,0.18); vec3 turq=vec3(0.12,0.48,0.52); vec3 maya=vec3(0.09,0.28,0.56);
-  float x = fract(i + u_color*0.25);
-  vec3 col = mix(ink, red, smoothstep(0.0,0.18,x));
-  col = mix(col, terra, smoothstep(0.18,0.38,x));
-  col = mix(col, ochre, smoothstep(0.38,0.58,x));
-  col = mix(col, cream, smoothstep(0.58,0.74,x));
-  col = mix(col, turq,  smoothstep(0.74,0.88,x));
-  col = mix(col, maya,  smoothstep(0.88,1.00,x));
-  return col;
-}
-float chakana(vec2 p){
-  vec2 a=abs(p); float armLen=0.92; float s=armLen/3.0;
-  float wV = a.y < armLen ? 0.38 - 0.11*floor(clamp(a.y/s,0.0,2.999)) : 0.0;
-  float m=(0.38-a.y)/0.11; float wHinv = a.y < 0.38 ? s*clamp(ceil(m),1.0,3.0) : 0.0;
-  float xEdge=max(wV,wHinv); float inSpan=step(a.y,armLen);
-  float side=abs(a.x-xEdge)*inSpan; float tread=10.0;
-  tread=min(tread,abs(a.y-s)*step(a.x,xEdge)*inSpan);
-  tread=min(tread,abs(a.y-2.0*s)*step(a.x,xEdge)*inSpan);
-  float tip=abs(a.y-armLen)*step(a.x,0.20)*inSpan;
-  return min(min(side,tread),tip);
-}
-float nascaZigzag(vec2 p){
-  float rows = 4.0 + u_detail*4.0; float row=floor(p.y*rows); float u=p.x*2.4 + mod(row,2.0)*0.6;
-  float tri=abs(fract(u)-0.5)*2.0-1.0; float zig=floor((tri*0.5+0.5)*4.0)/4.0*2.0-1.0;
-  float ly=fract(p.y*rows)-0.5; float d=abs(ly - zig*0.30); float rowMask=step(abs(p.x),0.98);
-  return d*rowMask + 1.0*(1.0-rowMask);
-}
-float squareSpiral(vec2 p,float t){ float d=10.0; for(int i=0;i<8;i++){ float fi=float(i); float on=step(fi, 3.0+u_detail*2.0);
-  float s=0.12+fi*0.10; float a=fi*0.7853982 + t*0.03*(mod(fi,2.0)*2.0-1.0); float dd=sdBox(rot2(p,a),vec2(s));
-  d = mix(d, min(d,abs(dd)), on); } return d; }
-float wariChecker(vec2 p){ vec2 g=p*(4.0+u_detail*3.0); float row=floor(g.y); g.x+=mod(row,2.0)*0.5; vec2 f=abs(fract(g)-0.5);
-  float d=min(0.5-f.x,0.5-f.y); float cell=mod(floor(g.x)+floor(row),2.0); return d*(0.4+0.6*cell); }
-float entoptic(vec2 p,float t){ vec2 c=vec2(u_kinect_cx*0.45,u_kinect_cy*0.40); vec2 q=p-c; float r=length(q); float th=atan(q.y,q.x);
-  float spokes=abs(sin(th*(8.0+u_detail*6.0)+t*0.12)); spokes=smoothstep(0.75,1.0,spokes);
-  float rings=abs(fract(r*(6.0+u_detail*6.0) - t*0.22 + R(k_beat())*1.5) - 0.5); rings=(1.0 - smoothstep(0.02, 0.16, rings));
-  float funnel=(1.0 - smoothstep(0.0, 0.9, r))*0.35; return rings*(0.35+0.65*spokes)+funnel; }
-float serpent(vec2 p,float t){ float y=-0.42+0.10*sin(t*0.5+u_seed*0.2);
-  float wave=sin(p.x*6.0+t*0.9)*0.055*(0.5+R(u_audio_mid)*2.0 + R(u_kinect_motion)*1.2);
-  float d=abs(p.y-y-wave); float hx=0.80; float head=abs(p.y-y)*0.6+abs(p.x-hx); return min(d,head); }
-// ---- SDF da rã (sapo botânico Moche): corpo largo + olhos + coxas
-// dobradas + pés; `breath` (0..1) infla levemente o corpo inteiro.
-float frogDist(vec2 q, float breath){
-  float b = 1.0 + breath*0.025;
-  float body  = sdEllipse(q - vec2(0.0,-0.02), vec2(0.60,0.40)*b);
-  float eyeL  = length(q - vec2(-0.28,0.30)) - 0.145*b;
-  float eyeR  = length(q - vec2( 0.28,0.30)) - 0.145*b;
-  float thighL= sdEllipse(q - vec2(-0.50,-0.20), vec2(0.24,0.30)*b);
-  float thighR= sdEllipse(q - vec2( 0.50,-0.20), vec2(0.24,0.30)*b);
-  float footL = sdEllipse(q - vec2(-0.40,-0.52), vec2(0.18,0.10)*b);
-  float footR = sdEllipse(q - vec2( 0.40,-0.52), vec2(0.18,0.10)*b);
-  float d = smin(body, eyeL, 0.10);
-  d = smin(d, eyeR, 0.10);
-  d = smin(d, thighL, 0.12);
-  d = smin(d, thighR, 0.12);
-  d = smin(d, footL, 0.10);
-  d = smin(d, footR, 0.10);
+float pbox(vec2 p, vec2 b, float r){ vec2 d=abs(p)-b+r; return length(max(d,0.0))+min(max(d.x,d.y),0.0)-r; }
+float pbox0(vec2 p, vec2 b){ vec2 d=abs(p)-b; return length(max(d,0.0))+min(max(d.x,d.y),0.0); }
+float sellip(vec2 p, vec2 r){ vec2 k=p/r; return (length(k)-1.0)*min(r.x,r.y); }
+float smink(float a, float b, float k){ float h=clamp(0.5+0.5*(b-a)/k,0.0,1.0); return mix(b,a,h)-k*h*(1.0-h); }
+// SDF do poporo Quimbaya (O00015): base + barriga + pescoco + labio +
+// coroa de 4 esferas + botao. A escala fica com o chamador (d*dist).
+float poporoDist(vec2 p){
+  float base = pbox(vec2(p.x, p.y+0.79), vec2(0.235,0.075), 0.03);
+  float belly = sellip(vec2(p.x, p.y+0.30), vec2(0.43,0.40));
+  float neck = pbox(vec2(p.x, p.y-0.22), vec2(0.10,0.22), 0.035);
+  float lip = pbox(vec2(p.x, p.y-0.44), vec2(0.175,0.03), 0.02);
+  float d = smink(base, belly, 0.03);
+  d = smink(d, neck, 0.11);
+  d = smink(d, lip, 0.05);
+  float s1 = length(p - vec2(-0.150, 0.615)) - 0.150;
+  float s2 = length(p - vec2( 0.150, 0.615)) - 0.150;
+  float s3 = length(p - vec2(-0.105, 0.765)) - 0.125;
+  float s4 = length(p - vec2( 0.105, 0.765)) - 0.125;
+  float nub = pbox0(p - vec2(0.0, 0.60), vec2(0.035, 0.075)) - 0.015;
+  d = smink(d, s1, 0.035);
+  d = smink(d, s2, 0.035);
+  d = smink(d, s3, 0.035);
+  d = smink(d, s4, 0.035);
+  d = smink(d, nub, 0.03);
   return d;
 }
 void main(){
-  vec2 uv=gl_FragCoord.xy/u_resolution; vec2 aspect=vec2(u_resolution.x/u_resolution.y,1.0);
-  vec2 p=(uv-0.5)*aspect*u_scale*2.0; p=kaleido(p,u_symmetry); float r=length(p); float t=u_time*u_speed+u_seed*0.173;
-  float warpAmt=0.05 + R(u_audio_low)*0.6 + R(u_kinect_motion)*0.5 + R(u_beat)*0.2;
-  vec2 w=vec2(fbm(p*1.7+vec2(0.0,t*0.05)), fbm(p*1.7+vec2(5.2,1.3)-t*0.04)) - 0.5;
-  vec2 q=p + w*warpAmt*0.9;
+  vec2 uv = gl_FragCoord.xy / u_resolution;
+  vec2 aspect = vec2(u_resolution.x / max(u_resolution.y, 1.0), 1.0);
+  vec2 p = (uv - 0.5) * aspect * u_scale * 2.0;
+  float fpx = (aspect.x * u_scale * 2.0 / u_resolution.x + u_scale * 2.0 / u_resolution.y) * 0.5;
 
-  // ---- drivers de banda (contrato visual: LOW=cor/fundação, MID=movimento,
-  // HI=brilho/detalhe) + presença corporal ----
-  float lowD  = R(u_audio_low);
-  float midD  = R(u_audio_mid);
-  float highD = R(u_audio_high);
-  float beatD = R(u_beat);
-  float kinD  = clamp(k_energy()*0.7 + t_drive()*0.5, 0.0, 1.6);
-  float breath = 0.5 + 0.5*sin(t*1.4 + u_seed*0.7) * clamp(0.60 + midD*0.45 + beatD*0.60 + lowD*0.25 + kinD*0.40, 0.0, 1.25);
+  // ---- drivers (contrato LOW=cor/fundacao, MID=movimento, HI=detalhe) ----
+  float lowD = R(u_audio_low); float midD = R(u_audio_mid); float highD = R(u_audio_high);
+  float beatD = R(u_beat); float onsetD = R(u_onset);
+  float lowC = clamp(u_audio_low*0.9 + u_audio_low_n, 0.0, 1.2);
+  float midF = clamp(u_audio_mid*0.7 + u_audio_mid_n*0.9, 0.0, 1.0);
+  float hiD = clamp(u_audio_high*0.9 + u_audio_high_n, 0.0, 1.2);
+  float beatEnv = u_beat_phase > 0.001 ? (1.0 - u_beat_phase) : u_beat;
+  float kinD = clamp(k_energy()*0.7 + t_drive()*0.5, 0.0, 1.8);
+  float hand = clamp(max(u_tracking_hand_l, u_tracking_hand_r)*1.2 + u_kinect_peak*0.6, 0.0, 1.4);
+  float trailK = clamp((u_trail - 0.80)/0.185, 0.0, 1.0);
+  float pitchK = clamp(R(u_pitch_conf)*min(u_pitch_hz/880.0, 1.0), 0.0, 1.5);
+  float centK = clamp(R(u_audio_centroid), 0.0, 1.5);
+  float sigSpeed = clamp(R(u_sig_speed), 0.0, 1.5);
+  float sigDens = clamp(u_sig_density, 0.0, 1.5);
+  float sigCoh = clamp(u_sig_coherence, 0.0, 1.5);
+  float sigAmb = clamp(u_sig_ambient, 0.0, 1.5);
+  float lvl = clamp(R(u_audio_level) + R(u_audio_rms)*0.6, 0.0, 2.0);
+  float peakK = R(u_audio_peak);
+  float bpmK = u_bpm > 1.0 ? clamp(u_bpm/140.0, 0.5, 1.6) : 1.0;
 
-  vec3 col=vec3(0.045,0.035,0.028) + (fbm(p*6.0)-0.5)*0.05;
-  float border=step(0.78,abs(p.y))*step(abs(p.x),0.98);
-  float bz=nascaZigzag(vec2(p.x*0.8,p.y*1.4));
-  col += border*(1.0 - smoothstep(0.015, 0.06, bz))*andean(0.15)*0.9;
-  float md=length(q)-0.72; col += (1.0 - smoothstep(0.0, 0.02, abs(md)))*andean(0.15)*0.9;
-  float cellAng=atan(q.y,q.x)/6.2831853+0.5; float cellIdx=floor(cellAng*8.0);
-  int mi=int(mod(cellIdx,8.0)); float mini=10.0;
-  if(mi==0||mi==4) mini=squareSpiral(q*2.6,t);
-  else if(mi==1||mi==5) mini=wariChecker(q*2.2);
-  else if(mi==2||mi==6) mini=nascaZigzag(q*1.8);
-  else mini=entoptic(q*1.4,t)*0.4;
-  col += (1.0 - smoothstep(0.01, 0.05, mini))*andean(0.25+0.5*mod(cellIdx,3.0))*0.55;
-  float fieldD=min(wariChecker(q*0.9+vec2(3.7,1.2)), nascaZigzag(q*vec2(0.7,1.3)+vec2(0.0,t*0.02)));
-  float field=(1.0 - smoothstep(0.01, 0.05, fieldD))*step(0.72,r)*step(r,1.35);
-  col += field*andean(0.42)*0.18;
-  float ep=entoptic(q,t)*(0.22+R(u_kinect_presence)*0.7+R(u_kinect_motion)*0.4);
-  col += ep*andean(0.78+R(u_audio_high)*0.1)*0.32;
+  float t = u_time * u_speed * (0.75 + midD*0.5) + u_seed*0.173;
+  // domain warping (iq) de 1 nivel — barato; amplitude sobe com LOW/movimento
+  float warpAmt = 0.030 + lowD*0.10 + R(u_kinect_motion)*0.08 + midD*0.05 + t_drive()*0.06 + pitchK*0.03;
+  float wx = gfbm3(vec2(p.x*1.6, p.y*1.6 + t*0.06)) - 0.5;
+  float wy = gfbm3(vec2(p.x*1.6 + 5.2, p.y*1.6 + 1.3 - t*0.05)) - 0.5;
+  vec2 q = p + vec2(wx, wy)*warpAmt;
+  vec2 pk = kaleido(p, u_symmetry);
+  vec2 qk = pk + vec2(wx, wy)*warpAmt;
+  float rk = length(pk);
+  float angK = atan(pk.y, pk.x);
 
-  // ---- CHAKANA de fundo: maior que a rã, erosão fbm + oclusão da
-  // silhueta -> o traço se dissolve na rã em vez de sobrepor ----
-  float ck = chakana((q - vec2(0.0,-0.06)) * 1.30);
-  float ckStroke = (1.0 - smoothstep(0.007, 0.030, ck));
-  float dissolve = smoothstep(0.28,0.72,
-      fbm(q*3.1 + vec2(t*0.04,-t*0.03)) + lowD*0.30 + kinD*0.25 + midD*0.10 + beatD*0.18);
-  float fd = frogDist(q, breath);
-  float frogOcc = (1.0 - smoothstep(-0.04, 0.03, fd));
-  float ckVis = ckStroke * (1.0 - frogOcc*0.92) * (0.30 + 0.70*dissolve);
-  col += ckVis * andean(0.30 + R(u_audio_low)*0.2 + R(u_audio_mid)*0.12)
-       * (0.50 + beatD*0.65 + highD*0.30);
-  float circ=(1.0 - smoothstep(0.0, 0.015, abs(length(q*1.30)-0.16)));
-  col += circ*andean(0.62+R(u_audio_high)*0.1)*(0.5+R(u_audio_mid)*0.45)*(1.0-frogOcc*0.8);
+  vec3 gold = vec3(1.00, 0.70, 0.20);
+  vec3 turq = vec3(0.06, 0.60, 0.68);
+  vec3 magen = vec3(0.85, 0.12, 0.55);
+  vec3 violet = vec3(0.40, 0.20, 0.92);
 
-  // ---- RÃ (hero) ----
-  float fill = 1.0 - smoothstep(-0.02,0.05,fd);
-  float edge = (1.0 - smoothstep(0.0, 0.055, abs(fd)));
-  vec3 frogInk  = vec3(0.07,0.04,0.10);
-  // degrade violeta -> verde flúor: o eixo do gradiente respira com o som
-  // (LOW empurra p/ violeta, HIGH p/ verde, MID ondula o ponto médio)
-  float gradT = clamp(0.42 + (q.y+0.40)*0.75 + lowD*0.30 - highD*0.18
-                    + midD*0.22*sin(t*1.3 + q.x*2.0), 0.0, 1.0);
-  vec3 frogViolet = vec3(0.34,0.08,0.58);
-  vec3 frogGreen  = vec3(0.38,1.00,0.16);
-  vec3 frogCol = mix(frogViolet, frogGreen, gradT);
-  frogCol += frogGreen * smoothstep(0.55,1.0,gradT) * (0.15 + highD*0.35 + beatD*0.25);
-  float belly = (1.0 - smoothstep(-0.30, 0.02, q.y))*(1.0 - smoothstep(0.25, 0.62, abs(q.x)));
-  frogCol = mix(frogCol, vec3(0.72,1.0,0.55), belly*0.55);
-  col = mix(col, frogCol, fill);
-  // bandas estriadas das coxas dobradas
-  float thighZone = smoothstep(0.30,0.42,abs(q.x))*(1.0 - smoothstep(-0.05, 0.15, q.y))*smoothstep(-0.45,-0.30,q.y);
-  float thighStripe = step(0.5,fract((q.y+0.20)*7.0 + abs(q.x)*2.0)) * thighZone * fill;
-  col = mix(col, frogViolet, thighStripe*0.55);
-  // crista dorsal em degraus (eco andino do Chakana)
-  float crestD = 10.0;
-  crestD = min(crestD, sdBox(q-vec2(0.0,0.10), vec2(0.13,0.05)));
-  crestD = min(crestD, sdBox(q-vec2(0.0,0.20), vec2(0.10,0.05)));
-  crestD = min(crestD, sdBox(q-vec2(0.0,0.30), vec2(0.065,0.045)));
-  col = mix(col, mix(frogViolet, frogGreen, 0.3+0.4*sin(t*0.9)), (1.0 - smoothstep(0.0, 0.03, crestD))*fill*0.8);
-  // boca psicodélica: lábios em anel com matiz cíclico + mandala interna
-  // (pétalas rotativas + núcleo pulsante) — velocidade/cor seguem o som
-  float my = -0.155 + 0.045*sin(q.x*4.5 + t*3.0*clamp(midD+lowD+highD*0.5,0.0,1.2));
-  float mouthD = abs(q.y - my);
-  float mouthZone = step(abs(q.x),0.44) * fill * (1.0 - smoothstep(0.02, 0.10, mouthD));
-  vec2 mq = vec2(q.x/0.40, (q.y-my)/0.075);
-  float mr = length(mq); float mAng = atan(mq.y, mq.x);
-  float lips = (1.0 - smoothstep(0.03, 0.14, abs(mr-1.0)));
-  float spin = t*(1.6+midD*3.0) + lowD*6.2831;
-  float petals = abs(sin(mAng*5.0 + spin));
-  float mandala = smoothstep(0.55,0.95,petals) * (1.0 - smoothstep(0.15, 0.95, mr));
-  float core = (1.0 - smoothstep(0.0, 0.30, mr)) * (0.6+0.4*sin(t*3.5+spin*1.7));
-  vec3 mcol = 0.5 + 0.5*cos(6.2831853*(vec3(0.0,0.33,0.67) + t*0.12 + lowD*0.4 + vec3(mr*0.9)));
-  col = mix(col, mcol*(1.15+highD*0.9), clamp(lips*1.3+mandala*0.85+core*0.75,0.0,1.0)*mouthZone);
-  // olhos: pupila escura + brilho que acende com HI/kinect
-  float eL = length(q - vec2(-0.28,0.30));
-  float eR = length(q - vec2( 0.28,0.30));
-  float pup = clamp((1.0 - smoothstep(0.055, 0.075, eL)) + (1.0 - smoothstep(0.055, 0.075, eR)), 0.0, 1.0);
-  col = mix(col, frogInk, pup*0.9);
-  float glint = (1.0 - smoothstep(0.0, 0.028, length(q-vec2(-0.255,0.325))))
-              + (1.0 - smoothstep(0.0, 0.028, length(q-vec2( 0.255,0.325))));
-  col += vec3(1.0,0.98,0.90) * glint * (0.55 + highD*1.1 + kinD*0.5 + beatD*0.35);
-  // contorno ink da silhueta
-  col = mix(col, frogInk, edge*0.85);
-  // serpent vira fauna de fundo bem sutil (não compete com a rã)
-  float srMask=smoothstep(0.04,0.14,R(u_audio_mid)+R(u_kinect_presence)*0.8);
-  float srStroke=(1.0 - smoothstep(0.008, 0.035, serpent(q,t)))*srMask*(1.0-frogOcc);
-  col += srStroke*andean(0.50)*0.35;
+  // ---- fundo: mandala de aneis/raios (kaleido) + nevoa ----
+  vec3 col = vec3(0.018, 0.014, 0.028);
+  float ringPulse = 0.5 + 0.5*sin(rk*(14.0 + u_detail*6.0) - t*1.6*bpmK - beatD*2.5);
+  float ringLine = pow(ringPulse, 14.0);
+  float spokePulse = 0.5 + 0.5*sin(angK*(10.0 + u_detail*4.0 + sigDens*4.0) + t*0.25*bpmK + rk*1.5);
+  float spokes = pow(spokePulse, 10.0) * exp(-rk*0.9);
+  float mandala = ringLine*0.55*exp(-rk*0.85) + spokes*0.55;
+  float mandMix = 0.5 + 0.5*sin(angK*2.0 + t*0.2 + u_color*6.2831853);
+  col += mix(turq, magen, mandMix) * mandala * (0.42 + lowD*0.35 + beatD*0.35 + sigCoh*0.15);
+  float neb = gfbm3(vec2(qk.x*3.1 + t*0.05, qk.y*3.1 - t*0.04));
+  col += neb*neb*(0.10 + sigAmb*0.08) * mix(violet, turq, smoothstep(0.35, 0.8, neb));
 
-  float glow=0.70 + lowD*0.65 + midD*0.40 + highD*0.30 + k_energy()*0.6 + beatD*0.55 + R(u_kinect_peak)*0.35 + R(u_onset)*0.4;
+  // ---- ecos: poporos orbitando o hero (kaleido + espelho em x) ----
+  float segN = max(1.0, floor(u_symmetry + 0.5));
+  float aMid = u_symmetry < 1.5 ? 0.62 : 6.2831853 / (4.0*segN);
+  float rOrb = 0.92 + 0.03*sin(t*0.7*bpmK);
+  vec2 eco = vec2(cos(aMid), sin(aMid)) * rOrb;
+  vec2 mq = vec2(abs(qk.x), qk.y);
+  float sE = 0.255;
+  float spin = t*(0.22 + sigSpeed*0.35)*bpmK + u_seed*1.3 + 0.35*sin(t*0.5 + lowD*2.0 + midF*2.0);
+  vec2 rl = rot2(mq - eco, -(aMid - 1.5707963) - spin);
+  float dOrb = poporoDist(rl / sE) * sE;
+  float oEdge = max(0.007, fpx*1.2);
+  float oStroke = 1.0 - smoothstep(0.0, oEdge*2.4, abs(dOrb));
+  float oGlow = exp(-abs(dOrb)*18.0);
+  float oFill = 1.0 - smoothstep(-0.012, 0.015, dOrb);
+  vec3 orc = pal(u_color + 0.10 + 0.10*sin(t*0.4), vec3(0.5,0.45,0.5), vec3(0.5,0.45,0.45), vec3(1.0,1.0,0.9), vec3(0.10,0.35,0.65));
+  orc = mix(gold, orc, clamp(0.55 + 0.20*sin(t*0.5), 0.0, 1.0));
+  col += orc * (oStroke*(0.65 + trailK*0.35) + oGlow*0.40) * (0.55 + highD*0.45 + beatD*0.40 + hand*0.25);
+  col = mix(col, orc*0.38, oFill*0.38);
+  if (u_symmetry >= 1.5) {
+    vec2 eco2 = vec2(cos(aMid), sin(aMid)) * 1.24;
+    float sE2 = 0.145;
+    vec2 rl2 = rot2(mq - eco2, -(aMid - 1.5707963) - spin*1.6);
+    float dOrb2 = poporoDist(rl2 / sE2) * sE2;
+    float o2Stroke = 1.0 - smoothstep(0.0, max(0.006, fpx*1.1)*2.4, abs(dOrb2));
+    float o2Glow = exp(-abs(dOrb2)*24.0);
+    col += orc * (o2Stroke*0.75 + o2Glow*0.35) * (0.45 + highD*0.4 + beatD*0.35);
+  }
+
+  // ---- HERO: poporo (SDF + respiracao) ----
+  float breath = 0.5 + 0.5*sin(t*1.6 + u_seed*0.7) * clamp(0.55 + midD*0.45 + beatD*0.6 + lowD*0.25 + kinD*0.35, 0.0, 1.25);
+  float bScale = 1.0 + breath*0.028 + beatD*0.012;
+  vec2 h = q / bScale;
+  float heroD = poporoDist(h) * bScale;
+  float hEdge = max(0.008, fpx*1.2);
+  float fill = 1.0 - smoothstep(-hEdge, hEdge, heroD);
+  float outline = 1.0 - smoothstep(0.0, 0.020 + hiD*0.006, abs(heroD));
+  float aura = exp(-abs(heroD)*8.0) * (1.0 - fill);
+
+  // normal 2D do SDF -> ouro polido (difusa + especular)
+  float eps = 0.015;
+  vec2 gn = vec2(poporoDist(h + vec2(eps, 0.0)) - poporoDist(h - vec2(eps, 0.0)),
+                 poporoDist(h + vec2(0.0, eps)) - poporoDist(h - vec2(0.0, eps)));
+  gn /= (length(gn) + 1e-5);
+  vec2 lp = vec2(-0.45 + 0.35*sin(t*0.3), 0.75);
+  lp /= length(lp);
+  float ndl = dot(gn, lp);
+  float diff = clamp(0.42 + 0.58*ndl, 0.0, 1.0);
+  float spec = pow(clamp(ndl, 0.0, 1.0), 10.0 + u_detail*4.0);
+
+  // ---- filigrana fractal da superficie: KIFS fold (abs + rot + escala) + fbm ----
+  vec2 fz = vec2(h.x, h.y + 0.24) * (2.4 + 0.25*u_detail);
+  fz = rot2(fz, t*(0.22 + midD*0.45) + u_seed);
+  for (int i=0; i<3; i++){
+    fz = abs(fz) - vec2(0.56, 0.36);
+    fz = rot2(fz, 0.9 + 0.21*float(i) + 0.25*sin(t*0.3 + float(i)));
+    fz = fz*1.72 - vec2(0.15, 0.09);
+  }
+  float fpat = length(fz);
+  float veins = abs(fract(fpat*(2.2 + 0.35*u_detail) + t*0.15) - 0.5)*2.0;
+  veins = 1.0 - smoothstep(0.0, 0.22, veins);
+  float haze = gfbm3(vec2(h.x*(4.2 + u_detail*1.4) + wx*2.0 + t*0.10, h.y*(4.2 + u_detail*1.4) - t*0.08));
+  vec3 hcol = pal(u_color + lowC*0.30 + fpat*0.22 + h.y*0.30 + t*0.04 + centK*0.18,
+                  vec3(0.50,0.45,0.32), vec3(0.50,0.45,0.32), vec3(1.0,0.90,0.60), vec3(0.0,0.28,0.55));
+  vec3 base = vec3(mix(0.34, gold.r, diff) + spec*0.95,
+                   mix(0.15, gold.g, diff) + spec*0.84,
+                   mix(0.03, gold.b, diff) + spec*0.46);
+  float facet = 0.42 + 0.22*sin(t*0.6 + h.y*3.0 + fpat*2.0);
+  vec3 hero = base*(0.62 + facet*hcol*1.7) + spec*hcol*(0.35 + highD*0.4);
+  hero += hcol * veins * (0.55 + haze*0.8) * (0.45 + highD*0.7 + beatD*0.3) * 0.60;
+  hero *= 0.82 + haze*0.45;
+
+  // ---- eco interno: zoom Droste (poporo dentro do poporo), so' contornos ----
+  float kPres = R(u_kinect_presence);
+  vec2 ic = vec2((u_kinect_cx - 0.5)*0.10*kPres + (u_tracking_cx - 0.5)*0.08*u_tracking_presence,
+                 -0.26 - (u_kinect_cy - 0.5)*0.10*kPres - (u_tracking_cy - 0.5)*0.08*u_tracking_presence);
+  vec2 dq = q - ic;
+  float sck = 1.0;
+  vec3 droste = vec3(0.0);
+  float dLevels = 0.55 + u_detail*1.15;
+  for (int k=1; k<=5; k++){
+    float fk = float(k);
+    float on = step(fk - 0.5, dLevels);
+    float ang = 2.3999632 + u_seed*0.37 + lowD*0.15 + 0.20*sin(t*0.37 + fk*1.9 + midF*2.0) - midD*0.28*sin(t*1.1 + fk*2.3);
+    dq = rot2(dq, -ang) / 0.56;
+    sck *= 0.56;
+    float dk = poporoDist(ic + dq) * sck;
+    float wk = max(0.006, fpx*1.1);
+    float st = (1.0 - smoothstep(0.0, wk*2.2, abs(dk))) * on * pow(0.88, fk);
+    float dgl = exp(-abs(dk)*15.0) * on * pow(0.80, fk);
+    vec3 kc = pal(u_color + 0.20 + fk*0.13 + t*0.05 + lowC*0.2,
+                  vec3(0.50,0.45,0.50), vec3(0.50,0.45,0.45), vec3(1.0,1.0,0.9), vec3(0.10,0.35,0.65));
+    float km = clamp(0.55 + 0.20*sin(t*0.5 + fk*1.7), 0.0, 1.0);
+    droste += mix(gold, kc, km) * (st*0.62 + dgl*0.32);
+  }
+
+  // ---- detalhes estruturais ----
+  // tranca/trancado no ombro da cabaca (onda viva com MID)
+  float ybr = -0.045 + 0.012*sin(h.x*6.0 - t*(0.6 + midD*1.2));
+  float braidBand = (1.0 - smoothstep(0.018, 0.045, abs(h.y - ybr))) * (1.0 - smoothstep(0.30, 0.40, abs(h.x)));
+  float braid = 0.5 + 0.5*sin(h.x*(26.0 + u_detail*8.0) + 1.3*sin(h.y*55.0 + h.x*4.0) - t*(1.2 + midD*2.0));
+  hero = mix(hero, hero*0.45 + gold*0.85*braid + vec3(0.10,0.08,0.03), braidBand*(0.35 + 0.65*braid)*0.75);
+
+  // base em filigrana vazada: aneis em quincuncio (como a peca real)
+  float baseZone = fill * (1.0 - smoothstep(-0.70, -0.66, h.y));
+  vec2 bg = vec2(h.x*(12.0 + u_detail*3.0), h.y*(9.0 + u_detail*2.5) + 0.35*sin(t*(0.4 + midD*0.8)));
+  bg.x += mod(floor(bg.y), 2.0)*0.5;
+  vec2 bf = abs(fract(bg) - 0.5);
+  float ringD = abs(length(bf) - 0.30) + 0.04*sin(atan(bf.y, bf.x)*2.0 + t*(0.6 + midD*1.4));
+  float baseMask = 1.0 - smoothstep(0.055, 0.115, ringD);
+  hero = mix(hero, hero*1.15 + vec3(0.16,0.12,0.04), baseZone*(1.0 - baseMask)*0.6);
+  hero = mix(hero, hero*0.045, baseZone*baseMask*0.85);
+
+  // borda do labio (aro que acende com beat/HI)
+  float rim = exp(-abs(h.y - 0.445)*60.0) * fill;
+  hero += gold * rim * (0.45 + beatD*0.6 + highD*0.3);
+
+  // coroa de 4 esferas: normal esferica + iridescencia (HI)
+  float sd1 = length(h - vec2(-0.150, 0.615)) - 0.150;
+  float sd2 = length(h - vec2( 0.150, 0.615)) - 0.150;
+  float sd3 = length(h - vec2(-0.105, 0.765)) - 0.125;
+  float sd4 = length(h - vec2( 0.105, 0.765)) - 0.125;
+  float sD = sd1; vec2 sn = (h - vec2(-0.150, 0.615))/0.150; float sI = 0.0;
+  if (sd2 < sD) { sD = sd2; sn = (h - vec2( 0.150, 0.615))/0.150; sI = 1.0; }
+  if (sd3 < sD) { sD = sd3; sn = (h - vec2(-0.105, 0.765))/0.125; sI = 2.0; }
+  if (sd4 < sD) { sD = sd4; sn = (h - vec2( 0.105, 0.765))/0.125; sI = 3.0; }
+  float sMask = (1.0 - smoothstep(-hEdge, hEdge, sD)) * fill;
+  float snz = sqrt(max(1.0 - min(dot(sn, sn), 1.0), 0.0));
+  float sl = dot(sn, lp) + 0.55*snz;
+  float sdl = clamp(sl, 0.0, 1.5)/1.3;
+  float sSpec = pow(clamp(sl, 0.0, 1.5), 14.0 + u_detail*5.0);
+  float sIri = 0.5 + 0.5*sin(sn.x*4.0 + sn.y*3.0 + sI*1.57 + t*0.8 + u_color*6.2831853);
+  float sHi = 0.4 + highD*0.5;
+  vec3 scol = vec3((0.30 + 0.75*sdl)*gold.r + sSpec*1.3 + sIri*0.28*sHi,
+                   (0.30 + 0.75*sdl)*gold.g*0.78 + sSpec*1.25 + (1.0 - sIri)*0.22*sHi,
+                   (0.30 + 0.75*sdl)*gold.b*0.55 + sSpec*1.05 + sIri*0.30*sHi);
+  hero = mix(hero, scol, sMask);
+
+  // 12 faixas de banda = equalizador ao longo do vaso (u_bands)
+  float ribs = 0.0;
+  for (int i=0; i<12; i++){
+    float yi = -0.86 + (float(i) + 0.5)*(1.72/12.0);
+    float ribY = yi + 0.05*h.x*h.x*(0.3 + 0.7*step(yi, 0.05));
+    ribs += u_bands[i] * exp(-abs(h.y - ribY)*34.0);
+  }
+  ribs = clamp(ribs, 0.0, 1.6) * fill;
+
+  // varredura de compasso: desce o vaso com a fase do beat (u_beat_phase)
+  float sweepY = -0.90 + 1.80*(1.0 - beatEnv);
+  float sweep = exp(-abs(h.y - sweepY)*8.0) * fill * (0.25 + R(u_beat)*0.85 + onsetD*0.6);
+
+  // 6 zonas de sinal (Ctrl-v-0): faixas verticais coloridas no vaso
+  vec3 zoneCol = vec3(0.0);
+  for (int zi=0; zi<6; zi++){
+    float y0 = -0.90 + float(zi)*0.30;
+    float y1 = y0 + 0.30;
+    float wgt = (1.0 - smoothstep(y0 - 0.02, y0 + 0.04, h.y)) * smoothstep(y1 - 0.04, y1 + 0.02, h.y);
+    zoneCol += pal(u_color + 0.15 + float(zi)*0.13 + t*0.05,
+                   vec3(0.5,0.5,0.5), vec3(0.5,0.5,0.5), vec3(1.0,0.8,0.6), vec3(0.0,0.33,0.67))
+               * u_sig_zone[zi] * wgt * fill * 0.55;
+  }
+
+  // camera ao vivo = alma da cabaca (mistura no interior da silhueta, HI aumenta)
+  if (u_cam_on > 0.5 && u_video_on > 0.5) {
+    vec3 live = texture2D(u_video, uv).rgb;
+    hero += live * (0.28 + 0.22*highD) * fill;
+  }
+
+  // ---- composicao ----
+  col = mix(col, hero, fill);
+  col += droste * fill * (0.55 + highD*0.35 + beatD*0.25 + kinD*0.15);
+  col += (gold*1.15 + vec3(0.25,0.15,0.05)) * ribs * (0.65 + highD*0.4);
+  col += zoneCol;
+  col += (gold + vec3(0.30,0.25,0.15)) * sweep * 0.55;
+  col = mix(col, vec3(0.035,0.022,0.020), outline*0.82);
+  float rimLight = (1.0 - smoothstep(0.0, 0.012, abs(heroD + 0.020))) * (0.35 + highD*0.5);
+  col += gold * rimLight * 0.55;
+  float aMix = 0.5 + 0.5*sin(t*0.4 + h.y*2.0 + u_color*6.2831853);
+  col += mix(gold, turq, aMix) * aura * (0.14 + lowD*0.16 + beatD*0.18 + kinD*0.08);
+
+  float glow = 0.70 + lowD*0.40 + midD*0.26 + highD*0.22 + k_energy()*0.42 + beatD*0.30
+             + R(u_kinect_peak)*0.28 + onsetD*0.30 + lvl*0.22 + peakK*0.26 + hand*0.18;
   col *= glow;
-  col *= 1.0 - smoothstep(0.9,1.6,r)*0.45;
-  gl_FragColor=vec4(clamp(col,0.0,1.0),u_alpha);
+  col *= 1.0 - smoothstep(0.9, 1.7, length(p))*0.45;
+  gl_FragColor = vec4(clamp(col, 0.0, 1.0), u_alpha);
   gl_FragColor.rgb = applyInputReactivity(gl_FragColor.rgb, gl_FragCoord.xy / u_resolution);
 }";
 
