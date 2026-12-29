@@ -252,16 +252,10 @@ public sealed partial class ProjectStore
         tr.Smoothing = ClampV("tracking.smoothing", tr.Smoothing, 0.0, 0.95, 0.35);
         tr.MidiChannel = Math.Clamp(tr.MidiChannel, -1, 15);
         var trSource = (tr.Source ?? "").Trim().ToLowerInvariant();
-        if (trSource is not ("kinect_skeleton" or "kinect_depth" or "webcam_motion" or "synthetic" or "hand_osc"))
+        if (trSource is not ("kinect_skeleton" or "kinect_depth" or "webcam_motion" or "synthetic"))
         {
             fixes.Add($"tracking.source '{tr.Source}' -> kinect_skeleton");
             tr.Source = "kinect_skeleton";
-        }
-        var trFinger = (tr.FingerMode ?? "").Trim().ToLowerInvariant();
-        if (trFinger is not ("glow" or "orb" or "portal"))
-        {
-            fixes.Add($"tracking.finger_mode '{tr.FingerMode}' -> glow");
-            tr.FingerMode = "glow";
         }
 
         var ot = doc.OutputTransform ??= new OutputTransformSettings();

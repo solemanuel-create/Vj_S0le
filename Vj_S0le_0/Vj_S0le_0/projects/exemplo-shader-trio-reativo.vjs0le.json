@@ -65,7 +65,7 @@
   },
   "tracking": {
     "enabled": true,
-    "source": "hand_osc",
+    "source": "kinect_skeleton",
     "webcam": "webcam:HD User Facing",
     "smoothing": 0.5,
     "midi_channel": -1,

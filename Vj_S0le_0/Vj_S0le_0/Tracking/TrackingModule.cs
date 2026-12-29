@@ -1,7 +1,4 @@
 using System;
-using System.Collections.Generic;
-using System.IO.MemoryMappedFiles;
-using System.Threading;
 using Vj_S0le_0.Core;
 using Vj_S0le_0.Kinect;
 using Vj_S0le_0.Media;
@@ -65,42 +62,6 @@ public sealed class TrackingModule : IModule
     private double _midiAccum;
     private double _hbAccum;
     private int[]? _lastMidiVals;
-
-    // hand_osc (Fase 24): landmarks MediaPipe chegando via OSC /vj/hand/lm
-    // na thread OscIn — guardados como referência imutável e lidos no Update.
-    private float[]? _handFlat;
-    private long _handStampMs;
-    private float _smoothedTipLX, _smoothedTipLY, _smoothedTipRX, _smoothedTipRY;
-    private float _smoothedPinchL, _smoothedPinchR;
-    private readonly OneEuroFilter _tipLxFilter = new();
-    private readonly OneEuroFilter _tipLyFilter = new();
-    private readonly OneEuroFilter _tipRxFilter = new();
-    private readonly OneEuroFilter _tipRyFilter = new();
-
-    // hand_osc frame forwarding: o app é dono da câmera (webcam:* já é
-    // single-owner via MediaModule — a mesma fonte alimenta layers de
-    // câmera). O sidecar Python NÃO abre a webcam (UVC é exclusivo): ele
-    // lê frames prontos do MemoryMappedFile Local\VjSoleHandFrames_640x480 —
-    // header 16B (magic 'HSF1', w, h, seq int32) + payload BGR 640x480.
-    // 640x480 (era 320x240): o detector de palma do MediaPipe trabalha em
-    // ~192x192 — a 320x240 a segunda mao (menor/distante) perdia resolucao
-    // e nao era detectada. Nome versionado com as dimensoes: um processo
-    // antigo com outro tamanho criaria o objeto stale e o CreateOrOpen
-    // abriria o mapa errado (incidente real — WinError 5 no sidecar).
-    private const int HandFwW = 640;
-    private const int HandFwH = 480;
-    private const int HandFwPayload = HandFwW * HandFwH * 3;
-    private const int HandFwHeader = 16;
-    private const string HandFwMapName = @"Local\VjSoleHandFrames_640x480";
-    private const double HandFwInterval = 1.0 / 30.0;
-    private MemoryMappedFile? _handFwMmf;
-    private MemoryMappedViewAccessor? _handFwView;
-    private IMediaSource? _handFwSource;
-    private byte[]? _handFwLastPixels;
-    private bool _handFwFailed;
-    private int _handFwSeq;
-    private double _handFwAccum;
-    private readonly byte[] _handFwBgr = new byte[HandFwPayload];
 
     public TrackingModule(ProjectModule project, ILogger logger, KinectModule kinect,
         MediaModule media, MidiModule? midi = null)
@@ -189,9 +150,6 @@ public sealed class TrackingModule : IModule
             case "synthetic":
                 // Smoke/test: keep injected values (already smoothed).
                 Status = "synthetic";
-                break;
-            case "hand_osc":
-                UpdateFromHandOsc(deltaTime);
                 break;
             default:
                 Status = $"source-unavailable:{Source}";
@@ -532,185 +490,6 @@ public sealed class TrackingModule : IModule
         _logger.Info($"[Tracking] webcam retarget uri='{uri ?? "auto"}'");
     }
 
-    // ---- hand_osc: landmarks MediaPipe via OSC ---------------------------
-    // O sidecar tools/handtrack/hand_track_osc.py abre a câmera (HD User
-    // Facing primeiro; Kinect depois) e envia /vj/hand/lm a ~30 Hz na porta
-    // OSC in. Aqui só consumimos: presença/movimento/centroide/mãos/blobs
-    // alimentam os mesmos uniforms u_tracking_* de sempre — todos os shaders
-    // reagem sem nenhuma edição. Os extras de dedo viram u_finger_*.
-
-    /// <summary>Frame máximo sem pacote OSC novo antes de considerar a mão
-    /// perdida (sidecar travou/câmera tampada).</summary>
-    private const long HandStaleMs = 750;
-
-    /// <summary>Chamado pela thread OscIn quando chega /vj/hand/lm.
-    /// Barato: parse + troca de referência; a matemática fica no Update.</summary>
-    public void SetHandFrame(IReadOnlyList<object> args)
-    {
-        var flat = HandLandmarkCore.TryParse(args);
-        if (flat == null) return;
-        Interlocked.Exchange(ref _handFlat, flat);
-        _handStampMs = Environment.TickCount64;
-    }
-
-    public void UpdateFromHandOsc(double deltaTime)
-    {
-        UpdateHandFrameForward(deltaTime);
-        var flat = Interlocked.CompareExchange(ref _handFlat, null, null);
-        var age = Environment.TickCount64 - _handStampMs;
-        var fresh = flat != null && _handStampMs != 0 && age <= HandStaleMs;
-        if (!fresh)
-        {
-            FingerOnLeft = FingerOnRight = false;
-            _tipLxFilter.Reset(); _tipLyFilter.Reset();
-            _tipRxFilter.Reset(); _tipRyFilter.Reset();
-            _smoothedTipLX = _smoothedTipLY = _smoothedTipRX = _smoothedTipRY = 0.5f;
-            ApplySmoothed(0f, 0f, 0.5f, 0.5f, 0f, 0f);
-            _bus.UpdateEmpty(_frameDt);
-            Status = flat == null ? "hand_osc:waiting" : "hand_osc:stale";
-            return;
-        }
-
-        var s = HandLandmarkCore.Compute(flat);
-        FingerOnLeft = s.HasLeft;
-        FingerOnRight = s.HasRight;
-        Frames++;
-        BlobCount = s.BlobCount;
-
-        float dx = s.CenterX - _prevCx, dy = s.CenterY - _prevCy;
-        _prevCx = s.CenterX; _prevCy = s.CenterY;
-        var motion = Math.Clamp((float)Math.Sqrt(dx * dx + dy * dy) * 8f, 0f, 1f);
-
-        ApplySmoothed(s.Presence, motion, s.CenterX, s.CenterY, s.HandLeft, s.HandRight);
-        // One Euro filtra jitter em repouso e aumenta a resposta em movimento.
-        var filterDt = Math.Clamp(deltaTime, 1.0 / 240.0, 0.1);
-        if (s.HasLeft)
-        {
-            _smoothedTipLX = (float)_tipLxFilter.Filter(s.TipLX, filterDt);
-            _smoothedTipLY = (float)_tipLyFilter.Filter(s.TipLY, filterDt);
-        }
-        else
-        {
-            _tipLxFilter.Reset();
-            _tipLyFilter.Reset();
-            _smoothedTipLX = _smoothedTipLY = 0.5f;
-        }
-        if (s.HasRight)
-        {
-            _smoothedTipRX = (float)_tipRxFilter.Filter(s.TipRX, filterDt);
-            _smoothedTipRY = (float)_tipRyFilter.Filter(s.TipRY, filterDt);
-        }
-        else
-        {
-            _tipRxFilter.Reset();
-            _tipRyFilter.Reset();
-            _smoothedTipRX = _smoothedTipRY = 0.5f;
-        }
-        const float pinchK = 0.6f;
-        _smoothedPinchL = Lerp(_smoothedPinchL, s.PinchLeft, pinchK);
-        _smoothedPinchR = Lerp(_smoothedPinchR, s.PinchRight, pinchK);
-
-        // Barramento: centro de palma combinado como item de ocupação
-        // (mesma aproximação do esqueleto kinect — sem bounding box).
-        if (s.Presence > 0f)
-        {
-            _busItems[0] = new SignalItem { X = s.CenterX, Y = s.CenterY, Area = 0.15f };
-            _bus.Update(_frameDt, s.Presence, _busItems.AsSpan(0, 1), s.CenterX, s.CenterY, true);
-        }
-        else _bus.UpdateEmpty(_frameDt);
-
-        Status = $"hand_osc:{s.HandCount}hand";
-    }
-
-    // ---- frame forwarding p/ o sidecar (app dono da câmera) ---------------
-
-    private void UpdateHandFrameForward(double deltaTime)
-    {
-        if (_handFwFailed) return;
-        _handFwAccum += Math.Max(0, deltaTime);
-        if (_handFwAccum < HandFwInterval) return;
-        _handFwAccum = 0;
-        try
-        {
-            if (_handFwSource == null)
-            {
-                _handFwSource = _media.Resolve(ResolveWebcamUri());
-                _handFwLastPixels = null;
-            }
-            if (_handFwSource is not { State: MediaSourceState.Ready } src
-                || src.PixelsBgra is not { } px || px.Length == 0)
-                return;
-            if (ReferenceEquals(px, _handFwLastPixels)) return;
-            _handFwLastPixels = px;
-            DownsampleBgraToBgr(px, src.Width, src.Height, _handFwBgr);
-            var view = EnsureHandFwView();
-            if (view == null) return;
-            view.Write(0, 0x31465348);          // 'HSF1' little-endian
-            view.Write(4, HandFwW);
-            view.Write(8, HandFwH);
-            view.Write(12, ++_handFwSeq);
-            view.WriteArray(HandFwHeader, _handFwBgr, 0, HandFwPayload);
-        }
-        catch (Exception ex)
-        {
-            _handFwFailed = true;
-            _logger.Warn($"[Tracking] hand frame forward failed: {ex.Message}");
-        }
-    }
-
-    private MemoryMappedViewAccessor? EnsureHandFwView()
-    {
-        if (_handFwView != null) return _handFwView;
-        _handFwMmf = MemoryMappedFile.CreateOrOpen(HandFwMapName,
-            HandFwHeader + HandFwPayload);
-        _handFwView = _handFwMmf.CreateViewAccessor(0,
-            HandFwHeader + HandFwPayload, MemoryMappedFileAccess.ReadWrite);
-        _logger.Info("[Tracking] hand frame mmap ready " + HandFwMapName);
-        return _handFwView;
-    }
-
-    /// <summary>BGRA -> BGR 640x480 por média de blocos (mesmo padrão do
-    /// DownsampleToGrey, mas mantendo cor para o MediaPipe).</summary>
-    private static void DownsampleBgraToBgr(byte[] px, int w, int h, byte[] dst)
-    {
-        if (w <= 0 || h <= 0 || px.Length < (long)w * h * 4) return;
-        for (var y = 0; y < HandFwH; y++)
-        {
-            var sy0 = y * h / HandFwH;
-            var sy1 = Math.Max(sy0 + 1, (y + 1) * h / HandFwH);
-            for (var x = 0; x < HandFwW; x++)
-            {
-                var sx0 = x * w / HandFwW;
-                var sx1 = Math.Max(sx0 + 1, (x + 1) * w / HandFwW);
-                long b = 0, g = 0, r = 0; var n = 0;
-                for (var sy = sy0; sy < sy1 && sy < h; sy++)
-                {
-                    var srow = sy * w * 4;
-                    for (var sx = sx0; sx < sx1 && sx < w; sx++)
-                    {
-                        var i = srow + sx * 4;
-                        b += px[i]; g += px[i + 1]; r += px[i + 2]; n++;
-                    }
-                }
-                var o = (y * HandFwW + x) * 3;
-                dst[o] = (byte)(b / n);
-                dst[o + 1] = (byte)(g / n);
-                dst[o + 2] = (byte)(r / n);
-            }
-        }
-    }
-
-    /// <summary>Ponta do indicador ESQ (espaço GL, y para cima). Uso com
-    /// FingerOnLeft — coordenada inválida quando a mão não está presente.</summary>
-    public float FingerTipLX => _smoothedTipLX;
-    public float FingerTipLY => _smoothedTipLY;
-    public float FingerTipRX => _smoothedTipRX;
-    public float FingerTipRY => _smoothedTipRY;
-    public float FingerPinchLeftSm => _smoothedPinchL;
-    public float FingerPinchRightSm => _smoothedPinchR;
-    public bool FingerOnLeft { get; private set; }
-    public bool FingerOnRight { get; private set; }
-
     private void SendMidiIfDue(double deltaTime)
     {
         var ch = Settings.MidiChannel;
@@ -769,11 +548,6 @@ public sealed class TrackingModule : IModule
         _smoothedPresence = _smoothedMotion = _smoothedHandL = _smoothedHandR = 0f;
         _smoothedCx = _smoothedCy = 0.5f;
         _prevCx = 0.5f; _prevCy = 0.5f;
-        FingerOnLeft = FingerOnRight = false;
-        _smoothedPinchL = _smoothedPinchR = 0f;
-        _smoothedTipLX = _smoothedTipLY = _smoothedTipRX = _smoothedTipRY = 0.5f;
-        _tipLxFilter.Reset(); _tipLyFilter.Reset();
-        _tipRxFilter.Reset(); _tipRyFilter.Reset();
         _bus.Reset();
         BlobCount = 0;
         Status = Enabled ? "waiting" : "off";

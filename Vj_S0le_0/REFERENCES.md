@@ -2,6 +2,10 @@
 
 Referências de comunidades, software, workflows e recursos para VJ, videoarte, videodança, performance e cinema ao vivo.
 
+### Remoção do Hand Tracking (Fase 24) — 2026-12-28
+
+- **Nenhuma nova referência externa se aplica.** A remoção foi uma decisão de escopo do usuário ("quero tirar o efeito de Handtrck do projeto" → opção "Remover Hand Tracking inteiro"), não uma escolha técnica que dependa de prática de comunidade/GitHub. As fontes consultadas na Fase 24 (MediaPipe Hands, `mediapipe-touchdesigner`, `handtracked-vfx`, One Euro Filter, etc.) permanecem neste documento apenas como registro histórico abaixo e não sustentam mais nenhum código do app. Decisão e trade-offs em `DECISIONS.md` (ADR "Remoção do Hand Tracking (Fase 24)", 2026-12-28).
+
 ### Tela cheia travando: vblank da saída (IDXGIOutput::WaitForVBlank), DWM em refresh misto e lockstep do render loop (2026-12-28)
 
 - [Microsoft Learn — IDXGIOutput::WaitForVBlank (dxgi.h)](https://learn.microsoft.com/en-us/windows/win32/api/dxgi/nf-dxgi-idxgioutput-waitforvblank): "A vertical blank occurs when the raster moves from the lower right corner to the upper left corner to begin drawing the next frame." Espera o vblank da saída física escolhida (funciona por monitor, ao contrário de um vsync global). Base do `Core/DisplayVBlank.cs` (COM via vtable, sem NuGet).
@@ -2085,7 +2089,9 @@ Pedido: "aprimorar só o shader CHAKANA". Fontes novas sobre a iconografia:
 - **Mapeamento bandas↔pachas** estende o contrato LOW=cor do shader: cada nível responde à SUA banda normalizada (Ukhu=LOW, Kay=MID, Hanan=HI) — coerente com a cosmologia de 3 mundos.
 - **Olho central** = motivo documentado dos qirus Tiwanaku; pupila segue `u_audio_centroid` (brilho espectral = "direção do som").
 
-## 🖐️ Fase 24 — Hand Tracking via OSC + MediaPipe (2026-12-20)
+## 🖐️ Fase 24 — Hand Tracking via OSC + MediaPipe (2026-12-20) — ⚠️ REMOVIDA em 2026-12-28
+
+> **Removida a pedido do usuário em 2026-12-28** (ver `DECISIONS.md` e `CHANGELOG.md`). As fontes abaixo são registro histórico da fase; nenhum código/sidecar/setting/shader dela permanece no projeto.
 
 Pedido: replicar o efeito do vídeo "Finger Tracking TouchDesigner VFX" (nicholaspjm — MediaPipe Hands → VFX por dedo). Fontes consultadas:
 

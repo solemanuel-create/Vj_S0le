@@ -73,15 +73,6 @@ uniform float u_scale;
 uniform float u_symmetry;
 uniform float u_color;
 uniform float u_detail;
-uniform float u_finger_l_on;
-uniform float u_finger_r_on;
-uniform float u_finger_lx;
-uniform float u_finger_ly;
-uniform float u_finger_rx;
-uniform float u_finger_ry;
-uniform float u_finger_pinch_l;
-uniform float u_finger_pinch_r;
-uniform float u_finger_mode;
 
 
 vec2 fxKaleido(vec2 p, float seg)
@@ -277,69 +268,5 @@ void main()
     float fxLum = dot(col, vec3(0.299, 0.587, 0.114));
     col = mix(vec3(fxLum), col, clamp(u_detail * 0.5 + 0.5, 0.2, 2.5));
     col = fxHue(col, (u_color - 0.5) * 2.0);
-    // Finger emitters (hand tracking OSC /vj/hand/lm). u_finger_mode:
-    //   0 = glow radial (default); 1 = orbe — esfera solida na ponta do
-    //   indicador, pinch encolhe o raio; 2 = portal — o feed u_video
-    //   (camera/live) cobre a tela e o shader fica dentro da esfera.
-    // Sem video vivo o portal cai para orbe. u_finger_*_on zera sem mao.
-    {
-        vec2 fc = gl_FragCoord.xy / max(u_resolution, vec2(1.0));
-        float ar = u_resolution.x / max(u_resolution.y, 1.0);
-        vec2 fpL = vec2(u_finger_lx, u_finger_ly);
-        vec2 fpR = vec2(u_finger_rx, u_finger_ry);
-        float dL = length((fc - fpL) * vec2(ar, 1.0));
-        float dR = length((fc - fpR) * vec2(ar, 1.0));
-        float pulse = 0.75 + 0.25 * sin(u_time * 6.0);
-        vec3 colL = vec3(0.35, 0.85, 1.00);
-        vec3 colR = vec3(1.00, 0.55, 0.15);
-        float mode = clamp(u_finger_mode, 0.0, 2.0);
-        if (mode < 0.5)
-        {
-            float glowL = u_finger_l_on * (1.0 - smoothstep(0.0, 0.09, dL)) * (0.55 + 0.45 * u_finger_pinch_l) * pulse;
-            float glowR = u_finger_r_on * (1.0 - smoothstep(0.0, 0.09, dR)) * (0.55 + 0.45 * u_finger_pinch_r) * (1.4 - 0.4 * pulse);
-            col += colL * glowL;
-            col += colR * glowR;
-        }
-        else
-        {
-            // Orbe/portal: raio encolhe com o pinch (pinch=1 = controle fechado).
-            float radL = (0.052 - 0.020 * u_finger_pinch_l) * (0.92 + 0.08 * pulse);
-            float radR = (0.052 - 0.020 * u_finger_pinch_r) * (0.92 + 0.08 * pulse);
-            float aaL = max(fwidth(dL) * 0.75, 0.0015);
-            float aaR = max(fwidth(dR) * 0.75, 0.0015);
-            float mL = u_finger_l_on * (1.0 - smoothstep(radL - aaL, radL + aaL, dL));
-            float mR = u_finger_r_on * (1.0 - smoothstep(radR - aaR, radR + aaR, dR));
-            float rimL = u_finger_l_on * (1.0 - smoothstep(0.0, aaL * 2.5, abs(dL - radL)));
-            float rimR = u_finger_r_on * (1.0 - smoothstep(0.0, aaR * 2.5, abs(dR - radR)));
-            if (mode > 1.5 && u_video_on > 0.5)
-            {
-                // Portal: fora das esferas mostra o feed vivo; dentro fica o shader.
-                float outside = clamp(1.0 - max(mL, mR), 0.0, 1.0);
-                col = mix(col, texture2D(u_video, fc).rgb, outside);
-                col += colL * rimL * 0.9 + colR * rimR * 0.9;
-            }
-            else
-            {
-                // Orbe: nucleo translucido + anel de borda — controle futurista.
-                float coreL = u_finger_l_on * (1.0 - smoothstep(radL * 0.30, radL, dL));
-                float coreR = u_finger_r_on * (1.0 - smoothstep(radR * 0.30, radR, dR));
-                float haloL = exp(-max(dL - radL, 0.0) * 65.0)
-                    * (1.0 - smoothstep(radL * 1.2, radL * 3.0, dL));
-                float haloR = exp(-max(dR - radR, 0.0) * 65.0)
-                    * (1.0 - smoothstep(radR * 1.2, radR * 3.0, dR));
-                float angleL = atan(fc.y - fpL.y, fc.x - fpL.x);
-                float angleR = atan(fc.y - fpR.y, fc.x - fpR.x);
-                float ringL = 1.0 - smoothstep(0.0, aaL * 1.8,
-                    abs(dL - radL * 1.62 - 0.006 * sin(angleL * 5.0 + u_time * 2.4)));
-                float ringR = 1.0 - smoothstep(0.0, aaR * 1.8,
-                    abs(dR - radR * 1.62 - 0.006 * sin(angleR * 5.0 - u_time * 2.1)));
-                col += colL * (coreL * 0.18 + rimL * (0.70 + 0.30 * pulse)
-                    + haloL * 0.22 + ringL * 0.48);
-                col += colR * (coreR * 0.18 + rimR * (0.70 + 0.30 * pulse)
-                    + haloR * 0.22 + ringR * 0.48);
-            }
-        }
-    }
-
 gl_FragColor = vec4(clamp(col, 0.0, 1.0), u_alpha);
 }

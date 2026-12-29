@@ -83,10 +83,8 @@ public sealed class TrackingSettings
     public bool Enabled { get; set; }
 
     /// <summary>"kinect_skeleton" (corpo via bridge v1), "webcam_motion"
-    /// (movimento por câmera), "kinect_depth" (Fase 17: sinais de
-    /// profundidade do stream kinect:* em cena) ou "hand_osc" (Fase 24:
-    /// landmarks MediaPipe Hands via OSC /vj/hand/lm — sidecar
-    /// tools/handtrack/hand_track_osc.py; requer módulo OSC ligado).</summary>
+    /// (movimento por câmera) ou "kinect_depth" (Fase 17: sinais de
+    /// profundidade do stream kinect:* em cena).</summary>
     [JsonPropertyName("source")]
     public string Source { get; set; } = "kinect_skeleton";
 
@@ -103,14 +101,6 @@ public sealed class TrackingSettings
     /// body motion to synth/VJ params without touching code.</summary>
     [JsonPropertyName("midi_channel")]
     public int MidiChannel { get; set; } = -1;
-
-    /// <summary>Visual dos emissores de dedo nos shaders .fs (Fase 24.8):
-    /// "glow" = halo radial suave (default, comportamento original da Fase 24);
-    /// "orb" = orbe/esfera sólida na ponta do indicador (pinch encolhe);
-    /// "portal" = vídeo/câmera em tela cheia e o shader dentro da esfera.
-    /// Só afeta shaders .fs — o generativo não declara u_finger_*.</summary>
-    [JsonPropertyName("finger_mode")]
-    public string FingerMode { get; set; } = "glow";
 }
 
 /// <summary>

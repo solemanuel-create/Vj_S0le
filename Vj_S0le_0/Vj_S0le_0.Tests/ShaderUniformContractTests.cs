@@ -167,9 +167,10 @@ public class ShaderUniformContractTests
     /// RenderModule.cs registers locations only for the names in its hardcoded
     /// list, and <c>SetShaderUniform</c> silently no-ops on anything missing.
     /// Fourteen uniforms (u_scale/u_symmetry/u_color/u_detail faders,
-    /// u_cam_on/u_video_prev camera fusion, 8× u_finger_*) were declared and
-    /// used by every library shader but never registered — they stayed 0
-    /// forever, so the FX faders did nothing and fusion/finger glow were dead.
+    /// u_cam_on/u_video_prev camera fusion and the finger emitters, removed
+    /// with the hand tracking in 2026-12-28) were declared and used by every
+    /// library shader but never registered — they stayed 0 forever, so the FX
+    /// faders did nothing and fusion/finger glow were dead.
     /// This test parses the C# source and fails if any uniform the renderer
     /// sets for the .fs path is absent from the registration list.
     /// </summary>

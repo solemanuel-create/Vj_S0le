@@ -242,28 +242,25 @@ public class ProjectStoreTests : IDisposable
     }
 
     [Fact]
-    public void Load_SanitizesTrackingFingerMode()
+    public void Load_LegacyHandOscTrackingFallsBackToDefaultSource()
     {
-        // Fase 24.8: finger_mode aceita glow/orb/portal; qualquer outro valor
-        // cai no default glow (mesmo contrato do tracking.source).
+        // Hand tracking (Fase 24) removido em 2026-12-28: projetos antigos com
+        // source "hand_osc" caem para a fonte padrão (kinect_skeleton) e o
+        // campo legado finger_mode é ignorado na desserialização.
         var store = new ProjectStore(new NullLogger());
-        var path = Path.Combine(_dir, "finger-mode-sanitize.vjs0le.json");
+        var path = Path.Combine(_dir, "legacy-hand-osc.vjs0le.json");
         var json = """
         {
           "schema_version": 13,
-          "name": "finger-mode",
+          "name": "legacy-hand-osc",
           "tracking": { "enabled": true, "source": "hand_osc", "finger_mode": "portal" }
         }
         """;
         File.WriteAllText(path, json, new UTF8Encoding(false));
 
         var loaded = store.Load(path);
-        Assert.Equal("portal", loaded.Tracking.FingerMode);
-
-        var bad = Path.Combine(_dir, "finger-mode-bad.vjs0le.json");
-        File.WriteAllText(bad, json.Replace("portal", "sphere_x"), new UTF8Encoding(false));
-        var loadedBad = store.Load(bad);
-        Assert.Equal("glow", loadedBad.Tracking.FingerMode);
+        Assert.Equal("kinect_skeleton", loaded.Tracking.Source);
+        Assert.True(loaded.Tracking.Enabled);
     }
 
     [Fact]

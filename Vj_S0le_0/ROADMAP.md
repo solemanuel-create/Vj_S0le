@@ -2,6 +2,14 @@
 
 Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 
+## 2026-12-28 — Remoção do Hand Tracking (Fase 24)
+
+- [x] **Escopo (pedido do usuário):** remover inteiro o Hand Tracking — sidecar `tools/handtrack/` (Python/MediaPipe/OpenCV/modelo), `Tracking/HandLandmarkCore.cs`, `Tracking/OneEuroFilter.cs`, fonte `hand: osc` (`hand_osc`) do painel TRACKING, handler OSC `/vj/hand/lm`, frame forwarding mmap, setting `tracking.finger_mode` (glow/orbe/portal) com o combo DEDOS e os uniforms/emissores `u_finger_*` dos 11 shaders `.fs`; `depth-fog.fs` perdeu `u_video`/`u_video_on` (só do modo portal).
+- [x] **Compatibilidade:** `ProjectStore.Normalize` mantém a whitelist `kinect_skeleton|kinect_depth|webcam_motion|synthetic`; projetos com `hand_osc` caem para `kinect_skeleton` com fix registrado e `finger_mode` legado é ignorado na carga. Exemplo `exemplo-shader-trio-reativo` migrado; `kinect-check.vjs0le.json` preservado (campos legados inertes).
+- [x] **Preservado:** tracking genérico (Kinect skeleton/depth, webcam_motion, synthetic), sinais `u_tracking_*`, OSC `/vj/tracking/*`, MIDI CC 20–34, isolamento vídeo × iluminação/DMX e Fases 0–23.
+- [x] **Contrato e verificação:** `HandTrackingRemovedContractTests` (4) + `ProjectStoreTests.Load_LegacyHandOscTrackingFallsBackToDefaultSource`; Debug 0/0, Release 0/0, suíte **437/437**; smoke `--smoke-tracking` ok (60fps); 11 `.fs` compilam em GL (`[Shader] compile ok`). ADR e referências em `DECISIONS.md`/`REFERENCES.md`.
+- [ ] **Pendente:** validação visual do usuário no painel TRACKING (fontes restantes) e, se desejado, limpeza futura dos campos legados `finger_mode`/`finger_flip`/`show_skeleton` no `kinect-check.vjs0le.json`.
+
 ## 2026-12-28 — Tela cheia fluida: vblank lockstep no ProgramOut (present + render loop)
 
 - [x] **Causa raiz do "ainda traba":** presenter GDI livre (~59,4 presents/s) fazia BitBlt em fase aleatória contra o vblank da TV 60Hz (deadline do DWM) e o render loop no timer QPC 60,000Hz podia bater de fase contra o refresh do painel (59,94/60Hz) — repetição/atraso periódico; setup híbrido 144Hz+60Hz agrava (DWM). Sondas: `DwmFlush` pior (52/s, p90 33–35ms); exclusivo via Vortice falhou (`0x887A0022`/`0x887A0001`); `IDXGIOutput::WaitForVBlank` na TV trancou em ~16,65ms.
@@ -160,7 +168,10 @@ Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 - [ ] Executar publicação Release e instalar/abrir em laptop limpo Windows x64; validar dependências opcionais NDI/Kinect conforme hardware disponível.
 - [ ] Avaliar CI para publicar artefatos Windows x64 e ARM64 depois de validar a primeira instalação manual.
 
-## 2026-12-22 — Hand Tracking: resposta e presença visual
+## 2026-12-22 — Hand Tracking: resposta e presença visual — ⚠️ REMOVIDO em 2026-12-28
+
+> **Removido a pedido do usuário em 2026-12-28** (Hand Tracking inteiro; ver ADR em `DECISIONS.md`). Itens abaixo ficam como registro histórico.
+
 - [x] Diagnosticar estado `waiting`: a seleção abre OSC In, mas o sidecar Python precisa ser iniciado à parte; interface agora informa o comando e distingue OSC sem frames (`stale`).
 - [ ] Incluir inicialização/gestão do sidecar MediaPipe na experiência de instalação, com runtime Python e dependências detectáveis.
 - [ ] Validar pipeline real HD User Facing → mmap → MediaPipe → OSC → landmarks quando runtime Python estiver disponível.
@@ -718,7 +729,7 @@ Tracking de corpo, rosto, mãos.
 - [x] MIDI out opcional: `midi_channel` emite CC20-23 (presença/movimento/mãoE/mãoD) a ~10 Hz.
 - [x] `RetargetCamera` segue a câmera do palco (mesmo hook do PianoModule).
 
-**Pendente:** rosto/mãos finas (câmera/MediaPipe, decisão separada — dependência nativa); eventual ponte OSC para software externo (Fase 19); upgrades futuros do blob core se necessário (ROI, trilhas com predição, absorção configurável). ~~Gate físico `kinect_skeleton`~~ **validado 2026-12-10** (frames=1133/42s ≈27fps com pessoa real; arbitragem USB webcam×Kinect ok).
+**Pendente:** ~~rosto/mãos finas (câmera/MediaPipe, decisão separada — dependência nativa)~~ **descartado em 2026-12-28: Hand Tracking removido a pedido do usuário**; eventual ponte OSC para software externo (Fase 19); upgrades futuros do blob core se necessário (ROI, trilhas com predição, absorção configurável). ~~Gate físico `kinect_skeleton`~~ **validado 2026-12-10** (frames=1133/42s ≈27fps com pessoa real; arbitragem USB webcam×Kinect ok).
 
 ### Fase 15 — Instalações Interativas
 Sensores, estados persistentes, watchdog, boot automático.
@@ -882,9 +893,9 @@ Feedback permanece global por depender do FBO compartilhado. Ver `DECISIONS.md` 
 
 ---
 
-### Fase 24 — Hand Tracking (landmarks → shaders)
+### Fase 24 — Hand Tracking (landmarks → shaders) — ⚠️ REMOVIDA em 2026-12-28
 
-**Status:** implementação no software; validação visual com câmera real pendente.
+**Status:** removida a pedido do usuário em 2026-12-28 (sidecar, `HandLandmarkCore`, `OneEuroFilter`, fonte `hand_osc`, OSC `/vj/hand/lm`, `tracking.finger_mode` e `u_finger_*` dos 11 `.fs`; projetos com `hand_osc` caem para `kinect_skeleton`). Itens abaixo são registro histórico; ver `DECISIONS.md` e `CHANGELOG.md`.
 
 - [x] Fonte `hand_osc` no TRACKING: sidecar MediaPipe Hands (`tools/handtrack/hand_track_osc.py`) envia `/vj/hand/lm` (87 floats) para o listener OSC do app.
 - [x] `HandLandmarkCore` puro: parse + pinch + dedos estendidos + centro de palma + ponta do indicador (testado, 6 casos).

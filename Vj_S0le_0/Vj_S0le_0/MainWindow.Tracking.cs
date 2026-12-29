@@ -38,14 +38,6 @@ public partial class MainWindow
         if (string.Equals(_tracking.Settings.Source, src, StringComparison.OrdinalIgnoreCase)) return;
         _tracking.Settings.Source = src;
         _tracking.RetargetCamera(null);
-        // hand_osc depende do listener OSC (porta in) — liga o módulo se
-        // estiver off para o sidecar já ter para onde enviar.
-        if (src == "hand_osc" && _osc != null && !_osc.Settings.Enabled)
-        {
-            _osc.Settings.Enabled = true;
-            _osc.RestartReceiver();
-            StatusText.Text = "Status: hand tracking precisa de OSC — módulo OSC ligado";
-        }
         _project?.MarkDirty("tracking");
         RefreshTrackingPanel();
     }
@@ -58,15 +50,6 @@ public partial class MainWindow
             _tracking.Settings.MidiChannel = ch;
             _project?.MarkDirty("tracking");
         }
-    }
-
-    private void TrackingFinger_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (_syncingTrackingUi || _tracking == null || TrackingFingerCombo.SelectedItem is not ComboBoxItem item) return;
-        var mode = item.Tag as string ?? "glow";
-        if (string.Equals(_tracking.Settings.FingerMode, mode, StringComparison.OrdinalIgnoreCase)) return;
-        _tracking.Settings.FingerMode = mode;
-        _project?.MarkDirty("tracking");
     }
 
     private void TrackingSmooth_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -98,9 +81,6 @@ public partial class MainWindow
                 if (TrackingSmoothText != null)
                     TrackingSmoothText.Text = TrackingSmoothSlider.Value.ToString("0.00", CultureInfo.InvariantCulture);
             }
-            if (TrackingFingerCombo != null)
-                foreach (var item in TrackingFingerCombo.Items.OfType<ComboBoxItem>())
-                    item.IsSelected = string.Equals(item.Tag as string, s.FingerMode, StringComparison.OrdinalIgnoreCase);
         }
         finally { _syncingTrackingUi = false; }
         RefreshTrackingPanel();
@@ -125,20 +105,9 @@ public partial class MainWindow
             else
             {
                 var bus = t.Bus;
-                if (t.Source == "hand_osc" && t.Status == "hand_osc:waiting")
-                {
-                    TrackingStatusText.Text = "Aguardando sidecar MediaPipe. Instale Python + tools/handtrack/requirements.txt e execute tools/handtrack/hand_track_osc.py com o app aberto.";
-                }
-                else if (t.Source == "hand_osc" && t.Status == "hand_osc:stale")
-                {
-                    TrackingStatusText.Text = "Sidecar sem frames há mais de 0,75 s. Confira se tools/handtrack/hand_track_osc.py continua aberto e se OSC In está ativo na porta 9001.";
-                }
-                else
-                {
-                    TrackingStatusText.Text =
-                        $"p={t.Presence:F2} m={t.Motion:F2} c=({t.CenterX:F2},{t.CenterY:F2}) hL={t.HandLeftUp:F2} hR={t.HandRightUp:F2} b={t.BlobCount}\n" +
-                        $"sig e={bus.EnergyE.Value:F2} d={bus.DensityE.Value:F2} s={bus.SpeedE.Value:F2} coh={bus.CoherenceE.Value:F2} amb={bus.AmbientE.Value:F2} z=[{string.Join(' ', bus.ZoneE.Select(z => z.Value.ToString("F2")))}]";
-                }
+                TrackingStatusText.Text =
+                    $"p={t.Presence:F2} m={t.Motion:F2} c=({t.CenterX:F2},{t.CenterY:F2}) hL={t.HandLeftUp:F2} hR={t.HandRightUp:F2} b={t.BlobCount}\n" +
+                    $"sig e={bus.EnergyE.Value:F2} d={bus.DensityE.Value:F2} s={bus.SpeedE.Value:F2} coh={bus.CoherenceE.Value:F2} amb={bus.AmbientE.Value:F2} z=[{string.Join(' ', bus.ZoneE.Select(z => z.Value.ToString("F2")))}]";
             }
         }
     }
