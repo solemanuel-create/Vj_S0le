@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text;
 using Vj_S0le_0.Core;
 using Vj_S0le_0.Generative;
+using Vj_S0le_0.Shaders;
 
 namespace Vj_S0le_0.Project;
 
@@ -214,6 +215,7 @@ public sealed partial class ProjectStore
     {
         var fixes = new List<string>();
         NormalizeCollections(doc, fixes);
+        MigrateShaderFileAliases(doc, fixes);
         NormalizeMediaPaths(doc, fixes);
         double ClampV(string name, double value, double min, double max, double fallback)
         {
@@ -509,6 +511,57 @@ public sealed partial class ProjectStore
 
         if (fixes.Count > 0)
             _logger.Warn($"[Project] Sanitized {fixes.Count} field(s): {string.Join("; ", fixes)}");
+    }
+
+    // Nomes antigos da biblioteca (ex.: depth-fog.fs -> audio-spectrum.fs)
+    // continuam resolvendo nos shaders; projetos salvos sao reescritos com o
+    // nome atual para nao aparecerem como "Ausente" na UI.
+    private static void MigrateShaderFileAliases(ProjectDocument doc, List<string> fixes)
+    {
+        var shaderFile = doc.Shader.File;
+        if (!string.IsNullOrWhiteSpace(shaderFile))
+        {
+            var resolved = ShaderModule.ResolveFileName(shaderFile);
+            if (!string.Equals(resolved, shaderFile, StringComparison.Ordinal))
+            {
+                fixes.Add($"shader.file '{shaderFile}' -> '{resolved}'");
+                doc.Shader.File = resolved;
+            }
+        }
+        if (doc.Wall.Shaders != null)
+        {
+            for (var i = 0; i < doc.Wall.Shaders.Count; i++)
+            {
+                var entry = doc.Wall.Shaders[i];
+                if (string.IsNullOrWhiteSpace(entry)) continue;
+                var resolved = ShaderModule.ResolveFileName(entry);
+                if (string.Equals(resolved, entry, StringComparison.Ordinal)) continue;
+                fixes.Add($"wall.shaders[{i}] '{entry}' -> '{resolved}'");
+                doc.Wall.Shaders[i] = resolved;
+            }
+        }
+        if (doc.Scenes != null)
+            foreach (var scene in doc.Scenes)
+                if (scene?.Layers != null) MigrateLayerEffectAliases(scene.Layers, $"scene '{scene.Name}'", fixes);
+    }
+
+    private static void MigrateLayerEffectAliases(List<LayerData> layers, string owner, List<string> fixes)
+    {
+        foreach (var layer in layers)
+        {
+            if (layer?.Effects == null) continue;
+            for (var ei = 0; ei < layer.Effects.Length; ei++)
+            {
+                var fx = layer.Effects[ei];
+                if (fx == null || !fx.IsShader) continue;
+                var file = fx.ShaderFile;
+                if (string.IsNullOrWhiteSpace(file)) continue;
+                var resolved = ShaderModule.ResolveFileName(file);
+                if (string.Equals(resolved, file, StringComparison.Ordinal)) continue;
+                fixes.Add($"{owner} layer '{layer.Name}'.effects[{ei}] '{fx.Mode}' -> '{LayerEffect.ShaderPrefix + resolved}'");
+                layer.Effects[ei] = fx with { Mode = LayerEffect.ShaderPrefix + resolved };
+            }
+        }
     }
     /// <summary>
 }

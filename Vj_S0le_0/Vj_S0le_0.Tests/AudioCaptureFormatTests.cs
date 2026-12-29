@@ -178,6 +178,57 @@ public class AudioCaptureFormatTests
     }
 
     [Fact]
+    public void Fine_Spectrum_And_PeakHold_React_And_Decay()
+    {
+        // 32 bandas finas (~1/3 de oitava) + peak-hold para o audio-spectrum.fs.
+        var path = Path.Combine(Path.GetTempPath(), "vj-audio-fmt-" + Guid.NewGuid().ToString("N"), "t.vjs0le.json");
+        var project = new ProjectModule(new NullLogger(), path);
+        var audio = new AudioModule(project, new NullLogger(), null);
+        audio.EnableForSmoke();
+        Assert.Equal(32, AudioModule.SpectrumBandCount);
+        Assert.Equal(AudioModule.SpectrumBandCount, audio.SpectrumBands.Length);
+        Assert.Equal(AudioModule.SpectrumBandCount, audio.SpectrumPeaks.Length);
+
+        var loud = new float[4096];
+        for (var i = 0; i < loud.Length; i++) loud[i] = 0.8f * MathF.Sin(i * 0.2f);
+        for (var n = 0; n < 12; n++)
+        {
+            audio.InjectSamplesForSmoke(loud);
+            audio.Update(1.0 / 60.0);
+        }
+
+        var loudMax = 0f;
+        for (var i = 0; i < audio.SpectrumBands.Length; i++)
+        {
+            Assert.InRange(audio.SpectrumBands[i], 0f, 1f);
+            Assert.True(audio.SpectrumPeaks[i] >= audio.SpectrumBands[i], $"peak[{i}] abaixo da barra");
+            loudMax = MathF.Max(loudMax, audio.SpectrumBands[i]);
+        }
+        Assert.True(loudMax > 0f, "o espectro fino nao reagiu ao tom");
+
+        var silence = new float[4096];
+        var heldPeak = 0f;
+        for (var n = 0; n < 20; n++)
+        {
+            audio.InjectSamplesForSmoke(silence);
+            audio.Update(1.0 / 60.0);
+        }
+        for (var i = 0; i < audio.SpectrumPeaks.Length; i++)
+            heldPeak = MathF.Max(heldPeak, audio.SpectrumPeaks[i]);
+        Assert.True(heldPeak > 0f, "os peaks deveriam ficar retidos durante o hold (0,6 s)");
+
+        var laterPeak = 0f;
+        for (var n = 0; n < 180; n++)
+        {
+            audio.InjectSamplesForSmoke(silence);
+            audio.Update(1.0 / 60.0);
+        }
+        for (var i = 0; i < audio.SpectrumPeaks.Length; i++)
+            laterPeak = MathF.Max(laterPeak, audio.SpectrumPeaks[i]);
+        Assert.True(laterPeak < heldPeak, "os peaks deveriam decair depois do hold");
+    }
+
+    [Fact]
     public void BeatPhase_StaysLockedToZero_WithoutAStableTempo()
     {
         // Sem onsets nao ha lock: a fase precisa ficar em 0 para o shader

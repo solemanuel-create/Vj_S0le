@@ -19,6 +19,34 @@ public sealed class ShaderModule : IModule
 {
     private static readonly string[] Extensions = { ".fs", ".frag", ".glsl", ".isf" };
 
+    // Nomes antigos da biblioteca que continuam resolvendo depois de
+    // renomeacoes (projetos salvos, CLI --shader, celulas de wall, layer fx).
+    private static readonly (string Old, string Current)[] LegacyFileAliases =
+    {
+        ("depth-fog.fs", "audio-spectrum.fs"),
+    };
+
+    /// <summary>Maps a legacy library file name to its current file; any
+    /// unknown name is returned unchanged.</summary>
+    public static string ResolveFileName(string? fileName)
+    {
+        if (string.IsNullOrWhiteSpace(fileName)) return fileName ?? "";
+        foreach (var (old, current) in LegacyFileAliases)
+            if (string.Equals(fileName, old, StringComparison.OrdinalIgnoreCase))
+                return current;
+        return fileName;
+    }
+
+    public ShaderEntry? FindByFile(string? fileName)
+    {
+        if (string.IsNullOrWhiteSpace(fileName)) return null;
+        var resolved = ResolveFileName(fileName);
+        foreach (var entry in _entries)
+            if (entry.FileName.Equals(resolved, StringComparison.OrdinalIgnoreCase))
+                return entry;
+        return null;
+    }
+
     public sealed class InputBinding
     {
         public string Name = "";
@@ -343,9 +371,8 @@ public sealed class ShaderModule : IModule
     private bool TrySelectByFile(string? fileName, bool activateOnly)
     {
         if (string.IsNullOrWhiteSpace(fileName)) return false;
-        var entry = _entries.FirstOrDefault(e =>
-            e.FileName.Equals(fileName, StringComparison.OrdinalIgnoreCase)
-            || e.Name.Equals(fileName, StringComparison.OrdinalIgnoreCase))
+        var entry = FindByFile(fileName)
+            ?? _entries.FirstOrDefault(e => e.Name.Equals(fileName, StringComparison.OrdinalIgnoreCase))
             ?? _entries.FirstOrDefault(e =>
                 System.IO.Path.GetFileName(e.FileName).Equals(fileName, StringComparison.OrdinalIgnoreCase));
         if (entry == null) return false;

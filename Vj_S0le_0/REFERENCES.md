@@ -2,6 +2,19 @@
 
 Referências de comunidades, software, workflows e recursos para VJ, videoarte, videodança, performance e cinema ao vivo.
 
+### `depth-fog.fs` → `audio-spectrum.fs` (analisador de espectro RTA por cor) — 2026-12-29
+
+Pesquisa feita ANTES de implementar (regra de ouro). O que foi observado e o que foi aplicado:
+
+- [Audio Visualizers in ISF — ISF Primer, cap. 8](https://docs.isf.video/primer_chapter_8): visualizador de FFT em ISF lê o áudio em `vec2(freq, 0.5)` (`IMG_NORM_PIXEL`), compara `loc.y` com o valor da banda (cor "top" acima do nível, "bottom" abaixo) e desenha um traço/respiro perto do pico; a versão "spectrogram" varia a cor ao longo da frequência. Aplicado: coluna por banda + cobertura por altura (`cov = clamp(level*segs - floor(...))`) + cor pela posição de frequência (`freqColor(f)`); o "traço no pico" virou o cap de peak-hold.
+- [RTW — Focus: The Realtime Analyzer](https://www.rtw.com/blog/rtw-knowledge-base-1/focus-the-realtime-analyzer-15): RTA de 1/3 de oitava tem 31 bandas (1/6 = 61, 1/12 = 120), eixo vertical em dB, peak-hold (1–30 s ou manual) e display de barras/LEDs por banda. Aplicado: 32 bandas log (30 Hz..20 kHz, razão ~1,225 ≈ 1/3 de oitava), escala vertical em dB (-60..0 dB: `8.68589*log(max(v,0.001))`), barras segmentadas (LEDs), caps de peak-hold (hold 0,6 s + decaimento exponencial 3,5/s no `AudioModule`), grade horizontal de dB e marcas de oitava.
+- [SciChart — Audio Spectrum Analyzer: How It Works](https://www.scichart.com/documentation/js/current/learn/applications/signal-processing/audio-spectrum-analyzer/): pipeline FFT → dB → média/ataque → peak-hold, com o pico desenhado como marca separada da barra. Aplicado: conversão dB no shader e cap visual separado da barra.
+- [audioMotion-analyzer (hvianna)](https://github.com/hvianna/audioMotion-analyzer): analisador em tempo real com bandas log, display em barras por frequência e cor por faixa. Aplicado: eixo log, cor por faixa (grave→agudo) e células de LED.
+- [Infinite Devices — Lock-Free Audio Visualisers](https://infinitedevices.org/blog/lock-free-audio-visualisers-textures-ribbons-3d-displacement.html): publicar os dados de áudio em buffers sem lock e desenhar a partir desse retrato. Aplicado: `AudioModule` publica `SpectrumBands`/`SpectrumPeaks` (32 cada, buffers reutilizados, sem alocação) e o `RenderModule` só lê esse retrato para os uniforms.
+- Shadertoy (formas de barra em GLSL): [music visual bar pro (sXtSDS)](https://www.shadertoy.com/view/sXtSDS) (página retornou 403; só o trecho indexado "no for loop on any amount of bars" foi usado: colunas por posição em vez de loop), [Audio Starter (33BSRy)](https://www.shadertoy.com/view/33BSRy), [mic analysis (lt23W1)](https://www.shadertoy.com/view/lt23W1), [spectrum analysor (XlS3DD)](https://www.shadertoy.com/view/XlS3DD). Aplicado: 32 colunas fixas derivadas de `floor(xn*32.0)` (sem loop por pixel para as barras), índices em array uniforme.
+- **Observado no driver:** GLSL 1.20 não tem `min(int,int)` (erro C1101 no compile — trocado por ternário); índice dinâmico de array uniforme compila e roda no NVIDIA 4.6. A variante com loop constante de 32 bandas foi medida e ficou mais lenta que o índice dinâmico (descartada).
+- **Descartado:** FFT no shader (o GL 120 não recebe amostras de áudio), textura 1D de espectro (mais um upload/estado por frame; 64 `glUniform1` por frame é mais barato e não muda o pipeline), barras por loop de 32 iterações por pixel (custo alto), arco-íris genérico (a paleta segue a identidade andina: terracota→ouro→turquesa→azul elétrico→violeta gelo).
+
 ### Shaders "S" (plasma, video-pointcloud, depth-fog, isf-gradient, layer-fx, nasca-zigzag, video-datamosh) — otimização + identidade pré-colombiana futurista — 2026-12-29
 
 Pesquisa feita ANTES de editar (regra de ouro). O que foi aplicado e o que foi descartado:

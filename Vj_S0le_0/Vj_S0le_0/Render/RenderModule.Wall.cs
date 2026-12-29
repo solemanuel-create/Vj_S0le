@@ -43,15 +43,7 @@ public sealed partial class RenderModule
     }
 
     private ShaderModule.ShaderEntry? FindWallShaderEntry(string? fileName)
-    {
-        if (fileName == null) return null;
-        var entries = _shader?.Entries;
-        if (entries == null) return null;
-        for (var i = 0; i < entries.Count; i++)
-            if (string.Equals(entries[i].FileName, fileName, StringComparison.OrdinalIgnoreCase))
-                return entries[i];
-        return null;
-    }
+        => _shader?.FindByFile(fileName);
 
     private void RenderWall(OpenGL gl, WallCell[] cells)
     {

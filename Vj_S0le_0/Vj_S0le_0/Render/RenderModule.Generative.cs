@@ -477,8 +477,7 @@ public sealed partial class RenderModule
     {
         var file = effect.ShaderFile;
         if (file == null || _shader == null) return false;
-        var entry = _shader.Entries.FirstOrDefault(e =>
-            string.Equals(e.FileName, file, StringComparison.OrdinalIgnoreCase));
+        var entry = _shader.FindByFile(file);
         if (entry == null)
         {
             if (_layerFxMissingLogged.Add(file))

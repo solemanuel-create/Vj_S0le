@@ -194,8 +194,10 @@ public class ShaderUniformContractTests
         foreach (System.Text.RegularExpressions.Match m in
                  System.Text.RegularExpressions.Regex.Matches(regMatch.Groups["names"].Value, "\"([^\"]+)\""))
             registered.Add(m.Groups[1].Value.Split('[')[0]);
-        registered.Add("u_audio_bands"); // u_audio_bands[{bi}] loop
-        registered.Add("u_sig_zone");    // u_sig_zone[{zi}] loop
+        registered.Add("u_audio_bands");    // u_audio_bands[{bi}] loop
+        registered.Add("u_audio_spectrum"); // u_audio_spectrum[{si}] loop (audio-spectrum.fs)
+        registered.Add("u_audio_peaks");    // u_audio_peaks[{si}] loop (audio-spectrum.fs)
+        registered.Add("u_sig_zone");       // u_sig_zone[{zi}] loop
 
         // Every uniform name the .fs path tries to write.
         var setNames = new HashSet<string>(StringComparer.Ordinal);

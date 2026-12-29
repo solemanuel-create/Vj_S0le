@@ -2,6 +2,15 @@
 
 Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 
+## 2026-12-29 — `depth-fog.fs` → `audio-spectrum.fs`: analisador de espectro RTA de 32 bandas
+
+- [x] **Arquivo renomeado com alias de migração:** `depth-fog.fs` → `audio-spectrum.fs`; `ShaderModule.ResolveFileName`/`FindByFile` (CLI, wall, layer FX) e `ProjectStore.MigrateShaderFileAliases` (`shader.file`, `wall.shaders`, layer effects de cenas no load).
+- [x] **Espectro fino + peak-hold no `AudioModule`:** 32 bandas log (~1/3 de oitava, 30 Hz..20 kHz), `SpectrumPeaks` com hold 0,6 s e decaimento 3,5/s; buffers reutilizados, zero alloc.
+- [x] **Uniformes novos aditivos:** `u_audio_spectrum[32]` e `u_audio_peaks[32]` (além de `u_audio_bands[12]`), registrados em `CacheShaderUniforms`, preenchidos via `FillSpectrum`.
+- [x] **Shader RTA:** barras de LED por frequência com cor por faixa (terracota→ouro→turquesa→azul→violeta gelo), escala dB -60..0, grade de dB, marcas de oitava, reflexo, caps de peak-hold, sparkle HI, flash de beat, fusão de câmera canônica.
+- [x] **Testes e verificação:** suíte **478/478** (+7), Debug/Release 0/0, `compile ok audio-spectrum.fs`; smoke 55 s: `shader-fx` 2,9 ms vs baseline `plasma.fs` 3,2 ms; `[PERF] frames 255/10s tick_ms 39` vs baseline `168/10s tick_ms 57`; `gap_max` 48–88 ms vs baseline 52–95 ms.
+- [ ] **Pendente:** validação visual do artista na TV; alvo absoluto de 60 fps (`frames ~600/10s`, `tick_ms ~17`) não reatingido nem pelo baseline `plasma.fs` nesta sessão (passes comuns `cap-prog` ~12,5 ms dominam; investigar à parte); sonda física `gdiwatch`/`dupprobe` não repetida.
+
 ## 2026-12-29 — Shaders "S": performance + identidade pré-colombiana futurista + câmera em toda a biblioteca
 
 - [x] **7 shaders otimizados:** `plasma.fs` (semente espectral em 12 literais, `pow(cos,32)` virou 5 quadrados), `nasca-zigzag.fs` (micro-fase de 12 bandas por recorrência de rotação, AA por `fwidth`), `video-pointcloud.fs` (loop espectral só no fallback sem vídeo, hash polinomial Hoskins, contorno AA), `video-datamosh.fs` (split RGB corrigido — G no centro, R/B em ±dir nos dois eixos, `ab` ~0,1%–3%; fringe gira com `u_audio_hue + LOW`; hash polinomial), `depth-fog.fs` (bloco de câmera de volta após a Fase 24, fusão escalada por `fog`, faders `u_scale`/`u_symmetry` usados nas ondas/pétalas), `isf-gradient.isf` (bloco de câmera, warp reaproveitado na cor, `u_symmetry` vira setores, contorno de terraço), `layer-fx.frag` (bloco de câmera, fallback `u_video` → gerador andino, hash polinomial, varredura de batida em ouro).

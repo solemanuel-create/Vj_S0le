@@ -578,4 +578,42 @@ public class ProjectStoreTests : IDisposable
             Assert.InRange(point.Y, 0, 1);
         });
     }
+
+    [Fact]
+    public void Legacy_Shader_Aliases_Are_Migrated_On_Load()
+    {
+        // depth-fog.fs foi renomeado para audio-spectrum.fs (2026-12-29):
+        // projetos antigos com o nome no shader global, nas celulas de wall ou
+        // em layer fx continuam abrindo com o arquivo atual (sem "Ausente").
+        var store = new ProjectStore(new NullLogger());
+        var path = Path.Combine(_dir, "legacy-shader-alias.vjs0le.json");
+        var json = """
+        {
+          "schema_version": 29,
+          "shader": { "file": "depth-fog.fs" },
+          "wall": { "shaders": ["depth-fog.fs", "plasma.fs", "DEPTH-FOG.FS"] },
+          "scenes": [
+            {
+              "name": "S",
+              "layers": [
+                {
+                  "name": "L",
+                  "effects": [ { "mode": "fs:depth-fog.fs" }, { "mode": "fs:plasma.fs" } ]
+                }
+              ]
+            }
+          ]
+        }
+        """;
+        File.WriteAllText(path, json, new UTF8Encoding(false));
+
+        var loaded = store.Load(path);
+
+        Assert.Equal("audio-spectrum.fs", loaded.Shader.File);
+        Assert.Equal(new[] { "audio-spectrum.fs", "plasma.fs", "audio-spectrum.fs" }, loaded.Wall.Shaders);
+        var effects = loaded.Scenes[0].Layers[0].Effects;
+        Assert.NotNull(effects);
+        Assert.Equal("fs:audio-spectrum.fs", effects![0].Mode);
+        Assert.Equal("fs:plasma.fs", effects[1].Mode);
+    }
 }

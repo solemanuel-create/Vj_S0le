@@ -9,7 +9,7 @@ namespace Vj_S0le_0.Tests;
 
 /// <summary>
 /// Contract and regression tests for the 7 "S" shaders optimized on 2026-12-29
-/// (plasma, video-pointcloud, depth-fog, isf-gradient, layer-fx, nasca-zigzag,
+/// (plasma, video-pointcloud, audio-spectrum, isf-gradient, layer-fx, nasca-zigzag,
 /// video-datamosh):
 ///
 ///  - every library shader declares the camera contract (u_video, u_video_prev,
@@ -22,6 +22,8 @@ namespace Vj_S0le_0.Tests;
 ///    duplicated at the red offset);
 ///  - plasma keeps the 12 spectral weights baked (no sin-hash loop per pixel);
 ///  - nasca-zigzag keeps the rotation recurrence (no 12-sin loop per pixel);
+///  - audio-spectrum (replaces depth-fog) splits the 32 fine bands by colour
+///    and draws peak-hold caps from u_audio_peaks;
 ///  - layer-fx falls back to the video snapshot when run on the global path.
 /// </summary>
 public class ShaderSCameraContractTests
@@ -30,7 +32,7 @@ public class ShaderSCameraContractTests
     {
         "plasma.fs",
         "video-pointcloud.fs",
-        "depth-fog.fs",
+        "audio-spectrum.fs",
         "isf-gradient.isf",
         "layer-fx.frag",
         "nasca-zigzag.fs",
@@ -136,13 +138,27 @@ public class ShaderSCameraContractTests
     }
 
     [Fact]
-    public void Depth_Fog_Camera_Feeds_Fog_And_Fusion()
+    public void Audio_Spectrum_Camera_Feeds_Backdrop_And_Caps()
     {
-        var text = Read("depth-fog.fs");
-        Assert.Contains("+ camM * 0.25 + camE * 0.20, 0.0, 1.0);", text);
+        var text = Read("audio-spectrum.fs");
+        Assert.Contains("+ camM * 0.25 + camE * 0.12", text);
         Assert.Contains("if (u_cam_on > 0.5)", text);
-        // Fogless areas stay clean: output is col * fog before the fusion.
-        Assert.Contains("vec3 outCol = col * fog;", text);
+        // Camera stays behind the readout: fused into the backdrop before the bars.
+        Assert.Contains("col = mix(col, cam * (0.55 + 0.80 * camL), camMask * 0.34);", text);
+    }
+
+    [Fact]
+    public void Audio_Spectrum_Splits_Frequencies_By_Colour_With_Peak_Hold()
+    {
+        var text = Read("audio-spectrum.fs");
+        Assert.Contains("uniform float u_audio_spectrum[32];", text);
+        Assert.Contains("uniform float u_audio_peaks[32];", text);
+        Assert.Contains("vec3 freqColor(float f)", text);
+        Assert.Contains("smoothstep(0.22, 0.50, f)", text);
+        Assert.Contains("smoothstep(0.50, 0.78, f)", text);
+        Assert.Contains("float peakY = clamp(peakV, bar, 1.0);", text);
+        Assert.Contains("float db = 8.68589 * log(max(v, 0.001));", text);
+        Assert.DoesNotContain("u_depth", text);
     }
 
     [Fact]

@@ -22,6 +22,8 @@ namespace Vj_S0le_0.Audio;
 ///   OnsetPulse        -> u_audio_burst  (sharp transient explosion trigger)
 ///   SpectralCentroid  -> u_audio_hue    (brightness -> hue rotation)
 ///   LogBands[12]      -> u_audio_bands  (per-octave spectral detail)
+///   SpectrumBands[32] -> u_audio_spectrum (fine ~1/3 octave RTA bands)
+///   SpectrumPeaks[32] -> u_audio_peaks    (per-band peak hold)
 ///
 /// When the audio module is absent the helper returns an idle floor so the
 /// shader stays alive instead of freezing on zero. The floor is intentionally
@@ -31,6 +33,10 @@ namespace Vj_S0le_0.Audio;
 /// </summary>
 public static class AudioReactiveUniforms
 {
+    /// <summary>Fine log-spaced spectrum (RTA style, ~1/3 octave, 30 Hz..20 kHz)
+    /// used by audio-spectrum.fs: 32 bands, ratio (20000/30)^(1/32) ~ 1.225.</summary>
+    public const int SpectrumBandCount = 32;
+
     /// <summary>Default value when no audio source is connected. Kept low so
     /// silence still reads as silence while the shader keeps ticking.</summary>
     public const float IdleFloor = 0.15f;
@@ -145,5 +151,26 @@ public static class AudioReactiveUniforms
         }
 
         return (sym, scale, speed, burst, amp, hue, bands);
+    }
+
+    /// <summary>
+    /// Fine spectrum + peak-hold arrays for the renderer: writes into the
+    /// caller's buffers (no per-frame allocation on the render hot path).
+    /// Null inputs yield zeros; values are clamped to 0..1 after reactivity.
+    /// </summary>
+    public static void FillSpectrum(float[]? spectrumBands, float[]? peakBands, float reactivity,
+        float[] spectrumTarget, float[] peakTarget)
+    {
+        var react = Math.Clamp(reactivity, 0f, 2f);
+        for (var i = 0; i < SpectrumBandCount; i++)
+        {
+            if (i >= spectrumTarget.Length || i >= peakTarget.Length) break;
+            var s = spectrumBands != null && i < spectrumBands.Length
+                ? Math.Clamp(spectrumBands[i] * react, 0f, 1f) : 0f;
+            var p = peakBands != null && i < peakBands.Length
+                ? Math.Clamp(peakBands[i] * react, 0f, 1f) : 0f;
+            spectrumTarget[i] = s;
+            peakTarget[i] = Math.Max(p, s);
+        }
     }
 }

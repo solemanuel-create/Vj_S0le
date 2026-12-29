@@ -63,6 +63,13 @@ public sealed partial class RenderModule
         foreach (var signal in signals) SetShaderUniform(gl, signal.Name, signal.Value);
         for (var i = 0; i < Vj_S0le_0.Audio.AudioReactiveUniforms.LogBandCount; i++)
             SetShaderUniform(gl, $"u_audio_bands[{i}]", .25f + .3f * (float)Math.Abs(Math.Sin(i * 1.7)));
+        for (var i = 0; i < Vj_S0le_0.Audio.AudioReactiveUniforms.SpectrumBandCount; i++)
+        {
+            var f = i / (float)(Vj_S0le_0.Audio.AudioReactiveUniforms.SpectrumBandCount - 1);
+            var v = Math.Clamp(.20f + .55f * (float)Math.Abs(Math.Sin(i * 0.73 + 0.4)) * (1f - .35f * f), 0f, 1f);
+            SetShaderUniform(gl, $"u_audio_spectrum[{i}]", v);
+            SetShaderUniform(gl, $"u_audio_peaks[{i}]", Math.Clamp(v + .14f, 0f, 1f));
+        }
     }
 
     private void MaybeRenderShaderThumbnail(OpenGL gl)

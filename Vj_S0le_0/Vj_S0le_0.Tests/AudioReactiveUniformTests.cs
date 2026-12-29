@@ -361,4 +361,68 @@ public class AudioReactiveUniformTests
         Assert.Contains("DbToGain((float)au.BandMidDb)", cs);
         Assert.Contains("DbToGain((float)au.BandHighDb)", cs);
     }
+
+    [Fact]
+    public void FillSpectrum_Null_Inputs_Yield_Zeros()
+    {
+        var n = AudioReactiveUniforms.SpectrumBandCount;
+        var spectrum = new float[n];
+        var peaks = new float[n];
+        Array.Fill(spectrum, 1f);
+        Array.Fill(peaks, 1f);
+
+        AudioReactiveUniforms.FillSpectrum(null, null, 1f, spectrum, peaks);
+
+        Assert.All(spectrum, v => Assert.Equal(0f, v));
+        Assert.All(peaks, v => Assert.Equal(0f, v));
+    }
+
+    [Fact]
+    public void FillSpectrum_Scales_By_Reactivity_And_Clamps()
+    {
+        var n = AudioReactiveUniforms.SpectrumBandCount;
+        Assert.Equal(32, n);
+        var bands = new float[n];
+        var hold = new float[n];
+        Array.Fill(bands, 0.25f);
+        Array.Fill(hold, 0.5f);
+        var spectrum = new float[n];
+        var peaks = new float[n];
+
+        AudioReactiveUniforms.FillSpectrum(bands, hold, 1.5f, spectrum, peaks);
+        Assert.Equal(0.375f, spectrum[0], 4);
+        Assert.Equal(0.75f, peaks[0], 4);
+
+        // Reactivity 2 + loud input clamps to 1; peak never below the bar.
+        bands[0] = 0.9f;
+        hold[0] = 0.3f;
+        AudioReactiveUniforms.FillSpectrum(bands, hold, 2f, spectrum, peaks);
+        Assert.Equal(1f, spectrum[0]);
+        Assert.Equal(1f, peaks[0]);
+
+        // Negative reactivity clamps to zero.
+        AudioReactiveUniforms.FillSpectrum(bands, hold, -1f, spectrum, peaks);
+        Assert.Equal(0f, spectrum[0]);
+        Assert.Equal(0f, peaks[0]);
+    }
+
+    [Fact]
+    public void FillSpectrum_Short_Arrays_Leave_The_Tail_Zero()
+    {
+        var n = AudioReactiveUniforms.SpectrumBandCount;
+        var spectrum = new float[n];
+        var peaks = new float[n];
+        Array.Fill(spectrum, 9f);
+        Array.Fill(peaks, 9f);
+
+        AudioReactiveUniforms.FillSpectrum(new[] { 0.5f }, new[] { 0.6f }, 1f, spectrum, peaks);
+
+        Assert.Equal(0.5f, spectrum[0]);
+        Assert.Equal(0.6f, peaks[0]);
+        for (var i = 1; i < n; i++)
+        {
+            Assert.Equal(0f, spectrum[i]);
+            Assert.Equal(0f, peaks[i]);
+        }
+    }
 }

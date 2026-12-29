@@ -18,6 +18,11 @@ namespace Vj_S0le_0.Render;
 
 public sealed partial class RenderModule
 {
+    // Buffers reutilizados pelo fine spectrum (u_audio_spectrum/u_audio_peaks):
+    // 32 bandas + peak-hold, sem alocacao por frame no caminho quente.
+    private readonly float[] _spectrumUniforms = new float[AudioReactiveUniforms.SpectrumBandCount];
+    private readonly float[] _spectrumPeakUniforms = new float[AudioReactiveUniforms.SpectrumBandCount];
+
     private void DrawShader(OpenGL gl, ShaderModule shader, ShaderModule.ShaderEntry? entry = null)
     {
         if (shader.Revision != _shaderBuiltRevision)
@@ -76,6 +81,13 @@ public sealed partial class RenderModule
         SetShaderUniform(gl, "u_audio_hue", reactiveAll.hue);
         for (var bi = 0; bi < Vj_S0le_0.Audio.AudioReactiveUniforms.LogBandCount; bi++)
             SetShaderUniform(gl, $"u_audio_bands[{bi}]", reactiveAll.bands[bi]);
+        AudioReactiveUniforms.FillSpectrum(_audio?.SpectrumBands, _audio?.SpectrumPeaks, react,
+            _spectrumUniforms, _spectrumPeakUniforms);
+        for (var si = 0; si < AudioReactiveUniforms.SpectrumBandCount; si++)
+        {
+            SetShaderUniform(gl, $"u_audio_spectrum[{si}]", _spectrumUniforms[si]);
+            SetShaderUniform(gl, $"u_audio_peaks[{si}]", _spectrumPeakUniforms[si]);
+        }
         if (_audio != null)
         {
             SetShaderUniform(gl, "u_audio_level", Math.Clamp(_audio.Envelope * react, 0f, 1f));
@@ -430,6 +442,11 @@ public sealed partial class RenderModule
             _shaderUniforms[name] = gl.GetUniformLocation(program, name);
         for (var bi = 0; bi < Vj_S0le_0.Audio.AudioReactiveUniforms.LogBandCount; bi++)
             _shaderUniforms[$"u_audio_bands[{bi}]"] = gl.GetUniformLocation(program, $"u_audio_bands[{bi}]");
+        for (var si = 0; si < AudioReactiveUniforms.SpectrumBandCount; si++)
+        {
+            _shaderUniforms[$"u_audio_spectrum[{si}]"] = gl.GetUniformLocation(program, $"u_audio_spectrum[{si}]");
+            _shaderUniforms[$"u_audio_peaks[{si}]"] = gl.GetUniformLocation(program, $"u_audio_peaks[{si}]");
+        }
         foreach (var input in entry?.Inputs ?? shader.ActiveInputs)
             _shaderUniforms[input.Name] = gl.GetUniformLocation(program, input.Name);
 

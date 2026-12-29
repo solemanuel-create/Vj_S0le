@@ -99,4 +99,22 @@ void main() {}
         Assert.Equal("shader off", shader.Cycle());
         Assert.StartsWith("shader on a.fs", shader.Cycle());
     }
+
+    [Fact]
+    public void Legacy_DepthFog_File_Resolves_To_AudioSpectrum()
+    {
+        // depth-fog.fs foi renomeado para audio-spectrum.fs (2026-12-29):
+        // CLI --shader, projetos e celulas de wall com o nome antigo continuam
+        // resolvendo para o arquivo atual.
+        var shader = Create(("audio-spectrum.fs", FsSource));
+
+        Assert.Equal("audio-spectrum.fs", ShaderModule.ResolveFileName("depth-fog.fs"));
+        Assert.Equal("audio-spectrum.fs", ShaderModule.ResolveFileName("DEPTH-FOG.FS"));
+        Assert.Equal("plasma.fs", ShaderModule.ResolveFileName("plasma.fs"));
+        Assert.Equal("", ShaderModule.ResolveFileName(null));
+
+        Assert.True(shader.SelectByFile("depth-fog.fs"));
+        Assert.Equal("audio-spectrum.fs", shader.ActiveFile);
+        Assert.Equal("audio-spectrum.fs", shader.Settings.File);
+    }
 }

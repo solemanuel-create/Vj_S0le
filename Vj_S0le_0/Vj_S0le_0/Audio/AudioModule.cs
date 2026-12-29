@@ -108,6 +108,15 @@ public sealed class AudioModule : IModule
     public const int LogBandCount = 12;
     private readonly float[] _logBands = new float[LogBandCount];
     private readonly float[] _rawLogBands = new float[LogBandCount];
+    // Fine spectrum for the RTA-style analyser (~1/3 octave, 30 Hz..20 kHz)
+    // + per-band peak hold. Slower decay than the bars (hardware meter look).
+    public const int SpectrumBandCount = AudioReactiveUniforms.SpectrumBandCount;
+    public const float SpectrumPeakHoldSeconds = 0.6f;
+    public const float SpectrumPeakDecayRate = 3.5f;
+    private readonly float[] _spectrumBands = new float[SpectrumBandCount];
+    private readonly float[] _rawSpectrumBands = new float[SpectrumBandCount];
+    private readonly float[] _spectrumPeaks = new float[SpectrumBandCount];
+    private readonly float[] _spectrumPeakHold = new float[SpectrumBandCount];
     private float _rms;
     private float _fluxAvg;
     private double _lastOnsetMs = -1;
@@ -207,6 +216,10 @@ public sealed class AudioModule : IModule
     public string SupportedRatesText => AudioCaptureFormat.DescribeRates(_deviceFormats);
     /// <summary>Log-spaced band energies 30 Hz..20 kHz, smoothed like Low/Mid/High.</summary>
     public float[] LogBands => _logBands;
+    /// <summary>Fine log-spectrum (32 bands, ~1/3 octave, 30 Hz..20 kHz) for audio-spectrum.fs.</summary>
+    public float[] SpectrumBands => _spectrumBands;
+    /// <summary>Per-band peak hold of <see cref="SpectrumBands"/> (white caps on the analyser).</summary>
+    public float[] SpectrumPeaks => _spectrumPeaks;
     public long OnsetCount { get; private set; }
     public double Bpm => _bpm;
     public double LastOnsetMs => _lastOnsetMs;
@@ -395,6 +408,27 @@ public sealed class AudioModule : IModule
         }
         for (var i = 0; i < LogBandCount; i++)
             _logBands[i] = k * _logBands[i] + (1f - k) * _rawLogBands[i];
+        var dtPeak = MathF.Max(0f, (float)deltaTime);
+        var release = MathF.Exp(-SpectrumPeakDecayRate * dtPeak);
+        for (var i = 0; i < SpectrumBandCount; i++)
+        {
+            var v = k * _spectrumBands[i] + (1f - k) * _rawSpectrumBands[i];
+            _spectrumBands[i] = v;
+            if (v >= _spectrumPeaks[i])
+            {
+                _spectrumPeaks[i] = v;
+                _spectrumPeakHold[i] = SpectrumPeakHoldSeconds;
+            }
+            else if (_spectrumPeakHold[i] > 0f)
+            {
+                _spectrumPeakHold[i] -= dtPeak;
+            }
+            else
+            {
+                _spectrumPeaks[i] *= release;
+                if (_spectrumPeaks[i] < 1e-4f) _spectrumPeaks[i] = 0f;
+            }
+        }
     }
 
     public void Render() { }
@@ -992,6 +1026,12 @@ public sealed class AudioModule : IModule
             var lo = bandLo * Math.Pow(bandHi / bandLo, i / (double)LogBandCount);
             var hi = bandLo * Math.Pow(bandHi / bandLo, (i + 1) / (double)LogBandCount);
             _rawLogBands[i] = BandLevel(lo, hi);
+        }
+        for (var i = 0; i < SpectrumBandCount; i++)
+        {
+            var lo = bandLo * Math.Pow(bandHi / bandLo, i / (double)SpectrumBandCount);
+            var hi = bandLo * Math.Pow(bandHi / bandLo, (i + 1) / (double)SpectrumBandCount);
+            _rawSpectrumBands[i] = BandLevel(lo, hi);
         }
 
         var flux = 0f;
