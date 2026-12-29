@@ -43,6 +43,55 @@ trabalho do projeto.
 resolve") sem consultar referentes. Se a correção funciona mas não se sabe *por
 que* a comunidade não faz assim, a correção ainda não está pronta.
 
+## 🥇 Regra de ouro — desempenho da Tela Cheia (a saída para o público)
+
+**A Tela Cheia (Program Out / saída dedicada F11 / Video Wall 2×2) é o que o
+público vê. Toda atualização — feature, UI, captura de câmera, shader, áudio,
+tracking, iluminação, projeto ou refactor — tem que ser pensada para a Tela
+Cheia continuar fluida, no ritmo do refresh da saída, sem travas, sem rasgos e
+sem imagem errada, para entregar a melhor experiência ao público.** Desempenho
+da Tela Cheia vem antes de conveniência de implementação e antes de aparência
+do console.
+
+Regras práticas (aprendidas em incidentes reais — ver `DECISIONS.md`):
+
+- **Orçamento por frame:** a render thread e o presenter rodam a 60 Hz de
+  saída (~16,7 ms/frame). Nada bloqueante no caminho render → captura →
+  present: sem `Task.Wait()`/`GetResult()` de I/O, sem `GC.Collect()`, sem
+  `lock` disputado, sem `Dispatcher.Invoke` síncrono da render thread para a
+  UI.
+- **Captura de câmera (`MediaFrameReader`/`VideoMediaFrame`):** o
+  `SoftwareBitmap` e o `Direct3DSurface` têm referência forte própria e **não**
+  são liberados pelo `Dispose` do `MediaFrameReference` — sempre `Dispose()`
+  explícito dentro do callback (senão o pool esgota, o `FrameArrived` para e a
+  Tela Cheia congela em rajadas; ver `Media/WebcamMediaSource.cs`). O callback
+  só copia o mínimo para buffers próprios e publica — nunca espera o renderer.
+- **ProgramOut:** janela Win32 pura (fora da composição WPF); presenter
+  `ProgramOut-Gdi` acorda no vblank da saída física (`IDXGIOutput::WaitForVBlank`),
+  drena latest-wins, copia para o DIB e faz BitBlt 1:1 **sem segurar buffer do
+  pool durante a espera do vblank**; ring de captura com folga (4 slots) e
+  blackout que descarta o PBO pendente.
+- **Custo gerenciado no caminho quente importa:** alocações grandes e
+  frequentes (ex.: buffers de 8 MB no ring) adiam GCs e já foram gatilho
+  indireto de stall na captura — reutilize buffers/pool e prove com sonda, não
+  com chute.
+- **Nada de trabalho pesado na render/UI thread:** I/O de iluminação fica na
+  thread `Lighting-DMX` (regra vídeo × luz abaixo); decode de áudio, autosave
+  e fingerprint de projeto são off-thread; o timer de UI não repinta em tela
+  cheia.
+- **Toda entrega que toque saída, captura ou câmera precisa provar:** build
+  Release 0 avisos + suíte verde + smoke Release com a saída real
+  (`--program-out --out-screen=1 --smoke-seconds 26`, e `--fullscreen` quando
+  aplicável) conferindo no log `[ProgramOut] gdi_present ... gap_max` (alvo
+  < ~50 ms) e `[PERF] frames ~600/10s tick_ms ~17`, mais sonda na saída física
+  (`gdiwatch`/`dupprobe` em `%TEMP%\vjtest`) mostrando conteúdo contínuo na
+  taxa da fonte, sem gaps de segundos. Se não for possível medir em tela cheia,
+  dizer explicitamente o que ficou pendente de validação física.
+- **Regressão na Tela Cheia = prioridade máxima:** congelamento, rajada, frame
+  rasgado ou imagem errada na saída interrompem tudo e seguem o método da
+  regra de ouro de pesquisa (referentes → sonda mínima → hipóteses
+  descartadas → fix na causa raiz → teste de regressão).
+
 ## 🥇 Regra de ouro — Multi-IA
 
 Este projeto pode ser trabalhado por mais de uma IA/agente. Regras de
@@ -94,7 +143,7 @@ Regras práticas:
   (ver `MainWindow.xaml.cs` ParseArgs para a lista completa)
 - Nunca commitar com `TEMP-DEBUG` ou flags de debug temporárias no código.
 - Testes: `dotnet test Vj_S0le_0.Tests/Vj_S0le_0.Tests.csproj -c Release`.
-  Atualmente 433 testes em `net10.0-windows` (confirmado em 2026-12-26; o número cresce a cada fatia — confirmar sempre com o comando acima);
+  Atualmente 463 testes em `net10.0-windows` (confirmado em 2026-12-29; o número cresce a cada fatia — confirmar sempre com o comando acima);
   adicionar um teste de regressão para cada bug corrigido.
 - Encoding: fontes em UTF-8 **sem BOM**; scripts `.ps1`/`.bat` com caractere
   não-ASCII precisam de BOM (o PowerShell 5.1 lê sem BOM pela codepage ANSI).
