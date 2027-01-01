@@ -16,6 +16,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Vj_S0le_0.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Resource Include="Assets\VjS0le.ico" />
   </ItemGroup>
 
