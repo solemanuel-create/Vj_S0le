@@ -300,8 +300,6 @@ public partial class MainWindow
         return _output?.WallCells?.Count ?? 0;
     }
 
-    private bool _refreshingConsoleUi;
-
     /// <summary>Callback do OutputModule quando o modo tela cheia muda.
     /// Em tela cheia o chrome some e o timer para de re-renderizar painéis;
     /// ao voltar, sincroniza a UI na hora (sem flicker de 500 ms defasado).</summary>
@@ -327,9 +325,8 @@ public partial class MainWindow
 
     private void RefreshConsoleUi(bool timerTick = false)
     {
-        if (_refreshingConsoleUi) return;
-        _refreshingConsoleUi = true;
-        try
+        if (_uiSyncGuards.IsActive(UiSyncArea.Console)) return;
+        using (_uiSyncGuards.Begin(UiSyncArea.Console))
         {
             // No tick periódico só atualiza o que está visível: aba ativa do
             // inspetor e o pane do strip inferior (Efeitos ou Linha do tempo).
@@ -375,7 +372,6 @@ public partial class MainWindow
             SyncChromeBounds();
             RefreshGoLiveBtn();
         }
-        finally { _refreshingConsoleUi = false; }
     }
 
 

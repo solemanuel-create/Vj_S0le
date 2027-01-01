@@ -2,6 +2,24 @@
 
 Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 
+## 2027-01-01 — Pendências do diagnóstico cirúrgico (#1–#15)
+
+- [x] **#1/#11/#12 MainWindow:** `MainWindow.Smokes.cs` (~2500 linhas) dividido em parciais por categoria; composition root em `MainWindow.Bootstrap.cs` (`BootstrapModules`, sem container DI); teclado em `MainWindow.Keyboard.cs` (parcial por design); ~245 campos privados documentados com `/// <summary>`; contratos em `ArchitectureRefactorContractTests`.
+- [x] **#2 Shaders embutidos:** point cloud movido de strings C# para `ShaderLibrary/PointCloud/*.vert|.fsh` lidos em runtime.
+- [x] **#3 WebcamMediaSource:** `YuvToBgraConverter` + `WebcamBufferPool` extraidos; contrato de `Dispose` no `FrameArrived` preservado + testes de lifecycle.
+- [x] **#4 AudioModule:** `AudioFft`, `AudioBpmEstimator`, `AudioPitchEstimator` em arquivos proprios (buffers reutilizados, zero alloc novo).
+- [x] **#5 LightingConfigWindow:** `PatchGenerator` + `LightingInteropController` extraidos; isolamento video x iluminacao intacto.
+- [x] **#6 RenderModule.Render:** metodo ~240 linhas dividido em 8 metodos coesos mantendo ordem de chamadas GL e zero alocacao nova.
+- [x] **#7 MediaFoundationVideoSource:** `CopyNv12Auto` verificado completo (arquivo com 835 linhas, nao 488/truncado); 4 testes de regressao adicionados.
+- [x] **#8 KinectMediaSource:** protocolo KFB1 em `KFB1_PROTOCOL.md`; guard `_stop` sob `_frameGate` (sem republicacao apos `Close`); 16 testes de lifecycle com modos sinteticos.
+- [x] **#9 Testes Core/Audio/Project:** `InternalsVisibleTo` nos testes; 41 casos cobrindo FrameTimer, FileLogger, ModuleManager, TimerResolution, AudioFileDecoder, AudioInterop, AudioOutputDevice e ProjectStore.
+- [x] **#10 Documentacao de campos:** todos os campos privados de `MainWindow.xaml.cs` com XML summary (contrato).
+- [x] **#13 UI programatica -> XAML:** auditoria concluiu que quase toda a UI e dinamica; shell estatico `FloatWindow` movido para XAML (`Host => PanelHost`).
+- [x] **#14 Flags `_syncing*Ui`:** `UiSyncState`/`UiSyncArea` com escopo `using` (contador de profundidade, Dispose idempotente) substituem os bools nos parciais; bool geral `_uiSync` preservado e campo novo `_uiSyncGuards`.
+- [x] **#15 Validacao de CSV do grandMA:** `GrandMaInterop.ParseFixtureCsvWithReport` estrito (universo/endereco/canais 1-based, footprint <=512, sobreposicao DMX rejeita a linha conflitante, cabecalho obrigatorio vira `FileError`), `GrandMaCsvRowError` com linha/motivo/conteudo, resumo na UI via `LightingInteropController.ImportMaCsv`; 33 testes.
+- [x] **Verificacao:** Release 0 avisos (app e testes); suite **635/635** (594 + 33 #15 + 6 #14 + 2 contratos #13/#14).
+- [ ] **Pendente:** validacao fisica de saida (`gdiwatch`/`dupprobe`) e smokes com hardware (webcam/Kinect/audio) nao repetidos nesta rodada — os refactors nao alteraram o pipeline de render/saida, exceto #6 (ja provado por smoke program-out no commit correspondente).
+
 ## 2026-12-29 — Modo "G" `precolombian`: Poporo Quimbaya psicodélico fractal
 
 - [x] **Herói SDF do poporo Quimbaya (O00015, Museo del Oro):** base vazada, cabaça, gargalo, lábio, coroa de 4 esferas + nub, smooth-min (`smink`), ouro polido por difusa/especular do gradiente numérico; base vazada vira filigrana de anéis.

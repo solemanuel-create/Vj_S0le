@@ -17,7 +17,7 @@ namespace Vj_S0le_0;
 /// <summary>
 /// I7 fatia 16 — PROGRAM OUT: janela dedicada de feed limpo
 /// (OnProgramFramesReady, resolucao, screen, OpenProgramOut). Campos
-/// _programOutWindow/_syncingProgramOut/_programOutScreenSig migraram
+/// _programOutWindow/_programOutScreenSig migraram (guard de sync em UiSyncState)
 /// junto; zero mudanca de logica (partial class).
 /// </summary>
 public partial class MainWindow
@@ -25,7 +25,6 @@ public partial class MainWindow
     // ================= PROGRAM OUT (clean feed dedicado) =================
 
     private ProgramOutWindow? _programOutWindow;
-    private bool _syncingProgramOut;
     private string _programOutScreenSig = "";
 
     private void OnProgramFramesReady(byte[] bgra, int w, int h)
@@ -310,7 +309,7 @@ public partial class MainWindow
 
     private void ProgramOutScreen_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_syncingProgramOut || _project?.Current.ProgramOut is not { } po) return;
+        if (_uiSyncGuards.IsActive(UiSyncArea.ProgramOut) || _project?.Current.ProgramOut is not { } po) return;
         if (ProgramOutScreenCombo.SelectedItem is not ComboBoxItem { Tag: int idx }) return;
         po.Screen = idx;
         _project.MarkDirty("program-out-screen");
@@ -320,7 +319,7 @@ public partial class MainWindow
 
     private void ProgramOutRes_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_syncingProgramOut || _project?.Current.ProgramOut is not { } po) return;
+        if (_uiSyncGuards.IsActive(UiSyncArea.ProgramOut) || _project?.Current.ProgramOut is not { } po) return;
         if (ProgramOutResCombo.SelectedItem is not ComboBoxItem { Tag: string tag }) return;
         var parts = tag.Split('x');
         if (parts.Length != 2
@@ -349,8 +348,7 @@ public partial class MainWindow
         if (sig != _programOutScreenSig)
         {
             _programOutScreenSig = sig;
-            _syncingProgramOut = true;
-            try
+            using (_uiSyncGuards.Begin(UiSyncArea.ProgramOut))
             {
                 ProgramOutScreenCombo.Items.Clear();
                 for (var i = 0; i < screens.Length; i++)
@@ -363,11 +361,9 @@ public partial class MainWindow
                     });
                 }
             }
-            finally { _syncingProgramOut = false; }
         }
 
-        _syncingProgramOut = true;
-        try
+        using (_uiSyncGuards.Begin(UiSyncArea.ProgramOut))
         {
             var sel = po?.Screen ?? -1;
             var found = false;
@@ -381,7 +377,6 @@ public partial class MainWindow
                 if (ProgramOutResCombo.Items[i] is ComboBoxItem { Tag: string rt } && rt == tag)
                 { ProgramOutResCombo.SelectedIndex = i; break; }
         }
-        finally { _syncingProgramOut = false; }
 
         if (active && po != null)
         {

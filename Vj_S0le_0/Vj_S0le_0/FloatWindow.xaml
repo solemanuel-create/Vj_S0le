@@ -1,0 +1,10 @@
+<Window x:Class="Vj_S0le_0.FloatWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Width="460" Height="640" MinWidth="280" MinHeight="200"
+        WindowStartupLocation="CenterOwner"
+        Background="#FF0D1218" Foreground="#FFEAF2FA" FontFamily="Consolas">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel x:Name="PanelHost" />
+    </ScrollViewer>
+</Window>

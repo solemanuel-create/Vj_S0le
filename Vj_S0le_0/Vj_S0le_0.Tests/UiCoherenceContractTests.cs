@@ -61,7 +61,7 @@ public class UiCoherenceContractTests
         Assert.Contains("if (_output?.IsFullscreen == true) return;", ui);
         Assert.Contains("RefreshConsoleUi(timerTick: true);", ui);
         Assert.Contains("private void RefreshConsoleUi(bool timerTick = false)", ui);
-        Assert.Contains("if (_refreshingConsoleUi) return;", ui);
+        Assert.Contains("if (_uiSyncGuards.IsActive(UiSyncArea.Console)) return;", ui);
         Assert.Contains("private void OnOutputChromeChanged()", ui);
         var loop = File.ReadAllText(RepoFile("MainWindow.Loop.cs"));
         Assert.Contains("_uiTimer.Tick += (_, _) => OnUiTimerTick();", loop);
@@ -89,7 +89,7 @@ public class UiCoherenceContractTests
 
         // Trocar de aba/pane sincroniza na hora, sem esperar o próximo tick.
         var inspector = File.ReadAllText(RepoFile("MainWindow.Inspector.cs"));
-        Assert.Contains("if (changed && !_refreshingConsoleUi)", inspector);
+        Assert.Contains("if (changed && !_uiSyncGuards.IsActive(UiSyncArea.Console))", inspector);
         var panels = File.ReadAllText(RepoFile("MainWindow.ControlPanels.cs"));
         Assert.Contains("if (timeline) RefreshCinemaPanel();", panels);
         Assert.Contains("else RefreshGenerativePanel();", panels);

@@ -81,7 +81,7 @@ public partial class MainWindow
 
         // O timer só atualiza a aba visível (e nada em tela cheia); ao abrir
         // uma aba diferente sincronizamos na hora — sem esperar o próximo tick.
-        if (changed && !_refreshingConsoleUi)
+        if (changed && !_uiSyncGuards.IsActive(UiSyncArea.Console))
             RefreshConsoleUi();
     }
 

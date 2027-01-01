@@ -26,7 +26,6 @@ public partial class MainWindow
     private int _lightingSelectedPatch = -1;
     private string _lightingOutputsSignature = "";
     private string _lightingPatchesSignature = "";
-    private bool _syncingLightingUi;
     private string _lightingEditorKind = "";
 
     private LightingSettings? LightingSettingsOrNull => _project?.Current.Lighting;
@@ -71,7 +70,7 @@ public partial class MainWindow
     private void LightingMaster_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         var s = LightingSettingsOrNull;
-        if (s == null || _syncingLightingUi) return;
+        if (s == null || _uiSyncGuards.IsActive(UiSyncArea.Lighting)) return;
         s.Master = Math.Clamp(e.NewValue, 0.0, 1.0);
         _project?.MarkDirty("lighting");
         if (LightingMasterText != null)
@@ -81,7 +80,7 @@ public partial class MainWindow
     private void LightingSmooth_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         var s = LightingSettingsOrNull;
-        if (s == null || _syncingLightingUi) return;
+        if (s == null || _uiSyncGuards.IsActive(UiSyncArea.Lighting)) return;
         s.Smoothing = Math.Clamp(e.NewValue, 0.0, 0.95);
         _project?.MarkDirty("lighting");
         if (LightingSmoothText != null)
@@ -91,7 +90,7 @@ public partial class MainWindow
     private void LightingSens_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         var s = LightingSettingsOrNull;
-        if (s == null || _syncingLightingUi) return;
+        if (s == null || _uiSyncGuards.IsActive(UiSyncArea.Lighting)) return;
         s.Sensitivity = Math.Clamp(e.NewValue, 0.0, 4.0);
         _project?.MarkDirty("lighting");
         if (LightingSensText != null)
@@ -171,7 +170,7 @@ public partial class MainWindow
 
     private void LightingOutProto_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_syncingLightingUi) return;
+        if (_uiSyncGuards.IsActive(UiSyncArea.Lighting)) return;
         var output = SelectedLightingOutput();
         if (output == null || LightingOutProtoCombo?.SelectedItem is not ComboBoxItem ci) return;
         var proto = ci.Tag as string ?? "artnet";
@@ -229,7 +228,7 @@ public partial class MainWindow
 
     private void LightingOutMcast_Changed(object sender, RoutedEventArgs e)
     {
-        if (_syncingLightingUi) return;
+        if (_uiSyncGuards.IsActive(UiSyncArea.Lighting)) return;
         var output = SelectedLightingOutput();
         if (output == null || LightingOutMcastBox == null) return;
         if (output.Multicast != LightingOutMcastBox.IsChecked == true)
@@ -241,7 +240,7 @@ public partial class MainWindow
 
     private void LightingPatchSrc_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_syncingLightingUi) return;
+        if (_uiSyncGuards.IsActive(UiSyncArea.Lighting)) return;
         var patch = SelectedLightingPatch();
         if (patch == null || LightingPatchSrcCombo?.SelectedItem is not ComboBoxItem ci) return;
         var src = ci.Tag as string ?? "const";
@@ -324,7 +323,7 @@ public partial class MainWindow
 
     private void LightingPatchEnabled_Changed(object sender, RoutedEventArgs e)
     {
-        if (_syncingLightingUi) return;
+        if (_uiSyncGuards.IsActive(UiSyncArea.Lighting)) return;
         var patch = SelectedLightingPatch();
         if (patch == null || LightingPatchEnabledBox == null) return;
         patch.Enabled = LightingPatchEnabledBox.IsChecked == true;
@@ -339,8 +338,7 @@ public partial class MainWindow
 
     private void SyncLightingEditor(LightingPatch? patch, LightingOutput? output, string kind)
     {
-        _syncingLightingUi = true;
-        try
+        using (_uiSyncGuards.Begin(UiSyncArea.Lighting))
         {
             if (LightingPatchEditorPanel != null)
                 LightingPatchEditorPanel.Visibility = kind == "patch" && patch != null ? Visibility.Visible : Visibility.Collapsed;
@@ -380,7 +378,6 @@ public partial class MainWindow
                         : output.Protocol == "serial" ? "(serial não usa address)" : "Port-Address Art-Net 0-32767 (net<<8|subnet<<4|uni)";
             }
         }
-        finally { _syncingLightingUi = false; }
     }
 
     private void RefreshLightingPanel()
@@ -403,25 +400,22 @@ public partial class MainWindow
             LightingBlackoutBtn.Style = (Style)FindResource(_lighting.Blackout ? "SegBtnOn" : "PanelBtn");
             LightingBlackoutText.Text = _lighting.Blackout ? "LIVE" : "BLACKOUT";
         }
-        if (LightingMasterSlider != null && !_syncingLightingUi)
+        if (LightingMasterSlider != null && !_uiSyncGuards.IsActive(UiSyncArea.Lighting))
         {
-            _syncingLightingUi = true;
-            LightingMasterSlider.Value = Math.Clamp(s.Master, 0.0, 1.0);
-            _syncingLightingUi = false;
+            using (_uiSyncGuards.Begin(UiSyncArea.Lighting))
+                LightingMasterSlider.Value = Math.Clamp(s.Master, 0.0, 1.0);
             if (LightingMasterText != null) LightingMasterText.Text = $"{(int)Math.Round(s.Master * 100)}%";
         }
-        if (LightingSmoothSlider != null && !_syncingLightingUi)
+        if (LightingSmoothSlider != null && !_uiSyncGuards.IsActive(UiSyncArea.Lighting))
         {
-            _syncingLightingUi = true;
-            LightingSmoothSlider.Value = Math.Clamp(s.Smoothing, 0.0, 0.95);
-            _syncingLightingUi = false;
+            using (_uiSyncGuards.Begin(UiSyncArea.Lighting))
+                LightingSmoothSlider.Value = Math.Clamp(s.Smoothing, 0.0, 0.95);
             if (LightingSmoothText != null) LightingSmoothText.Text = $"{(int)Math.Round(s.Smoothing * 100)}%";
         }
-        if (LightingSensSlider != null && !_syncingLightingUi)
+        if (LightingSensSlider != null && !_uiSyncGuards.IsActive(UiSyncArea.Lighting))
         {
-            _syncingLightingUi = true;
-            LightingSensSlider.Value = Math.Clamp(s.Sensitivity, 0.0, 4.0);
-            _syncingLightingUi = false;
+            using (_uiSyncGuards.Begin(UiSyncArea.Lighting))
+                LightingSensSlider.Value = Math.Clamp(s.Sensitivity, 0.0, 4.0);
             if (LightingSensText != null) LightingSensText.Text = $"{(int)Math.Round(s.Sensitivity * 100)}%";
         }
 

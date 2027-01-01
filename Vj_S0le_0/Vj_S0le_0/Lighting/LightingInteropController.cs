@@ -91,15 +91,33 @@ public sealed class LightingInteropController
         importedCount = 0;
         try
         {
-            var list = GrandMaInterop.ParseFixtureCsv(File.ReadAllText(fileName));
-            if (list.Count == 0) return "Nenhum aparelho encontrado no CSV.";
+            var parsed = GrandMaInterop.ParseFixtureCsvWithReport(File.ReadAllText(fileName));
+            if (parsed.FileError != null) return $"CSV rejeitado: {parsed.FileError}";
+            var list = parsed.Fixtures;
+            if (list.Count == 0)
+            {
+                if (parsed.RejectedRows.Count > 0)
+                    return $"Nenhum aparelho importado: {parsed.RejectedRows.Count} linha(s) invalida(s). {DescribeRejected(parsed.RejectedRows)}";
+                return "Nenhum aparelho encontrado no CSV.";
+            }
             var s = _settings();
             s.Fixtures ??= new List<LightingFixture>();
             s.Fixtures.AddRange(list);
             _markDirty();
             importedCount = list.Count;
-            return $"{list.Count} aparelho(s) importados do CSV do grandMA. Confira o endereco com a sonda ('Testar endereco').";
+            var msg = $"{list.Count} aparelho(s) importados do CSV do grandMA. Confira o endereco com a sonda ('Testar endereco').";
+            if (parsed.RejectedRows.Count > 0)
+                msg += $" ATENCAO: {parsed.RejectedRows.Count} linha(s) invalida(s) ignorada(s): {DescribeRejected(parsed.RejectedRows)}";
+            return msg;
         }
         catch (Exception ex) { return $"Falha ao ler CSV: {ex.Message}"; }
+    }
+
+    private static string DescribeRejected(List<GrandMaCsvRowError> rows)
+    {
+        const int max = 3;
+        var shown = rows.Take(max).Select(r => $"linha {r.Line}: {r.Reason}");
+        var text = string.Join("; ", shown);
+        return rows.Count > max ? $"{text} (+{rows.Count - max})" : text;
     }
 }

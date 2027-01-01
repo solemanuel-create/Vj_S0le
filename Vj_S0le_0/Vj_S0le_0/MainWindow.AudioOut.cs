@@ -101,7 +101,7 @@ public partial class MainWindow
 
     private void AudioDriverCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_syncingAudioUi || _project == null || AudioDriverCombo.SelectedItem is not ComboBoxItem item) return;
+        if (_uiSyncGuards.IsActive(UiSyncArea.Audio) || _project == null || AudioDriverCombo.SelectedItem is not ComboBoxItem item) return;
         var driver = item.Tag as string ?? "wasapi";
         var audio = _project.Current.Audio;
         if (string.Equals(audio.OutputDriver, driver, StringComparison.Ordinal)) return;
@@ -127,7 +127,7 @@ public partial class MainWindow
 
     private void AudioOutCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_syncingAudioUi || _project == null || AudioOutCombo.SelectedItem is not ComboBoxItem item) return;
+        if (_uiSyncGuards.IsActive(UiSyncArea.Audio) || _project == null || AudioOutCombo.SelectedItem is not ComboBoxItem item) return;
         var id = item.Tag as string ?? "";
         if (string.Equals(_project.Current.Audio.OutputDevice, id, StringComparison.Ordinal)) return;
         _project.Current.Audio.OutputDevice = id;
@@ -139,7 +139,7 @@ public partial class MainWindow
 
     private void AudioOutVol_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
-        if (_syncingAudioUi || _project == null || AudioOutVolSlider == null) return;
+        if (_uiSyncGuards.IsActive(UiSyncArea.Audio) || _project == null || AudioOutVolSlider == null) return;
         _project.Current.Audio.OutputVolume = AudioOutVolSlider.Value / 100.0;
         if (AudioOutVolText != null) AudioOutVolText.Text = $"{AudioOutVolSlider.Value:F0}%";
         _project.MarkDirty("audio-out");
@@ -158,7 +158,7 @@ public partial class MainWindow
     /// frame — a saida de audio nao e' tocada.</summary>
     private void AudioBandChanged(string field, Slider slider, TextBlock? text)
     {
-        if (_syncingAudioUi || _project == null || slider == null) return;
+        if (_uiSyncGuards.IsActive(UiSyncArea.Audio) || _project == null || slider == null) return;
         var v = (float)slider.Value;
         var s = _project.Current.Audio;
         if (field == "band_low_db") s.BandLowDb = v;
@@ -168,11 +168,9 @@ public partial class MainWindow
         _project.MarkDirty("audio-band");
     }
 
-    private bool _syncingAudioUi;
-
     private void AudioReact_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_syncingAudioUi || _audio == null || AudioReactCombo.SelectedItem is not ComboBoxItem item) return;
+        if (_uiSyncGuards.IsActive(UiSyncArea.Audio) || _audio == null || AudioReactCombo.SelectedItem is not ComboBoxItem item) return;
         if (double.TryParse(item.Tag as string, NumberStyles.Float, CultureInfo.InvariantCulture, out var v))
             _audio.SetReactivity(v);
     }
@@ -181,8 +179,7 @@ public partial class MainWindow
     {
         var s = _audio?.Settings;
         if (s == null) return;
-        _syncingAudioUi = true;
-        try
+        using (_uiSyncGuards.Begin(UiSyncArea.Audio))
         {
             if (AudioPresetCombo != null)
                 foreach (var item in AudioPresetCombo.Items.OfType<ComboBoxItem>())
@@ -194,7 +191,6 @@ public partial class MainWindow
                         && Math.Abs(v - s.Reactivity) < 0.01)
                         item.IsSelected = true;
         }
-        finally { _syncingAudioUi = false; }
 
         // Monitor OUT: devices + sliders do projeto.
         var ps = _project?.Current?.Audio;
@@ -202,8 +198,7 @@ public partial class MainWindow
         {
             if (!_audioOutDevicesLoaded || _audioOutDevicesBackend != CurrentAudioBackend)
                 RefreshAudioOutDevices();
-            _syncingAudioUi = true;
-            try
+            using (_uiSyncGuards.Begin(UiSyncArea.Audio))
             {
                 if (AudioDriverCombo != null)
                     foreach (ComboBoxItem item in AudioDriverCombo.Items)
@@ -222,7 +217,6 @@ public partial class MainWindow
                 SetEqSlider(AudioBandMidSlider, AudioBandMidText, ps.BandMidDb);
                 SetEqSlider(AudioBandHiSlider, AudioBandHiText, ps.BandHighDb);
             }
-            finally { _syncingAudioUi = false; }
             ApplyAudioOutputSettings();
         }
     }
@@ -236,7 +230,7 @@ public partial class MainWindow
 
     private void AudioPreset_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_syncingAudioUi || _audio == null || AudioPresetCombo.SelectedItem is not ComboBoxItem item) return;
+        if (_uiSyncGuards.IsActive(UiSyncArea.Audio) || _audio == null || AudioPresetCombo.SelectedItem is not ComboBoxItem item) return;
         var name = item.Tag as string ?? item.Content?.ToString() ?? "";
         if (name.Length > 0) _audio.ApplyPreset(name);
     }

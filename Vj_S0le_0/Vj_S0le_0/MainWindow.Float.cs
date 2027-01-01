@@ -86,7 +86,6 @@ public partial class MainWindow
         if (slots.Count == 0) return;
 
         var placeholders = new List<UIElement>();
-        var host = new StackPanel();
         foreach (var slot in slots)
         {
             var el = slot.El;
@@ -98,31 +97,19 @@ public partial class MainWindow
             placeholders.Add(ph);
             _floatElements.Add(el);
             parent.Children.Remove(el);
-            host.Children.Add(el);
         }
 
         var hasBounds = _floatBounds.TryGetValue(tab, out var bounds);
-        var win = new Window
+        var win = new FloatWindow($"Vj_S0le — {TabTitle(tab)}") { Owner = this };
+        if (hasBounds)
         {
-            Title = $"Vj_S0le — {TabTitle(tab)}",
-            Owner = this,
-            Width = hasBounds ? bounds.Width : 460,
-            Height = hasBounds ? bounds.Height : 640,
-            MinWidth = 280,
-            MinHeight = 200,
-            WindowStartupLocation = hasBounds ? WindowStartupLocation.Manual : WindowStartupLocation.CenterOwner,
-            Left = hasBounds ? bounds.Left : double.NaN,
-            Top = hasBounds ? bounds.Top : double.NaN,
-            Background = new SolidColorBrush(Color.FromRgb(0x0D, 0x12, 0x18)),
-            Foreground = new SolidColorBrush(Color.FromRgb(0xEA, 0xF2, 0xFA)),
-            FontFamily = new FontFamily("Consolas"),
-            Content = new ScrollViewer
-            {
-                Content = host,
-                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
-            }
-        };
+            win.Width = bounds.Width;
+            win.Height = bounds.Height;
+            win.WindowStartupLocation = WindowStartupLocation.Manual;
+            win.Left = bounds.Left;
+            win.Top = bounds.Top;
+        }
+        foreach (var slot in slots) win.Host.Children.Add(slot.El);
         win.Closing += (_, _) =>
         {
             var r = win.WindowState == WindowState.Normal

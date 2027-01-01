@@ -76,8 +76,8 @@ public partial class MainWindow : System.Windows.Window
     private int _schedulerSelectedIndex = -1;
     /// <summary>Assinatura da ultima lista de agendamento desenhada (evita rebuild).</summary>
     private string _schedulerRowsSignature = "";
-    /// <summary>Guard reentrante ao espelhar o estado do agendador na UI.</summary>
-    private bool _syncingSchedulerUi;
+    /// <summary>Guards de reentrancia da sincronizacao UI (Console/Audio/Lighting/Osc/ProgramOut/Scheduler).</summary>
+    private readonly UiSyncState _uiSyncGuards = new();
     /// <summary>Indica se os botoes de dias do agendador ja foram construidos.</summary>
     private bool _schedulerDaysBuilt;
     /// <summary>--smoke-cinema ligado.</summary>

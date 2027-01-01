@@ -73,4 +73,55 @@ public class ArchitectureRefactorContractTests
         Assert.Contains("partial class MainWindow", keyboard);
         Assert.Contains("partial class MainWindow", xaml);
     }
+
+    [Fact]
+    public void FloatWindow_Shell_MovedToXaml()
+    {
+        var xaml = Read("FloatWindow.xaml");
+        Assert.Contains("x:Class=\"Vj_S0le_0.FloatWindow\"", xaml);
+        Assert.Contains("<ScrollViewer", xaml);
+        Assert.Contains("x:Name=\"PanelHost\"", xaml);
+
+        var code = Read("FloatWindow.xaml.cs");
+        Assert.Contains("public partial class FloatWindow : Window", code);
+        Assert.Contains("public StackPanel Host => PanelHost;", code);
+        Assert.Contains("InitializeComponent();", code);
+
+        var floatCs = Read("MainWindow.Float.cs");
+        Assert.Contains("new FloatWindow(", floatCs);
+        Assert.DoesNotContain("new Window", floatCs);
+    }
+
+    [Fact]
+    public void UiSyncFlags_ReplacedByUiSyncState()
+    {
+        var state = Read("UiSyncState.cs");
+        Assert.Contains("public enum UiSyncArea", state);
+        Assert.Contains("public Scope Begin(UiSyncArea area)", state);
+        Assert.Contains("public bool IsActive(UiSyncArea area)", state);
+
+        var partials = new[]
+        {
+            "MainWindow.xaml.cs", "MainWindow.ConsoleUi.cs", "MainWindow.AudioOut.cs",
+            "MainWindow.Lighting.cs", "MainWindow.Osc.cs", "MainWindow.ProgramOut.cs",
+            "MainWindow.Scheduler.cs", "MainWindow.Inspector.cs"
+        };
+        foreach (var file in partials)
+        {
+            var src = Read(file);
+            Assert.DoesNotContain("private bool _syncingAudioUi", src);
+            Assert.DoesNotContain("private bool _syncingLightingUi", src);
+            Assert.DoesNotContain("private bool _syncingOscUi", src);
+            Assert.DoesNotContain("private bool _syncingProgramOut", src);
+            Assert.DoesNotContain("private bool _syncingSchedulerUi", src);
+            Assert.DoesNotContain("private bool _refreshingConsoleUi", src);
+        }
+        Assert.Contains("private readonly UiSyncState _uiSyncGuards = new();", Read("MainWindow.xaml.cs"));
+        Assert.Contains("_uiSyncGuards.Begin(UiSyncArea.Audio)", Read("MainWindow.AudioOut.cs"));
+        Assert.Contains("_uiSyncGuards.Begin(UiSyncArea.Lighting)", Read("MainWindow.Lighting.cs"));
+        Assert.Contains("_uiSyncGuards.Begin(UiSyncArea.Osc)", Read("MainWindow.Osc.cs"));
+        Assert.Contains("_uiSyncGuards.Begin(UiSyncArea.ProgramOut)", Read("MainWindow.ProgramOut.cs"));
+        Assert.Contains("_uiSyncGuards.Begin(UiSyncArea.Scheduler)", Read("MainWindow.Scheduler.cs"));
+        Assert.Contains("_uiSyncGuards.Begin(UiSyncArea.Console)", Read("MainWindow.ConsoleUi.cs"));
+    }
 }

@@ -121,7 +121,7 @@ public partial class MainWindow
 
     private void SchedulerAction_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_syncingSchedulerUi) return;
+        if (_uiSyncGuards.IsActive(UiSyncArea.Scheduler)) return;
         var item = SelectedSchedulerItem();
         if (item == null || SchedulerActionCombo?.SelectedItem is not ComboBoxItem ci) return;
         var act = ci.Tag as string ?? "scene";
@@ -180,8 +180,7 @@ public partial class MainWindow
 
     private void SyncSchedulerEditor(SchedulerItem? item)
     {
-        _syncingSchedulerUi = true;
-        try
+        using (_uiSyncGuards.Begin(UiSyncArea.Scheduler))
         {
             if (SchedulerEditorPanel != null)
                 SchedulerEditorPanel.Visibility = item != null ? Visibility.Visible : Visibility.Collapsed;
@@ -203,7 +202,6 @@ public partial class MainWindow
                         child.Style = (Style)FindResource(on ? "SegBtnOn" : "SegBtn");
                     }
         }
-        finally { _syncingSchedulerUi = false; }
     }
 
     private void RefreshSchedulerPanel()

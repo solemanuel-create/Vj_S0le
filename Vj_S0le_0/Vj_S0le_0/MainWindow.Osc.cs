@@ -13,13 +13,11 @@ namespace Vj_S0le_0;
 /// <summary>
 /// I7 fatia 4 — painel // OSC (Fase 19): roteador HandleOscCommand e handlers
 /// de UI do painel (portas, Hz, editor, RefreshOscPanel). Extraido de
-/// MainWindow.xaml.cs sem mudanca de logica (partial class). O campo
-/// _syncingOscUi migrou junto — uso exclusivo neste painel.
+/// MainWindow.xaml.cs sem mudanca de logica (partial class). O guard de
+/// sync da UI vive em UiSyncState (uso exclusivo neste painel).
 /// </summary>
 public partial class MainWindow
 {
-    private bool _syncingOscUi;
-
     // ---------- // OSC (Fase 19) ----------
 
     /// <summary>Roteia comandos OSC de entrada para os módulos reais.
@@ -116,7 +114,7 @@ public partial class MainWindow
 
     private void OscOutHost_Commit(object sender, RoutedEventArgs e)
     {
-        if (_osc == null || _syncingOscUi) return;
+        if (_osc == null || _uiSyncGuards.IsActive(UiSyncArea.Osc)) return;
         var s = _osc.Settings;
         var v = OscOutHostBox.Text.Trim();
         if (v.Length == 0) v = "127.0.0.1";
@@ -127,7 +125,7 @@ public partial class MainWindow
 
     private void OscOutPort_Commit(object sender, RoutedEventArgs e)
     {
-        if (_osc == null || _syncingOscUi) return;
+        if (_osc == null || _uiSyncGuards.IsActive(UiSyncArea.Osc)) return;
         var s = _osc.Settings;
         if (int.TryParse(OscOutPortBox.Text.Trim(), out var p) && p >= 1 && p <= 65535 && p != s.OutPort)
         {
@@ -138,7 +136,7 @@ public partial class MainWindow
 
     private void OscInPort_Commit(object sender, RoutedEventArgs e)
     {
-        if (_osc == null || _syncingOscUi) return;
+        if (_osc == null || _uiSyncGuards.IsActive(UiSyncArea.Osc)) return;
         var s = _osc.Settings;
         if (int.TryParse(OscInPortBox.Text.Trim(), out var p) && p >= 0 && p <= 65535 && p != s.InPort)
         {
@@ -150,7 +148,7 @@ public partial class MainWindow
 
     private void OscHz_Commit(object sender, RoutedEventArgs e)
     {
-        if (_osc == null || _syncingOscUi) return;
+        if (_osc == null || _uiSyncGuards.IsActive(UiSyncArea.Osc)) return;
         var s = _osc.Settings;
         if (double.TryParse(OscHzBox.Text.Trim(), System.Globalization.NumberStyles.Float,
                 System.Globalization.CultureInfo.InvariantCulture, out var hz)
@@ -163,7 +161,7 @@ public partial class MainWindow
 
     private void OscTimetag_Click(object sender, RoutedEventArgs e)
     {
-        if (_osc == null || _syncingOscUi) return;
+        if (_osc == null || _uiSyncGuards.IsActive(UiSyncArea.Osc)) return;
         var s = _osc.Settings;
         s.Timetag = OscTimetagChk?.IsChecked == true;
         _project?.MarkDirty();
@@ -178,8 +176,7 @@ public partial class MainWindow
     private void RefreshOscPanel()
     {
         var s = _osc?.Settings;
-        _syncingOscUi = true;
-        try
+        using (_uiSyncGuards.Begin(UiSyncArea.Osc))
         {
             if (OscBtn != null && OscBtnText != null && s != null)
             {
@@ -224,7 +221,6 @@ public partial class MainWindow
                 }
             }
         }
-        finally { _syncingOscUi = false; }
     }
 
 }

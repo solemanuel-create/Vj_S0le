@@ -1,5 +1,17 @@
 # REFERENCES.md
 
+## 2027-01-01 — Pendencias de refatoracao (#1-#15) e validacao de CSV do grandMA (#15)
+
+Pesquisa feita ANTES de implementar (regra de ouro). O que foi observado e o que foi aplicado:
+
+- [MADRIX 5 Help — CSV Import](https://help.madrix.com/m5/html/madrix/hidd_csv_import.html): o importador reporta "Invalid Line Count (Skipped)", ignora linhas vazias/invalidas e aceita BOM UTF-8 e numeros decimais; confirma que avisar quantas linhas e por que foram descartadas e o padrao em controladores de iluminacao. Aplicado: `GrandMaCsvParseResult` devolve `RejectedRows` (linha, motivo, conteudo) e `DataRowCount`, e o status mostra "N linha(s) invalida(s)" com ate 3 detalhes.
+- [CsvHelper — issue #1831: Validation with bad data](https://github.com/JoshClose/CsvHelper/issues/1831): uso de `BadDataFound` para registrar/tratar linhas ruins em vez de abortar ou seguir silenciosamente. Aplicado: cada linha invalida vira um `GrandMaCsvRowError` com numero de linha base 1, sem fallback silencioso.
+- [Stack Overflow — Handling bad CSV records in CsvHelper](https://stackoverflow.com/questions/46848741/handling-bad-csv-records-in-csvhelper): delegates `BadDataFound`/`MissingFieldFound` reportam linha/coluna e permitem a politica rejeitar-e-continuar. Aplicado: motivo textual por linha (`colunas insuficientes`, `universo invalido`, etc.) e politica rejeitar linha a linha.
+- [schw4rzlicht/gma2.lua.importCSVPatch](https://github.com/schw4rzlicht/gma2.lua.importCSVPatch): patch da comunidade para import CSV no grandMA2 que valida IDs numericos linha a linha. Aplicado: parse estrito de inteiros (`PositionStyles.Integer`) para universo/endereco/canais, sem TryParse tolerante.
+- [forum.garagecube.com — importacao CSV com erros por linha](https://forum.garagecube.com/viewtopic.php?f=20&t=9953): relato de import com indicacao de linha/coluna para depuracao. Aplicado: `Line` base 1 contando linhas vazias e cabecalho no arquivo original, exibido na mensagem de status.
+
+- **Refactors #1-#14 (arquitetura/UI):** nenhuma referencia externa nova foi necessaria alem das ja registradas nos ciclos recentes (Media Foundation/MediaFrameReader, WPF/XAML, Resolume, OBS, TouchDesigner). Pesquisei e nao havia padrao externo melhor para o contexto: sao decisoes internas de organizacao (`ShaderLibrary/PointCloud/*.vert|.fsh`, `UiSyncState`, shell `FloatWindow` em XAML, partial `MainWindow.Keyboard.cs`, composition root sem container DI) registradas em `DECISIONS.md`.
+
 Referências de comunidades, software, workflows e recursos para VJ, videoarte, videodança, performance e cinema ao vivo.
 
 ### Modo "G" `precolombian` → Poporo Quimbaya psicodélico fractal — 2026-12-29
