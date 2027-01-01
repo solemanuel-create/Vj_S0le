@@ -4,6 +4,11 @@ Historico de mudancas no formato Keep a Changelog.
 
 ## [Unreleased]
 
+### 2027-01-01 — Refatoração #5: `LightingConfigWindow` → `PatchGenerator` + `LightingInteropController` (`[IA-devin]`)
+- **`LightingConfigWindow.xaml.cs` 816 → 707 linhas:** a geração de mapas/patches (`ProfileChannelSpecs`, `AddOrReplacePatch`, `ApplyAudioPatches`, `GenerateDimmerPatches`, `GenerateConstPatches`) saiu para `Lighting/PatchGenerator.cs` (estática, sem UI); o interop QLC+ (`ExportQxf`/`ExportQxw`/`ImportQxw`) e grandMA CSV (`ExportMaCsv`/`ImportMaCsv`) saiu para `Lighting/LightingInteropController.cs` (lê/escreve arquivos, valida, muta o catálogo e chama `MarkDirty`; erros retornam mensagem em vez de exceção). A janela ficou com os diálogos, status e UI.
+- **Testes novos (`LightingRefactorTests`, 10):** patches audio-reativos por perfil RGB7 em 17–23 (fixture desabilitado ignorado); idempotência; dimmer `audio.level`; retorno 0 sem fixtures; const substitui dimmer no mesmo canal; `AddOrReplacePatch` in place; `ExportQxf` grava/retorna erro em diretório inexistente; roundtrip CSV e QXW importam e marcam dirty; arquivo ausente retorna mensagem.
+- **Verificação:** Release 0 avisos; suíte **530/530**.
+
 ### 2027-01-01 — Refatoração #4: `AudioModule` em sub-módulos (`AudioFft`, `AudioBpmEstimator`, `AudioPitchEstimator`) (`[IA-devin]`)
 - **`AudioModule.cs` 1250 → 1031 linhas:** engine FFT radix-2 + janela Hann + fluxo espectral foram para `Audio/AudioFft.cs` (`Ensure`, `Append`, `Analyze(out rms, peak, centroid, flux)`, `BandLevel`); onsets/BPM/beat phase para `Audio/AudioBpmEstimator.cs` (`DetectOnset`, `UpdateBeatPhase`); autocorrelação de pitch para `Audio/AudioPitchEstimator.cs` (`MaybeUpdate`, skip de 4 blocos mantido). O módulo mantém os campos de estado (bandas, envelope, AGC, gate) e faz proxy das propriedades públicas (`Bpm`, `BpmConfidence`, `BeatPhase`, `OnsetCount`, `PitchHz`, `PitchConfidence`, `FftSize`, `Spectrum`). Lógica de cálculo idêntica (mesmas constantes de limiar/debounce/margem).
 - **Testes novos (`AudioRefactorTests`, 7):** clamp/realocação de tamanho do FFT; detecção de tom 440 Hz (bin, rms, pico, centroide, flux); idempotência em tom estável; BPM 120 + lock + fase; sem lock fase=0; pitch 440 Hz com skip inicial; silêncio = 0.

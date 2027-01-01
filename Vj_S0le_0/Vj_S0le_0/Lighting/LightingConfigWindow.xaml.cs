@@ -28,6 +28,7 @@ public partial class LightingConfigWindow : Window
 {
     private readonly ProjectModule _project;
     private readonly LightingModule _lighting;
+    private readonly LightingInteropController _interop;
     // Mapeia cada linha visivel do catalogo ao fixture correspondente (cabecalho/nota = null).
     private readonly List<LightingFixture?> _fixtureRows = new();
     public ObservableCollection<ChannelMapRow> ChannelRows { get; } = new();
@@ -40,6 +41,7 @@ public partial class LightingConfigWindow : Window
         DataContext = this;
         _project = project;
         _lighting = lighting;
+        _interop = new LightingInteropController(() => S, () => _project.MarkDirty("lighting"));
         _dmxInTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _dmxInTimer.Tick += (s, e) => UpdateDmxInStatus();
         _dmxInTimer.Start();
@@ -218,7 +220,7 @@ public partial class LightingConfigWindow : Window
         fx.Channels = ch;
         fx.ChannelMap ??= new List<LightingChannelSpec>();
         if (mode == "Custom" && fx.ChannelMap.Count == 0)
-            fx.ChannelMap = ProfileChannelSpecs(DmxFixtureProfiles.NormalizeMode(previousMode, ch), ch);
+            fx.ChannelMap = PatchGenerator.ProfileChannelSpecs(DmxFixtureProfiles.NormalizeMode(previousMode, ch), ch);
         fx.Note = $"{(mode == "Custom" ? DmxFixtureProfiles.DescribeMap(fx) : DmxFixtureProfiles.Describe(mode, ch))} | perfil={S.InterfaceProfile}";
         _project.MarkDirty("lighting");
         RefreshLists();
@@ -238,27 +240,12 @@ public partial class LightingConfigWindow : Window
 
     // ---------- mapa de canais editavel (autonomia do operador) ----------
 
-    private static List<LightingChannelSpec> ProfileChannelSpecs(string profile, int channels)
-        => DmxFixtureProfiles.AudioPatches(profile, channels).Select(p =>
-        {
-            var function = DmxFixtureProfiles.FunctionAt(profile, p.Offset);
-            return new LightingChannelSpec
-            {
-                Channel = p.Offset + 1,
-                Function = function,
-                Source = p.Source,
-                OutMin = 0,
-                OutMax = DmxFixtureProfiles.IsEffect(function) ? 0 : (int)Math.Clamp(p.OutMax, 0, 255),
-                Label = p.Suffix
-            };
-        }).ToList();
-
     private void PublishChannelRows(LightingFixture? fx)
     {
         ChannelRows.Clear();
         if (fx == null) return;
         var profile = DmxFixtureProfiles.NormalizeMode(fx.Mode, fx.Channels);
-        var map = fx.ChannelMap?.Count > 0 ? fx.ChannelMap : ProfileChannelSpecs(profile, fx.Channels);
+        var map = fx.ChannelMap?.Count > 0 ? fx.ChannelMap : PatchGenerator.ProfileChannelSpecs(profile, fx.Channels);
         foreach (var c in map.OrderBy(c => c.Channel))
         {
             var isAudio = (c.Source ?? "").StartsWith("audio.", StringComparison.OrdinalIgnoreCase);
@@ -278,7 +265,7 @@ public partial class LightingConfigWindow : Window
         var fx = SelectedFixture();
         if (fx == null) { Status("Selecione um equipamento na lista do catalogo."); return; }
         var profile = DmxFixtureProfiles.NormalizeMode(GetComboTag(FxModeCombo), fx.Channels);
-        var map = ProfileChannelSpecs(profile, fx.Channels);
+        var map = PatchGenerator.ProfileChannelSpecs(profile, fx.Channels);
         ChannelRows.Clear();
         foreach (var c in map)
             ChannelRows.Add(new ChannelMapRow
@@ -338,7 +325,7 @@ public partial class LightingConfigWindow : Window
 
     private void RegeneratePatches_Click(object sender, RoutedEventArgs e)
     {
-        var count = ApplyAudioPatchesToAllFixtures();
+        var count = PatchGenerator.ApplyAudioPatches(S);
         _project.MarkDirty("lighting");
         RefreshLists();
         Status($"Patches regenerados para {count} fixture(s), respeitando mapas customizados.");
@@ -463,7 +450,7 @@ public partial class LightingConfigWindow : Window
                 StartChannel = addr,
                 Channels = ch,
                 Enabled = true,
-                ChannelMap = ProfileChannelSpecs(normalized, ch),
+                ChannelMap = PatchGenerator.ProfileChannelSpecs(normalized, ch),
                 Note = $"{DmxFixtureProfiles.Describe(normalized, ch)} | perfil={S.InterfaceProfile}"
             });
         }
@@ -494,11 +481,11 @@ public partial class LightingConfigWindow : Window
                 StartChannel = addresses[i],
                 Channels = 7,
                 Enabled = true,
-                ChannelMap = ProfileChannelSpecs("RGB7", 7),
+                ChannelMap = PatchGenerator.ProfileChannelSpecs("RGB7", 7),
                 Note = $"{DmxFixtureProfiles.Describe("RGB7", 7)} | perfil={S.InterfaceProfile}"
             });
         }
-        ApplyAudioPatchesToAllFixtures();
+        PatchGenerator.ApplyAudioPatches(S);
         _project.MarkDirty("lighting");
         RefreshLists();
         Status("Preset: 5 ParLeds 7ch em 17,33,49,65,81 (65 assumido). Perfil RGB7: ch1=Dim 255, ch2=R/ch3=G/ch4=B por banda, ch5-7=OFF. Se o seu ParLed usar RGB+Macro+Strobe+Mode+Dimmer, troque o Modo para RGB7B e gere os patches de novo.");
@@ -515,7 +502,7 @@ private void ClearFixtures_Click(object sender, RoutedEventArgs e)
 
     private void AutoPatchRgb_Click(object sender, RoutedEventArgs e)
     {
-        var count = ApplyAudioPatchesToAllFixtures();
+        var count = PatchGenerator.ApplyAudioPatches(S);
         if (count == 0)
         {
             Status("Adicione fixtures primeiro (ex.: 5 ParLed RGB, end. inicial 1, 3 canais).");
@@ -526,74 +513,22 @@ private void ClearFixtures_Click(object sender, RoutedEventArgs e)
         Status($"Patches audio-reactivos gerados para {count} fixture(s) usando o perfil de cada um. Ligue AUDIO (entrada/arquivo) e veja os ParLeds reagirem.");
     }
 
-    /// <summary>Gera patches por perfil (RGB7, RGB7B, DRGB, ...) — usado pelo preset e pelo botao.</summary>
-    private int ApplyAudioPatchesToAllFixtures()
-    {
-        var fixtures = (S.Fixtures ?? new List<LightingFixture>()).Where(f => f.Enabled).ToList();
-        S.Patches ??= new List<LightingPatch>();
-        foreach (var fx in fixtures)
-        {
-            var profile = DmxFixtureProfiles.NormalizeMode(fx.Mode, fx.Channels);
-            var specs = fx.ChannelMap?.Count > 0
-                ? DmxFixtureProfiles.PatchesFromMap(fx)
-                : DmxFixtureProfiles.AudioPatches(profile, fx.Channels);
-            foreach (var spec in specs)
-                AddOrReplacePatch(fx.Universe, fx.StartChannel + spec.Offset, spec.Source,
-                    spec.InMin, spec.InMax, spec.OutMin, spec.OutMax, $"{fx.Name} CH{spec.Offset + 1} {spec.Suffix}");
-        }
-        return fixtures.Count;
-    }
-
     private void AutoPatchDimmer_Click(object sender, RoutedEventArgs e)
     {
-        var fixtures = (S.Fixtures ?? new List<LightingFixture>()).Where(f => f.Enabled).ToList();
-        if (fixtures.Count == 0) { Status("Adicione fixtures primeiro."); return; }
-        S.Patches ??= new List<LightingPatch>();
-        foreach (var fx in fixtures)
-            AddOrReplacePatch(fx.Universe, fx.StartChannel, "audio.level", 0, 1, 0, 255, $"{fx.Name} Dim");
+        var count = PatchGenerator.GenerateDimmerPatches(S);
+        if (count == 0) { Status("Adicione fixtures primeiro."); return; }
         _project.MarkDirty("lighting");
         RefreshLists();
-        Status($"Patches dimmer (audio.level) gerados para {fixtures.Count} fixture(s).");
-    }
-
-    private void AddOrReplacePatch(int universe, int channel, string source, double inMin, double inMax, double outMin, double outMax, string label)
-    {
-        S.Patches ??= new List<LightingPatch>();
-        var existing = S.Patches.FirstOrDefault(p => p.Universe == universe && p.Channel == channel);
-        if (existing == null)
-        {
-            existing = new LightingPatch { Universe = universe, Channel = channel };
-            S.Patches.Add(existing);
-        }
-        existing.Enabled = true;
-        existing.Source = source;
-        existing.InMin = inMin; existing.InMax = inMax;
-        existing.OutMin = outMin; existing.OutMax = outMax;
-        existing.Label = label;
-        if (existing.Source == "const" || existing.Source == "manual") existing.Value = 1.0;
+        Status($"Patches dimmer (audio.level) gerados para {count} fixture(s).");
     }
 
     private void AutoPatchConst_Click(object sender, RoutedEventArgs e)
     {
-        var fixtures = (S.Fixtures ?? new List<LightingFixture>()).Where(f => f.Enabled).ToList();
-        if (fixtures.Count == 0) { Status("Adicione fixtures primeiro."); return; }
-        S.Patches ??= new List<LightingPatch>();
-        foreach (var fx in fixtures)
-        {
-            var profile = DmxFixtureProfiles.NormalizeMode(fx.Mode, fx.Channels);
-            var values = fx.ChannelMap?.Count > 0
-                ? DmxFixtureProfiles.ConstValuesFromMap(fx)
-                : DmxFixtureProfiles.ConstValues(profile, fx.Channels);
-            for (var c = 0; c < values.Length; c++)
-            {
-                var value = values[c];
-                AddOrReplacePatch(fx.Universe, fx.StartChannel + c, "const", 0, 1,
-                    value, value, $"{fx.Name} CH{c + 1} {(value == 255 ? "ON" : "OFF (efeito)")}");
-            }
-        }
+        var count = PatchGenerator.GenerateConstPatches(S);
+        if (count == 0) { Status("Adicione fixtures primeiro."); return; }
         _project.MarkDirty("lighting");
         RefreshLists();
-        Status($"Teste FIXO: {fixtures.Count} fixture(s) com Dim/RGB em 255 e canais de efeito (strobe/macro/mode/speed) em 0. Se nao acender, o problema e endereco/modo/cabo/protocolo, nao o audio.");
+        Status($"Teste FIXO: {count} fixture(s) com Dim/RGB em 255 e canais de efeito (strobe/macro/mode/speed) em 0. Se nao acender, o problema e endereco/modo/cabo/protocolo, nao o audio.");
     }
 
     private void ClearPatches_Click(object sender, RoutedEventArgs e)
@@ -624,12 +559,9 @@ private void ClearFixtures_Click(object sender, RoutedEventArgs e)
 
     private void InteropStatus(string msg) { InteropStatusText.Text = msg; }
 
-    private List<LightingFixture> CatalogFixtures()
-        => (S.Fixtures ?? new List<LightingFixture>()).Where(f => f != null).ToList();
-
     private void ExportQxf_Click(object sender, RoutedEventArgs e)
     {
-        var fx = SelectedFixture() ?? CatalogFixtures().FirstOrDefault();
+        var fx = SelectedFixture() ?? _interop.CatalogFixtures().FirstOrDefault();
         if (fx == null) { InteropStatus("Catalogo vazio: adicione um equipamento antes de exportar."); return; }
         var dlg = new SaveFileDialog
         {
@@ -638,18 +570,12 @@ private void ClearFixtures_Click(object sender, RoutedEventArgs e)
             FileName = $"VjS0le0-{QlcInterop.ModelFor(fx.Mode, fx.Channels)}.qxf"
         };
         if (dlg.ShowDialog(this) != true) return;
-        try
-        {
-            File.WriteAllText(dlg.FileName, QlcInterop.BuildFixtureDefinition(fx), new UTF8Encoding(false));
-            InteropStatus($".qxf gravado: {Path.GetFileName(dlg.FileName)} ({fx.Name}, {fx.Channels}ch, modo {fx.Mode}). Importe no QLC+ (Fixture Definition Editor) antes de usar o .qxw.");
-        }
-        catch (Exception ex) { InteropStatus($"Falha ao gravar .qxf: {ex.Message}"); }
+        InteropStatus(_interop.ExportQxf(fx, dlg.FileName));
     }
 
     private void ExportQxw_Click(object sender, RoutedEventArgs e)
     {
-        var fixtures = CatalogFixtures();
-        if (fixtures.Count == 0) { InteropStatus("Catalogo vazio: adicione equipamentos antes de exportar."); return; }
+        if (_interop.CatalogFixtures().Count == 0) { InteropStatus("Catalogo vazio: adicione equipamentos antes de exportar."); return; }
         var dlg = new SaveFileDialog
         {
             Title = "Exportar workspace (QLC+ .qxw)",
@@ -657,19 +583,7 @@ private void ClearFixtures_Click(object sender, RoutedEventArgs e)
             FileName = "VjS0le0-show.qxw"
         };
         if (dlg.ShowDialog(this) != true) return;
-        try
-        {
-            var outputs = (S.Outputs ?? new List<LightingOutput>())
-                .Where(o => o != null && o.Enabled && (o.Protocol == "artnet" || o.Protocol == "sacn"))
-                .ToList();
-            var xml = QlcInterop.BuildWorkspace(fixtures, S.Outputs ?? new List<LightingOutput>());
-            File.WriteAllText(dlg.FileName, xml, new UTF8Encoding(false));
-            var mapped = outputs.Count == 0
-                ? "Nenhuma saida Art-Net/sACN ativa foi mapeada."
-                : $"{outputs.Count} saida(s) de rede mapeada(s).";
-            InteropStatus($".qxw gravado com {fixtures.Count} aparelho(s). {mapped} Se o aparelho nao existir no catalogo, importe o .qxf primeiro.");
-        }
-        catch (Exception ex) { InteropStatus($"Falha ao gravar .qxw: {ex.Message}"); }
+        InteropStatus(_interop.ExportQxw(dlg.FileName));
     }
 
     private void ImportQxw_Click(object sender, RoutedEventArgs e)
@@ -680,24 +594,14 @@ private void ClearFixtures_Click(object sender, RoutedEventArgs e)
             Filter = "QLC+ workspace (*.qxw)|*.qxw|Todos (*.*)|*.*"
         };
         if (dlg.ShowDialog(this) != true) return;
-        try
-        {
-            var parsed = QlcInterop.ParseWorkspace(File.ReadAllText(dlg.FileName));
-            if (parsed.Count == 0) { InteropStatus("Nenhum aparelho encontrado no .qxw."); return; }
-            var list = QlcInterop.ToLightingFixtures(parsed);
-            S.Fixtures ??= new List<LightingFixture>();
-            S.Fixtures.AddRange(list);
-            _project.MarkDirty("lighting");
-            RefreshLists();
-            InteropStatus($"{list.Count} aparelho(s) importados do QLC+ (nome, universo, endereco, canais). Confira o footprint: o QLC+ manda o do Mode escolhido.");
-        }
-        catch (Exception ex) { InteropStatus($"Falha ao ler .qxw: {ex.Message}"); }
+        var msg = _interop.ImportQxw(dlg.FileName, out var count);
+        if (count > 0) RefreshLists();
+        InteropStatus(msg);
     }
 
     private void ExportMaCsv_Click(object sender, RoutedEventArgs e)
     {
-        var fixtures = CatalogFixtures();
-        if (fixtures.Count == 0) { InteropStatus("Catalogo vazio: adicione equipamentos antes de exportar."); return; }
+        if (_interop.CatalogFixtures().Count == 0) { InteropStatus("Catalogo vazio: adicione equipamentos antes de exportar."); return; }
         var dlg = new SaveFileDialog
         {
             Title = "Exportar fixture sheet (grandMA CSV)",
@@ -705,12 +609,7 @@ private void ClearFixtures_Click(object sender, RoutedEventArgs e)
             FileName = "VjS0le0-fixtures.csv"
         };
         if (dlg.ShowDialog(this) != true) return;
-        try
-        {
-            File.WriteAllText(dlg.FileName, GrandMaInterop.BuildFixtureCsv(fixtures), new UTF8Encoding(false));
-            InteropStatus($"CSV gravado: {Path.GetFileName(dlg.FileName)} ({fixtures.Count} aparelho(s), universo/endereco base 1). Importe no grandMA pelo mapeamento de colunas.");
-        }
-        catch (Exception ex) { InteropStatus($"Falha ao gravar CSV: {ex.Message}"); }
+        InteropStatus(_interop.ExportMaCsv(dlg.FileName));
     }
 
     private void ImportMaCsv_Click(object sender, RoutedEventArgs e)
@@ -721,17 +620,9 @@ private void ClearFixtures_Click(object sender, RoutedEventArgs e)
             Filter = "CSV (*.csv)|*.csv|Todos (*.*)|*.*"
         };
         if (dlg.ShowDialog(this) != true) return;
-        try
-        {
-            var list = GrandMaInterop.ParseFixtureCsv(File.ReadAllText(dlg.FileName));
-            if (list.Count == 0) { InteropStatus("Nenhum aparelho encontrado no CSV."); return; }
-            S.Fixtures ??= new List<LightingFixture>();
-            S.Fixtures.AddRange(list);
-            _project.MarkDirty("lighting");
-            RefreshLists();
-            InteropStatus($"{list.Count} aparelho(s) importados do CSV do grandMA. Confira o endereco com a sonda ('Testar endereco').");
-        }
-        catch (Exception ex) { InteropStatus($"Falha ao ler CSV: {ex.Message}"); }
+        var msg = _interop.ImportMaCsv(dlg.FileName, out var count);
+        if (count > 0) RefreshLists();
+        InteropStatus(msg);
     }
 
     // ---------- DMX IN: link de controle com outra mesa ----------
