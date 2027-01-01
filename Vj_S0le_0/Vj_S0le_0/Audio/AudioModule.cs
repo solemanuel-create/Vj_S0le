@@ -31,8 +31,6 @@ public sealed class AudioModule : IModule
     private const int BufferCount = 4;
 
     private const int MaxPending = 32768;
-    private const int MinFftSize = 512;
-    private const int MaxFftSize = 8192;
 
     private readonly ProjectModule _project;
     private readonly ILogger _logger;
@@ -75,18 +73,7 @@ public sealed class AudioModule : IModule
     private double _lastNoDeviceWarnMs = -30000;
     private bool _warnedVirtualDefault;
 
-    private int _fftSize = 2048;
-    private int _builtFftSize = -1;
-    private float[] _window = Array.Empty<float>();
-    private float[] _windowed = Array.Empty<float>();
-    private float[] _re = Array.Empty<float>();
-    private float[] _im = Array.Empty<float>();
-    private int[] _bitRev = Array.Empty<int>();
-    private float[] _cos = Array.Empty<float>();
-    private float[] _sin = Array.Empty<float>();
-    private float[] _analysis = Array.Empty<float>();
-    private float[] _prevMag = Array.Empty<float>();
-    private float[] _spectrum = Array.Empty<float>();
+    private readonly AudioFft _fft = new();
 
     private readonly float[] _bands = new float[3];
     private readonly float[] _rawBands = new float[3];
@@ -102,8 +89,7 @@ public sealed class AudioModule : IModule
     // Batida com fase: so vale quando o BPM estimado esta estavel (baixa
     // dispersao dos intervalos entre onsets). Enquanto nao trava, a fase
     // fica em 0 e o shader nao recebe lock (evita pulsar fora do compasso).
-    private double _bpmConfidence;
-    private float _beatPhase;
+    private readonly AudioBpmEstimator _bpmEstimator = new();
     // Log-spaced bands 30 Hz..20 kHz for full-range sources (guitar, mic).
     public const int LogBandCount = 12;
     private readonly float[] _logBands = new float[LogBandCount];
@@ -119,9 +105,6 @@ public sealed class AudioModule : IModule
     private readonly float[] _spectrumPeakHold = new float[SpectrumBandCount];
     private float _rms;
     private float _fluxAvg;
-    private double _lastOnsetMs = -1;
-    private readonly Queue<double> _intervals = new();
-    private double _bpm;
     private double _clockMs;
     private double _levelLogMs;
     // Analise estendida: pico, centroide espectral, envelope attack/release,
@@ -133,9 +116,7 @@ public sealed class AudioModule : IModule
     private bool _onsetThisBlock;
     private float _agcGain = 1f;
     private float _agcFloor = AudioInputGain.AbsoluteFloor;
-    private float _pitchHz;
-    private float _pitchConf;
-    private int _pitchSkip;
+    private readonly AudioPitchEstimator _pitchEstimator = new();
     private bool _calibrating;
     private double _calibClockStart;
     private double _calibSum;
@@ -163,7 +144,7 @@ public sealed class AudioModule : IModule
     public string SourceState => _smokeActive ? "synthetic" : DeviceOpen ? "device" : "none";
     public string DeviceName { get; private set; } = "";
     public int SampleRate => _sampleRate;
-    public int FftSize => _fftSize;
+    public int FftSize => _fft.Size;
     public float Rms => _rms;
     /// <summary>Peak |sample| do bloco atual (pos-gain).</summary>
     public float Peak => _peak;
@@ -174,13 +155,13 @@ public sealed class AudioModule : IModule
     /// <summary>Pulso 1.0 no onset decaindo ~8/s — p/ shaders tipo "burst".</summary>
     public float OnsetPulse => _onsetPulse;
     /// <summary>Pitch estimado por autocorrelacao (60..1200 Hz), 0 quando incerto.</summary>
-    public float PitchHz => _pitchHz;
+    public float PitchHz => _pitchEstimator.PitchHz;
     /// <summary>Confianca do pitch 0..1 (claridade do pico de autocorrelacao).</summary>
-    public float PitchConfidence => _pitchConf;
+    public float PitchConfidence => _pitchEstimator.PitchConfidence;
     /// <summary>RMS bruto do bloco (pre-envelope) p/ u_audio_rms.</summary>
     public float RawRms => _rms;
     public float AgcGain => _agcGain;
-    public float[] Spectrum => _spectrum;
+    public float[] Spectrum => _fft.Spectrum;
     public float LowBand => _bands[0];
     public float MidBand => _bands[1];
     public float HighBand => _bands[2];
@@ -204,10 +185,10 @@ public sealed class AudioModule : IModule
     /// ha lock confiavel. `u_beat` (pulso de onset) continua sendo o
     /// transiente — esta e' a metrica de compasso.
     /// </summary>
-    public float BeatPhase => _beatPhase;
+    public float BeatPhase => _bpmEstimator.BeatPhase;
 
     /// <summary>Confianca do lock de BPM (0..1). Acima de 0.6 a fase vale.</summary>
-    public float BpmConfidence => (float)_bpmConfidence;
+    public float BpmConfidence => _bpmEstimator.BpmConfidence;
 
     /// <summary>Canais realmente abertos (1 = mono, 2 = stereo com downmix).</summary>
     public int CaptureChannels => _captureChannels;
@@ -220,9 +201,9 @@ public sealed class AudioModule : IModule
     public float[] SpectrumBands => _spectrumBands;
     /// <summary>Per-band peak hold of <see cref="SpectrumBands"/> (white caps on the analyser).</summary>
     public float[] SpectrumPeaks => _spectrumPeaks;
-    public long OnsetCount { get; private set; }
-    public double Bpm => _bpm;
-    public double LastOnsetMs => _lastOnsetMs;
+    public long OnsetCount => _bpmEstimator.OnsetCount;
+    public double Bpm => _bpmEstimator.Bpm;
+    public double LastOnsetMs => _bpmEstimator.LastOnsetMs;
 
     public AudioSettings Settings => _project.Current.Audio;
 
@@ -244,10 +225,10 @@ public sealed class AudioModule : IModule
                 _project.MarkDirty("audio-arg");
             }
 
-            EnsureFft();
+            _fft.Ensure(Settings.FftSize);
             _ltc.Reset(_sampleRate);
             if (Settings.Enabled) OpenDevice();
-            _logger.Info($"[Audio] Ready ({(Settings.Enabled ? "enabled" : "disabled")}) rate={_sampleRate} fft={_fftSize} dev={DeviceState}");
+            _logger.Info($"[Audio] Ready ({(Settings.Enabled ? "enabled" : "disabled")}) rate={_sampleRate} fft={_fft.Size} dev={DeviceState}");
         }
         catch (Exception ex)
         {
@@ -278,7 +259,7 @@ public sealed class AudioModule : IModule
         }
         else _reopenMs = 0;
 
-        EnsureFft();
+        _fft.Ensure(Settings.FftSize);
         _clockMs += Math.Max(0, deltaTime) * 1000.0;
 
         float[]? block = null;
@@ -340,7 +321,7 @@ public sealed class AudioModule : IModule
                 ltcBlock = _ltcBlock;
             }
 
-            AppendAnalysis(block, count);
+            _fft.Append(block, count);
             Analyze();
 
             // Envelope attack/release: attack ~instantaneo (coef 0.5/bloco
@@ -396,7 +377,7 @@ public sealed class AudioModule : IModule
         // Auto-range das bandas (depois do gate: e' o valor que o shader ve)
         // e fase de compasso (so com BPM confiavel).
         UpdateBandRanges();
-        UpdateBeatPhase();
+        _bpmEstimator.UpdateBeatPhase(_clockMs);
 
         // Diagnostico de nivel a cada ~5s (Debug): rms/bandas/onsets ajudam a
         // distinguir "sem sinal" de "sinal fraco" sem abrir o overlay.
@@ -404,7 +385,7 @@ public sealed class AudioModule : IModule
         if (_levelLogMs >= 5000)
         {
             _levelLogMs = 0;
-            _logger.Debug($"[Audio] level rms={_rms:F3} lo={_bands[0]:F3} mid={_bands[1]:F3} hi={_bands[2]:F3} onsets={OnsetCount} bpm={_bpm:F0} agc={_agcGain:F1} floor={_agcFloor:F5}");
+            _logger.Debug($"[Audio] level rms={_rms:F3} lo={_bands[0]:F3} mid={_bands[1]:F3} hi={_bands[2]:F3} onsets={OnsetCount} bpm={_bpmEstimator.Bpm:F0} agc={_agcGain:F1} floor={_agcFloor:F5}");
         }
         for (var i = 0; i < LogBandCount; i++)
             _logBands[i] = k * _logBands[i] + (1f - k) * _rawLogBands[i];
@@ -436,7 +417,7 @@ public sealed class AudioModule : IModule
     public void Shutdown()
     {
         CloseDevice();
-        _logger.Info($"[Audio] Shutdown (onsets={OnsetCount} bpm={_bpm:F1} blocks={System.Threading.Interlocked.Read(ref _blocksReceived)})");
+        _logger.Info($"[Audio] Shutdown (onsets={OnsetCount} bpm={_bpmEstimator.Bpm:F1} blocks={System.Threading.Interlocked.Read(ref _blocksReceived)})");
     }
 
     public bool Toggle()
@@ -459,7 +440,7 @@ public sealed class AudioModule : IModule
     {
         _smokeActive = true;
         _smokeSource = true;
-        EnsureFft();
+        _fft.Ensure(Settings.FftSize);
     }
 
     public void DisableForSmoke()
@@ -908,207 +889,36 @@ public sealed class AudioModule : IModule
         }
     }
 
-    private void EnsureFft()
-    {
-        _fftSize = Settings.FftSize < MinFftSize ? MinFftSize : Settings.FftSize > MaxFftSize ? MaxFftSize : Settings.FftSize;
-        if ((_fftSize & (_fftSize - 1)) != 0)
-            _fftSize = 2048;
-        if (_builtFftSize == _fftSize) return;
-
-        _builtFftSize = _fftSize;
-        _window = new float[_fftSize];
-        for (var i = 0; i < _fftSize; i++)
-            _window[i] = 0.5f - 0.5f * MathF.Cos(2f * MathF.PI * i / (_fftSize - 1));
-        _windowed = new float[_fftSize];
-        _re = new float[_fftSize];
-        _im = new float[_fftSize];
-        _bitRev = new int[_fftSize];
-        _cos = new float[_fftSize / 2];
-        _sin = new float[_fftSize / 2];
-        for (var i = 0; i < _fftSize / 2; i++)
-        {
-            _cos[i] = MathF.Cos(-2f * MathF.PI * i / _fftSize);
-            _sin[i] = MathF.Sin(-2f * MathF.PI * i / _fftSize);
-        }
-        var bits = (int)Math.Log2(_fftSize);
-        for (var i = 0; i < _fftSize; i++)
-        {
-            var r = 0;
-            for (var b = 0; b < bits; b++)
-                if ((i & (1 << b)) != 0) r |= 1 << (bits - 1 - b);
-            _bitRev[i] = r;
-        }
-        _analysis = new float[_fftSize];
-        _spectrum = new float[_fftSize / 2];
-        _prevMag = new float[_fftSize / 2];
-    }
-
-    private void AppendAnalysis(float[] block, int count)
-    {
-        if (count >= _fftSize)
-        {
-            Array.Copy(block, count - _fftSize, _analysis, 0, _fftSize);
-            return;
-        }
-        Array.Copy(_analysis, count, _analysis, 0, _fftSize - count);
-        Array.Copy(block, 0, _analysis, _fftSize - count, count);
-    }
-
     private void Analyze()
     {
-        var n = _fftSize;
-        var sumSq = 0f;
-        var peak = 0f;
-        for (var i = 0; i < n; i++)
-        {
-            var s = _analysis[i];
-            sumSq += s * s;
-            var a = MathF.Abs(s);
-            if (a > peak) peak = a;
-            _windowed[i] = s * _window[i];
-        }
-        _rms = MathF.Sqrt(sumSq / n);
-        _peak = peak;
+        _fft.Analyze(_sampleRate, out _rms, out _peak, out _centroid, out var flux);
 
-        for (var i = 0; i < n; i++)
-        {
-            var j = _bitRev[i];
-            _re[i] = _windowed[j];
-            _im[i] = 0;
-        }
-
-        for (var size = 2; size <= n; size <<= 1)
-        {
-            var half = size >> 1;
-            var step = n / size;
-            for (var start = 0; start < n; start += size)
-            {
-                for (var k = 0; k < half; k++)
-                {
-                    var tw = k * step;
-                    var c = _cos[tw];
-                    var s = _sin[tw];
-                    var a = start + k;
-                    var b = a + half;
-                    var tr = _re[b] * c - _im[b] * s;
-                    var ti = _re[b] * s + _im[b] * c;
-                    _re[b] = _re[a] - tr;
-                    _im[b] = _im[a] - ti;
-                    _re[a] += tr;
-                    _im[a] += ti;
-                }
-            }
-        }
-
-        const float norm = 4f;
-        double centroidNum = 0, centroidDen = 0;
-        var binHz = (double)_sampleRate / n;
-        var nyquist = _sampleRate * 0.5;
-        for (var k = 0; k < n / 2; k++)
-        {
-            var mag = norm * MathF.Sqrt(_re[k] * _re[k] + _im[k] * _im[k]) / n;
-            var m = Math.Clamp(mag, 0f, 1f);
-            _spectrum[k] = m;
-            centroidNum += k * binHz * m;
-            centroidDen += m;
-        }
-        _centroid = centroidDen > 1e-5
-            ? (float)Math.Clamp(centroidNum / centroidDen / nyquist, 0.0, 1.0)
-            : 0f;
-
-        _rawBands[0] = BandLevel(20, 250);
-        _rawBands[1] = BandLevel(250, 2000);
-        _rawBands[2] = BandLevel(2000, 8000);
+        _rawBands[0] = _fft.BandLevel(20, 250, _sampleRate);
+        _rawBands[1] = _fft.BandLevel(250, 2000, _sampleRate);
+        _rawBands[2] = _fft.BandLevel(2000, 8000, _sampleRate);
 
         const double bandLo = 30.0, bandHi = 20000.0;
         for (var i = 0; i < LogBandCount; i++)
         {
             var lo = bandLo * Math.Pow(bandHi / bandLo, i / (double)LogBandCount);
             var hi = bandLo * Math.Pow(bandHi / bandLo, (i + 1) / (double)LogBandCount);
-            _rawLogBands[i] = BandLevel(lo, hi);
+            _rawLogBands[i] = _fft.BandLevel(lo, hi, _sampleRate);
         }
         for (var i = 0; i < SpectrumBandCount; i++)
         {
             var lo = bandLo * Math.Pow(bandHi / bandLo, i / (double)SpectrumBandCount);
             var hi = bandLo * Math.Pow(bandHi / bandLo, (i + 1) / (double)SpectrumBandCount);
-            _rawSpectrumBands[i] = BandLevel(lo, hi);
+            _rawSpectrumBands[i] = _fft.BandLevel(lo, hi, _sampleRate);
         }
 
-        var flux = 0f;
-        for (var k = 0; k < _spectrum.Length; k++)
-        {
-            var diff = _spectrum[k] - _prevMag[k];
-            if (diff > 0) flux += diff;
-            _prevMag[k] = _spectrum[k];
-        }
-        flux /= _spectrum.Length;
         _fluxAvg = 0.95f * _fluxAvg + 0.05f * flux;
-
-        var threshold = MathF.Max(_fluxAvg * 1.5f, 0.001f);
-        if (flux > threshold && (_lastOnsetMs < 0 || _clockMs - _lastOnsetMs > 150))
-        {
-            if (_lastOnsetMs >= 0)
-            {
-                _intervals.Enqueue(_clockMs - _lastOnsetMs);
-                while (_intervals.Count > 8) _intervals.Dequeue();
-                var sorted = _intervals.ToArray();
-                Array.Sort(sorted);
-                var median = sorted[sorted.Length / 2];
-                if (median > 100 && median < 2000)
-                    _bpm = 60000.0 / median;
-
-                // Confianca do lock: dispersao relativa dos intervalos
-                // (desvio medio absoluto sobre a mediana). Com >= 4 onsets e
-                // ritmo estavel a fase de compasso passa a valer; com
-                // instrumento solto o valor cai e a fase fica desligada.
-                if (sorted.Length >= 4)
-                {
-                    double mad = 0;
-                    foreach (var v in sorted) mad += Math.Abs(v - median);
-                    mad /= sorted.Length;
-                    _bpmConfidence = Math.Clamp(1.0 - mad / median, 0.0, 1.0);
-                }
-                else _bpmConfidence = 0;
-            }
-            _lastOnsetMs = _clockMs;
-            OnsetCount++;
+        if (_bpmEstimator.DetectOnset(flux, _fluxAvg, _clockMs))
             _onsetThisBlock = true;
-        }
 
         // Pitch por autocorrelacao normalizada — a cada 4 blocos para nao
         // competir com o FFT (~800k MACs por passada, ~5ms a 48k/fft2048).
         // Janela = primeiros 1024 samples de _analysis (pos-AGC).
-        if (++_pitchSkip >= 4)
-        {
-            _pitchSkip = 0;
-            EstimatePitch();
-        }
-    }
-
-    private void EstimatePitch()
-    {
-        const int win = 1024;
-        var n = Math.Min(win, _fftSize);
-        var minLag = Math.Max(2, _sampleRate / 1200);
-        var maxLag = Math.Min(n / 2, _sampleRate / 60);
-        if (maxLag <= minLag) { _pitchHz = 0; _pitchConf = 0; return; }
-
-        // Energia do sinal — se muito baixo, nao ha pitch confiavel.
-        double energy = 0;
-        for (var i = 0; i < n; i++) energy += _analysis[i] * _analysis[i];
-        if (energy < 1e-3) { _pitchHz = 0; _pitchConf = 0; return; }
-
-        var bestLag = 0; var bestCorr = 0.0;
-        for (var lag = minLag; lag <= maxLag; lag++)
-        {
-            double corr = 0;
-            for (var i = 0; i + lag < n; i++) corr += _analysis[i] * _analysis[i + lag];
-            corr /= energy; // correlacao normalizada ~1.0 para sinal periodico
-            if (corr > bestCorr) { bestCorr = corr; bestLag = lag; }
-        }
-        if (bestLag == 0 || bestCorr < 0.30) { _pitchHz = 0; _pitchConf = 0; return; }
-        _pitchConf = (float)Math.Clamp((bestCorr - 0.30) / 0.70, 0.0, 1.0);
-        _pitchHz = (float)(_sampleRate / (double)bestLag);
+        _pitchEstimator.MaybeUpdate(_fft.Analysis, _fft.Size, _sampleRate);
     }
 
     /// <summary>
@@ -1181,17 +991,6 @@ public sealed class AudioModule : IModule
         }
     }
 
-    private float BandLevel(double lowHz, double highHz)
-    {
-        var binHz = (double)_sampleRate / _fftSize;
-        var first = Math.Max(1, (int)(lowHz / binHz));
-        var last = Math.Min(_spectrum.Length - 1, (int)(highHz / binHz));
-        if (last < first) return 0;
-        var sum = 0f;
-        for (var k = first; k <= last; k++) sum += _spectrum[k] * _spectrum[k];
-        return MathF.Sqrt(sum);
-    }
-
     /// <summary>
     /// Auto-range por banda. Teto: ataque instantaneo, decaimento lento
     /// (~0,5 %/bloco). Piso: queda instantanea, subida lenta — assim o piso
@@ -1228,23 +1027,5 @@ public sealed class AudioModule : IModule
         return Math.Clamp((_bands[index] - lo) / span, 0f, 1f);
     }
 
-    /// <summary>
-    /// Fase de compasso a partir do BPM estimado. So publica quando o lock e'
-    /// confiavel (>= 4 onsets e dispersao baixa) — com instrumento solto o
-    /// BPM oscila (100 -> 50 -> 88 -> 66 nos ensaios) e uma fase nesse cenario
-    /// faria o visual pulsar fora do compasso. Sem lock -> fase 0.
-    /// </summary>
-    private void UpdateBeatPhase()
-    {
-        if (_bpmConfidence < 0.6 || _bpm <= 0 || _lastOnsetMs < 0)
-        {
-            _beatPhase = 0f;
-            return;
-        }
-        var period = 60000.0 / _bpm;
-        if (period <= 1) { _beatPhase = 0f; return; }
-        var phase = ((_clockMs - _lastOnsetMs) / period) % 1.0;
-        if (phase < 0) phase += 1.0;
-        _beatPhase = (float)Math.Clamp(phase, 0.0, 1.0);
-    }
+
 }

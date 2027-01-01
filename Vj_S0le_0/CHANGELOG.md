@@ -4,6 +4,11 @@ Historico de mudancas no formato Keep a Changelog.
 
 ## [Unreleased]
 
+### 2027-01-01 — Refatoração #4: `AudioModule` em sub-módulos (`AudioFft`, `AudioBpmEstimator`, `AudioPitchEstimator`) (`[IA-devin]`)
+- **`AudioModule.cs` 1250 → 1031 linhas:** engine FFT radix-2 + janela Hann + fluxo espectral foram para `Audio/AudioFft.cs` (`Ensure`, `Append`, `Analyze(out rms, peak, centroid, flux)`, `BandLevel`); onsets/BPM/beat phase para `Audio/AudioBpmEstimator.cs` (`DetectOnset`, `UpdateBeatPhase`); autocorrelação de pitch para `Audio/AudioPitchEstimator.cs` (`MaybeUpdate`, skip de 4 blocos mantido). O módulo mantém os campos de estado (bandas, envelope, AGC, gate) e faz proxy das propriedades públicas (`Bpm`, `BpmConfidence`, `BeatPhase`, `OnsetCount`, `PitchHz`, `PitchConfidence`, `FftSize`, `Spectrum`). Lógica de cálculo idêntica (mesmas constantes de limiar/debounce/margem).
+- **Testes novos (`AudioRefactorTests`, 7):** clamp/realocação de tamanho do FFT; detecção de tom 440 Hz (bin, rms, pico, centroide, flux); idempotência em tom estável; BPM 120 + lock + fase; sem lock fase=0; pitch 440 Hz com skip inicial; silêncio = 0.
+- **Verificação:** Release 0 avisos; suíte **520/520**; `--smoke-audio --smoke-seconds 10 --smoke-exit` Release ok (`onsets=8 bpm=120,0 low/mid/high` sintéticos).
+
 ### 2027-01-01 — Refatoração #3: `WebcamMediaSource` (conversão YUV + pool em classes próprias) (`[IA-devin]`)
 - **`WebcamMediaSource.cs` 971 → 789 linhas:** saíram a conversão YUV→BGRA (`YuvToBgraConverter.cs`: UYVY/I420/NV12/YUY2 + `YuvToBgra` + `TryNv12PlanesToBgra`) e o pool rotativo de 4 slots (`WebcamBufferPool.cs`: `RentBgra` e `RentNv12Planes`, com realocação só quando a resolução muda). A fonte mantém `RentBgra` como wrapper e `_buffers` como dono; `_rawFrameBuf`/`_nv12RawScratch` (buffers crus do callback) ficam na fonte.
 - **Regressão:** `FullscreenStutterContractTests` passa a refletir `YuvToBgraConverter.TryNv12PlanesToBgra` (agora público); `WebcamShutdownContractTests.FrameBuffersComeFromPoolNotPerFrameAlloc` lê os três arquivos (contrato vale no conjunto).
