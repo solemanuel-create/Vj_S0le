@@ -4,6 +4,12 @@ Historico de mudancas no formato Keep a Changelog.
 
 ## [Unreleased]
 
+### 2027-01-01 — Refatoração #3: `WebcamMediaSource` (conversão YUV + pool em classes próprias) (`[IA-devin]`)
+- **`WebcamMediaSource.cs` 971 → 789 linhas:** saíram a conversão YUV→BGRA (`YuvToBgraConverter.cs`: UYVY/I420/NV12/YUY2 + `YuvToBgra` + `TryNv12PlanesToBgra`) e o pool rotativo de 4 slots (`WebcamBufferPool.cs`: `RentBgra` e `RentNv12Planes`, com realocação só quando a resolução muda). A fonte mantém `RentBgra` como wrapper e `_buffers` como dono; `_rawFrameBuf`/`_nv12RawScratch` (buffers crus do callback) ficam na fonte.
+- **Regressão:** `FullscreenStutterContractTests` passa a refletir `YuvToBgraConverter.TryNv12PlanesToBgra` (agora público); `WebcamShutdownContractTests.FrameBuffersComeFromPoolNotPerFrameAlloc` lê os três arquivos (contrato vale no conjunto).
+- **Testes novos (`WebcamRefactorTests`, 7):** rotação de 4 slots e reaproveitamento BGRA; realinhamento por resolução; rotação/realinhamento dos planos NV12; rejeição de buffers curtos no conversor; ciclo de vida `WebcamMediaSource` sem `Open` (estado Unloaded, `Close`/`Dispose` idempotentes); sufixo `:pointcloud` reconhecido e falha limpa sem frame.
+- **Verificação:** Release 0 avisos; suíte **513/513** (506 + 7); smoke `--program-out`/captura física ainda pendente de rodada neste ambiente (sem hardware de câmera).
+
 ### 2027-01-01 — Refatoração #2: shaders do point cloud fora do C# (`RenderModule.PointCloud.cs`) (`[IA-devin]`)
 - **Strings GLSL saíram do assembly:** `PointCloudVertexShader` (~119 linhas) e `PointCloudFragmentShader` (~37 linhas) viraram `ShaderLibrary/PointCloud/pointcloud.vert` e `pointcloud.fsh`; `RenderModule.PointCloud.cs` encolheu 454 → 305 linhas e lê os arquivos via `LoadPointCloudShader` de `<exe>/shaders/PointCloud/` (cópia no build via csproj: `*.vert;*.fsh`).
 - **Por que `.vert`/`.fsh` e não `.fs`/`.frag`:** a `ShaderLibrary/` plana tem contrato ISF (câmera, `u_kinect_presence`, `u_tracking_presence`, espelho no browser); o par vertex+fragment do point cloud tem uniforms próprios (`gl_Vertex/gl_Color`, `u_smoke`). A subpasta usa extensões fora do scan (`ScanStamps`/testes só olham `.fs/.frag/.glsl/.isf`) — o par continua privado do renderer.

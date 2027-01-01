@@ -84,20 +84,24 @@ public class WebcamShutdownContractTests
     public void FrameBuffersComeFromPoolNotPerFrameAlloc()
     {
         var source = Source();
+        var mediaDir = Path.Combine(RepoRoot(), "Vj_S0le_0", "Media");
+        // 2027-01-01: conversao YUV e pool sairam do WebcamMediaSource para
+        // classes proprias; o contrato vale no conjunto dos tres arquivos.
+        var converter = File.ReadAllText(Path.Combine(mediaDir, "YuvToBgraConverter.cs"));
+        var pool = File.ReadAllText(Path.Combine(mediaDir, "WebcamBufferPool.cs"));
         var callback = SliceFrom(source, "private void Reader_FrameArrived");
-        var publish = SliceFrom(source, "private void PublishFrame");
 
         Assert.Contains("RentBgra(w, h)", callback);
         Assert.DoesNotContain("new byte[w * h * 4]", callback);
         // Os conversores YUV escrevem no slot alugado, não alocam saída.
         foreach (var conv in new[] { "TryUyvyToBgra", "TryI420ToBgra", "TryNv12ToBgra", "TryYuy2ToBgra" })
         {
-            var i = source.IndexOf($"bool {conv}(byte[] data, int w, int h, byte[] dst)", StringComparison.Ordinal);
+            var i = converter.IndexOf($"bool {conv}(byte[] data, int w, int h, byte[] dst)", StringComparison.Ordinal);
             Assert.True(i >= 0, $"{conv} deve receber o dst do pool");
         }
         Assert.DoesNotContain("h, out byte[] bgra)", source);
         Assert.Contains("private byte[] RentBgra", source);
-        Assert.Contains("FrameBufferCount = 4", source);
+        Assert.Contains("FrameBufferCount = 4", pool);
         // O buffer cru (I420/NV12) é reaproveitado — realtime estável.
         Assert.Contains("_rawFrameBuf", source);
     }

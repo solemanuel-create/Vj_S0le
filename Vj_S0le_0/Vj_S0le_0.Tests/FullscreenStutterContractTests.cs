@@ -170,8 +170,8 @@ public class FullscreenStutterContractTests
     [Fact]
     public void Nv12_Planes_Converter_Matches_Shader_Matrices()
     {
-        var method = typeof(WebcamMediaSource).GetMethod("TryNv12PlanesToBgra",
-            BindingFlags.NonPublic | BindingFlags.Static);
+        var method = typeof(YuvToBgraConverter).GetMethod("TryNv12PlanesToBgra",
+            BindingFlags.Public | BindingFlags.Static);
         Assert.NotNull(method);
         bool Invoke(byte[] y, byte[] uv, int w, int h, byte[] dst, bool bt709, bool full)
             => (bool)method!.Invoke(null, new object[] { y, uv, w, h, dst, bt709, full })!;
