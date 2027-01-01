@@ -22,8 +22,10 @@ namespace Vj_S0le_0.Tests;
 ///    duplicated at the red offset);
 ///  - plasma keeps the 12 spectral weights baked (no sin-hash loop per pixel);
 ///  - nasca-zigzag keeps the rotation recurrence (no 12-sin loop per pixel);
-///  - audio-spectrum (replaces depth-fog) splits the 32 fine bands by colour
-///    and draws peak-hold caps from u_audio_peaks;
+///  - audio-spectrum (redesigned 2027-01-01) mirrors the 32 fine bands
+///    centre-out into three glass shells per band (peak-hold ghost from
+///    u_audio_peaks, glass body and fine spike from u_audio_spectrum) with
+///    frequency colour and the canonical camera fusion behind the petals;
 ///  - layer-fx falls back to the video snapshot when run on the global path.
 /// </summary>
 public class ShaderSCameraContractTests
@@ -148,17 +150,61 @@ public class ShaderSCameraContractTests
     }
 
     [Fact]
-    public void Audio_Spectrum_Splits_Frequencies_By_Colour_With_Peak_Hold()
+    public void Audio_Spectrum_Redesign_Gives_Each_Band_Three_Glass_Shells()
     {
         var text = Read("audio-spectrum.fs");
         Assert.Contains("uniform float u_audio_spectrum[32];", text);
         Assert.Contains("uniform float u_audio_peaks[32];", text);
+        Assert.Contains("uniform float u_audio_bands[12];", text);
         Assert.Contains("vec3 freqColor(float f)", text);
         Assert.Contains("smoothstep(0.22, 0.50, f)", text);
         Assert.Contains("smoothstep(0.50, 0.78, f)", text);
-        Assert.Contains("float peakY = clamp(peakV, bar, 1.0);", text);
         Assert.Contains("float db = 8.68589 * log(max(v, 0.001));", text);
+        // Mirrored centre-out frequency axis: LOW at the core, HI at the edges.
+        Assert.Contains("float slotF = axAbs / sp;", text);
+        Assert.Contains("float idxF = cslot * 32.0 - 0.5;", text);
+        Assert.Contains("float scaleGain = 0.60 + 0.40 * scaleN;", text);
+        // Three shells per band: peak-hold ghost, glass body and fine spike.
+        Assert.Contains("float visCurve(float x)", text);
+        Assert.Contains("float peakV = visCurve(dbNorm(peakAt(idxF)));", text);
+        Assert.Contains("float specV = visCurve(dbNorm(specAt(idxF)));", text);
+        // Teardrop profile with analytic gradient + per-band early-out.
+        Assert.Contains("float tc = clamp(t, 0.0, 1.0);", text);
+        Assert.Contains("float prof = 4.0 * tc * (1.0 - tc) * (1.0 - 0.42 * tc);", text);
+        Assert.Contains("float tMask = 1.0 - smoothstep(1.0, 1.0 + max(1.5 * pxY / max(h, 0.01), 0.004), t);", text);
+        // No extra `continue` inside the band loop: an early-out `continue`
+        // compiled to ghost/block artifacts on the NVIDIA legacy-GLSL path.
+        Assert.DoesNotContain("maxH * 1.02", text);
+        Assert.Contains("float hBody = min(0.018 + sv * hScale * jit, 0.46);", text);
+        Assert.Contains("float hPeak = min(0.020 + pv * (hScale + 0.045) * jit, 0.475);", text);
+        Assert.Contains("float hFront = min(0.016 + sv * (hScale * 0.92)", text);
+        Assert.Contains("vec4 petalShape(float dx, float t, float w, float h)", text);
+        Assert.Contains("float innerRim = 1.0 - smoothstep(0.0, max(1.5 * aa, 0.030), abs(q - 0.52));", text);
+        // Old LED-bar readout is gone.
+        Assert.DoesNotContain("float peakY = clamp(peakV, bar, 1.0);", text);
         Assert.DoesNotContain("u_depth", text);
+    }
+
+    [Fact]
+    public void Audio_Spectrum_Redesign_Keeps_Low_Mid_Hi_Roles_And_Faders_Alive()
+    {
+        var text = Read("audio-spectrum.fs");
+        // Golden PCB stage + central bloom + axis strands.
+        Assert.Contains("vec3 pcbWall(vec2 g, float seed)", text);
+        Assert.Contains("float symSectors = clamp(floor(u_symmetry + 0.5), 1.0, 8.0);", text);
+        Assert.Contains("float coreW =", text);
+        Assert.Contains("float wCore =", text);
+        // LOW drives core width/bloom; MID drives sheen/strands speed;
+        // HI drives the glint density (u_audio_scale) and icy rims.
+        Assert.Contains("+ 0.0032 * lowDrive", text);
+        Assert.Contains("u_time * (1.2 + 2.6 * u_audio_speed)", text);
+        Assert.Contains("step(0.955 - 0.085 * clamp(u_audio_scale, 0.0, 1.0),", text);
+        Assert.Contains("shF.z * (0.06 + 0.55 * spk * hiZone * (0.35 + 0.65 * u_audio_high_n))", text);
+        // 12 octave pads consume u_audio_bands and everything stays additive
+        // behind the final tone-map/hue pass.
+        Assert.Contains("float on = clamp(u_audio_bands[i], 0.0, 1.0);", text);
+        Assert.Contains("outCol = outCol / (1.0 + 0.22 * outCol);", text);
+        Assert.Contains("gl_FragColor = vec4(outCol, u_alpha);", text);
     }
 
     [Fact]

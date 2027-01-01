@@ -2,6 +2,28 @@
 
 Architecture Decision Records (ADRs) — Decisões técnicas que bloqueiam ou direcionam a arquitetura.
 
+### `audio-spectrum.fs`: floresta de petals de vidro sobre palco PCB dourado (2027-01-01)
+
+**Contexto:** o dono pediu para aprimorar/otimizar o shader "S" `audio-spectrum.fs` a partir de uma imagem de referencia (fundo azul-marinho quase preto, trilhas douradas de PCB em perspectiva radial, eixo horizontal branco-ciano com bloom quente central, folhas/pets de vidro azul translucido com contornos anelados acima/abaixo, clusters mais altos em ~25%/75% da largura, lobulos menores nas bordas), mantendo coerencia com LOW/MID/HI, diferenciacao fina entre frequencias e aparencia futurista de palco VJ.
+
+**Pesquisa (REFERENCES.md):** Resolume 7.29 (Lin/Log/Mel, Spectral Drops/Bloom/Eclipse, cores por faixa LOW/MID/HIGH, peak-hold recente, leitura centro-para-fora), guia UltimateVJ (Bass/Mids/Highs, Amount/Smooth), ISF Primer cap.8 (normalizacao/mapeamento de bandas), Shadertoy (Gold-Purple Audio Bars V2, Audio-Visualizer, GLOW TUTORIAL), shaders.com (trilhas de PCB brilhantes), GitHub (ProkopHapala/MusicVisualizer, harmonics-audio/fft-visualizer, bradleybauer/music_visualizer) e TouchDesigner guide. Nenhuma referencia implementa a composicao exata da imagem: tecnicas foram adotadas (RTA log espelhado, peak-hold em fantasma, brilho/glow somado com roll-off) e o layout foi adaptado aos contratos do projeto.
+
+**Decisoes:**
+1. **Layout centro->bordas:** LOW (30-250 Hz) no centro (nucleo dourado quente), MID (250-2 kHz) como folhas de vidro azul/ciano, HI (2-20 kHz) como lobulos gelo nas bordas. Mantem o contrato visual LOW/MID/HI e reproduz a simetria da referencia (clusters mais altos em ~25%/75% = MID).
+2. **Tres cascas por banda** (corpo `u_audio_spectrum`, pico fino `u_audio_spectrum`, fantasma `u_audio_peaks`) em vez de uma barra: da profundidade de vidro (contorno externo + interno) e reaproveita o peak-hold ja existente no `AudioModule` sem novo uniform nem custo C#.
+3. **AA analitico no lugar de `fwidth`:** `fwidth` dentro de loop com `continue` e branches e fragil em GLSL 1.20 legado; o gradiente de `q=|dx|/(w*prof)` e calculado a mao e limitado a [0.0025,0.5], igual em qualquer driver e sem custo de derivadas.
+4. **Curva de contraste `pow(dbNorm,1.75)`:** o dB -60..0 comprime tudo no topo (valores ao vivo ~0,6-0,9) e deixava todas as bandas com altura parecida; a curva separa clusters e lanes silenciosas sem alterar a analise nem os uniforms. O piso `idle` mantem o palco vivo em silencio.
+5. **Perfil de gota assimetrico `4t(1-t)(1-0.42t)` com `tc=clamp(t,0,1)`:** base mais cheia e ponta mais fina que a elipse; o clamp e obrigatorio porque o fator linear troca de sinal em t>2.38 e o perfil volta a ser positivo (pets-fantasma gigantes). `tMask` garante zero past t>1 (sem ela a coluna exata do centro acende como fio de altura total).
+6. **Palco PCB + spine + poeira + dock:** PCB em coordenadas polares (profundidade `1/(r+0.16)` x angulo por setor `u_symmetry`), trilhas H-V-H continuas entre celulas com pads/vias e 12% linhas frias; `u_symmetry` controle real de setores angulares (1..8); `u_scale` controla tamanho das petals (gain `0.6+0.4*scaleN`) sem encolher o eixo de 32 bandas; `u_color` gira matiz; `u_detail` controla contraste; `u_audio_bands[12]` continua consumido no dock de 12 pads na base (contrato).
+7. **Sem `continue` extra no loop:** testado um early-out `if (dyAbs > maxH*1.02) continue;` para pular pixels longe do eixo; no driver NVIDIA 621.47 (legacy GLSL 1.20) isso gerou artefatos visiveis (blocos translucidos / buracos pontilhados, 100% reproduziveis), enquanto o guard de indice `sid` existente sempre foi estavel. Removido; o `tMask` ja zera a contribuicao fora da petala e o custo ficou aceitavel.
+8. **Tone-map + vinheta:** `outCol/(1+0.22*outCol)` evita branco chapado com varias cascas somadas; vinheta suave concentra o palco.
+
+**Alternativas rejeitadas:** manter barras RTA (nao atende a referencia); bloom por textura/blur multi-pass (custo extra e fora do contrato de shader unico); novos uniforms no renderer (evitado — apenas uniforms ja existentes); `smoothstep` invertido/negativo (contrato do projeto proibe); desenhar petals com geometria/lines (GLSL 1.20 sem geometry shader e o pipeline e quad unico).
+
+**Trade-offs / consequencias:** o loop de 3 slots x 3 cascas custa ~9 avaliacoes de forma por pixel (com `tMask` barato); `passes shader-fx` medido no smoke: ~3,8 ms avg (quente, ambiente lento ~15-17 fps); shader continua um unico `.fs` GLSL 1.20 com todos os uniforms de contrato; o visual muda com faders (scale=4 satura alturas no cap 0.475, color=0.5 neutro, detail=4 contraste 2.5, symmetry=2 -> 2 setores no PCB) — semantica de `u_scale` mudou de largura RTA para tamanho das petals, documentada no cabecalho do .fs e no teste.
+
+**Verificacao:** Debug/Release 0 avisos; suite **636/636**; smoke Release 26 s com PCM: quente `gdi_present avg=14,2ms max=84ms frames=311 in 10,0s vblank=on gap_max=41ms`, cold `avg=116,3ms gap_max=260ms` (compile a frio dentro da janela de 10 s); captura 1920x1080 no DISPLAY5 com petals de vidro, PCB dourado e bloom; sonda fisica `gdiwatch`/`dupprobe` pendente.
+
 ### Pendencias #1-#15 do diagnostico: refactors de MainWindow/Media/Audio/Render/Lighting, testes e validacao estrita de CSV (2027-01-01)
 
 **Contexto:** o diagnostico cirurgico de 2027-01-01 listou 15 pendencias por prioridade (criticas #1-#3, altas #4-#8, medias #9-#12, baixas #13-#15). Todas foram resolvidas no software; esta ADR consolida as decisoes de arquitetura adotadas.

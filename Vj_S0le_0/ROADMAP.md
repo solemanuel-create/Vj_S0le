@@ -2,6 +2,16 @@
 
 Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 
+## 2027-01-01 — `audio-spectrum.fs`: floresta de petals de vidro sobre palco PCB dourado
+
+- [x] **Pesquisa de referentes:** Resolume 7.29 (Lin/Log/Mel, Spectral Drops/Bloom/Eclipse, cores LOW/MID/HIGH, peak-hold), UltimateVJ, ISF Primer cap.8, Shadertoy (Gold-Purple Audio Bars V2, Audio-Visualizer, GLOW), shaders.com PCB, GitHub (MusicVisualizer, fft-visualizer, music_visualizer), TouchDesigner guide — registrado em `REFERENCES.md`; explicitado que nenhuma referencia tem a composicao exata da imagem.
+- [x] **Redesign visual:** 32 bandas log espelhadas centro->bordas (LOW nucleo quente, MID folhas de vidro azul, HI lobulos gelo), 3 cascas por banda (corpo, pico, fantasma de `u_audio_peaks`), contorno externo+interno, AA analitico sem `fwidth` no loop, curva de contraste `pow(x,1.75)` na escala dB, perfil de gota assimetrico com `tc` clampado e `tMask` pos-ponta.
+- [x] **Palco e paleta:** PCB dourado/cobre em perspectiva radial (trilhas H-V-H continuas, pads, vias, 12% frias), spine vertical segmentado, eixo branco-ciano com bloom central quente, poeira/estrelas, dock de 12 pads `u_audio_bands[12]`, tone-map e vinheta.
+- [x] **Papeis e faders:** LOW alarga/aquece eixo/nucleo/pulso; MID acelera sheen/strands; HI acende glints/lobulos; `u_scale`=tamanho das petals, `u_symmetry`=setores do PCB, `u_color`=matiz, `u_detail`=contraste; camera canonica no `drive` e fusao por mascara atras das petals (contrato preservado).
+- [x] **Regressao de driver travada:** early-out `continue` extra causava artefatos de bloco/buraco na NVIDIA legacy-GLSL; removido e coberto por `DoesNotContain("maxH * 1.02")`.
+- [x] **Verificacao:** Debug/Release 0 avisos; suite **636/636**; smoke Release 26 s com PCM (`--program-out --out-screen=1`): quente `gdi_present avg=14,2ms frames=311/10s gap_max=41ms` (teto ~15-17 fps do ambiente; 1a execucao a frio `gap_max=260ms` pelo compile na janela); captura 1920x1080 da saida DISPLAY5 revisada.
+- [ ] **Pendente:** validacao visual do artista na TV em show real; sonda fisica `gdiwatch`/`dupprobe`; medicao em hardware com GPU/refresh de 60 Hz real (aqui o teto de ~15-17 fps limita `frames/10s`).
+
 ## 2027-01-01 — Pendências do diagnóstico cirúrgico (#1–#15)
 
 - [x] **#1/#11/#12 MainWindow:** `MainWindow.Smokes.cs` (~2500 linhas) dividido em parciais por categoria; composition root em `MainWindow.Bootstrap.cs` (`BootstrapModules`, sem container DI); teclado em `MainWindow.Keyboard.cs` (parcial por design); ~245 campos privados documentados com `/// <summary>`; contratos em `ArchitectureRefactorContractTests`.
