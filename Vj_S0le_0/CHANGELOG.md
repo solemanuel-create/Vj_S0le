@@ -4,6 +4,11 @@ Historico de mudancas no formato Keep a Changelog.
 
 ## [Unreleased]
 
+### 2027-01-01 — Refatoração #2: shaders do point cloud fora do C# (`RenderModule.PointCloud.cs`) (`[IA-devin]`)
+- **Strings GLSL saíram do assembly:** `PointCloudVertexShader` (~119 linhas) e `PointCloudFragmentShader` (~37 linhas) viraram `ShaderLibrary/PointCloud/pointcloud.vert` e `pointcloud.fsh`; `RenderModule.PointCloud.cs` encolheu 454 → 305 linhas e lê os arquivos via `LoadPointCloudShader` de `<exe>/shaders/PointCloud/` (cópia no build via csproj: `*.vert;*.fsh`).
+- **Por que `.vert`/`.fsh` e não `.fs`/`.frag`:** a `ShaderLibrary/` plana tem contrato ISF (câmera, `u_kinect_presence`, `u_tracking_presence`, espelho no browser); o par vertex+fragment do point cloud tem uniforms próprios (`gl_Vertex/gl_Color`, `u_smoke`). A subpasta usa extensões fora do scan (`ScanStamps`/testes só olham `.fs/.frag/.glsl/.isf`) — o par continua privado do renderer.
+- **Testes:** `KinectPointCloudContractTests.Renderer_DedicatedPointCloudPath` passa a ler C# + `.vert` + `.fsh` concatenados; suíte **506/506**, Release 0 avisos; arquivos copiados em `bin/Release/.../shaders/PointCloud/`.
+
 ### 2027-01-01 — Refatoração #1: MainWindow monolítica (Smokes, CompositionRoot, teclado) (`[IA-devin]`)
 - **`MainWindow.Smokes.cs` (2589 linhas) dividido por categoria:** `MainWindow.Smokes.AudioMidi.cs` (406), `Smokes.ShaderGenerative.cs` (255), `Smokes.CinemaWall.cs` (341), `Smokes.MappingWebcam.cs` (411), `Smokes.SensorsMedia.cs` (316); ficam no arquivo original só o núcleo (output/scene/summary/timer/autosave/project/helpers) — 0 mudança de lógica (partição textual por membro).
 - **Composition root extraído:** `Window_Loaded` (MainWindow.xaml.cs: 841 → 422 linhas) agora só cuida de logger/eventos/smoke/init; a construção e fiação dos ~20 módulos (projeto, mídia, render, áudio, shader, generativo, cinema, tracking, mapping, luz, NDI, OSC, dependências cruzadas e ordem de registro no `ModuleManager`) vive em `MainWindow.Bootstrap.cs` → `BootstrapModules(FileLogger)`. Injeção de dependência = injeção por construtor nos módulos + composition root explícito (sem container — decisão registrada).

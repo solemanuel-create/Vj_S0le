@@ -144,7 +144,9 @@ public class KinectPointCloudContractTests
     [Fact]
     public void Renderer_DedicatedPointCloudPath()
     {
-        var cs = ReadRepo(Path.Combine("Vj_S0le_0", "Render", "RenderModule.PointCloud.cs"));
+        var cs = ReadRepo(Path.Combine("Vj_S0le_0", "Render", "RenderModule.PointCloud.cs"))
+            + "\n" + ReadRepo(Path.Combine("Vj_S0le_0", "ShaderLibrary", "PointCloud", "pointcloud.vert"))
+            + "\n" + ReadRepo(Path.Combine("Vj_S0le_0", "ShaderLibrary", "PointCloud", "pointcloud.fsh"));
         Assert.Contains("gl.DrawArrays(OpenGL.GL_POINTS", cs);
         Assert.Contains("gl_Vertex", cs);
         Assert.Contains("gl_PointSize", cs);

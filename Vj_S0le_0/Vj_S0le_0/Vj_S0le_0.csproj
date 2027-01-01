@@ -51,7 +51,7 @@
 
   <ItemGroup>
     <Content Remove="ShaderLibrary\**\*" />
-    <Content Include="ShaderLibrary\**\*.fs;ShaderLibrary\**\*.frag;ShaderLibrary\**\*.glsl;ShaderLibrary\**\*.isf">
+    <Content Include="ShaderLibrary\**\*.fs;ShaderLibrary\**\*.frag;ShaderLibrary\**\*.glsl;ShaderLibrary\**\*.isf;ShaderLibrary\**\*.vert;ShaderLibrary\**\*.fsh">
       <Link>shaders\%(RecursiveDir)%(Filename)%(Extension)</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
