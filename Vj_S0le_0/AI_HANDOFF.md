@@ -6,6 +6,16 @@ Continuidade entre sessoes de desenvolvimento. **Leia isto antes de continuar.**
 
 ## Sessao Atual
 
+### Modo "G" `precolombian`: hero em porcelana com fissuras reativas (barro + kintsugi) (`[IA-devin]`, 2027-01-01)
+
+- **Pedido:** o dono disse que o "G" precolombian "esta perfeito" e pediu para fragmentar o poporo principal elegantemente, como porcelana com sincronia reativa: pensar o hero como barro com fissuras que com o som fragmentam, se abrem e se juntam.
+- **Pesquisa:** `REFERENCES.md` secao `2027-01-01 — Modo "G" precolombian: poporo principal em porcelana...` (Shader Learn glow cracks, Book of Shaders cap.12, Aperveil porcelain, Lakeside kintsugi, ORA/MDPI crazing) + secao do artefato NaN (forum NVIDIA 368687/343861, Khronos 57217, Reddit 1wxonmd).
+- **Shader (`Generative/GenerativeModule.cs`, `PrecolombianSource`):** `fissureCell` (Voronoi 3x3, `(F2-F1, best, hash)`), `openDrive/open/crackW`, `h = hU - fdir*fmag*fdelay`, `heroD0`/`fillCore`/`gap`/`fill`, porcelana (`porc/celad/glSpec/glSheen/fres/veins/cobalt/crc`), `clayCol`, kintsugi (`seamLine/seamHalo/seamGold/bodyMask`); ecos/mandala/Droste/KIFS/ribs/sweep/zones preservados.
+- **Armadilhas:** `pow(0.5+0.5*sin)` sem clamp = NaN (hardening); `atan(bf.y,bf.x)` em (0,0) e `normalize()` de vetor zeravel = UB eliminados; os "riscos pretos" de 1 px sao NaN do shader gerado pelo compilador da NVIDIA (nao da matematica) — pre-existentes no HEAD, status aberto com evidencia em `DECISIONS.md`.
+- **Testes/verificacao:** `PoporoGenerativeTests` 31 (3 novos); fix de flaky em `KinectMediaSourceLifecycleTests.PointCloudTestMode_...` (race de `Assert.Same` contra produtor de 33 ms); suite **639/639**; Debug/Release 0 avisos; smoke Release 26 s com PCM: a quente `gdi_present avg=14,4-14,6ms frames=331-353/10s gap_max=307-334ms` (pico ~300 ms no arranque; ambiente ~19-25 fps), `gen-fx=6,3-6,4ms`; capturas DISPLAY5 em rajada (14 frames/33 s) com conteudo continuo.
+- **Pendente:** artefato NaN intermitente do driver (proximos passos na ADR); validar na TV em show real; sonda fisica `gdiwatch`/`dupprobe` (gdiwatch em coordenada negativa travou nesta rodada); `frames/10s` em hardware 60 Hz real.
+- **Cuidado para a proxima IA:** o hero agora usa `hU` (sem deslocamento) para ecos/Droste/celulas e `h` (deslocado) para a superficie — nao confundir ao mexer; o artefato de risco NaN e' pre-existente e nao foi causado por esta fatia.
+
 ### `audio-spectrum.fs` (Shader "S") vira floresta de petals de vidro sobre palco PCB dourado (`[IA-devin]`, 2027-01-01)
 
 - **Pedido:** aprimorar/otimizar o shader "S" `audio-spectrum.fs` como a imagem anexa (PCB dourado radial + eixo branco-ciano + folhas de vidro azul), coerente com LOW/MID/HI, reatividade detalhada, aparencia futurista de palco VJ, seguindo as regras de ouro.
@@ -1192,6 +1202,8 @@ Ver `ROADMAP.md` e `REFERENCES.md` (varredura Kinect 2026-12-07).
 - **UI — rodada deck/floats FECHADA (2026-12-15, `[IA-devin]`):** // CLIPS · DECK (deck primario, drag&drop, thumbnails de imagem, cores por botao direito, Shift+drag resize), MEDIA BANK, paineis flutuantes persistidos (schema v25 + clamp ao desktop virtual). Backlog restante de UI: thumbnails de VIDEO por layer (exige decoder — custo/beneficio ruim hoje), subdivisao semantica do nucleo ~2.9k linhas do MainWindow.xaml.cs (opcional, risco medio), I4 LightingConfigWindow aguardando commit do WIP alheio.
 
 ## 💡 Sugestões
+
+- **`precolombian` 2027-01-01 — proximos passos:** (1) artefato NaN intermitente do compilador NVIDIA: testar em outros drivers e, se necessario, bisseccao por build removendo um bloco por vez do tail (droste/braid/base/coroa/ribs/sweep/zone) com rajada em silencio; (2) guarda de NaN na saida so' faz sentido se o compilador nao dobrar o teste (o truque com `+-u_alpha` foi dobrado); (3) explorar abertura das fissuras por `u_bands[12]` (cada banda abrindo uma faixa de pecas) e `u_sig_zone[6]` por zona; (4) validacao visual na TV e sonda fisica.
 
 - **`audio-spectrum.fs` 2027-01-01 — proximos passos:** (1) validar na TV em show real com musica de verdade (baixo/medio/agudo) e camera (HD/EOS/NDI/Kinect) ligada; (2) rodar `gdiwatch`/`dupprobe` para provar conteudo continuo na saida fisica; (3) medir `frames/10s` em ambiente de 60 Hz real; (4) opcional: variantes de palco por preset (ex.: PCB mais denso, sem dock de 12 pads) sem quebrar o contrato de `u_audio_bands[12]`; (5) opcional: suavizar a densidade quando todas as bandas estao altas (AGC visual) para manter clusters legiveis em musicas muito densas; (6) se o custo do loop de 3 slots x 3 cascas pesar em GPU fraca, avaliar 2 slots vizinhos com early-out via `if` (nao `continue`) e medir `passes shader-fx`.
 

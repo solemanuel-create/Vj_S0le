@@ -2,6 +2,43 @@
 
 Architecture Decision Records (ADRs) — Decisões técnicas que bloqueiam ou direcionam a arquitetura.
 
+### Modo "G" `precolombian`: hero em porcelana com fissuras reativas (barro + kintsugi) (2027-01-01)
+
+**Contexto:** o dono considerou o poporo Quimbaya fractal "perfeito" e pediu para fragmentar o poporo principal com elegancia: pensar o hero como feito de barro com fissuras que, com o som, fragmentam, se abrem e voltam a se juntar; acabamento de porcelana com sincronia reativa.
+
+**Pesquisa (REFERENCES.md):** Shader Learn (glowing Voronoi cracks), Book of Shaders cap.12 (Voronoi 3x3 em espaco de celulas), Aperveil glazed porcelain (corpo celadon + esmalte + crazing), Lakeside Pottery kintsugi (laca+ouro nas juntas, quebra controlada), Oxford ORA/MDPI (craquelure de esmalte).
+
+**Decisoes:**
+1. **Malha de fissuras `fissureCell(cp)`** — Voronoi 3x3 em espaco de celulas (`floor/fract`, 2 `ghash` por vizinho) devolvendo `vec4(F2-F1, best, hash da peca)`. Duas malhas: pecas (`*4.6`) e craquelure fino do esmalte (`*14.5`).
+2. **Abertura reativa:** `openDrive = clamp(midF*0.55 + beatD*0.55 + onsetD*0.34 + beatEnv*0.18*R(u_beat) + hiD*0.18 + lowD*0.12 + lvl*0.22 + peakK*0.20, 0, 1)`; `open = clamp(openDrive + openIdle)` com `openIdle = 0.035+0.025*sin(t*0.9)` (nunca fecha 100%); `crackW = 0.020 + 0.34*open`.
+3. **Fragmentos deslizam para fora:** `h = hU - fdir*fmag*fdelay` (direcao radial da cabaca + ruido por hash, atraso por peca); o nucleo de barro usa o SDF sem deslocamento (`heroD0` -> `fillCore`, `clayCol`) e a porcelana e' recortada pelo `gap` da fissura; sem som as pecas voltam ao lugar e a fissura vira craquelure dourado.
+4. **Porcelana no hero:** corpo celadon->branco por difusa do gradiente, especular duro `pow(ndl, 26+22*detail)`, sheen azulado, fresnel `1-|ny|`, veios KIFS como cobalto sob o esmalte e craquelure ambar; `hero = hero/(1+0.26*hero)*1.12` evita estourar o branco no glow.
+5. **Kintsugi:** `seamLine/seamHalo/seamGold` sobre a borda Voronoi, limitado ao `bodyMask`; sem som fica fino, com som abre junto com a peca.
+6. **Maquinaria preservada:** ecos, mandala, Droste, KIFS, nervuras, sweep, zonas e camera continuam iguais; `hU` alimenta ecos/Droste/celulas e `h` (deslocado) alimenta a superficie do hero.
+
+**Alternativas rejeitadas:** Voronoi >3x3 (custo), fratura poligonal real (sem geometria 3D), SSS real, rotacao por peca; cores/materiais fora do contrato: nao.
+
+**Trade-offs / consequencias:** +2 malhas Voronoi (9 vizinhos cada) + gradiente numerico do SDF; o hero deixa de ser ouro polido e vira porcelana (o ouro fica nas juntas, na coroa e no rim).
+
+**Verificacao:** `PoporoGenerativeTests` (31; novos `PoporoHeroIsPorcelainOverClayWithReactiveKintsugiFissures`, `PoporoBackgroundPowBasesAreClampedAgainstNaN`, `PoporoNumericGuardsAvoidUndefinedNormalizeAndAtan`), suite **639/639**, Debug/Release 0 avisos; smoke Release 26 s com PCM (`--program-out --out-screen=1`): a quente `gdi_present avg=14,4ms frames=353 in 10,0s gap_max=334ms` (pico de ~300 ms nos primeiros segundos, ambiente ~19-25 fps), `gen-fx=6,4/325`. Artefato pre-existente de riscos NaN documentado na ADR abaixo.
+
+### Riscos NaN intermitentes no `precolombian`: causa raiz no codegen do compilador GLSL da NVIDIA, mitigacoes e status aberto (2027-01-01)
+
+**Contexto:** durante a validacao do hero de porcelana apareceram riscos pretos de 1 px (arcos/veios pontilhados, 10-660 px por frame, intermitentes em rajada) em regioes escuras. Sondas: os pixels sao RGB exatamente (0,0,0) = NaN na saida do shader (o RGBA8 converte NaN para 0; `max(col, 0.004)` nao levanta o pixel — NaN atravessa min/max na lowering por comparacao do driver). Presente tambem no HEAD (ouro: 5/6 frames sujos) e independente do audio (silencio: 9-10/14 frames sujos; com PCM: 3/14).
+
+**Pesquisa (REFERENCES.md):** NVIDIA forum 368687 (`-(-c*x)/c` vira `-x`, Bug ID 6134133), NVIDIA forum 343861 (`(-k)*log2(r)` bugado), Khronos 57217 (UB de `pow`/`smoothstep` e deteccao de NaN por comparacao), Reddit 1wxonmd (`pow` base negativa = NaN), GameDev SE 125568 (meta). Nenhuma receita de mitigacao confiavel para NaN de codegen em GLSL 1.20 legado.
+
+**Evidencias da bissecao (rajadas de 14 frames em silencio, captura da saida DISPLAY5):** so' fundo 0/14; fundo+ecos 1/14; +hero porcelana 3/14; completo 9-10/14; `pow` da mandala trocado por multiplicacoes 10/14 (o artefato muda de lugar — aparece dentro do hero, r 0.30-0.44). Build instrumentado que codifica no RGB quais estagios estao NaN (comparacao contra `-u_alpha`/`u_alpha` para o compilador nao dobrar): **0 flags em 14/14 frames** — so' acrescentar as comparacoes ja muda o codegen e o NaN some. Auditoria da matematica: todas as bases de `pow` presas/positivas, `sqrt` guardadas, `smoothstep` ascendentes, divisoes guardadas; as unicas UBs de fonte restantes eram `atan(bf.y,bf.x)` em (0,0) e `normalize()` de vetor que pode zerar — ambos eliminados. A localizacao do artefato seguir conjunto de nivel (aneis da mandala, veios KIFS, contornos) e mudar com o codegen confirma a classe "miscompile de otimizacao do driver".
+
+**Decisoes:**
+1. **Manter o hardening de fonte** (bases de `pow` com `clamp`; `atan` da filigrana trocado pela identidade de sen/cos de 2theta; `normalize(fdv)` -> `fdv / max(length(fdv), 1e-3)`; angulo dos ecos `(1.5707963 - aMid) - spin`) e travar por teste (`PoporoNumericGuardsAvoidUndefinedNormalizeAndAtan`, `PoporoBackgroundPowBasesAreClampedAgainstNaN`).
+2. **Nao aplicar guarda de NaN na saida:** tentado `clamp(col) -> comparacao com +-u_alpha -> ternario`; o compilador dobrou o teste e os pixels continuaram (0,0,0); o truque e' fragil e nao e' causa raiz — revertido (sem ganho medido).
+3. **Status: ABERTO, risco aceito e documentado** — artefato pre-existente (HEAD), 1 px, raro com musica (3/14 frames, ~20-50 px/frame), sem efeito em audio, tracking ou iluminacao; fora do escopo do pedido de porcelana.
+
+**Alternativas rejeitadas:** reescrever o shader em outro alvo GLSL/versao (risco amplo, sem garantia); compilar em duas variantes por driver (nao resolve); `max(col, vec3(0))` (no-op); bicar mais expressoes por tentativa (anti-padrao sem referencia).
+
+**Proximos passos sugeridos:** (a) testar em driver NVIDIA mais novo/antigo se o artefato some; (b) bisseccao por build dedicado removendo um bloco por vez do tail (droste/braid/base/coroa/ribs/sweep/zone) com o protocolo de rajada em silencio; (c) se aparecer fix confiavel de codegen (ex.: quebrar a expressao suspeita em variaveis intermediarias), provar 0/14 no silencio e 0/14 com PCM e travar por teste.
+
 ### `audio-spectrum.fs`: floresta de petals de vidro sobre palco PCB dourado (2027-01-01)
 
 **Contexto:** o dono pediu para aprimorar/otimizar o shader "S" `audio-spectrum.fs` a partir de uma imagem de referencia (fundo azul-marinho quase preto, trilhas douradas de PCB em perspectiva radial, eixo horizontal branco-ciano com bloom quente central, folhas/pets de vidro azul translucido com contornos anelados acima/abaixo, clusters mais altos em ~25%/75% da largura, lobulos menores nas bordas), mantendo coerencia com LOW/MID/HI, diferenciacao fina entre frequencias e aparencia futurista de palco VJ.

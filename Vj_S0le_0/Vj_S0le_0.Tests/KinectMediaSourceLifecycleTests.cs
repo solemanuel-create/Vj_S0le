@@ -157,7 +157,13 @@ public class KinectMediaSourceLifecycleTests
         var lastRecord = KinectMediaSource.PointRecordOffset + (count - 1) * KinectMediaSource.PointRecordSize;
         Assert.Equal(255, verts[lastRecord + 15]);
         Assert.Equal(count, src.PointCount);
-        Assert.Same(verts, src.PointVerts);
+        // A thread sintetica troca o buffer a cada ~33 ms; PointVerts e' uma
+        // leitura independente e nao pode ser comparada por identidade com o
+        // snapshot de TryGetPointCloudFrame (o contrato admite que leituras
+        // separadas caiam em publicacoes diferentes).
+        var pv = src.PointVerts;
+        Assert.NotNull(pv);
+        Assert.Equal(count, pv![0] | (pv[1] << 8) | (pv[2] << 16) | (pv[3] << 24));
         Assert.Equal(640, src.Width);
         Assert.Equal(480, src.Height);
         Assert.Null(src.ConsumeFrame()); // point cloud nao usa o caminho BGRA

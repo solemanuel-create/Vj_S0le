@@ -2,6 +2,18 @@
 
 Plano de desenvolvimento por fases, com Gates de aprovação e Backlog.
 
+## 2027-01-01 — Modo "G" `precolombian`: herói em porcelana com fissuras reativas (barro + kintsugi)
+
+- [x] **Pesquisa de referentes:** Shader Learn (glowing Voronoi cracks), Book of Shaders cap.12 (Voronoi celular), Aperveil glazed porcelain, Lakeside Pottery kintsugi, ORA/MDPI craquelure (`REFERENCES.md`).
+- [x] **Fissuras Voronoi `fissureCell` (3x3, espaco de celulas):** malha das pecas (`*4.6`) e craquelure fino do esmalte (`*14.5`); juntas de ouro kintsugi (`seamLine/seamHalo/seamGold`) e bisel escuro na borda de cada fragmento.
+- [x] **Abertura reativa (MID/beat/onset/beatEnv/lvl/peak):** `openDrive` -> `open` -> `crackW`; cada peca desliza para fora (`fdir*fmag*fdelay`) revelando o nucleo de barro (`clayCol`/`fillCore`); sem som as pecas se juntam (`openIdle`).
+- [x] **Porcelana no hero:** celadon->branco, especular duro, sheen azulado, fresnel, cobalto sob o esmalte (veios KIFS) e craquelure ambar; `hero/(1+0.26*hero)*1.12` evita estourar o branco no glow.
+- [x] **Hardening numerico anti-NaN/UB:** `pow` da mandala com base `clamp`; `atan(bf.y,bf.x)` trocado pela identidade sen/cos de 2theta; `normalize` do `fdir` com divisor `max(length,1e-3)`; angulo dos ecos reescrito. Teste `PoporoNumericGuardsAvoidUndefinedNormalizeAndAtan`.
+- [x] **Artefato pre-existente investigado (riscos pretos de 1 px intermitentes):** provado NaN na saida, independente do audio, ja' no HEAD (ouro); local muda com o codegen; auditoria/bissecao/sonda de estagios -> nivel compilador NVIDIA, status aberto (ADR em `DECISIONS.md`).
+- [x] **Teste flaky pre-existente corrigido:** `KinectMediaSourceLifecycleTests.PointCloudTestMode_...` comparava `Assert.Same(verts, src.PointVerts)` entre duas leituras enquanto a thread sintetica troca o buffer a cada 33 ms; agora valida pelo conteudo do snapshot.
+- [x] **Verificacao:** Debug/Release 0 avisos; suite **639/639**; smoke Release 26 s com PCM (`--program-out --out-screen=1`): a frio `gdi_present avg=116,9ms frames=58/10s gap_max=400ms`; a quente `avg=14,4-14,6ms frames=331-353/10s gap_max=307-334ms` (pico de ~300 ms nos primeiros segundos; teto do ambiente ~19-25 fps, `frames 112-113/10s tick_ms 90`, `gen-fx=6,3-6,4ms`).
+- [ ] **Pendente:** (1) artefato NaN intermitente do driver (proximos passos na ADR); (2) validacao visual do artista na TV em show real; (3) sonda fisica `gdiwatch`/`dupprobe` (a tentativa com `gdiwatch` em coordenada negativa travou; usar `cap_display`/`dupprobe`) e `frames/10s` em hardware de 60 Hz real.
+
 ## 2027-01-01 — `audio-spectrum.fs`: floresta de petals de vidro sobre palco PCB dourado
 
 - [x] **Pesquisa de referentes:** Resolume 7.29 (Lin/Log/Mel, Spectral Drops/Bloom/Eclipse, cores LOW/MID/HIGH, peak-hold), UltimateVJ, ISF Primer cap.8, Shadertoy (Gold-Purple Audio Bars V2, Audio-Visualizer, GLOW), shaders.com PCB, GitHub (MusicVisualizer, fft-visualizer, music_visualizer), TouchDesigner guide — registrado em `REFERENCES.md`; explicitado que nenhuma referencia tem a composicao exata da imagem.

@@ -780,6 +780,12 @@ void main(){
     // mistura dentro da silhueta (fill), mais forte com HI; profundidade
     // Kinect (u_depth/u_depth_on) e aura corporal entram em
     // applyInputReactivity no fim (contrato de todos os modos G).
+    // PORCELANA REATIVA (2027-01-01): o hero e' porcelana (corpo celadon->
+    // branco, esmalte duro, cobalto sob o esmalte via veios KIFS, craquelure
+    // ambar) sobre nucleo de barro; fissuras Voronoi 3x3 (fissureCell) abrem
+    // com MID/beat/onset/beatEnv (openDrive), as pecas deslizam para fora
+    // (fmag*fdelay) revelando o barro e juntas de ouro kintsugi; sem som as
+    // pecas se juntam e a fissura vira craquelure dourado fino.
     // Referencias: enciclopedia.banrepcultural.org/Poporo_Quimbaya;
     // es.wikipedia.org/wiki/Poporo_quimbaya; iquilezles.org/articles/warp/;
     // iquilezles.org/articles/distfunctions/; thebookofshaders.com/13/.
@@ -810,6 +816,25 @@ float poporoDist(vec2 p){
   d = smink(d, s4, 0.035);
   d = smink(d, nub, 0.03);
   return d;
+}
+// Voronoi de fissuras em espaco de celulas (Book of Shaders cap.12 / iq):
+// retorna (F2-F1 em celulas, semente mais proxima em celulas, hash da peca).
+vec4 fissureCell(vec2 cp){
+  vec2 ci = floor(cp);
+  vec2 cf = fract(cp);
+  float f1 = 8.0; float f2 = 8.0;
+  vec2 best = vec2(0.0); vec2 bid = vec2(0.0);
+  for (int y=-1; y<=1; y++){
+    for (int x=-1; x<=1; x++){
+      vec2 o = vec2(float(x), float(y));
+      vec2 rnd = vec2(ghash(ci + o + 1.3), ghash(ci + o + 27.1));
+      vec2 d = o + rnd - cf;
+      float dd = dot(d, d);
+      if (dd < f1){ f2 = f1; f1 = dd; best = ci + o + rnd; bid = ci + o; }
+      else if (dd < f2){ f2 = dd; }
+    }
+  }
+  return vec4(sqrt(f2) - sqrt(f1), best.x, best.y, ghash(bid + 5.7));
 }
 void main(){
   vec2 uv = gl_FragCoord.xy / u_resolution;
@@ -856,9 +881,9 @@ void main(){
   // ---- fundo: mandala de aneis/raios (kaleido) + nevoa ----
   vec3 col = vec3(0.018, 0.014, 0.028);
   float ringPulse = 0.5 + 0.5*sin(rk*(14.0 + u_detail*6.0) - t*1.6*bpmK - beatD*2.5);
-  float ringLine = pow(ringPulse, 14.0);
+  float ringLine = pow(clamp(ringPulse, 0.0, 1.0), 14.0);
   float spokePulse = 0.5 + 0.5*sin(angK*(10.0 + u_detail*4.0 + sigDens*4.0) + t*0.25*bpmK + rk*1.5);
-  float spokes = pow(spokePulse, 10.0) * exp(-rk*0.9);
+  float spokes = pow(clamp(spokePulse, 0.0, 1.0), 10.0) * exp(-rk*0.9);
   float mandala = ringLine*0.55*exp(-rk*0.85) + spokes*0.55;
   float mandMix = 0.5 + 0.5*sin(angK*2.0 + t*0.2 + u_color*6.2831853);
   col += mix(turq, magen, mandMix) * mandala * (0.42 + lowD*0.35 + beatD*0.35 + sigCoh*0.15);
@@ -873,7 +898,7 @@ void main(){
   vec2 mq = vec2(abs(qk.x), qk.y);
   float sE = 0.255;
   float spin = t*(0.22 + sigSpeed*0.35)*bpmK + u_seed*1.3 + 0.35*sin(t*0.5 + lowD*2.0 + midF*2.0);
-  vec2 rl = rot2(mq - eco, -(aMid - 1.5707963) - spin);
+  vec2 rl = rot2(mq - eco, (1.5707963 - aMid) - spin);
   float dOrb = poporoDist(rl / sE) * sE;
   float oEdge = max(0.007, fpx*1.2);
   float oStroke = 1.0 - smoothstep(0.0, oEdge*2.4, abs(dOrb));
@@ -886,24 +911,52 @@ void main(){
   if (u_symmetry >= 1.5) {
     vec2 eco2 = vec2(cos(aMid), sin(aMid)) * 1.24;
     float sE2 = 0.145;
-    vec2 rl2 = rot2(mq - eco2, -(aMid - 1.5707963) - spin*1.6);
+    vec2 rl2 = rot2(mq - eco2, (1.5707963 - aMid) - spin*1.6);
     float dOrb2 = poporoDist(rl2 / sE2) * sE2;
     float o2Stroke = 1.0 - smoothstep(0.0, max(0.006, fpx*1.1)*2.4, abs(dOrb2));
     float o2Glow = exp(-abs(dOrb2)*24.0);
     col += orc * (o2Stroke*0.75 + o2Glow*0.35) * (0.45 + highD*0.4 + beatD*0.35);
   }
 
-  // ---- HERO: poporo (SDF + respiracao) ----
+  // ---- HERO: poporo de porcelana sobre nucleo de barro (SDF + respiracao) ----
   float breath = 0.5 + 0.5*sin(t*1.6 + u_seed*0.7) * clamp(0.55 + midD*0.45 + beatD*0.6 + lowD*0.25 + kinD*0.35, 0.0, 1.25);
   float bScale = 1.0 + breath*0.028 + beatD*0.012;
-  vec2 h = q / bScale;
-  float heroD = poporoDist(h) * bScale;
+  vec2 hU = q / bScale;
+
+  // fissuras reativas: MID/beat/onset abrem as juntas; sem som as pecas se juntam
+  float openDrive = clamp(midF*0.55 + beatD*0.55 + onsetD*0.34 + beatEnv*0.18*R(u_beat)
+                        + hiD*0.18 + lowD*0.12, 0.0, 1.0);
+  openDrive = clamp(openDrive + lvl*0.22 + peakK*0.20, 0.0, 1.0);
+  float openIdle = 0.035 + 0.025*sin(t*0.9);
+  float open = clamp(openDrive + openIdle, 0.0, 1.0);
+  float crackW = 0.020 + 0.34*open;
+
+  // malha Voronoi das pecas (fissureCell): warp organico antes da celula
+  vec2 cwarp = vec2(gfbm3(hU*6.5 + 3.1) - 0.5, gfbm3(hU*6.5 + 8.7) - 0.5) * 0.26;
+  vec4 vc = fissureCell((hU + cwarp) * 4.6);
+  float edge = vc.x;
+  vec2 cpos = vc.yz / 4.6;
+  float cid = vc.w;
+  // cada fragmento desliza para fora do centro da cabaca, com atraso proprio
+  vec2 radDir = cpos - vec2(0.0, -0.12);
+  radDir /= max(length(radDir), 0.12);
+  vec2 rndDir = vec2(ghash(vec2(cid, 2.3)), ghash(vec2(cid, 6.1))) - 0.5;
+  vec2 fdv = radDir + rndDir*0.65 + vec2(1e-4, 0.0);
+  vec2 fdir = fdv / max(length(fdv), 1e-3);
+  float fmag = 0.030 + 0.034*ghash(vec2(cid, 8.8));
+  float fdelay = clamp(open*(1.30 + 0.30*ghash(vec2(cid, 4.2))) - 0.32*ghash(vec2(cid, 7.1)), 0.0, 1.0);
+  vec2 h = hU - fdir * fmag * fdelay;
+
+  float heroD0 = poporoDist(hU) * bScale;   // nucleo de barro (silhueta original)
+  float heroD = poporoDist(h) * bScale;     // fragmentos de porcelana
   float hEdge = max(0.008, fpx*1.2);
-  float fill = 1.0 - smoothstep(-hEdge, hEdge, heroD);
-  float outline = 1.0 - smoothstep(0.0, 0.020 + hiD*0.006, abs(heroD));
+  float fillCore = 1.0 - smoothstep(-hEdge, hEdge, heroD0);
+  float gap = 1.0 - smoothstep(0.0, crackW, edge);
+  float fill = (1.0 - smoothstep(-hEdge, hEdge, heroD)) * (1.0 - gap);
+  float outline = (1.0 - smoothstep(0.0, 0.020 + hiD*0.006, abs(heroD))) * (1.0 - gap);
   float aura = exp(-abs(heroD)*8.0) * (1.0 - fill);
 
-  // normal 2D do SDF -> ouro polido (difusa + especular)
+  // normal 2D do SDF -> porcelana (difusa + especular duro do esmalte)
   float eps = 0.015;
   vec2 gn = vec2(poporoDist(h + vec2(eps, 0.0)) - poporoDist(h - vec2(eps, 0.0)),
                  poporoDist(h + vec2(0.0, eps)) - poporoDist(h - vec2(0.0, eps)));
@@ -911,8 +964,10 @@ void main(){
   vec2 lp = vec2(-0.45 + 0.35*sin(t*0.3), 0.75);
   lp /= length(lp);
   float ndl = dot(gn, lp);
-  float diff = clamp(0.42 + 0.58*ndl, 0.0, 1.0);
-  float spec = pow(clamp(ndl, 0.0, 1.0), 10.0 + u_detail*4.0);
+  float glDiff = clamp(0.32 + 0.68*ndl, 0.0, 1.0);
+  float glSpec = pow(clamp(ndl, 0.0, 1.0), 26.0 + u_detail*22.0);
+  float glSheen = pow(clamp(ndl, 0.0, 1.0), 5.0);
+  float fres = pow(clamp(1.0 - abs(gn.y), 0.0, 1.0), 2.5);
 
   // ---- filigrana fractal da superficie: KIFS fold (abs + rot + escala) + fbm ----
   vec2 fz = vec2(h.x, h.y + 0.24) * (2.4 + 0.25*u_detail);
@@ -928,19 +983,34 @@ void main(){
   float haze = gfbm3(vec2(h.x*(4.2 + u_detail*1.4) + wx*2.0 + t*0.10, h.y*(4.2 + u_detail*1.4) - t*0.08));
   vec3 hcol = pal(u_color + lowC*0.30 + fpat*0.22 + h.y*0.30 + t*0.04 + centK*0.18,
                   vec3(0.50,0.45,0.32), vec3(0.50,0.45,0.32), vec3(1.0,0.90,0.60), vec3(0.0,0.28,0.55));
-  vec3 base = vec3(mix(0.34, gold.r, diff) + spec*0.95,
-                   mix(0.15, gold.g, diff) + spec*0.84,
-                   mix(0.03, gold.b, diff) + spec*0.46);
-  float facet = 0.42 + 0.22*sin(t*0.6 + h.y*3.0 + fpat*2.0);
-  vec3 hero = base*(0.62 + facet*hcol*1.7) + spec*hcol*(0.35 + highD*0.4);
-  hero += hcol * veins * (0.55 + haze*0.8) * (0.45 + highD*0.7 + beatD*0.3) * 0.60;
-  hero *= 0.82 + haze*0.45;
+
+  // ---- porcelana: corpo celadon->branco, esmalte, cobalto sob o esmalte ----
+  vec3 porc = vec3(1.00, 0.98, 0.92);
+  vec3 celad = vec3(0.20, 0.30, 0.34);
+  vec3 cobalt = vec3(0.05, 0.12, 0.52);
+  vec3 base = mix(celad, porc, glDiff) * (0.55 + 0.45*glDiff);
+  base += vec3(0.09, 0.11, 0.12) * fres;
+  base += vec3(1.00, 0.98, 0.94) * glSpec * 0.85;
+  base += vec3(0.50, 0.68, 0.78) * glSheen * 0.10;
+
+  float inkAmt = veins * (0.42 + haze*0.58) * (0.48 + 0.28*highD + 0.22*u_detail);
+  vec3 inkCol = mix(cobalt, hcol, 0.30 + 0.14*sin(t*0.4 + fpat*3.0));
+  vec3 hero = base * (1.0 - 0.50*inkAmt) + inkCol * inkAmt * (0.55 + 0.22*lowC);
+  hero += hcol * inkAmt * (0.10 + 0.24*beatD + 0.10*highD);
+
+  // craquelure do esmalte: segunda malha fina (tinta ambar), mais visivel com HI
+  vec4 crc = fissureCell((h + cwarp*0.5) * 14.5);
+  float crackFine = 1.0 - smoothstep(0.0, 0.030, crc.x);
+  hero = mix(hero, hero*0.68 + vec3(0.30, 0.22, 0.13)*0.16, crackFine * (0.28 + 0.42*highD + 0.18*u_detail));
+  hero *= 0.86 + haze*0.26;
+  // bisel escuro na borda de cada fragmento (le a quebra como espessura)
+  hero *= 0.55 + 0.45*smoothstep(0.0, crackW*2.2, edge);
 
   // ---- eco interno: zoom Droste (poporo dentro do poporo), so' contornos ----
   float kPres = R(u_kinect_presence);
   vec2 ic = vec2((u_kinect_cx - 0.5)*0.10*kPres + (u_tracking_cx - 0.5)*0.08*u_tracking_presence,
                  -0.26 - (u_kinect_cy - 0.5)*0.10*kPres - (u_tracking_cy - 0.5)*0.08*u_tracking_presence);
-  vec2 dq = q - ic;
+  vec2 dq = hU - ic;
   float sck = 1.0;
   vec3 droste = vec3(0.0);
   float dLevels = 0.55 + u_detail*1.15;
@@ -965,16 +1035,18 @@ void main(){
   float ybr = -0.045 + 0.012*sin(h.x*6.0 - t*(0.6 + midD*1.2));
   float braidBand = (1.0 - smoothstep(0.018, 0.045, abs(h.y - ybr))) * (1.0 - smoothstep(0.30, 0.40, abs(h.x)));
   float braid = 0.5 + 0.5*sin(h.x*(26.0 + u_detail*8.0) + 1.3*sin(h.y*55.0 + h.x*4.0) - t*(1.2 + midD*2.0));
-  hero = mix(hero, hero*0.45 + gold*0.85*braid + vec3(0.10,0.08,0.03), braidBand*(0.35 + 0.65*braid)*0.75);
+  hero = mix(hero, hero*0.42 + inkCol*0.95*braid + vec3(0.08,0.10,0.16), braidBand*(0.35 + 0.65*braid)*0.72);
 
   // base em filigrana vazada: aneis em quincuncio (como a peca real)
   float baseZone = fill * (1.0 - smoothstep(-0.70, -0.66, h.y));
   vec2 bg = vec2(h.x*(12.0 + u_detail*3.0), h.y*(9.0 + u_detail*2.5) + 0.35*sin(t*(0.4 + midD*0.8)));
   bg.x += mod(floor(bg.y), 2.0)*0.5;
   vec2 bf = abs(fract(bg) - 0.5);
-  float ringD = abs(length(bf) - 0.30) + 0.04*sin(atan(bf.y, bf.x)*2.0 + t*(0.6 + midD*1.4));
+  float bfD = max(dot(bf, bf), 1e-6);
+  float bfC = cos(t*(0.6 + midD*1.4)); float bfS = sin(t*(0.6 + midD*1.4));
+  float ringD = abs(length(bf) - 0.30) + 0.04*((2.0*bf.x*bf.y*bfC + (bf.x*bf.x - bf.y*bf.y)*bfS) / bfD);
   float baseMask = 1.0 - smoothstep(0.055, 0.115, ringD);
-  hero = mix(hero, hero*1.15 + vec3(0.16,0.12,0.04), baseZone*(1.0 - baseMask)*0.6);
+  hero = mix(hero, hero*1.12 + vec3(0.12,0.13,0.13), baseZone*(1.0 - baseMask)*0.6);
   hero = mix(hero, hero*0.045, baseZone*baseMask*0.85);
 
   // borda do labio (aro que acende com beat/HI)
@@ -997,9 +1069,10 @@ void main(){
   float sSpec = pow(clamp(sl, 0.0, 1.5), 14.0 + u_detail*5.0);
   float sIri = 0.5 + 0.5*sin(sn.x*4.0 + sn.y*3.0 + sI*1.57 + t*0.8 + u_color*6.2831853);
   float sHi = 0.4 + highD*0.5;
-  vec3 scol = vec3((0.30 + 0.75*sdl)*gold.r + sSpec*1.3 + sIri*0.28*sHi,
-                   (0.30 + 0.75*sdl)*gold.g*0.78 + sSpec*1.25 + (1.0 - sIri)*0.22*sHi,
-                   (0.30 + 0.75*sdl)*gold.b*0.55 + sSpec*1.05 + sIri*0.30*sHi);
+  vec3 scol = mix(celad*1.35, porc, clamp(0.25 + 0.85*sdl, 0.0, 1.0)) * (0.66 + 0.34*sdl)
+            + vec3(1.00, 0.98, 0.95) * sSpec * 0.60
+            + vec3(0.55, 0.70, 0.88) * sIri * 0.12 * sHi
+            + cobalt * (1.0 - sIri) * 0.10 * sHi;
   hero = mix(hero, scol, sMask);
 
   // 12 faixas de banda = equalizador ao longo do vaso (u_bands)
@@ -1023,21 +1096,34 @@ void main(){
     float wgt = (1.0 - smoothstep(y0 - 0.02, y0 + 0.04, h.y)) * smoothstep(y1 - 0.04, y1 + 0.02, h.y);
     zoneCol += pal(u_color + 0.15 + float(zi)*0.13 + t*0.05,
                    vec3(0.5,0.5,0.5), vec3(0.5,0.5,0.5), vec3(1.0,0.8,0.6), vec3(0.0,0.33,0.67))
-               * u_sig_zone[zi] * wgt * fill * 0.55;
+               * u_sig_zone[zi] * wgt * fill * 0.34;
   }
 
   // camera ao vivo = alma da cabaca (mistura no interior da silhueta, HI aumenta)
   if (u_cam_on > 0.5 && u_video_on > 0.5) {
     vec3 live = texture2D(u_video, uv).rgb;
-    hero += live * (0.28 + 0.22*highD) * fill;
+    hero += live * (0.18 + 0.16*highD) * fill;
   }
 
-  // ---- composicao ----
+  // ---- composicao: nucleo de barro nas fissuras, porcelana por cima ----
+  vec3 clayCol = mix(vec3(0.16, 0.050, 0.030), vec3(0.42, 0.13, 0.055), haze);
+  clayCol *= 0.72 + 0.42*ghash(floor(h*85.0) + 2.0);
+  clayCol *= 0.72 + 0.55*clamp(edge/crackW, 0.0, 1.0);
+  clayCol *= 0.50 + 0.50*glDiff;
+  hero = hero / (1.0 + 0.26*hero) * 1.12;
+  col = mix(col, clayCol, fillCore);
   col = mix(col, hero, fill);
-  col += droste * fill * (0.55 + highD*0.35 + beatD*0.25 + kinD*0.15);
-  col += (gold*1.15 + vec3(0.25,0.15,0.05)) * ribs * (0.65 + highD*0.4);
+  col += droste * fill * (0.30 + highD*0.22 + beatD*0.16 + kinD*0.10);
+  col += (gold*0.85 + vec3(0.15,0.08,0.02)) * ribs * (0.26 + highD*0.20);
   col += zoneCol;
-  col += (gold + vec3(0.30,0.25,0.15)) * sweep * 0.55;
+  col += (gold + vec3(0.30,0.25,0.15)) * sweep * 0.26;
+  // juntas de kintsugi: ouro (laca+ouro) ao longo das fissuras; abre com o som
+  float seamLine = 1.0 - smoothstep(0.0, 0.006 + 0.035*open, edge);
+  float seamHalo = exp(-edge*18.0);
+  float bodyMask = clamp(fillCore + fill, 0.0, 1.0);
+  vec3 seamGold = mix(vec3(1.00, 0.62, 0.18), vec3(1.00, 0.92, 0.62), clamp(seamLine*1.15 - 0.15, 0.0, 1.0));
+  col = mix(col, seamGold, clamp(seamLine*(0.52 + 0.34*open), 0.0, 0.94) * bodyMask);
+  col += seamGold * seamHalo * bodyMask * (0.05 + 0.06*open + 0.05*beatD + 0.04*lowD + 0.03*highD);
   col = mix(col, vec3(0.035,0.022,0.020), outline*0.82);
   float rimLight = (1.0 - smoothstep(0.0, 0.012, abs(heroD + 0.020))) * (0.35 + highD*0.5);
   col += gold * rimLight * 0.55;
