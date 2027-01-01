@@ -1265,48 +1265,10 @@ void main()
             _renderTick++;
             var gl = _control.OpenGL;
             if (MeasureLatency) _latencyWatch.Restart();
-            // GL works in physical pixels; WPF lays out in DIPs. Multiply by
-            // the monitor DPI scale so UHD/4K outputs stay pixel-perfect.
-            var controlW = _control.ActualWidth;
-            var controlH = _control.ActualHeight;
-            var dpiNowMs = Environment.TickCount64;
-            if (_lastDpiControlW != controlW || _lastDpiControlH != controlH
-                || dpiNowMs - _lastDpiCheckMs >= 1000)
-            {
-                var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(_control);
-                _dpiScaleX = dpi.DpiScaleX > 0 ? dpi.DpiScaleX : 1.0;
-                _dpiScaleY = dpi.DpiScaleY > 0 ? dpi.DpiScaleY : 1.0;
-                _lastDpiControlW = controlW;
-                _lastDpiControlH = controlH;
-                _lastDpiCheckMs = dpiNowMs;
-            }
-            DipToPixelScale = _dpiScaleX;
-            ViewportWidth = Math.Max(0, (int)Math.Round(controlW * _dpiScaleX));
-            ViewportHeight = Math.Max(0, (int)Math.Round(controlH * _dpiScaleY));
-            if (ViewportWidth > 0 && ViewportHeight > 0)
-                gl.Viewport(0, 0, ViewportWidth, ViewportHeight);
-            gl.Clear(OpenGL.GL_COLOR_BUFFER_BIT | OpenGL.GL_DEPTH_BUFFER_BIT | OpenGL.GL_STENCIL_BUFFER_BIT);
+            PrepareViewport(gl);
             if (Blackout)
             {
-                _compositionFrameActive = false;
-                // Keep the output-present target honest during blackout: the
-                // program window goes black via CaptureProgramFrame, so the
-                // FBO the COMPOSITION monitor reads must go black too.
-                if (_programPresentFbo[0] != 0)
-                {
-                    var prev = new int[1];
-                    gl.GetInteger(OpenGL.GL_FRAMEBUFFER_BINDING_EXT, prev);
-                    try
-                    {
-                        gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, _programPresentFbo[0]);
-                        gl.ClearColor(0f, 0f, 0f, 1f);
-                        gl.Clear(OpenGL.GL_COLOR_BUFFER_BIT);
-                    }
-                    finally
-                    {
-                        gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, (uint)prev[0]);
-                    }
-                }
+                RenderBlackout(gl);
                 return;
             }
 
@@ -1325,28 +1287,7 @@ void main()
             var advancedDraw = advancedReady && _mapping != null &&
                 (remapPath || _mapping.HasVisibleSurfaces);
 
-            // Supersample: content passes render into FBOs at viewport×scale
-            // while screen-space overlays/monitors keep the real backbuffer
-            // size. Wall cells skip this — each monitor renders natively.
-            _screenW = ViewportWidth;
-            _screenH = ViewportHeight;
-            var ss = Math.Clamp(RenderScale, 1f, 4f);
-            // Dedicated program out (Resolume-style clean feed): content
-            // renders at the configured output resolution regardless of the
-            // UI window size — the composition FBO and the master preview
-            // target both track this size, and the backbuffer present scales
-            // it down with aspect fit.
-            var programOut = ProgramOutEnabled;
-            if (programOut)
-            {
-                ViewportWidth = _programW;
-                ViewportHeight = _programH;
-            }
-            else if (ss > 1.01f && wallCells == null && _screenW > 0 && _screenH > 0)
-            {
-                ViewportWidth = Math.Min(8192, (int)Math.Round(_screenW * ss));
-                ViewportHeight = Math.Min(8192, (int)Math.Round(_screenH * ss));
-            }
+            var programOut = ResolveContentViewport(wallCells);
 
             // Non-remap paths render into the composition FBO so the
             // COMPOSITION monitor always mirrors the live output frame.
@@ -1359,135 +1300,21 @@ void main()
                 _compositionFrameActive = compBound;
             }
 
-            TimePass("content", () =>
-            {
-                if (wallCells != null)
-                {
-                    RenderWall(gl, wallCells);
-                }
-                else if (advancedDraw)
-                {
-                    if (remapPath)
-                    {
-                        DrawUvRemappedOutput(gl, _advancedOutput!, _mapping!);
-                        _compositionFrameActive = true;
-                        // Back to backbuffer space for probes/overlays.
-                        ViewportWidth = _screenW;
-                        ViewportHeight = _screenH;
-                        gl.Viewport(0, 0, _screenW, _screenH);
-                        if (_probeMappingRequested) ProbeMapping(gl);
-                        if (_probeFrameRequested) ProbeFrame(gl);
-                        if (_probeGenRequested) ProbeGenerative(gl);
-                    }
-                    else
-                    {
-                        DrawAdvancedOutput(gl, _advancedOutput!, _mapping!);
-                        DrawProgramEffects(gl);
-                    }
-                }
-                else if (_mapping is { HasVisibleSurfaces: true } mappingLegacy)
-                {
-                    DrawMapping(gl, mappingLegacy);
-                    DrawProgramEffects(gl);
-                }
-                else
-                {
-                    DrawMedia(gl);
-                    DrawProgramEffects(gl);
-                }
-            });
+            TimePass("content", () => RenderContentPass(gl, wallCells, advancedDraw, remapPath));
 
             if (compBound)
             {
-                // Mirror BEFORE restoring the viewport: the master target
-                // tracks ViewportWidth, so under program-out it allocates at
-                // program resolution and copies the composition 1:1 (the
-                // preview/monitor path then publishes program-res frames).
-                // While auditioning a non-active scene this renders that
-                // scene instead of mirroring (Arena on-deck semantics).
-                TimePass("mirror", () => MirrorOrRenderPreview(gl));
-                ViewportWidth = _screenW;
-                ViewportHeight = _screenH;
-                gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, previousFbo);
-                gl.Viewport(0, 0, _screenW, _screenH);
-                gl.MatrixMode(OpenGL.GL_PROJECTION);
-                gl.LoadIdentity();
-                gl.MatrixMode(OpenGL.GL_MODELVIEW);
-                gl.LoadIdentity();
-                TimePass("present", () => { DrawCompositionPresent(gl); RenderProgramPresent(gl); });
-                // Operator-only overlays: drawn after the composition is
-                // presented/mirrored so they never leak into the recorded file
-                // or the PREVIEW/COMPOSITION monitors.
-                TimePass("overlays", () => DrawDiagnosticOverlays(gl));
+                PresentCompositionPath(gl, previousFbo);
             }
             else if (remapPath)
             {
-                // The UV remap path writes the composition FBO from inside
-                // DrawUvRemappedOutput, so the composition is already on screen
-                // here — but nothing mirrors it to the PREVIEW target. Without
-                // this the console monitor shows the scene program (what
-                // EnsureMasterComposition draws as a feed) while the output
-                // shows the remapped composition: two different frames, which
-                // is exactly the preview/live divergence this pass exists to
-                // prevent. Mirror once, after the live present, so both
-                // viewports come from the same composition texture.
-                // Under program-out the mirror must run at content
-                // (program) resolution so master matches composition 1:1.
-                if (programOut)
-                {
-                    ViewportWidth = _programW;
-                    ViewportHeight = _programH;
-                }
-                TimePass("mirror", () => MirrorOrRenderPreview(gl));
-                if (programOut)
-                {
-                    ViewportWidth = _screenW;
-                    ViewportHeight = _screenH;
-                    gl.Viewport(0, 0, _screenW, _screenH);
-                }
-                // The UV-remap path also fills _compositionFbo — the program-out
-                // feed must be fed here too, otherwise the dedicated window
-                // freezes on black whenever remap is active.
-                TimePass("present", () => RenderProgramPresent(gl));
-                TimePass("overlays", () => DrawDiagnosticOverlays(gl));
+                PresentRemapPath(gl, programOut);
             }
 
-            // Safety: never leave the logical viewport scaled for
-            // screen-space work (overlays, capture, recorder).
-            if (ViewportWidth != _screenW || ViewportHeight != _screenH)
-            {
-                ViewportWidth = _screenW;
-                ViewportHeight = _screenH;
-                gl.Viewport(0, 0, _screenW, _screenH);
-            }
-
-            // Probe after the whole frame, so both the normal and the remap path
-            // are covered by a single call site.
+            RestoreScreenViewport(gl);
             if (_probeFrameRequested) ProbeFrame(gl);
-            // Generative is probed here too, after the whole frame (shader
-            // included): probing inside DrawGenerative measured only the
-            // generative layer on its first frame, when pointcloud/feedback
-            // are legitimately dark, and produced false negatives.
             if (_probeGenRequested) ProbeGenerative(gl);
-            gl.Flush();
-            TimePass("cap-mon", () => CaptureMonitorFrames(gl));
-            TimePass("cap-prog", () => CaptureProgramFrame(gl));
-            if (MeasureLatency)
-            {
-                gl.Finish();
-                _latencyWatch.Stop();
-                if (_latencyMs.Count < 60000) _latencyMs.Add(_latencyWatch.Elapsed.TotalMilliseconds);
-            }
-            // Capture happens after the latency probe on purpose: the readback
-            // stall must not be counted as GPU render time.
-            if (Recorder is { IsRecording: true } recorder) TimePass("cap-rec", () => CaptureForRecording(gl, recorder));
-            if (NdiSender is { Enabled: true } ndiSender) TimePass("cap-ndi", () => CaptureForNdi(gl, ndiSender));
-            TimePass("thumbs", () =>
-            {
-                MaybeRenderSceneThumbnail(gl);
-                MaybeRenderEffectPreview(gl);
-                MaybeRenderShaderThumbnail(gl);
-            });
+            CaptureAfterFrame(gl);
             _compositionFrameActive = false;
             if (Health == ModuleHealth.Degraded) Health = ModuleHealth.Healthy;
         }
@@ -1497,6 +1324,220 @@ void main()
             LastError = ex.Message;
             _logger.Error("Render failed", ex);
         }
+    }
+
+    /// <summary>DPI cache + viewport fisico + clear do backbuffer (1x por frame,
+    /// antes de qualquer desenho).</summary>
+    private void PrepareViewport(OpenGL gl)
+    {
+        // GL works in physical pixels; WPF lays out in DIPs. Multiply by
+        // the monitor DPI scale so UHD/4K outputs stay pixel-perfect.
+        var controlW = _control.ActualWidth;
+        var controlH = _control.ActualHeight;
+        var dpiNowMs = Environment.TickCount64;
+        if (_lastDpiControlW != controlW || _lastDpiControlH != controlH
+            || dpiNowMs - _lastDpiCheckMs >= 1000)
+        {
+            var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(_control);
+            _dpiScaleX = dpi.DpiScaleX > 0 ? dpi.DpiScaleX : 1.0;
+            _dpiScaleY = dpi.DpiScaleY > 0 ? dpi.DpiScaleY : 1.0;
+            _lastDpiControlW = controlW;
+            _lastDpiControlH = controlH;
+            _lastDpiCheckMs = dpiNowMs;
+        }
+        DipToPixelScale = _dpiScaleX;
+        ViewportWidth = Math.Max(0, (int)Math.Round(controlW * _dpiScaleX));
+        ViewportHeight = Math.Max(0, (int)Math.Round(controlH * _dpiScaleY));
+        if (ViewportWidth > 0 && ViewportHeight > 0)
+            gl.Viewport(0, 0, ViewportWidth, ViewportHeight);
+        gl.Clear(OpenGL.GL_COLOR_BUFFER_BIT | OpenGL.GL_DEPTH_BUFFER_BIT | OpenGL.GL_STENCIL_BUFFER_BIT);
+    }
+
+    private void RenderBlackout(OpenGL gl)
+    {
+        _compositionFrameActive = false;
+        // Keep the output-present target honest during blackout: the
+        // program window goes black via CaptureProgramFrame, so the
+        // FBO the COMPOSITION monitor reads must go black too.
+        if (_programPresentFbo[0] != 0)
+        {
+            var prev = new int[1];
+            gl.GetInteger(OpenGL.GL_FRAMEBUFFER_BINDING_EXT, prev);
+            try
+            {
+                gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, _programPresentFbo[0]);
+                gl.ClearColor(0f, 0f, 0f, 1f);
+                gl.Clear(OpenGL.GL_COLOR_BUFFER_BIT);
+            }
+            finally
+            {
+                gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, (uint)prev[0]);
+            }
+        }
+    }
+
+    /// <summary>Resolve a resolucao de conteudo do frame (program-out dedicado,
+    /// supersample ou backbuffer) e devolve se o program-out esta ativo.</summary>
+    private bool ResolveContentViewport(WallCell[]? wallCells)
+    {
+        // Supersample: content passes render into FBOs at viewport×scale
+        // while screen-space overlays/monitors keep the real backbuffer
+        // size. Wall cells skip this — each monitor renders natively.
+        _screenW = ViewportWidth;
+        _screenH = ViewportHeight;
+        var ss = Math.Clamp(RenderScale, 1f, 4f);
+        // Dedicated program out (Resolume-style clean feed): content
+        // renders at the configured output resolution regardless of the
+        // UI window size — the composition FBO and the master preview
+        // target both track this size, and the backbuffer present scales
+        // it down with aspect fit.
+        var programOut = ProgramOutEnabled;
+        if (programOut)
+        {
+            ViewportWidth = _programW;
+            ViewportHeight = _programH;
+        }
+        else if (ss > 1.01f && wallCells == null && _screenW > 0 && _screenH > 0)
+        {
+            ViewportWidth = Math.Min(8192, (int)Math.Round(_screenW * ss));
+            ViewportHeight = Math.Min(8192, (int)Math.Round(_screenH * ss));
+        }
+        return programOut;
+    }
+
+    private void RenderContentPass(OpenGL gl, WallCell[]? wallCells, bool advancedDraw, bool remapPath)
+    {
+        if (wallCells != null)
+        {
+            RenderWall(gl, wallCells);
+        }
+        else if (advancedDraw)
+        {
+            if (remapPath)
+            {
+                DrawUvRemappedOutput(gl, _advancedOutput!, _mapping!);
+                _compositionFrameActive = true;
+                // Back to backbuffer space for probes/overlays.
+                ViewportWidth = _screenW;
+                ViewportHeight = _screenH;
+                gl.Viewport(0, 0, _screenW, _screenH);
+                if (_probeMappingRequested) ProbeMapping(gl);
+                if (_probeFrameRequested) ProbeFrame(gl);
+                if (_probeGenRequested) ProbeGenerative(gl);
+            }
+            else
+            {
+                DrawAdvancedOutput(gl, _advancedOutput!, _mapping!);
+                DrawProgramEffects(gl);
+            }
+        }
+        else if (_mapping is { HasVisibleSurfaces: true } mappingLegacy)
+        {
+            DrawMapping(gl, mappingLegacy);
+            DrawProgramEffects(gl);
+        }
+        else
+        {
+            DrawMedia(gl);
+            DrawProgramEffects(gl);
+        }
+    }
+
+    /// <summary>Finaliza o caminho normal: espelha/desenha preview, restaura
+    /// o backbuffer e apresenta a composicao + overlays.</summary>
+    private void PresentCompositionPath(OpenGL gl, uint previousFbo)
+    {
+        // Mirror BEFORE restoring the viewport: the master target
+        // tracks ViewportWidth, so under program-out it allocates at
+        // program resolution and copies the composition 1:1 (the
+        // preview/monitor path then publishes program-res frames).
+        // While auditioning a non-active scene this renders that
+        // scene instead of mirroring (Arena on-deck semantics).
+        TimePass("mirror", () => MirrorOrRenderPreview(gl));
+        ViewportWidth = _screenW;
+        ViewportHeight = _screenH;
+        gl.BindFramebufferEXT(OpenGL.GL_FRAMEBUFFER_EXT, previousFbo);
+        gl.Viewport(0, 0, _screenW, _screenH);
+        gl.MatrixMode(OpenGL.GL_PROJECTION);
+        gl.LoadIdentity();
+        gl.MatrixMode(OpenGL.GL_MODELVIEW);
+        gl.LoadIdentity();
+        TimePass("present", () => { DrawCompositionPresent(gl); RenderProgramPresent(gl); });
+        // Operator-only overlays: drawn after the composition is
+        // presented/mirrored so they never leak into the recorded file
+        // or the PREVIEW/COMPOSITION monitors.
+        TimePass("overlays", () => DrawDiagnosticOverlays(gl));
+    }
+
+    /// <summary>Finaliza o caminho de remap UV (sem FBO de composicao bound):
+    /// mirror no tamanho de conteudo e present do program-out.</summary>
+    private void PresentRemapPath(OpenGL gl, bool programOut)
+    {
+        // The UV remap path writes the composition FBO from inside
+        // DrawUvRemappedOutput, so the composition is already on screen
+        // here — but nothing mirrors it to the PREVIEW target. Without
+        // this the console monitor shows the scene program (what
+        // EnsureMasterComposition draws as a feed) while the output
+        // shows the remapped composition: two different frames, which
+        // is exactly the preview/live divergence this pass exists to
+        // prevent. Mirror once, after the live present, so both
+        // viewports come from the same composition texture.
+        // Under program-out the mirror must run at content
+        // (program) resolution so master matches composition 1:1.
+        if (programOut)
+        {
+            ViewportWidth = _programW;
+            ViewportHeight = _programH;
+        }
+        TimePass("mirror", () => MirrorOrRenderPreview(gl));
+        if (programOut)
+        {
+            ViewportWidth = _screenW;
+            ViewportHeight = _screenH;
+            gl.Viewport(0, 0, _screenW, _screenH);
+        }
+        // The UV-remap path also fills _compositionFbo — the program-out
+        // feed must be fed here too, otherwise the dedicated window
+        // freezes on black whenever remap is active.
+        TimePass("present", () => RenderProgramPresent(gl));
+        TimePass("overlays", () => DrawDiagnosticOverlays(gl));
+    }
+
+    /// <summary>Safety: nunca deixa o viewport logico escalado para trabalho
+    /// em espaco de tela (overlays, captura, gravador).</summary>
+    private void RestoreScreenViewport(OpenGL gl)
+    {
+        if (ViewportWidth != _screenW || ViewportHeight != _screenH)
+        {
+            ViewportWidth = _screenW;
+            ViewportHeight = _screenH;
+            gl.Viewport(0, 0, _screenW, _screenH);
+        }
+    }
+
+    /// <summary>Probes pos-frame, flush, capturas (monitor/program/gravador/NDI),
+    /// medicao de latencia e thumbnails. Roda depois de todo o desenho.</summary>
+    private void CaptureAfterFrame(OpenGL gl)
+    {
+        gl.Flush();
+        TimePass("cap-mon", () => CaptureMonitorFrames(gl));
+        TimePass("cap-prog", () => CaptureProgramFrame(gl));
+        if (MeasureLatency)
+        {
+            gl.Finish();
+            _latencyWatch.Stop();
+            if (_latencyMs.Count < 60000) _latencyMs.Add(_latencyWatch.Elapsed.TotalMilliseconds);
+        }
+        // Capture happens after the latency probe on purpose: the readback
+        // stall must not be counted as GPU render time.
+        if (Recorder is { IsRecording: true } recorder) TimePass("cap-rec", () => CaptureForRecording(gl, recorder));
+        if (NdiSender is { Enabled: true } ndiSender) TimePass("cap-ndi", () => CaptureForNdi(gl, ndiSender));
+        TimePass("thumbs", () =>
+        {
+            MaybeRenderSceneThumbnail(gl);
+            MaybeRenderEffectPreview(gl);
+            MaybeRenderShaderThumbnail(gl);
+        });
     }
 
     private void DrawMedia(OpenGL gl)

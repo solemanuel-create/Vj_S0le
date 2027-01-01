@@ -4,6 +4,10 @@ Historico de mudancas no formato Keep a Changelog.
 
 ## [Unreleased]
 
+### 2027-01-01 — Refatoração #6: `RenderModule.Render()` em métodos menores (`[IA-devin]`)
+- **`RenderModule.cs` 1543 → 1584 linhas:** `Render()` (~240 linhas) virou orquestrador (~55 linhas) chamando `PrepareViewport` (DPI/viewport/clear), `RenderBlackout`, `ResolveContentViewport` (program-out/supersample), `RenderContentPass` (wall/remap/advanced/mapping/media), `PresentCompositionPath` (mirror + present + overlays), `PresentRemapPath`, `RestoreScreenViewport` e `CaptureAfterFrame` (flush + capturas + latência + gravação/NDI + thumbnails). Mesma ordem de chamadas e mesmos parâmetros GL; zero alocação nova.
+- **Verificação:** Release 0 avisos; suíte **530/530**; smoke Release `--program-out --out-screen=1 --smoke-seconds 26` (cópia temp do projeto): `fps_avg=59,07` (1497 frames), `gap_max=20–37 ms`, `render_ms_avg=2,19`, `render_health=Healthy`.
+
 ### 2027-01-01 — Refatoração #5: `LightingConfigWindow` → `PatchGenerator` + `LightingInteropController` (`[IA-devin]`)
 - **`LightingConfigWindow.xaml.cs` 816 → 707 linhas:** a geração de mapas/patches (`ProfileChannelSpecs`, `AddOrReplacePatch`, `ApplyAudioPatches`, `GenerateDimmerPatches`, `GenerateConstPatches`) saiu para `Lighting/PatchGenerator.cs` (estática, sem UI); o interop QLC+ (`ExportQxf`/`ExportQxw`/`ImportQxw`) e grandMA CSV (`ExportMaCsv`/`ImportMaCsv`) saiu para `Lighting/LightingInteropController.cs` (lê/escreve arquivos, valida, muta o catálogo e chama `MarkDirty`; erros retornam mensagem em vez de exceção). A janela ficou com os diálogos, status e UI.
 - **Testes novos (`LightingRefactorTests`, 10):** patches audio-reativos por perfil RGB7 em 17–23 (fixture desabilitado ignorado); idempotência; dimmer `audio.level`; retorno 0 sem fixtures; const substitui dimmer no mesmo canal; `AddOrReplacePatch` in place; `ExportQxf` grava/retorna erro em diretório inexistente; roundtrip CSV e QXW importam e marcam dirty; arquivo ausente retorna mensagem.
