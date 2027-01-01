@@ -66,7 +66,7 @@ public class UiCoherenceContractTests
         var loop = File.ReadAllText(RepoFile("MainWindow.Loop.cs"));
         Assert.Contains("_uiTimer.Tick += (_, _) => OnUiTimerTick();", loop);
         Assert.DoesNotContain("_uiTimer.Tick += (_, _) => RefreshConsoleUi();", loop);
-        var main = File.ReadAllText(RepoFile("MainWindow.xaml.cs"));
+        var main = File.ReadAllText(RepoFile("MainWindow.Bootstrap.cs"));
         Assert.Contains("OnOutputChromeChanged()", main);
     }
 

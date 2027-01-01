@@ -4,6 +4,12 @@ Historico de mudancas no formato Keep a Changelog.
 
 ## [Unreleased]
 
+### 2027-01-01 — Refatoração #1: MainWindow monolítica (Smokes, CompositionRoot, teclado) (`[IA-devin]`)
+- **`MainWindow.Smokes.cs` (2589 linhas) dividido por categoria:** `MainWindow.Smokes.AudioMidi.cs` (406), `Smokes.ShaderGenerative.cs` (255), `Smokes.CinemaWall.cs` (341), `Smokes.MappingWebcam.cs` (411), `Smokes.SensorsMedia.cs` (316); ficam no arquivo original só o núcleo (output/scene/summary/timer/autosave/project/helpers) — 0 mudança de lógica (partição textual por membro).
+- **Composition root extraído:** `Window_Loaded` (MainWindow.xaml.cs: 841 → 422 linhas) agora só cuida de logger/eventos/smoke/init; a construção e fiação dos ~20 módulos (projeto, mídia, render, áudio, shader, generativo, cinema, tracking, mapping, luz, NDI, OSC, dependências cruzadas e ordem de registro no `ModuleManager`) vive em `MainWindow.Bootstrap.cs` → `BootstrapModules(FileLogger)`. Injeção de dependência = injeção por construtor nos módulos + composition root explícito (sem container — decisão registrada).
+- **Teclado:** `MainWindow_PreviewKeyDown` (~300 linhas) movido para `MainWindow.Keyboard.cs` (partial, mesma classe — os atalhos leem campos privados de todos os parcials).
+- **Testes:** `UiCoherenceContractTests.Fullscreen_Console_Tick_Skips_Hidden_Chrome` passa a ler `MainWindow.Bootstrap.cs` para a fiação de `OnOutputChromeChanged`; suíte **506/506**, Release 0 avisos.
+
 ### 2027-01-01 — Diagnóstico cirúrgico completo do projeto (`[IA-devin]`)
 - **Diagnóstico:** Análise de todas as pastas e arquivos (~323 arquivos, ~50.000 linhas)
 - **Estado geral:** FUNCIONAL COM DEBT GERENCIÁVEL
