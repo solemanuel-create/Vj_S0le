@@ -9,10 +9,16 @@ namespace Vj_S0le_0.Media;
 
 /// <summary>
 /// Kinect v1 (Xbox 360 / 1473, SDK v1.8) visual source.
-/// Runs KinectBridge.exe --stream &lt;mode&gt; and reads BGRA frames from stdout
-/// using a small binary packet protocol (KFB1). This keeps the SDK in a native
-/// process (required on .NET 9) and delivers frames as IMediaSource BGRA so the
-/// whole pipeline (shaders, FX, mapping, wall, recorder) works unchanged.
+/// Runs KinectBridge.exe --stream &lt;mode&gt; and reads packets from stdout using
+/// the binary KFB1 protocol (full layout in KFB1_PROTOCOL.md at the repo root):
+/// 16-byte header — magic 'K','F','B','1', mode[1], flags[1], reserved[2],
+/// width u16le, height u16le, payloadBytes u32le — followed by the payload.
+/// mode 1..7 = BGRA frame (A forced to 255), mode 8 = s16le mic PCM
+/// (w=sampleRate, h=channels, routed to PcmReady), modes 9/10/11 = GPU point
+/// cloud (u32 count + N x 16B f32 x,y,z + u8 r,g,b,a). This keeps the SDK in a
+/// native process (required on .NET 10) and delivers frames as IMediaSource
+/// BGRA so the whole pipeline (shaders, FX, mapping, wall, recorder) works
+/// unchanged.
 ///
 /// URI: kinect:color | kinect:depth | kinect:rawdepth | kinect:infrared |
 ///      kinect:player | kinect:pointcloud-depth | kinect:pointcloud-color |
@@ -332,6 +338,7 @@ public sealed class KinectMediaSource : IMediaSource, IPointCloudSource
                 _retrySeconds = 4; // frames flowing: device is back, restore fast retry
                 lock (_frameGate)
                 {
+                    if (_stop) break;
                     _latest = buf;
                     _w = w;
                     _h = h;
@@ -435,6 +442,7 @@ public sealed class KinectMediaSource : IMediaSource, IPointCloudSource
         }
         lock (_frameGate)
         {
+            if (_stop) return;
             _pointVerts = verts;
             _pointCount = count;
             _w = 640; _h = 480; // logical frame size for layer fit/cover math
@@ -709,6 +717,7 @@ public sealed class KinectMediaSource : IMediaSource, IPointCloudSource
                 var stats = ComputeStats(buf, w, h);
                 lock (_frameGate)
                 {
+                    if (_stop) break;
                     _latest = (byte[])buf.Clone();
                     _w = w; _h = h; _newFrame = true; _frameCount++;
                     _lastFrameAt = DateTimeOffset.UtcNow;
@@ -780,6 +789,7 @@ public sealed class KinectMediaSource : IMediaSource, IPointCloudSource
                 var stats = ComputePointStats(verts, points.Count);
                 lock (_frameGate)
                 {
+                    if (_stop) break;
                     _pointVerts = verts; _pointCount = points.Count;
                     _w = 640; _h = 480; _stats = stats;
                     _frameCount++; _lastFrameAt = DateTimeOffset.UtcNow;
