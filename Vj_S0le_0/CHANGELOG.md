@@ -4,6 +4,11 @@ Historico de mudancas no formato Keep a Changelog.
 
 ## [Unreleased]
 
+### 2027-01-01 — Pendência #7 verificada: `MediaFoundationVideoSource.CopyNv12Auto` completo (`[IA-devin]`)
+- **Diagnóstico refutado:** o arquivo tem **835 linhas** (não 488/truncado) e `CopyNv12Auto` está integral (linha 569): Lock2D → len-derived → declared → packed → exceção/fallback WPF, com `Unlock2D` em `finally` e logs de layout. Nenhuma correção necessária.
+- **Testes novos (`MediaFoundationVideoSourceTests`, 4):** ordem completa da cadeia de pitch em `CopyNv12Auto`; `CopyFrame` NV12 chama `CopyNv12Auto` e mede `LastCopyMs`; `Open()` em arquivo ausente → `Missing`/`File not found` sem exceção; ciclo de vida sem abrir MF (estado `Unloaded`, `SeekTo` false, `SetTransport`/`Update`/`Close`/`Dispose` seguros e idempotentes).
+- **Verificação:** Release 0 avisos; suíte **534/534**.
+
 ### 2027-01-01 — Refatoração #6: `RenderModule.Render()` em métodos menores (`[IA-devin]`)
 - **`RenderModule.cs` 1543 → 1584 linhas:** `Render()` (~240 linhas) virou orquestrador (~55 linhas) chamando `PrepareViewport` (DPI/viewport/clear), `RenderBlackout`, `ResolveContentViewport` (program-out/supersample), `RenderContentPass` (wall/remap/advanced/mapping/media), `PresentCompositionPath` (mirror + present + overlays), `PresentRemapPath`, `RestoreScreenViewport` e `CaptureAfterFrame` (flush + capturas + latência + gravação/NDI + thumbnails). Mesma ordem de chamadas e mesmos parâmetros GL; zero alocação nova.
 - **Verificação:** Release 0 avisos; suíte **530/530**; smoke Release `--program-out --out-screen=1 --smoke-seconds 26` (cópia temp do projeto): `fps_avg=59,07` (1497 frames), `gap_max=20–37 ms`, `render_ms_avg=2,19`, `render_health=Healthy`.
