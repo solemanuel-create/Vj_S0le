@@ -116,12 +116,12 @@ public class CoreComponentsTests
         public ModuleHealth Health { get; set; } = ModuleHealth.Healthy;
         public string? LastError { get; set; }
         public int InitCount, UpdateCount, RenderCount, ShutdownCount;
-        public Action? OnInit, OnUpdate, OnRender, OnShutdown;
+        public Action? OnInit, OnUpdate, OnShutdown;
         public List<string>? Order;
         public FakeModule(string name, List<string>? order = null) { Name = name; Order = order; }
         public void Initialize() { InitCount++; Order?.Add("init:" + Name); OnInit?.Invoke(); }
         public void Update(double deltaTime) { UpdateCount++; Order?.Add("update:" + Name); OnUpdate?.Invoke(); }
-        public void Render() { RenderCount++; Order?.Add("render:" + Name); OnRender?.Invoke(); }
+        public void Render() { RenderCount++; Order?.Add("render:" + Name); }
         public void Shutdown() { ShutdownCount++; Order?.Add("shutdown:" + Name); OnShutdown?.Invoke(); }
     }
 
@@ -204,7 +204,7 @@ public class CoreComponentsTests
 
         Assert.Equal(1, bad.UpdateCount); // segunda passada pula o modulo falho
         Assert.Equal(2, good.UpdateCount);
-        Assert.Equal(1, mgr.ManagerFaultedModules.Count);
+        Assert.Single(mgr.ManagerFaultedModules);
         Assert.Contains("[FAIL] BadUpdate update", log.Errors[0]);
     }
 

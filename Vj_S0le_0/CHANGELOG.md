@@ -4,6 +4,13 @@ Historico de mudancas no formato Keep a Changelog.
 
 ## [Unreleased]
 
+### 2027-01-01 — Pendências #10/#11/#12: campos documentados, composition root e teclado travados por contrato (`[IA-devin]`)
+- **#10 Documentação de campos privados:** os ~245 campos de `MainWindow.xaml.cs` (módulos, flags/status de smoke, args CLI, estado de overlays de mapeamento/saída avançada/MIDI/cinema, telemetria do loop) ganharam `/// <summary>` de uma linha com o que significam; `MainWindow.xaml.cs` 421 → 664 linhas.
+- **#11 Composition root:** já extraído em #1 (`MainWindow.Bootstrap.cs` → `BootstrapModules(FileLogger)`); `Window_Loaded` só orquestra logger/eventos/smokes e chama o bootstrap. Decisão: injeção por construtor nos módulos + composition root explícito, sem container DI (menos mágica/reflexão e ordem de fiação explícita). Sem mudança de código nesta rodada — agora coberto por contrato.
+- **#12 Teclado:** já extraído em #1 para `MainWindow.Keyboard.cs` (parcial, 345 linhas). Decisão: parcial em vez de classe `KeyboardHandler` separada porque os atalhos leem/escrevem dezenas de campos privados dos outros parciais; expor tudo só para "separar classe" aumentaria a superfície pública sem ganho funcional.
+- **Testes novos (`ArchitectureRefactorContractTests`, 3):** todo campo privado de `MainWindow.xaml.cs` tem `/// <summary>`; `BootstrapModules` constrói Project/Media/Render/Audio/Shader/Lighting/ModuleManager e `Window_Loaded` não instancia módulos; `MainWindow_PreviewKeyDown` existe só em `MainWindow.Keyboard.cs`, assinado no construtor, com F11.
+- **Verificação:** Release 0 avisos (app e testes); suíte **594/594** (591 + 3).
+
 ### 2027-01-01 — Pendência #9: testes unitários para Core, Audio e Project (`[IA-devin]`)
 - **`Vj_S0le_0.csproj`:** adicionado `<InternalsVisibleTo Include="Vj_S0le_0.Tests" />` para os testes acessarem `AudioFileDecoder`, `AudioInterop` e `TimerResolution` sem mudar sua visibilidade de produção.
 - **`CoreComponentsTests` (11 casos):** `FrameTimer` (report de FPS/intervalo, clamp de stall em 0,25 s, intervalo zero), `FileLogger` (linhas timestamp/level, caminho `session-*.log`, exceção no `Error`, Dispose idempotente), `ModuleManager` (ordem init/update/render/shutdown reverso, falha em init desabilita o módulo, falha em runtime desabilita só o culpado e loga uma vez, `Health.Faulted` pulado sem entrar em `ManagerFaultedModules`, falha em shutdown não impede os demais), `TimerResolution` (par Begin/End idempotente verificado por reflexão).
