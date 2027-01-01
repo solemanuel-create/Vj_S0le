@@ -4,6 +4,17 @@ Historico de mudancas no formato Keep a Changelog.
 
 ## [Unreleased]
 
+### 2027-01-01 — Diagnóstico cirúrgico completo do projeto (`[IA-devin]`)
+- **Diagnóstico:** Análise de todas as pastas e arquivos (~323 arquivos, ~50.000 linhas)
+- **Estado geral:** FUNCIONAL COM DEBT GERENCIÁVEL
+- **Críticos identificados:**
+  - WebcamMediaSource.cs (971 linhas) - debt significativo, race conditions, refatoração prioritária
+  - MediaFoundationVideoSource.cs - código truncado em 488 linhas, CopyNv12Auto não visível
+  - MainWindow.Smokes.cs (~2500 linhas) - monstro, precisa dividir em arquivos menores
+  - MainWindow.xaml.cs - hub monolítico (~200 campos privados, 160 linhas de wire-up)
+- **Documentação:** DIAGNOSTICO_CIRURGICO_2027-01-01.md criado com lista completa de pendências
+- **Pontos fortes:** Arquitetura de módulos bem definida, separação render × iluminação, boa cobertura de testes
+
 ### 2026-12-29 — Modo "G" `precolombian` vira Poporo Quimbaya psicodélico fractal (`[IA-devin]`)
 - **Pedido:** "no shaider 'G' quero mudar o procolombiano por um poporo precolombiano psycodelico fractalizado pensado para funcionar com todos os parâmetros de forma excelente, alta capacidade de transformação e de reatividade tanto com o som como com o vídeo"
 - **Pesquisa (regra de ouro):** Enciclopédia Banco de la República (Poporo Quimbaya, peça O00015: tumbaga, cera perdida com núcleo, 777,7 g, 23,5 cm, 1939), Wikipedia (es) + foto Wikimedia Commons, iq Domain Warping e 2D distance functions (smin/rounded box/ellipse), The Book of Shaders cap. 13, Shadertoy Fractal Land/Fractal Noise/Perlin Domain Warping/Warping/KIFS, Beautiful Engine (padrões entópticos), vibe-visualizer FEATURES — registrados em `REFERENCES.md`.

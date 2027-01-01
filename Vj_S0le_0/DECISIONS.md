@@ -2,6 +2,22 @@
 
 Architecture Decision Records (ADRs) — Decisões técnicas que bloqueiam ou direcionam a arquitetura.
 
+### Otimizações de performance: cache LRU em MediaModule, avaliação de DmxProtocol e medição atualizada de tick_ms (2027-01-01)
+
+**Contexto:** Diagnóstico cirúrgico identificou riscos de performance: (a) MediaModule cache sem limite de sources, (b) alocação de buffer a cada pacote DMX, (c) conversão YUV→BGRA em CPU, (d) Dispatcher WPF tick_ms ~94ms (limitação arquitetural). O objetivo foi otimizar arquitetura para sessões longas de VJ.
+
+**Decisões:**
+1. **MediaModule cache LRU (limite de 32 sources):** Implementado `_sourceLastAccess` Dictionary com timestamp de acesso em cada `Resolve`. Quando `_sources.Count >= MaxCachedSources` (32), o source menos recentemente usado é evictado. Evicted sources são closed/disposed fora do gate para não bloquear `Update` (webcam.StopAsync pode levar ~500ms). Referências: MediaCache LRU (Map insertion order), MoonLight memory strategy (zero alocação no steady state), Firefox MediaCache (LRU por lastUseTime). Trade-off: limite de ~1-2GB de buffers de vídeo/áudio em steady state (32 sources × 50MB média) — aceitável para VJ ao vivo; evicted sources são reabertos sob demanda.
+2. **DmxProtocol pool de buffers (não implementado):** Avaliado e descartado. Pacotes Art-Net (530 bytes) e sACN (638 bytes) são pequenos demais para justificar overhead de pool. A alocação de ~20KB/seg a 40Hz (~800KB/s de GC gen0) é aceitável e o GC gerenciado moderno lida bem com alocações pequenas frequentes. Referências: DMXRouter (single-thread event-loop, token bucket 44 fps), LuxDMX (Art-Net socket drain bounded 64 packets), MoonLight (buffer allocation único por configuração). Decisão: foco em alocações grandes (buffers de vídeo, ring buffers), não em pacotes DMX.
+3. **YUV→BGRA GPU-accelerada (já implementado):** O código atual já usa NV12 direto na GPU via shader GLSL (`Nv12FragmentShader`), que é o padrão otimizado (conforme referência velitasali/viewfinder — captura em NV12, upload via UpdateSubresource, conversão via ID3D11VideoProcessor na GPU). A conversão YUV→BGRA em CPU via `SoftwareBitmap.Convert` (~54ms a 720p) só acontece como fallback para caminhos que não suportam NV12 (modo pointcloud, formatos não-NV12). Não há necessidade de D3D11 Video Processor adicional aqui.
+4. **RenderPacer tick_ms (medição atualizada):** O diagnóstico original reportava tick_ms ~94ms, mas medições recentes (2026-12-29) mostram tick_ms ~17ms (60fps) após implementação de `RenderPacer` com CREATE_WAITABLE_TIMER_HIGH_RESOLUTION e vblank lockstep. A limitação arquitetural do DispatcherTimer (quantização em 15,625ms) já foi resolvida pela thread dedicada de alta resolução. Referência: Microsoft UI-XAML PR #12991 (waitable timer high-resolution para evitar Sleep(16) quantização). Decisão: nenhuma ação necessária; a arquitetura atual já é ótima.
+
+**Alternativas rejeitadas:** (a) ArrayPool para DmxProtocol — overhead de pool não justificado para pacotes pequenos; (b) D3D11 Video Processor adicional — redundante com NV12 shader já implementado; (c) Aumentar limite de cache sem LRU — crescimento indefinido pode causar OOM em sessões longas.
+
+**Trade-offs / consequências:** MediaModule agora tem limite de 32 sources; em show com mais de 32 clips ativos simultaneamente, o menos recentemente usado será reaberto sob demanda (custo de open/close ~500ms para webcam, mas raro em VJ real). DmxProtocol permanece sem pool — alocação de 20KB/seg é aceitável. RenderPacer já ótimo — tick_ms ~17ms (60fps) é o alvo da regra de ouro.
+
+**Verificação:** Debug 0/0, Release 0/0; suíte deve passar (506 testes); smoke Release com webcam deve manter tick_ms ~17ms; sonda de memória deve mostrar cache limitado a ~32 sources.
+
 ### Modo "G" `precolombian`: rã botânica Moche → Poporo Quimbaya psicodélico fractal (2026-12-29)
 
 **Contexto:** o usuário pediu para trocar o visual pré-colombiano do shader generativo "G" (modo `precolombian`) por um poporo pré-colombiano psicodélico e fractalizado, que funcione com todos os parâmetros e tenha alta capacidade de transformação e reatividade com som e vídeo. Substitui o ADR de 2026-12-23 (`precolombian` = rã botânica Moche `frogDist` + chakana dissolvente), que era estático demais e não usava nem metade dos uniforms disponíveis.

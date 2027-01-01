@@ -11,6 +11,7 @@ public sealed class MediaModule : IModule
 {
     private readonly ILogger _logger;
     private readonly Dictionary<string, IMediaSource> _sources = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, DateTime> _sourceLastAccess = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _gate = new();
     private static readonly HashSet<string> ImageExts = new(StringComparer.OrdinalIgnoreCase) { ".png", ".jpg", ".jpeg", ".bmp" };
     // Keep in sync with the VIDEO LOCAL picker in MainWindow (VideoPick_Click):
@@ -21,6 +22,10 @@ public sealed class MediaModule : IModule
     {
         ".mp4", ".webm", ".mov", ".avi", ".mkv", ".m4v", ".wmv", ".ts", ".mpg", ".mpeg"
     };
+    /// <summary>Limite máximo de sources em cache (LRU). Evita crescimento
+    /// indefinido em sessões longas de VJ com muitos clips. Referência:
+    /// MediaCache LRU, MoonLight memory strategy.</summary>
+    private const int MaxCachedSources = 32;
 
     public string Name => "Media";
     public ModuleHealth Health { get; private set; } = ModuleHealth.Healthy;
@@ -95,6 +100,7 @@ public sealed class MediaModule : IModule
                 catch (Exception ex) { _logger.Warn($"[Media] Shutdown source failed: {s.Uri}: {ex.Message}"); }
             }
             _sources.Clear();
+            _sourceLastAccess.Clear();
             PrimarySource = null;
         }
         _logger.Info("[Media] Shutdown");
@@ -138,6 +144,7 @@ public sealed class MediaModule : IModule
                 {
                     losers.Add((kv.Key, kv.Value));
                     _sources.Remove(kv.Key);
+                    _sourceLastAccess.Remove(kv.Key);
                     if (ReferenceEquals(PrimarySource, kv.Value))
                         PrimarySource = _sources.Values.FirstOrDefault();
                 }
@@ -191,10 +198,26 @@ public sealed class MediaModule : IModule
             evicted = EvictConflictingCameraSources(uri);
             if (_sources.TryGetValue(key, out var existing))
             {
+                // LRU: atualiza timestamp de acesso
+                _sourceLastAccess[key] = DateTime.UtcNow;
                 result = existing;
             }
             else
             {
+                // LRU: evicta sources menos recentemente usadas se acima do limite
+                while (_sources.Count >= MaxCachedSources)
+                {
+                    var lruKey = _sourceLastAccess.OrderBy(kv => kv.Value).First().Key;
+                    var lruSource = _sources[lruKey];
+                    _sources.Remove(lruKey);
+                    _sourceLastAccess.Remove(lruKey);
+                    if (ReferenceEquals(PrimarySource, lruSource))
+                        PrimarySource = _sources.Values.FirstOrDefault();
+                    evicted ??= new List<IMediaSource>();
+                    evicted.Add(lruSource);
+                    _logger.Info($"[Media] LRU evict: {lruKey} (cache limit {MaxCachedSources})");
+                }
+
                 IMediaSource source = CreateSource(key, uri);
                 if (uri.StartsWith("webcam:", StringComparison.OrdinalIgnoreCase) ||
                     uri.StartsWith("kinect:", StringComparison.OrdinalIgnoreCase))
@@ -235,6 +258,7 @@ public sealed class MediaModule : IModule
                 }
 
                 _sources[key] = source;
+                _sourceLastAccess[key] = DateTime.UtcNow;
                 PrimarySource ??= source;
                 result = source;
             }
@@ -352,6 +376,7 @@ public sealed class MediaModule : IModule
             {
                 src = found;
                 _sources.Remove(key);
+                _sourceLastAccess.Remove(key);
                 if (ReferenceEquals(PrimarySource, src))
                     PrimarySource = _sources.Values.FirstOrDefault();
             }
@@ -378,7 +403,11 @@ public sealed class MediaModule : IModule
             foreach (var kv in _sources)
                 if (kv.Key.StartsWith("kinect:", StringComparison.OrdinalIgnoreCase))
                     victims.Add((kv.Key, kv.Value));
-            foreach (var v in victims) _sources.Remove(v.key);
+            foreach (var v in victims)
+            {
+                _sources.Remove(v.key);
+                _sourceLastAccess.Remove(v.key);
+            }
             if (PrimarySource != null && victims.Any(v => ReferenceEquals(v.src, PrimarySource)))
                 PrimarySource = _sources.Values.FirstOrDefault();
         }
